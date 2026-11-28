@@ -137,7 +137,9 @@ All failures are `Schema.TaggedError` classes in two closed unions, combined in
 | `RateLimited` | none |
 
 `DeclineCode` is the closed enum in `connector.ts`. An adapter maps every PSP
-response to one `ConnectorError` and never invents a tag.
+response to one `ConnectorError` and never invents a tag. `InvalidTransition.from`
+and `to` carry `PaymentState` values; the error modules stay independent of the
+payment value modules so they can be imported from anywhere.
 
 Derived functions, pure and exhaustive:
 
@@ -215,7 +217,7 @@ applies them in `sequence` order.
 
 | Tag | Carries |
 | --- | --- |
-| `payment_created` | `merchantId`, `amount`, `captureMode`, optional `paymentMethod` |
+| `payment_created` | `merchantId`, `amount`, `captureMode`, optional `paymentMethod`, optional `description`, `metadata` |
 | `payment_method_attached` | `paymentMethod` |
 | `payment_confirmed` | envelope only |
 | `action_required` | `nextAction` |

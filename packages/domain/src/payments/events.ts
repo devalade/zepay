@@ -21,7 +21,9 @@ export const PaymentCreatedEvent = Schema.TaggedStruct("payment_created", {
   merchantId: MerchantId,
   amount: Money,
   captureMode: CaptureMode,
-  paymentMethod: Schema.optionalKey(PaymentMethod)
+  paymentMethod: Schema.optionalKey(PaymentMethod),
+  description: Schema.optionalKey(Schema.String),
+  metadata: Schema.Record(Schema.String, Schema.String)
 })
 
 export type PaymentCreatedEvent = typeof PaymentCreatedEvent.Type

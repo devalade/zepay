@@ -94,7 +94,9 @@ const events: ReadonlyArray<PaymentEvent> = [
     merchantId,
     amount,
     captureMode: "automatic",
-    paymentMethod: card
+    paymentMethod: card,
+    description: "Order 1042",
+    metadata: { orderId: "1042" }
   },
   { _tag: "payment_method_attached", ...envelope, paymentMethod: mobileMoney },
   { _tag: "payment_confirmed", ...envelope },
