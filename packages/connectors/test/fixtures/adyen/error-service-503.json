@@ -1,0 +1,6 @@
+{
+  "status": 503,
+  "errorCode": "702",
+  "message": "Service temporarily unavailable",
+  "errorType": "internal"
+}

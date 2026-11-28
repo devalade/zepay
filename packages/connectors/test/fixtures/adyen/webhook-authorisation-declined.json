@@ -1,0 +1,29 @@
+{
+  "live": "false",
+  "notificationItems": [
+    {
+      "NotificationRequestItem": {
+        "merchantAccountCode": "ZepayTestECOM",
+        "eventDate": "2026-11-28T10:15:30.000+01:00",
+        "paymentMethod": "visa",
+        "operations": [
+          "CANCEL",
+          "CAPTURE",
+          "REFUND"
+        ],
+        "success": "false",
+        "pspReference": "8836187412345679",
+        "merchantReference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "amount": {
+          "currency": "EUR",
+          "value": 1000
+        },
+        "eventCode": "AUTHORISATION",
+        "reason": "Not enough balance",
+        "additionalData": {
+          "hmacSignature": "j8ibdNkYd9uYDb9mvoN3UjYAVAH4J2THAw//ywKMZOE="
+        }
+      }
+    }
+  ]
+}

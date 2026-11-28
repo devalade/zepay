@@ -1,0 +1,9 @@
+{
+  "pspReference": "8836187412345678",
+  "resultCode": "Authorised",
+  "merchantReference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "paymentMethod": {
+    "brand": "visa",
+    "type": "scheme"
+  }
+}

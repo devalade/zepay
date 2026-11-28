@@ -1,0 +1,10 @@
+{
+  "pspReference": "8836187412345678",
+  "resultCode": "ChallengeShopper",
+  "merchantReference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "action": {
+    "type": "threeDS2Challenge",
+    "token": "fake-challenge-token",
+    "paymentData": "Ab02b4c0!BQABAgCJf8fake"
+  }
+}

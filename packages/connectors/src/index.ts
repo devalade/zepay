@@ -1,5 +1,6 @@
 export * from "./Connector.ts"
 export * from "./protocol.ts"
+export * from "./adyen/index.ts"
 export * from "./checkout/index.ts"
 export * from "./simulator/index.ts"
 export * from "./testkit/fixtures.ts"

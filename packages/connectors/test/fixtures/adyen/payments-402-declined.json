@@ -1,0 +1,6 @@
+{
+  "status": 402,
+  "errorCode": "12",
+  "message": "Not enough balance",
+  "errorType": "validation"
+}

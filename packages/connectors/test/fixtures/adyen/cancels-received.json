@@ -1,0 +1,7 @@
+{
+  "merchantAccount": "ZepayTestECOM",
+  "paymentPspReference": "8836187412345678",
+  "pspReference": "9916178945123459",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV-cancel",
+  "status": "received"
+}

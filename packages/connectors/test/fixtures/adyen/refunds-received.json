@@ -1,0 +1,11 @@
+{
+  "amount": {
+    "currency": "EUR",
+    "value": 1000
+  },
+  "merchantAccount": "ZepayTestECOM",
+  "paymentPspReference": "8836187412345678",
+  "pspReference": "9916178945123456",
+  "reference": "ref_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "status": "received"
+}
