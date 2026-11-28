@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.1.7",
+    "@zepay/core": "workspace:*",
     "vitest": "^5.1.2"
   }
 }

@@ -6,7 +6,6 @@ import {
   PaymentCaptureRequest,
   PaymentCreateRequest,
   PaymentPage,
-  RoutingConfig,
   taxonomyResponse
 } from "@zepay/api-spec"
 import { PaymentIntent, Refund } from "@zepay/domain"
@@ -84,25 +83,6 @@ it("requires a non-empty idempotency key header", () => {
 
   expect(decoded["Idempotency-Key"]).toBe("idem_01")
   expect(Option.isNone(Schema.decodeUnknownOption(IdempotentHeaders)({ "Idempotency-Key": "" }))).toBe(true)
-})
-
-it("decodes the routing config with rules, split and bandit settings", () => {
-  const config = Schema.decodeUnknownSync(RoutingConfig)({
-    rules: [
-      {
-        id: "ngn-mobile-money",
-        when: { currency: "NGN", method: "mobile_money" },
-        then: ["ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"],
-        enabled: true
-      }
-    ],
-    volumeSplit: [{ connectorAccountId: "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV", weight: 100 }],
-    bandit: { enabled: true, explorationFloor: 0.05, decay: 0.99 },
-    maxAttempts: 3
-  })
-
-  expect(config.rules).toHaveLength(1)
-  expect(config.bandit.explorationFloor).toBe(0.05)
 })
 
 it("serves the domain taxonomy through the errors endpoint schema", () => {

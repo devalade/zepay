@@ -69,6 +69,22 @@ it("requires the idempotency header on every POST except the inbound PSP webhook
   }
 })
 
+it("requires the idempotency header on the two non-POST writes", () => {
+  const writes = [
+    { path: "/v1/routing", method: "PUT" },
+    { path: "/v1/connector_accounts/:id", method: "PATCH" }
+  ] as const
+
+  for (const write of writes) {
+    const operation = operationFor(doc, toOpenApiPath(write.path), write.method)
+    const header = operation?.parameters.find(
+      (parameter) => parameter.name === "Idempotency-Key" && parameter.in === "header"
+    )
+
+    expect(header?.required, `${write.method} ${write.path}`).toBe(true)
+  }
+})
+
 it("keeps the openapi path out of the route table", () => {
   expect(OPENAPI_PATH).toBe("/openapi.json")
   expect(declaredEndpoints().map(({ endpoint }) => routeOf(endpoint))).not.toContain(`GET ${OPENAPI_PATH}`)
