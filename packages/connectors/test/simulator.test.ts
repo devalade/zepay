@@ -16,10 +16,13 @@ import {
   card,
   connectorAccountId,
   ngn,
+  offlineHttp,
+  otherPaymentId,
   paymentId,
   plainToken,
   recordingClock,
   refundId,
+  steppingClock,
   threeDsToken,
   timestamp,
   withConnector
@@ -135,6 +138,152 @@ it.effect("reports a sync status that follows captures and refunds", () =>
     expect(state.captured.status._tag).toBe("captured")
     expect(state.capture._tag).toBe("captured")
     expect(state.refund.refundReference).toBe(connectorReference(`sim_${refundId}`))
+  })
+)
+
+/**
+ * Reads the refund's verdict twice at one clock time, then an hour later, past
+ * any settlement window.
+ */
+const refundVerdicts = (
+  simulatorConfig: SimulatorConfig,
+  nowMillis: number,
+  seed: string
+): Effect.Effect<Array<string>, ConnectorError> => {
+  const stepping = steppingClock(nowMillis)
+  return Effect.flatMap(Connector, (connector) =>
+    Effect.gen(function*() {
+      const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+      yield* connector.capture({
+        paymentId,
+        reference: authorized.reference,
+        amount: ngn(1000n),
+        idempotencyKey: "capture-1"
+      })
+      const refund = yield* connector.refund({
+        paymentId,
+        refundId,
+        reference: authorized.reference,
+        amount: ngn(250n),
+        idempotencyKey: "refund-1"
+      })
+      const request = { refundId, reference: authorized.reference, refundReference: refund.refundReference }
+      const first = yield* connector.syncRefund(request)
+      const second = yield* connector.syncRefund(request)
+      stepping.at(nowMillis + 60 * 60 * 1000)
+      const settled = yield* connector.syncRefund(request)
+      return [first._tag, second._tag, settled._tag]
+    })
+  ).pipe(
+    Effect.provide(makeSimulatorLayer(simulatorConfig)),
+    Effect.provide(offlineHttp),
+    Effect.provideService(Clock.Clock, stepping.clock),
+    Random.withSeed(seed)
+  )
+}
+
+it.effect("reports a refund that was refunded as succeeded", () =>
+  Effect.gen(function*() {
+    const verdict = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+        yield* connector.capture({
+          paymentId,
+          reference: authorized.reference,
+          amount: ngn(1000n),
+          idempotencyKey: "capture-1"
+        })
+        const refund = yield* connector.refund({
+          paymentId,
+          refundId,
+          reference: authorized.reference,
+          amount: ngn(250n),
+          idempotencyKey: "refund-1"
+        })
+        return yield* connector.syncRefund({
+          refundId,
+          reference: authorized.reference,
+          refundReference: refund.refundReference
+        })
+      })
+    )
+    expect(verdict._tag).toBe("succeeded")
+    if (verdict._tag === "succeeded") {
+      expect(verdict.amount.amount).toBe(250n)
+      expect(verdict.rawStatus).toBe("succeeded")
+    }
+  })
+)
+
+it.effect("keeps a refund recorded under a chaos failure rate pending until its window passes", () =>
+  Effect.gen(function*() {
+    const now = DateTime.toEpochMillis(timestamp("2026-11-28T12:00:00.000Z"))
+    const chaos = config({ chaos: { failureRate: 0.01, outageWindows: [] } })
+    const verdicts = yield* refundVerdicts(chaos, now, "verdict")
+    expect(verdicts).toEqual(["pending", "pending", "succeeded"])
+  })
+)
+
+it.effect("settles on the clock rather than on the call count", () =>
+  Effect.gen(function*() {
+    const now = DateTime.toEpochMillis(timestamp("2026-11-28T12:00:00.000Z"))
+    const chaos = config({ chaos: { failureRate: 0.01, outageWindows: [] } })
+    const first = yield* refundVerdicts(chaos, now, "verdict")
+    const second = yield* refundVerdicts(chaos, now, "verdict")
+    expect(second).toEqual(first)
+  })
+)
+
+it.effect("refuses an unknown refund reference", () =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) =>
+        connector.syncRefund({
+          refundId,
+          reference: connectorReference(`sim_${paymentId}`),
+          refundReference: "sim_ref_missing"
+        })
+      )
+    )
+    expect(error._tag).toBe("ConnectorInvalidRequest")
+    if (error._tag === "ConnectorInvalidRequest") {
+      expect(error.field).toBe("refundReference")
+    }
+  })
+)
+
+it.effect("refuses to read a refund against another payment", () =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) =>
+        Effect.gen(function*() {
+          const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+          yield* connector.capture({
+            paymentId,
+            reference: authorized.reference,
+            amount: ngn(1000n),
+            idempotencyKey: "capture-1"
+          })
+          const refund = yield* connector.refund({
+            paymentId,
+            refundId,
+            reference: authorized.reference,
+            amount: ngn(250n),
+            idempotencyKey: "refund-1"
+          })
+          const other = yield* connector.authorize(authorizeRequest({ paymentId: otherPaymentId }))
+          return yield* connector.syncRefund({
+            refundId,
+            reference: other.reference,
+            refundReference: refund.refundReference
+          })
+        })
+      )
+    )
+    expect(error._tag).toBe("ConnectorInvalidRequest")
+    if (error._tag === "ConnectorInvalidRequest") {
+      expect(error.field).toBe("reference")
+    }
   })
 )
 

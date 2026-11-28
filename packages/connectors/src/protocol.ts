@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import {
   CaptureMode,
+  ConnectorError,
   CurrencyCode,
   DeclineCode,
   Money,
@@ -205,6 +206,35 @@ export const SyncResult = Schema.Struct({
 })
 
 export type SyncResult = typeof SyncResult.Type
+
+/**
+ * A refund's state at the PSP. Same three states as the domain `RefundState`,
+ * but a decline carries the error that explains it, and `pending` is the
+ * answer to "the PSP has not decided yet" rather than a failure of the call.
+ */
+export const PendingRefundStatus = Schema.TaggedStruct("pending", {
+  rawStatus: Schema.String
+})
+
+export const SucceededRefundStatus = Schema.TaggedStruct("succeeded", {
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export const FailedRefundStatus = Schema.TaggedStruct("failed", {
+  error: ConnectorError,
+  rawStatus: Schema.String
+})
+
+export const RefundSyncStatus = Schema.Union([PendingRefundStatus, SucceededRefundStatus, FailedRefundStatus])
+
+export type RefundSyncStatus = typeof RefundSyncStatus.Type
+
+export interface SyncRefundRequest {
+  readonly refundId: RefundId
+  readonly reference: ConnectorReference
+  readonly refundReference: string
+}
 
 /**
  * A verified-able inbound webhook. `rawBody` is the exact bytes as text because

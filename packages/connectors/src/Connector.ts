@@ -10,6 +10,8 @@ import type {
   ConnectorCapabilities,
   RefundRequest,
   RefundResult,
+  RefundSyncStatus,
+  SyncRefundRequest,
   SyncRequest,
   SyncResult,
   VoidRequest,
@@ -37,6 +39,9 @@ export interface ConnectorShape {
   readonly void: (request: VoidRequest) => Effect.Effect<VoidResult, ConnectorError, HttpClient.HttpClient>
   readonly refund: (request: RefundRequest) => Effect.Effect<RefundResult, ConnectorError, HttpClient.HttpClient>
   readonly sync: (request: SyncRequest) => Effect.Effect<SyncResult, ConnectorError, HttpClient.HttpClient>
+  readonly syncRefund: (
+    request: SyncRefundRequest
+  ) => Effect.Effect<RefundSyncStatus, ConnectorError, HttpClient.HttpClient>
   readonly verifyWebhook: (
     request: WebhookRequest
   ) => Effect.Effect<void, ConnectorError, HttpClient.HttpClient>

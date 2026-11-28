@@ -2,15 +2,23 @@ import { it, expect } from "@effect/vitest"
 import { Schema } from "effect"
 import type { Effect } from "effect"
 import type { HttpClient } from "effect/http"
-import { makeMoney, TokenId } from "@zepay/domain"
+import { ConnectorDeclined, makeMoney, TokenId } from "@zepay/domain"
 import type { ConnectorError, PaymentMethod } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
-import { paymentMethodKinds, SyncResult } from "../src/protocol.ts"
+import { paymentMethodKinds, RefundSyncStatus, SyncResult } from "../src/protocol.ts"
 import type { PaymentMethodKind } from "../src/protocol.ts"
 
 type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 
-type MethodName = "authorize" | "capture" | "void" | "refund" | "sync" | "verifyWebhook" | "parseWebhook"
+type MethodName =
+  | "authorize"
+  | "capture"
+  | "void"
+  | "refund"
+  | "sync"
+  | "syncRefund"
+  | "verifyWebhook"
+  | "parseWebhook"
 
 type ErrorChannelOf<Name extends MethodName> = Equals<Effect.Error<ReturnType<ConnectorShape[Name]>>, ConnectorError>
 
@@ -25,6 +33,7 @@ const errorChannels = {
   void: true,
   refund: true,
   sync: true,
+  syncRefund: true,
   verifyWebhook: true,
   parseWebhook: true
 } satisfies { readonly [Name in MethodName]: ErrorChannelOf<Name> }
@@ -35,6 +44,7 @@ const transports = {
   void: true,
   refund: true,
   sync: true,
+  syncRefund: true,
   verifyWebhook: true,
   parseWebhook: true
 } satisfies { readonly [Name in MethodName]: TransportOf<Name> }
@@ -93,5 +103,24 @@ it("round-trips a sync result through its JSON form", () => {
   expect(decoded.status._tag).toBe("partially_captured")
   if (decoded.status._tag === "partially_captured") {
     expect(decoded.status.capturedAmount.amount).toBe(400n)
+  }
+})
+
+it("round-trips a declined refund verdict through its JSON form", () => {
+  const result: RefundSyncStatus = {
+    _tag: "failed",
+    error: new ConnectorDeclined({
+      declineCode: "do_not_honor",
+      rawCode: "do_not_honor",
+      rawMessage: "refund declined"
+    }),
+    rawStatus: "failed"
+  }
+  const encoded = Schema.encodeSync(RefundSyncStatus)(result)
+  expect(encoded._tag).toBe("failed")
+  const decoded = Schema.decodeSync(RefundSyncStatus)(encoded)
+  expect(decoded._tag).toBe("failed")
+  if (decoded._tag === "failed") {
+    expect(decoded.error._tag).toBe("ConnectorDeclined")
   }
 })

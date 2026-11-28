@@ -10,6 +10,7 @@ import { makeSimulatorLayer } from "../src/simulator/index.ts"
 import type { SimulatorConfig } from "../src/simulator/index.ts"
 
 export const paymentId = Schema.decodeSync(PaymentId)("pay_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+export const otherPaymentId = Schema.decodeSync(PaymentId)("pay_01ARZ3NDEKTSV4RRFFQ69G5FAW")
 export const connectorAccountId = Schema.decodeSync(ConnectorAccountId)("ca_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 export const refundId = Schema.decodeSync(RefundId)("ref_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 export const plainToken = Schema.decodeSync(TokenId)("tok_01ARZ3NDEKTSV4RRFFQ69G5FAV")
@@ -50,6 +51,29 @@ export const recordingClock = (durations: Array<number>, nowMillis: number): Clo
       durations.push(Duration.toMillis(duration))
     })
 })
+
+/**
+ * A `Clock` whose `now` a test steps forward, so a settlement window can pass
+ * without waiting for it.
+ */
+export const steppingClock = (startMillis: number) => {
+  let nowMillis = startMillis
+  const read = () => nowMillis
+  return {
+    clock: {
+      currentTimeMillisUnsafe: read,
+      currentTimeMillis: Effect.sync(read),
+      currentTimeNanosUnsafe: () => BigInt(read()) * 1_000_000n,
+      currentTimeNanos: Effect.sync(() => BigInt(read()) * 1_000_000n),
+      monotonicTimeNanosUnsafe: () => 0n,
+      monotonicTimeNanos: Effect.succeed(0n),
+      sleep: () => Effect.void
+    },
+    at: (millis: number) => {
+      nowMillis = millis
+    }
+  }
+}
 
 export const withConnector = <A, E>(
   config: SimulatorConfig,

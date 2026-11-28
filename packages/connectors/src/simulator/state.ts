@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import type { Money, NextAction } from "@zepay/domain"
-import type { ConnectorSyncStatus } from "../protocol.ts"
+import type { ConnectorReference, ConnectorSyncStatus, RefundSyncStatus } from "../protocol.ts"
 
 export interface PendingAction {
   readonly nextAction: NextAction
@@ -41,3 +41,18 @@ export const statusOf = (payment: SimulatedPayment): ConnectorSyncStatus => {
   }
   return { _tag: "authorized", amount: payment.authorized, rawStatus: "authorized" }
 }
+
+/**
+ * The verdict instant is fixed when the refund is recorded, so reading twice
+ * at the same clock time gives the same answer and only the clock settles it.
+ */
+export interface SimulatedRefund {
+  readonly paymentReference: ConnectorReference
+  readonly amount: Money
+  readonly settleAtMillis: number
+}
+
+export const refundStatusOf = (refund: SimulatedRefund, nowMillis: number): RefundSyncStatus =>
+  nowMillis < refund.settleAtMillis
+    ? { _tag: "pending", rawStatus: "pending" }
+    : { _tag: "succeeded", amount: refund.amount, rawStatus: "succeeded" }

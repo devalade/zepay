@@ -23,6 +23,8 @@ import type {
   ConnectorReference,
   RefundRequest,
   RefundResult,
+  RefundSyncStatus,
+  SyncRefundRequest,
   SyncRequest,
   SyncResult,
   VoidRequest,
@@ -31,8 +33,8 @@ import type {
 } from "../protocol.ts"
 import type { SimulatorConfig } from "./config.ts"
 import { outcomeOf } from "./outcomes.ts"
-import { statusOf } from "./state.ts"
-import type { PendingAction, SimulatedPayment } from "./state.ts"
+import { refundStatusOf, statusOf } from "./state.ts"
+import type { PendingAction, SimulatedPayment, SimulatedRefund } from "./state.ts"
 import { verifySimulatorWebhook } from "./webhook.ts"
 
 const simulatorCountries = ["NG", "GH", "KE", "ZA", "BJ", "SN", "CI", "FR", "GB", "US"].map(countryCode)
@@ -87,6 +89,13 @@ const chaosOf = (config: SimulatorConfig): Effect.Effect<ConnectorUnavailable | 
 
 const zeroMoney = (amount: Money): Money => makeMoney(0n, amount.currency)
 
+/**
+ * How long a refund stays `pending` when the connector runs with a chaos
+ * failure rate. A flaky PSP accepts the refund but confirms it later, which is
+ * the state `RefundResult` cannot express.
+ */
+const refundSettlementMs = 60_000
+
 const unreachable = (value: never): never => value
 
 const emptyPayment = (amount: Money): SimulatedPayment => ({
@@ -114,12 +123,19 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
   config: SimulatorConfig
 ): Effect.fn.Return<ConnectorShape> {
   const payments = yield* Ref.make(HashMap.empty<ConnectorReference, SimulatedPayment>())
+  const refunds = yield* Ref.make(HashMap.empty<string, SimulatedRefund>())
 
   const find = (reference: ConnectorReference): Effect.Effect<Option.Option<SimulatedPayment>> =>
     Effect.map(Ref.get(payments), (current) => HashMap.get(current, reference))
 
   const save = (reference: ConnectorReference, payment: SimulatedPayment): Effect.Effect<void> =>
     Ref.update(payments, HashMap.set(reference, payment))
+
+  const findRefund = (refundReference: string): Effect.Effect<Option.Option<SimulatedRefund>> =>
+    Effect.map(Ref.get(refunds), (current) => HashMap.get(current, refundReference))
+
+  const saveRefund = (refundReference: string, refund: SimulatedRefund): Effect.Effect<void> =>
+    Ref.update(refunds, HashMap.set(refundReference, refund))
 
   const beforeCall = Effect.gen(function*() {
     yield* sleepFor(yield* latencyOf(config))
@@ -259,10 +275,20 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
         ...payment,
         refunded: makeMoney(payment.refunded.amount + request.amount.amount, payment.captured.currency)
       })
+      const refundReference = connectorReference(`sim_${request.refundId}`)
+      const recorded = yield* findRefund(refundReference)
+      if (Option.isNone(recorded)) {
+        const now = yield* Clock.currentTimeMillis
+        yield* saveRefund(refundReference, {
+          paymentReference: request.reference,
+          amount: request.amount,
+          settleAtMillis: config.chaos.failureRate > 0 ? now + refundSettlementMs : now
+        })
+      }
       return {
         _tag: "refunded",
         reference: request.reference,
-        refundReference: connectorReference(`sim_${request.refundId}`),
+        refundReference,
         amount: request.amount,
         rawStatus: "succeeded"
       }
@@ -279,6 +305,24 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
         return yield* new ConnectorInvalidRequest({ field: "reference" })
       }
       return { reference: request.reference, status: statusOf(current.value) }
+    })
+
+  const syncRefund = (
+    request: SyncRefundRequest
+  ): Effect.Effect<RefundSyncStatus, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const chaos = yield* beforeCall
+      if (chaos !== null) {
+        return yield* chaos
+      }
+      const current = yield* findRefund(request.refundReference)
+      if (Option.isNone(current)) {
+        return yield* new ConnectorInvalidRequest({ field: "refundReference" })
+      }
+      if (current.value.paymentReference !== request.reference) {
+        return yield* new ConnectorInvalidRequest({ field: "reference" })
+      }
+      return refundStatusOf(current.value, yield* Clock.currentTimeMillis)
     })
 
   const verifyWebhook = (
@@ -310,6 +354,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
     void: voidAuthorization,
     refund,
     sync,
+    syncRefund,
     verifyWebhook,
     parseWebhook
   }
