@@ -1,0 +1,17 @@
+{
+  "status": "success",
+  "message": "Charge captured",
+  "data": {
+    "id": 2055478,
+    "tx_ref": "attempt-preauth",
+    "flw_ref": "FLW-MOCK-preauth",
+    "amount": 2500,
+    "charged_amount": 400,
+    "currency": "NGN",
+    "status": "successful",
+    "processor_response": "Approved",
+    "payment_type": "card",
+    "created_at": "2026-11-29T09:30:00.000Z",
+    "meta": null
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "status": "success",
+  "message": "Charge initiated",
+  "data": {
+    "id": 1191376,
+    "tx_ref": "attempt-momo",
+    "flw_ref": "0379962762",
+    "amount": 1500,
+    "charged_amount": 1500,
+    "currency": "KES",
+    "status": "pending",
+    "processor_response": "Transaction in progress",
+    "auth_model": "LIPA_MPESA",
+    "payment_type": "mpesa",
+    "created_at": "2026-11-29T09:20:00.000Z",
+    "meta": {
+      "authorization": {
+        "mode": "redirect",
+        "redirect_url": "https://checkout.flutterwave.com/authorise/1a2b3c"
+      }
+    }
+  }
+}

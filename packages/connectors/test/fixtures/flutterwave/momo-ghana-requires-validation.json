@@ -1,0 +1,18 @@
+{
+  "status": "success",
+  "message": "Charge initiated",
+  "data": {
+    "id": 2073992,
+    "tx_ref": "attempt-gh",
+    "flw_ref": "flwm3s4m0c1620380894041",
+    "amount": 1500,
+    "charged_amount": 1500,
+    "currency": "GHS",
+    "status": "requires_validation",
+    "processor_response": "Approve the prompt on 054709929220",
+    "auth_model": "MOBILEMONEY",
+    "payment_type": "mobilemoneygh",
+    "created_at": "2026-11-29T09:25:00.000Z",
+    "meta": null
+  }
+}
