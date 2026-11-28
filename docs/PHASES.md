@@ -95,3 +95,32 @@ work from a later phase.
 - `pnpm seed`: realistic messy data via the simulator (thousands of payments,
   mixed currencies NGN/GHS/KES/XOF/EUR/USD, declines, refunds, outages).
 - README with local dev, deploy steps (`wrangler d1 create`, queues, secrets).
+
+## Unit DAG (for pstack Orchestrate)
+
+Phases above are the content; these are the parallel work units. A unit may
+start when every unit in `needs` has landed on `main`.
+
+| id | unit | needs | writes |
+|---|---|---|---|
+| U00 | Phase 0 scaffold (pilot) | — | everything |
+| U01 | Phase 1 domain + error taxonomy | U00 | packages/domain, docs/errors.md |
+| U02 | Phase 2 state machine + ledger | U01 | packages/core/src/payment, packages/core/src/ledger |
+| U03 | Connector interface + simulator + mocked HttpClient test kit | U01 | packages/connectors/src/{Connector,simulator,testkit}* |
+| U04 | Phase 4 routing engine | U01 | packages/core/src/routing |
+| U05 | api-spec HttpApi definition + OpenAPI | U01 | packages/api-spec |
+| U06a–e | Adapters: stripe, adyen, checkout, paystack, flutterwave (one unit each) | U03 | packages/connectors/src/<name>/ only |
+| U07 | sdk typed client | U05 | packages/sdk |
+| U08 | API worker: D1, auth, idempotency, PaymentDO, RouterStatsDO, edge errors, e2e tests | U02 U03 U04 U05 | apps/api |
+| U09 | Vault + tokens endpoint | U08 | apps/api/src/vault |
+| U10 | Webhooks in/out + queues + DLQ + replay | U08 | apps/api/src/webhooks |
+| U11 | Workflows: delayed capture, auto-void, refund sync | U08 | apps/api/src/workflows |
+| U12 | Analytics Engine + overview endpoint + R2 archive | U08 | apps/api/src/analytics |
+| U13 | Dashboard (Effect UI) | U07 U08 | apps/dashboard |
+| U14 | Hosted checkout (Effect UI) | U07 U09 | apps/checkout |
+| U15 | Seed + README + deploy prep | U10 U11 U12 U13 U14 | scripts/seed*, README.md |
+
+Shared-file rule: `apps/api/src/main.ts` / `wrangler.jsonc` / `package.json`
+wiring for U09–U12 is touched by several units. Each unit adds its wiring in a
+small final commit; the coordinator lands them one at a time and a conflict
+becomes a fix unit.
