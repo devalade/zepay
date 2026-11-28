@@ -10,44 +10,60 @@ import { toMoney } from "./money.ts"
  * sentence, e.g. `Insufficient Funds`). Both are folded to a bare alphanumeric
  * key so one table serves the two, and a provider wording nobody anticipated
  * still lands on `generic_decline` instead of escaping as `unknown`.
+ *
+ * The table is the whole contract: a row here is one behavior, one test.
  */
-const exactRows: ReadonlyArray<readonly [string, DeclineCode]> = [
-  ["declined", "generic_decline"],
-  ["decline", "generic_decline"],
-  ["invalidtransaction", "generic_decline"],
-  ["invalidamount", "generic_decline"],
-  ["refertocardissuer", "generic_decline"],
-  ["refertocardissuerspecial", "generic_decline"],
-  ["pickupcard", "generic_decline"],
-  ["insufficientfunds", "insufficient_funds"],
-  ["notsufficientfunds", "insufficient_funds"],
-  ["invalidcard", "card_not_supported"],
-  ["invalidcardnumber", "card_not_supported"],
-  ["cardnotsupported", "card_not_supported"],
-  ["expiredcard", "expired_card"],
-  ["invalidcvc", "incorrect_cvc"],
-  ["incorrectcvc", "incorrect_cvc"],
-  ["invalidcvv", "incorrect_cvc"],
-  ["incorrectcvv", "incorrect_cvc"],
-  ["donothonor", "do_not_honor"],
-  ["donothonour", "do_not_honor"],
-  ["restrictedcard", "do_not_honor"],
-  ["notpermitted", "do_not_honor"],
-  ["transactionnotpermitted", "do_not_honor"],
-  ["transactionlimitexceeded", "limit_exceeded"],
-  ["exceedswithdrawalamountlimit", "limit_exceeded"],
-  ["limitexceeded", "limit_exceeded"],
-  ["currencynotsupported", "currency_not_supported"],
-  ["authenticationrequired", "authentication_required"],
-  ["3dsauthenticationrequired", "authentication_required"],
-  ["lostcard", "lost_or_stolen"],
-  ["stolencard", "lost_or_stolen"],
-  ["fraudulent", "fraud_suspected"],
-  ["timeout", "processing_error"],
-  ["processingerror", "processing_error"],
-  ["systemerror", "processing_error"],
-  ["issuerunavailable", "processing_error"]
+export interface PaystackDeclineRow {
+  /** The string Paystack sends for this outcome: a `gateway_response_code`, or the `gateway_response` sentence that folds to the same key. */
+  readonly rawCode: string
+  readonly declineCode: DeclineCode
+}
+
+export const paystackDeclineRows: ReadonlyArray<PaystackDeclineRow> = [
+  { rawCode: "declined", declineCode: "generic_decline" },
+  { rawCode: "decline", declineCode: "generic_decline" },
+  { rawCode: "invalid_transaction", declineCode: "generic_decline" },
+  { rawCode: "invalid_amount", declineCode: "generic_decline" },
+  { rawCode: "refer_to_card_issuer", declineCode: "generic_decline" },
+  { rawCode: "refer_to_card_issuer_special", declineCode: "generic_decline" },
+  { rawCode: "pickup_card", declineCode: "generic_decline" },
+  { rawCode: "insufficient_funds", declineCode: "insufficient_funds" },
+  { rawCode: "not_sufficient_funds", declineCode: "insufficient_funds" },
+  { rawCode: "invalid_card", declineCode: "card_not_supported" },
+  { rawCode: "invalid_card_number", declineCode: "card_not_supported" },
+  { rawCode: "card_not_supported", declineCode: "card_not_supported" },
+  { rawCode: "expired_card", declineCode: "expired_card" },
+  { rawCode: "invalid_cvc", declineCode: "incorrect_cvc" },
+  { rawCode: "incorrect_cvc", declineCode: "incorrect_cvc" },
+  { rawCode: "invalid_cvv", declineCode: "incorrect_cvc" },
+  { rawCode: "incorrect_cvv", declineCode: "incorrect_cvc" },
+  { rawCode: "do_not_honor", declineCode: "do_not_honor" },
+  { rawCode: "do_not_honour", declineCode: "do_not_honor" },
+  { rawCode: "restricted_card", declineCode: "do_not_honor" },
+  { rawCode: "not_permitted", declineCode: "do_not_honor" },
+  { rawCode: "transaction_not_permitted", declineCode: "do_not_honor" },
+  { rawCode: "transaction_limit_exceeded", declineCode: "limit_exceeded" },
+  { rawCode: "exceeds_withdrawal_amount_limit", declineCode: "limit_exceeded" },
+  { rawCode: "limit_exceeded", declineCode: "limit_exceeded" },
+  { rawCode: "daily_limit_exceeded", declineCode: "limit_exceeded" },
+  { rawCode: "withdrawal_frequency_exceeded", declineCode: "limit_exceeded" },
+  { rawCode: "currency_not_supported", declineCode: "currency_not_supported" },
+  { rawCode: "authentication_required", declineCode: "authentication_required" },
+  { rawCode: "3ds_authentication_required", declineCode: "authentication_required" },
+  { rawCode: "lost_card", declineCode: "lost_or_stolen" },
+  { rawCode: "stolen_card", declineCode: "lost_or_stolen" },
+  { rawCode: "fraudulent", declineCode: "fraud_suspected" },
+  { rawCode: "timeout", declineCode: "processing_error" },
+  { rawCode: "processing_error", declineCode: "processing_error" },
+  { rawCode: "system_error", declineCode: "processing_error" },
+  { rawCode: "issuer_unavailable", declineCode: "processing_error" }
 ]
+
+const keyOf = (raw: string): string => raw.toLowerCase().replaceAll(/[^a-z0-9]/g, "")
+
+const exactRows: ReadonlyArray<readonly [string, DeclineCode]> = paystackDeclineRows.map(
+  (row): readonly [string, DeclineCode] => [keyOf(row.rawCode), row.declineCode]
+)
 
 const fragmentRows: ReadonlyArray<readonly [string, DeclineCode]> = [
   ["fraud", "fraud_suspected"],
@@ -56,8 +72,6 @@ const fragmentRows: ReadonlyArray<readonly [string, DeclineCode]> = [
   ["insufficientfund", "insufficient_funds"],
   ["donothon", "do_not_honor"]
 ]
-
-const keyOf = (raw: string): string => raw.toLowerCase().replaceAll(/[^a-z0-9]/g, "")
 
 const defaultDeclineCode: DeclineCode = "generic_decline"
 

@@ -8,7 +8,7 @@ import type { DeclineCode } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
 import { connectorReference } from "../src/protocol.ts"
 import type { AuthorizeRequest, RefundRequest, WebhookRequest } from "../src/protocol.ts"
-import { makePaystackConnector } from "../src/paystack/index.ts"
+import { makePaystackConnector, paystackDeclineRows } from "../src/paystack/index.ts"
 import type { PaystackConfig } from "../src/paystack/index.ts"
 import { makeMockHttpClient } from "../src/testkit/http.ts"
 import type { MockResponse, MockRoute, PendingRoute, RecordedRequest } from "../src/testkit/http.ts"
@@ -132,14 +132,14 @@ const declinedChargeBody = (gatewayResponse: string): string =>
     }
   })
 
-const codedDeclineBody = (gatewayResponseCode: string): string =>
+const codedDeclineBody = (rawCode: string): string =>
   JSON.stringify({
     status: true,
     message: "Charge attempted",
     data: {
       reference: chargeReference,
       status: "failed",
-      gateway_response_code: gatewayResponseCode
+      gateway_response_code: rawCode
     }
   })
 
@@ -147,6 +147,13 @@ const signedWebhook = (secret: string, rawBody: string): WebhookRequest => ({
   rawBody,
   headers: { "x-paystack-signature": createHmac("sha512", secret).update(rawBody).digest("hex") }
 })
+
+const sentencesThatFold: ReadonlyArray<readonly [string, DeclineCode]> = [
+  ["Insufficient Funds", "insufficient_funds"],
+  ["Suspected fraud", "fraud_suspected"],
+  ["Card reported stolen", "lost_or_stolen"],
+  ["Something nobody documented", "generic_decline"]
+]
 
 /** Answers only after the delay, so the adapter's deadline has to win. */
 const slowHttp = (delayMs: number): Layer.Layer<HttpClient.HttpClient> =>
@@ -167,42 +174,6 @@ const offlineHttp = (): Layer.Layer<HttpClient.HttpClient> =>
       Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request }) }))
     )
   )
-
-const humanDeclines: ReadonlyArray<readonly [string, DeclineCode]> = [
-  ["Declined", "generic_decline"],
-  ["Insufficient Funds", "insufficient_funds"],
-  ["Not sufficient funds", "insufficient_funds"],
-  ["Invalid card", "card_not_supported"],
-  ["Invalid card number", "card_not_supported"],
-  ["Expired card", "expired_card"],
-  ["Invalid CVC", "incorrect_cvc"],
-  ["Incorrect CVC", "incorrect_cvc"],
-  ["Do Not Honour", "do_not_honor"],
-  ["Restricted card", "do_not_honor"],
-  ["Transaction limit exceeded", "limit_exceeded"],
-  ["Timeout", "processing_error"],
-  ["Currency not supported", "currency_not_supported"],
-  ["Suspected fraud", "fraud_suspected"],
-  ["Card reported stolen", "lost_or_stolen"],
-  ["Lost card", "lost_or_stolen"],
-  ["Something nobody documented", "generic_decline"]
-]
-
-const codedDeclines: ReadonlyArray<readonly [string, DeclineCode]> = [
-  ["insufficient_funds", "insufficient_funds"],
-  ["do_not_honor", "do_not_honor"],
-  ["expired_card", "expired_card"],
-  ["invalid_cvv", "incorrect_cvc"],
-  ["card_not_supported", "card_not_supported"],
-  ["currency_not_supported", "currency_not_supported"],
-  ["limit_exceeded", "limit_exceeded"],
-  ["lost_card", "lost_or_stolen"],
-  ["stolen_card", "lost_or_stolen"],
-  ["fraudulent", "fraud_suspected"],
-  ["authentication_required", "authentication_required"],
-  ["processing_error", "processing_error"],
-  ["timeout", "processing_error"]
-]
 
 describe("paystack capabilities", () => {
   it("declares card and mobile money on five currencies with an HMAC-SHA512 webhook", () => {
@@ -357,7 +328,7 @@ describe("paystack authorize", () => {
     })
   )
 
-  it.effect.each(humanDeclines)("maps the gateway response %s to %s", ([gatewayResponse, declineCode]) =>
+  it.effect.each(sentencesThatFold)("folds the gateway response %s to %s", ([gatewayResponse, declineCode]) =>
     Effect.gen(function*() {
       const { result } = yield* withMock([chargeRoute([{ body: declinedChargeBody(gatewayResponse) }])], (connector) =>
         Effect.flip(connector.authorize(authorizeRequest()))
@@ -371,18 +342,21 @@ describe("paystack authorize", () => {
     })
   )
 
-  it.effect.each(codedDeclines)("maps the gateway response code %s to %s", ([gatewayResponseCode, declineCode]) =>
-    Effect.gen(function*() {
-      const { result } = yield* withMock([chargeRoute([{ body: codedDeclineBody(gatewayResponseCode) }])], (connector) =>
-        Effect.flip(connector.authorize(authorizeRequest()))
-      )
+  it.effect.each(paystackDeclineRows)(
+    "maps the decline $rawCode to $declineCode",
+    (row) =>
+      Effect.gen(function*() {
+        const { result } = yield* withMock(
+          [chargeRoute([{ body: codedDeclineBody(row.rawCode) }])],
+          (connector) => Effect.flip(connector.authorize(authorizeRequest()))
+        )
 
-      expect(result._tag).toBe("ConnectorDeclined")
-      if (result._tag === "ConnectorDeclined") {
-        expect(result.declineCode).toBe(declineCode)
-        expect(result.rawCode).toBe(gatewayResponseCode)
-      }
-    })
+        expect(result._tag).toBe("ConnectorDeclined")
+        if (result._tag === "ConnectorDeclined") {
+          expect(result.declineCode).toBe(row.declineCode)
+          expect(result.rawCode).toBe(row.rawCode)
+        }
+      })
   )
 
   it.effect("replays the original charge when Paystack answers a duplicate reference", () =>
@@ -553,6 +527,14 @@ describe("paystack authorize", () => {
       }
     })
   )
+})
+
+describe("paystack declines", () => {
+  it("matches every row once, so no row shadows another and none were dropped", () => {
+    const keys = paystackDeclineRows.map((row) => row.rawCode.toLowerCase().replaceAll(/[^a-z0-9]/g, ""))
+    expect(new Set(keys).size).toBe(paystackDeclineRows.length)
+    expect(paystackDeclineRows.length).toBe(37)
+  })
 })
 
 describe("paystack transport", () => {

@@ -380,4 +380,6 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
 export const makePaystackLayer = (config: PaystackConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makePaystackConnector(config))
 
-export { PaystackConfig, paystackBaseUrl } from "./config.ts"
+export { PaystackConfig, paystackBaseUrl, paystackDefaults } from "./config.ts"
+export { declineCodeOf, paystackDeclineRows } from "./codes.ts"
+export type { PaystackDeclineRow } from "./codes.ts"
