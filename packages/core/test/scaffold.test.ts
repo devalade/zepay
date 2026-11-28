@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest"
-import * as core from "@zepay/core"
+import { expect, it } from "vitest"
 
-describe("@zepay/core", () => {
-  it("resolves through the package exports map", () => {
-    expect(core).toBeTypeOf("object")
-  })
+it("resolves the package entry point through its workspace name", async () => {
+  const entry = await import("@zepay/core")
+
+  expect(entry).toBeTypeOf("object")
 })

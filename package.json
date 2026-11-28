@@ -15,7 +15,10 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.2.0",
     "@types/node": "^24.10.1",
+    "oxlint": "^1.95.0",
+    "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
   }

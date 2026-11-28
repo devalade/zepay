@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest"
-import * as sdk from "@zepay/sdk"
+import { expect, it } from "vitest"
 
-describe("@zepay/sdk", () => {
-  it("resolves through the package exports map", () => {
-    expect(sdk).toBeTypeOf("object")
-  })
+it("resolves the package entry point through its workspace name", async () => {
+  const entry = await import("@zepay/sdk")
+
+  expect(entry).toBeTypeOf("object")
 })

@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest"
-import * as domain from "@zepay/domain"
+import { expect, it } from "vitest"
 
-describe("@zepay/domain", () => {
-  it("resolves through the package exports map", () => {
-    expect(domain).toBeTypeOf("object")
-  })
+it("resolves the package entry point through its workspace name", async () => {
+  const entry = await import("@zepay/domain")
+
+  expect(entry).toBeTypeOf("object")
 })

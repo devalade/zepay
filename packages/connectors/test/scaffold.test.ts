@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest"
-import * as connectors from "@zepay/connectors"
+import { expect, it } from "vitest"
 
-describe("@zepay/connectors", () => {
-  it("resolves through the package exports map", () => {
-    expect(connectors).toBeTypeOf("object")
-  })
+it("resolves the package entry point through its workspace name", async () => {
+  const entry = await import("@zepay/connectors")
+
+  expect(entry).toBeTypeOf("object")
 })
