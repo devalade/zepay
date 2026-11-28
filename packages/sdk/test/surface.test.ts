@@ -1,0 +1,71 @@
+import { expect, it } from "@effect/vitest"
+import { ZepayApi } from "@zepay/api-spec"
+import type { DomainErrorTag } from "@zepay/domain"
+import type { ApiErrorTag, ZepayClient } from "../src/index.ts"
+import type { DefinitionClient } from "./support.ts"
+
+type Methods<Group extends keyof DefinitionClient> = keyof DefinitionClient[Group]
+
+type Missing<Group extends keyof DefinitionClient> = Exclude<Methods<Group>, keyof ZepayClient[Group]>
+
+type Extra<Group extends keyof DefinitionClient> = Exclude<keyof ZepayClient[Group], Methods<Group>>
+
+type SameMethods<Group extends keyof DefinitionClient> = [Missing<Group>, Extra<Group>] extends [never, never] ? true
+  : false
+
+type Parity = { readonly [Group in keyof DefinitionClient]: SameMethods<Group> }
+
+// Compile-time only: an endpoint or group added to or removed from the definition stops this
+// literal from satisfying `Parity`, and a tag missing from the client error union stops it from
+// being assignable to the domain tags.
+const parity = {
+  system: true,
+  payments: true,
+  refunds: true,
+  tokens: true,
+  connectorAccounts: true,
+  routing: true,
+  webhooks: true,
+  errors: true,
+  analytics: true,
+  pspWebhooks: true
+} satisfies Parity
+
+const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
+  "ConnectorDeclined",
+  "ConnectorTimeout",
+  "ConnectorUnavailable",
+  "ConnectorRateLimited",
+  "ConnectorAuthFailed",
+  "ConnectorInvalidRequest",
+  "ConnectorUnexpectedResponse",
+  "InvalidTransition",
+  "IdempotencyConflict",
+  "AmountExceedsCapturable",
+  "PaymentNotFound",
+  "NoEligibleConnector",
+  "AllConnectorsFailed",
+  "VaultTokenInvalid",
+  "MerchantNotFound",
+  "Unauthorized",
+  "Forbidden",
+  "ValidationFailed",
+  "RateLimited",
+  "InternalError"
+] satisfies ReadonlyArray<ApiErrorTag>
+
+type SameTags<Left extends string, Right extends string> = [Left] extends [Right]
+  ? ([Right] extends [Left] ? true : false)
+  : false
+
+// Compile-time only: true only while the client error union and the domain tags are the same set.
+const tagsMatch: SameTags<ApiErrorTag, DomainErrorTag | "InternalError"> = true
+
+it("covers every group of the definition", () => {
+  expect(Object.keys(parity).sort()).toEqual(Object.keys(ZepayApi.groups).sort())
+})
+
+it("covers every error tag the API can return", () => {
+  expect(tagsMatch).toBe(true)
+  expect(coveredTags).toHaveLength(20)
+})

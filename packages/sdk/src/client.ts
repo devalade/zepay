@@ -1,0 +1,234 @@
+import { Context, Effect, Layer, Option, Schema } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import type { HttpClientError, HttpClientResponse } from "effect/http"
+import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
+import { IdempotencyKey, MerchantAuth, PublishableKeyAuth, ZepayApi } from "@zepay/api-spec"
+import type {
+  AnalyticsOverview,
+  AnalyticsOverviewQuery,
+  ConnectorAccount,
+  ConnectorAccountCreateRequest,
+  ConnectorAccountPage,
+  ConnectorAccountTestResult,
+  ConnectorAccountUpdateRequest,
+  ConnectorName,
+  CursorQuery,
+  ErrorTaxonomyResponse,
+  HealthResponse,
+  PaymentCancelRequest,
+  PaymentCaptureRequest,
+  PaymentCreateRequest,
+  PaymentEventPage,
+  PaymentListQuery,
+  PaymentPage,
+  PspWebhookAcknowledgement,
+  RefundCreateRequest,
+  RoutingConfig,
+  RoutingSimulation,
+  RoutingSimulationRequest,
+  TokenCreateRequest,
+  TokenCreateResponse,
+  WebhookDelivery,
+  WebhookEndpointCreateRequest,
+  WebhookEndpointCreated,
+  WebhookEndpointPage
+} from "@zepay/api-spec"
+import type { ConnectorAccountId, PaymentId, PaymentIntent, Refund, RefundId } from "@zepay/domain"
+import { toZepayFailure } from "./errors.ts"
+import type { ZepayFailure } from "./errors.ts"
+
+type ConnectorAccountPageBody = typeof ConnectorAccountPage.Type
+
+type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
+
+export interface ZepayClientOptions {
+  readonly baseUrl: string | URL
+  readonly apiKey: string
+  readonly idempotencyKey?: () => IdempotencyKey
+  readonly httpClient?: HttpClient.HttpClient
+}
+
+export interface ZepayClient {
+  readonly system: {
+    readonly health: () => Effect.Effect<HealthResponse, ZepayFailure>
+  }
+  readonly payments: {
+    readonly create: (
+      payment: PaymentCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<PaymentIntent, ZepayFailure>
+    readonly get: (id: PaymentId) => Effect.Effect<PaymentIntent, ZepayFailure>
+    readonly list: (query?: PaymentListQuery) => Effect.Effect<PaymentPage, ZepayFailure>
+    readonly confirm: (id: PaymentId, idempotencyKey?: string) => Effect.Effect<PaymentIntent, ZepayFailure>
+    readonly capture: (
+      id: PaymentId,
+      capture?: PaymentCaptureRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<PaymentIntent, ZepayFailure>
+    readonly cancel: (
+      id: PaymentId,
+      cancel?: PaymentCancelRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<PaymentIntent, ZepayFailure>
+  }
+  readonly refunds: {
+    readonly create: (refund: RefundCreateRequest, idempotencyKey?: string) => Effect.Effect<Refund, ZepayFailure>
+    readonly get: (id: RefundId) => Effect.Effect<Refund, ZepayFailure>
+  }
+  readonly tokens: {
+    readonly create: (
+      token: TokenCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<TokenCreateResponse, ZepayFailure>
+  }
+  readonly connectorAccounts: {
+    readonly list: () => Effect.Effect<ConnectorAccountPageBody, ZepayFailure>
+    readonly create: (
+      account: ConnectorAccountCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<ConnectorAccount, ZepayFailure>
+    readonly update: (
+      id: ConnectorAccountId,
+      account: ConnectorAccountUpdateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<ConnectorAccount, ZepayFailure>
+    readonly test: (
+      id: ConnectorAccountId,
+      idempotencyKey?: string
+    ) => Effect.Effect<ConnectorAccountTestResult, ZepayFailure>
+  }
+  readonly routing: {
+    readonly get: () => Effect.Effect<RoutingConfig, ZepayFailure>
+    readonly put: (config: RoutingConfig, idempotencyKey?: string) => Effect.Effect<RoutingConfig, ZepayFailure>
+    readonly simulate: (
+      request: RoutingSimulationRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<RoutingSimulation, ZepayFailure>
+  }
+  readonly webhooks: {
+    readonly listEndpoints: (query?: CursorQuery) => Effect.Effect<WebhookEndpointPageBody, ZepayFailure>
+    readonly createEndpoint: (
+      endpoint: WebhookEndpointCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<WebhookEndpointCreated, ZepayFailure>
+    readonly listEvents: (query?: CursorQuery) => Effect.Effect<PaymentEventPage, ZepayFailure>
+    readonly replayDelivery: (id: string, idempotencyKey?: string) => Effect.Effect<WebhookDelivery, ZepayFailure>
+  }
+  readonly errors: {
+    readonly taxonomy: () => Effect.Effect<ErrorTaxonomyResponse, ZepayFailure>
+  }
+  readonly analytics: {
+    readonly overview: (query?: AnalyticsOverviewQuery) => Effect.Effect<AnalyticsOverview, ZepayFailure>
+  }
+  readonly pspWebhooks: {
+    readonly receive: (
+      connector: ConnectorName,
+      connectorAccountId: ConnectorAccountId,
+      body: string
+    ) => Effect.Effect<PspWebhookAcknowledgement, ZepayFailure>
+  }
+}
+
+export const newIdempotencyKey = (): IdempotencyKey => Schema.decodeSync(IdempotencyKey)(crypto.randomUUID())
+
+const decodedKey = Schema.decodeUnknownOption(IdempotencyKey)
+
+const idempotencyHeaders = (candidate: string | undefined, generate: () => IdempotencyKey) => ({
+  "Idempotency-Key": Option.getOrElse(Option.flatMap(Option.fromUndefinedOr(candidate), decodedKey), generate)
+})
+
+interface BearerMiddlewareOptions {
+  readonly request: HttpClientRequest.HttpClientRequest
+  readonly next: (
+    request: HttpClientRequest.HttpClientRequest
+  ) => Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>
+}
+
+const bearer = (apiKey: string) => (options: BearerMiddlewareOptions) =>
+  options.next(HttpClientRequest.setHeader(options.request, "authorization", `Bearer ${apiKey}`))
+
+const transport = (client: HttpClient.HttpClient | undefined): Layer.Layer<HttpClient.HttpClient> =>
+  client === undefined ? FetchHttpClient.layer : Layer.succeed(HttpClient.HttpClient)(client)
+
+// `@zepay/api-spec` declares `error: ReadonlyArray<Schema.Top>`, so the generated client inherits
+// `unknown` as its error and requirement channel. No schema in the definition needs a service.
+const satisfiedRequirements = Context.makeUnsafe<unknown>(new Map())
+
+const call = <A, E>(effect: Effect.Effect<A, E, unknown>): Effect.Effect<A, ZepayFailure> =>
+  effect.pipe(Effect.mapError(toZepayFailure), Effect.provideContext(satisfiedRequirements))
+
+export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
+  options: ZepayClientOptions
+): Effect.fn.Return<ZepayClient> {
+  const generateKey = options.idempotencyKey ?? newIdempotencyKey
+  const keyOf = (candidate: string | undefined) => idempotencyHeaders(candidate, generateKey)
+
+  const client = yield* HttpApiClient.make(ZepayApi, { baseUrl: options.baseUrl }).pipe(
+    // One key fills both schemes. Each endpoint accepts one kind of key, so a publishable key
+    // sent to a merchant route comes back as the typed `Unauthorized` error.
+    Effect.provide(
+      Layer.mergeAll(
+        HttpApiMiddleware.layerClient(MerchantAuth, bearer(options.apiKey)),
+        HttpApiMiddleware.layerClient(PublishableKeyAuth, bearer(options.apiKey))
+      )
+    ),
+    Effect.provide(transport(options.httpClient))
+  )
+
+  return {
+    system: {
+      health: () => call(client.system.health())
+    },
+    payments: {
+      create: (payment, idempotencyKey) =>
+        call(client.payments.create({ payload: payment, headers: keyOf(idempotencyKey) })),
+      get: (id) => call(client.payments.get({ params: { id } })),
+      list: (query) => call(client.payments.list({ query: query ?? {} })),
+      confirm: (id, idempotencyKey) => call(client.payments.confirm({ params: { id }, headers: keyOf(idempotencyKey) })),
+      capture: (id, capture, idempotencyKey) =>
+        call(client.payments.capture({ params: { id }, payload: capture ?? {}, headers: keyOf(idempotencyKey) })),
+      cancel: (id, cancel, idempotencyKey) =>
+        call(client.payments.cancel({ params: { id }, payload: cancel ?? {}, headers: keyOf(idempotencyKey) }))
+    },
+    refunds: {
+      create: (refund, idempotencyKey) => call(client.refunds.create({ payload: refund, headers: keyOf(idempotencyKey) })),
+      get: (id) => call(client.refunds.get({ params: { id } }))
+    },
+    tokens: {
+      create: (token, idempotencyKey) => call(client.tokens.create({ payload: token, headers: keyOf(idempotencyKey) }))
+    },
+    connectorAccounts: {
+      list: () => call(client.connectorAccounts.list()),
+      create: (account, idempotencyKey) =>
+        call(client.connectorAccounts.create({ payload: account, headers: keyOf(idempotencyKey) })),
+      update: (id, account, idempotencyKey) =>
+        call(client.connectorAccounts.update({ params: { id }, payload: account, headers: keyOf(idempotencyKey) })),
+      test: (id, idempotencyKey) =>
+        call(client.connectorAccounts.test({ params: { id }, headers: keyOf(idempotencyKey) }))
+    },
+    routing: {
+      get: () => call(client.routing.get()),
+      put: (config, idempotencyKey) => call(client.routing.put({ payload: config, headers: keyOf(idempotencyKey) })),
+      simulate: (request, idempotencyKey) =>
+        call(client.routing.simulate({ payload: request, headers: keyOf(idempotencyKey) }))
+    },
+    webhooks: {
+      listEndpoints: (query) => call(client.webhooks.listEndpoints({ query: query ?? {} })),
+      createEndpoint: (endpoint, idempotencyKey) =>
+        call(client.webhooks.createEndpoint({ payload: endpoint, headers: keyOf(idempotencyKey) })),
+      listEvents: (query) => call(client.webhooks.listEvents({ query: query ?? {} })),
+      replayDelivery: (id, idempotencyKey) =>
+        call(client.webhooks.replayDelivery({ params: { id }, headers: keyOf(idempotencyKey) }))
+    },
+    errors: {
+      taxonomy: () => call(client.errors.taxonomy())
+    },
+    analytics: {
+      overview: (query) => call(client.analytics.overview({ query: query ?? {} }))
+    },
+    pspWebhooks: {
+      receive: (connector, connectorAccountId, body) =>
+        call(client.pspWebhooks.receive({ params: { connector, connectorAccountId }, payload: body }))
+    }
+  }
+})

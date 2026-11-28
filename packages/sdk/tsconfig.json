@@ -4,10 +4,12 @@
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
-    "tsBuildInfoFile": "dist/.tsbuildinfo"
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    "lib": ["ES2024", "DOM"]
   },
   "include": [
     "src",
     "test"
-  ]
+  ],
+  "references": [{ "path": "../api-spec" }, { "path": "../domain" }]
 }
