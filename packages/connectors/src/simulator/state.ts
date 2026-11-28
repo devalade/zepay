@@ -1,0 +1,43 @@
+import { Option } from "effect"
+import type { Money, NextAction } from "@zepay/domain"
+import type { ConnectorSyncStatus } from "../protocol.ts"
+
+export interface PendingAction {
+  readonly nextAction: NextAction
+  readonly idempotencyKey: string
+}
+
+export interface SimulatedPayment {
+  readonly authorized: Money
+  readonly captured: Money
+  readonly refunded: Money
+  readonly pendingAction: Option.Option<PendingAction>
+  readonly canceled: boolean
+}
+
+export const statusOf = (payment: SimulatedPayment): ConnectorSyncStatus => {
+  if (payment.canceled) {
+    return { _tag: "canceled", rawStatus: "canceled" }
+  }
+  if (Option.isSome(payment.pendingAction)) {
+    return {
+      _tag: "requires_action",
+      nextAction: payment.pendingAction.value.nextAction,
+      rawStatus: "requires_action"
+    }
+  }
+  const authorized = payment.authorized.amount
+  const captured = payment.captured.amount
+  if (captured > 0n && captured < authorized) {
+    return {
+      _tag: "partially_captured",
+      authorizedAmount: payment.authorized,
+      capturedAmount: payment.captured,
+      rawStatus: "partially_captured"
+    }
+  }
+  if (captured >= authorized) {
+    return { _tag: "captured", amount: payment.captured, rawStatus: "captured" }
+  }
+  return { _tag: "authorized", amount: payment.authorized, rawStatus: "authorized" }
+}

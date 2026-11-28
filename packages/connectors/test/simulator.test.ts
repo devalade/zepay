@@ -1,0 +1,375 @@
+import { it, expect } from "@effect/vitest"
+import { Clock, DateTime, Effect, Random, Schema } from "effect"
+import type { ConnectorDeclined, ConnectorError } from "@zepay/domain"
+import { Connector } from "../src/Connector.ts"
+import { connectorReference, WebhookEvent } from "../src/protocol.ts"
+import type { WebhookRequest } from "../src/protocol.ts"
+import {
+  makeSimulatorLayer,
+  signSimulatorWebhook,
+  simulatorDefaults,
+  simulatorWebhookRequest
+} from "../src/simulator/index.ts"
+import type { SimulatorConfig } from "../src/simulator/index.ts"
+import {
+  authorizeRequest,
+  card,
+  connectorAccountId,
+  ngn,
+  paymentId,
+  plainToken,
+  recordingClock,
+  refundId,
+  threeDsToken,
+  timestamp,
+  withConnector
+} from "./support.ts"
+
+const config = (overrides: Partial<SimulatorConfig>): SimulatorConfig => ({ ...simulatorDefaults, ...overrides })
+
+const declineOf = (error: ConnectorError): ConnectorDeclined | null =>
+  error._tag === "ConnectorDeclined" ? error : null
+
+it.effect.each([
+  { amount: 10_002n, label: "10002" },
+  { amount: 1_000_002n, label: "1000002" },
+  { amount: 2n, label: "2" }
+])("declines $label minor units with insufficient_funds", ({ amount }) =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) => connector.authorize(authorizeRequest({ amount: ngn(amount) })))
+    )
+    const declined = declineOf(error)
+    expect(declined?.declineCode).toBe("insufficient_funds")
+    expect(declined?.rawCode).toBe("insufficient_funds")
+    expect(declined?.rawMessage.length).toBeGreaterThan(0)
+  })
+)
+
+it.effect.each([{ amount: 10_500n }, { amount: 500n }])("fails $amount with unavailable 503", ({ amount }) =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) => connector.authorize(authorizeRequest({ amount: ngn(amount) })))
+    )
+    expect(error._tag).toBe("ConnectorUnavailable")
+    if (error._tag === "ConnectorUnavailable") {
+      expect(error.status).toBe(503)
+    }
+  })
+)
+
+it.effect.each([{ amount: 10_408n }, { amount: 408n }])("times out on $amount", ({ amount }) =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) => connector.authorize(authorizeRequest({ amount: ngn(amount) })))
+    )
+    expect(error._tag).toBe("ConnectorTimeout")
+  })
+)
+
+it.effect.each([{ amount: 2000n }, { amount: 1234n }, { amount: 0n }])("authorizes $amount", ({ amount }) =>
+  Effect.gen(function*() {
+    const result = yield* withConnector(config({}), (connector) =>
+      connector.authorize(authorizeRequest({ amount: ngn(amount) }))
+    )
+    expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.amount.amount).toBe(amount)
+      expect(result.reference).toBe(connectorReference(`sim_${paymentId}`))
+    }
+  })
+)
+
+it.effect("asks for the 3DS redirect, replays it for the same key, then completes on a new key", () =>
+  Effect.gen(function*() {
+    const request = authorizeRequest({ paymentMethod: card(threeDsToken), idempotencyKey: "3ds-1" })
+    const results = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const first = yield* connector.authorize(request)
+        const replay = yield* connector.authorize(request)
+        const followUp = yield* connector.authorize({ ...request, idempotencyKey: "3ds-follow-up" })
+        return { first, replay, followUp } as const
+      })
+    )
+    expect(results.first._tag).toBe("requires_action")
+    if (results.first._tag === "requires_action") {
+      expect(results.first.nextAction._tag).toBe("redirect_to_url")
+    }
+    expect(results.replay._tag).toBe("requires_action")
+    expect(results.followUp._tag).toBe("authorized")
+  })
+)
+
+it.effect("reports a sync status that follows captures and refunds", () =>
+  Effect.gen(function*() {
+    const state = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+        const before = yield* connector.sync({ reference: authorized.reference })
+        yield* connector.capture({
+          paymentId,
+          reference: authorized.reference,
+          amount: ngn(400n),
+          idempotencyKey: "capture-1"
+        })
+        const partial = yield* connector.sync({ reference: authorized.reference })
+        const capture = yield* connector.capture({
+          paymentId,
+          reference: authorized.reference,
+          amount: ngn(600n),
+          idempotencyKey: "capture-2"
+        })
+        const captured = yield* connector.sync({ reference: authorized.reference })
+        const refund = yield* connector.refund({
+          paymentId,
+          refundId,
+          reference: authorized.reference,
+          amount: ngn(250n),
+          idempotencyKey: "refund-1"
+        })
+        return { before, partial, captured, capture, refund } as const
+      })
+    )
+    expect(state.before.status._tag).toBe("authorized")
+    expect(state.partial.status._tag).toBe("partially_captured")
+    expect(state.captured.status._tag).toBe("captured")
+    expect(state.capture._tag).toBe("captured")
+    expect(state.refund.refundReference).toBe(connectorReference(`sim_${refundId}`))
+  })
+)
+
+it.effect("rejects a capture above the authorized amount", () =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) =>
+        Effect.gen(function*() {
+          const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+          return yield* connector.capture({
+            paymentId,
+            reference: authorized.reference,
+            amount: ngn(1001n),
+            idempotencyKey: "capture-too-much"
+          })
+        })
+      )
+    )
+    expect(error._tag).toBe("ConnectorInvalidRequest")
+    if (error._tag === "ConnectorInvalidRequest") {
+      expect(error.field).toBe("amount")
+    }
+  })
+)
+
+it.effect("voids an authorization and refuses later captures", () =>
+  Effect.gen(function*() {
+    const state = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const authorized = yield* connector.authorize(authorizeRequest({ amount: ngn(1000n) }))
+        const voided = yield* connector.void({
+          paymentId,
+          reference: authorized.reference,
+          idempotencyKey: "void-1"
+        })
+        const synced = yield* connector.sync({ reference: authorized.reference })
+        const error = yield* Effect.flip(
+          connector.capture({
+            paymentId,
+            reference: authorized.reference,
+            amount: ngn(100n),
+            idempotencyKey: "capture-after-void"
+          })
+        )
+        return { voided, synced, error } as const
+      })
+    )
+    expect(state.voided._tag).toBe("voided")
+    expect(state.synced.status._tag).toBe("canceled")
+    expect(state.error._tag).toBe("ConnectorInvalidRequest")
+  })
+)
+
+it.effect("refuses an unknown reference", () =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({}), (connector) => connector.sync({ reference: connectorReference("missing") }))
+    )
+    expect(error._tag).toBe("ConnectorInvalidRequest")
+    if (error._tag === "ConnectorInvalidRequest") {
+      expect(error.field).toBe("reference")
+    }
+  })
+)
+
+it.effect("draws the same latency sequence from the same seed", () =>
+  Effect.gen(function*() {
+    const latency = config({ latency: { minMs: 5, maxMs: 50 } })
+    const first: Array<number> = []
+    const second: Array<number> = []
+    const run = (durations: Array<number>) =>
+      withConnector(latency, (connector) => connector.authorize(authorizeRequest({ idempotencyKey: "seed" }))).pipe(
+        Effect.provideService(Clock.Clock, recordingClock(durations, 0)),
+        Random.withSeed("zepay")
+      )
+    yield* run(first)
+    yield* run(second)
+    expect(first).toHaveLength(1)
+    expect(second).toEqual(first)
+    expect(first[0]).toBeGreaterThanOrEqual(5)
+    expect(first[0]).toBeLessThanOrEqual(50)
+  })
+)
+
+it.effect("fails with 503 inside an outage window", () =>
+  Effect.gen(function*() {
+    const window = { start: timestamp("2026-11-28T11:00:00.000Z"), end: timestamp("2026-11-28T13:00:00.000Z") }
+    const outage = config({ chaos: { failureRate: 0, outageWindows: [window] } })
+    const now = DateTime.toEpochMillis(timestamp("2026-11-28T12:00:00.000Z"))
+    const error = yield* Effect.flip(
+      withConnector(outage, (connector) => connector.authorize(authorizeRequest({}))).pipe(
+        Effect.provideService(Clock.Clock, recordingClock([], now))
+      )
+    )
+    expect(error._tag).toBe("ConnectorUnavailable")
+  })
+)
+
+it.effect("lets an outage window expire", () =>
+  Effect.gen(function*() {
+    const window = { start: timestamp("2026-11-28T11:00:00.000Z"), end: timestamp("2026-11-28T13:00:00.000Z") }
+    const outage = config({ chaos: { failureRate: 0, outageWindows: [window] } })
+    const now = DateTime.toEpochMillis(timestamp("2026-11-28T14:00:00.000Z"))
+    const result = yield* withConnector(outage, (connector) => connector.authorize(authorizeRequest({}))).pipe(
+      Effect.provideService(Clock.Clock, recordingClock([], now))
+    )
+    expect(result._tag).toBe("authorized")
+  })
+)
+
+it.effect("fails the share of calls set by failureRate", () =>
+  Effect.gen(function*() {
+    const chaos = config({ chaos: { failureRate: 1, outageWindows: [] } })
+    const error = yield* Effect.flip(
+      withConnector(chaos, (connector) => connector.authorize(authorizeRequest({}))).pipe(Random.withSeed("chaos"))
+    )
+    expect(error._tag).toBe("ConnectorUnavailable")
+  })
+)
+
+const paymentEvent: WebhookEvent = {
+  _tag: "payment",
+  eventId: "evt_sim_1",
+  occurredAt: timestamp("2026-11-28T12:00:00.000Z"),
+  rawType: "payment.updated",
+  reference: connectorReference(`sim_${paymentId}`),
+  status: { _tag: "captured", amount: ngn(1000n), rawStatus: "captured" }
+}
+
+const verify = (request: WebhookRequest) =>
+  withConnector(config({}), (connector) => connector.verifyWebhook(request))
+
+const parse = (request: WebhookRequest) => withConnector(config({}), (connector) => connector.parseWebhook(request))
+
+it.effect("accepts a signed webhook and parses it back", () =>
+  Effect.gen(function*() {
+    const signed = simulatorWebhookRequest(simulatorDefaults.webhookSecret, paymentEvent)
+    const verified = yield* verify(signed)
+    expect(verified).toBeUndefined()
+    const parsed = yield* parse(signed)
+    expect(Schema.encodeSync(WebhookEvent)(parsed)).toEqual(Schema.encodeSync(WebhookEvent)(paymentEvent))
+  })
+)
+
+it.effect.each([
+  {
+    label: "a tampered body",
+    request: () => {
+      const signed = simulatorWebhookRequest(simulatorDefaults.webhookSecret, paymentEvent)
+      return { ...signed, rawBody: `${signed.rawBody} ` }
+    }
+  },
+  {
+    label: "a missing signature",
+    request: () => ({ ...simulatorWebhookRequest(simulatorDefaults.webhookSecret, paymentEvent), headers: {} })
+  },
+  {
+    label: "a foreign secret",
+    request: () => {
+      const signed = simulatorWebhookRequest(simulatorDefaults.webhookSecret, paymentEvent)
+      return {
+        ...signed,
+        headers: { "x-simulator-signature": signSimulatorWebhook("other-secret", signed.rawBody) }
+      }
+    }
+  },
+  {
+    label: "a non-hex signature",
+    request: () => ({
+      ...simulatorWebhookRequest(simulatorDefaults.webhookSecret, paymentEvent),
+      headers: { "x-simulator-signature": "zz" }
+    })
+  }
+])("rejects $label", ({ request }) =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(verify(request()))
+    expect(error._tag).toBe("ConnectorAuthFailed")
+  })
+)
+
+it.effect("parses a refund webhook", () =>
+  Effect.gen(function*() {
+    const event: WebhookEvent = {
+      _tag: "refund",
+      eventId: "evt_sim_2",
+      occurredAt: timestamp("2026-11-28T12:00:00.000Z"),
+      rawType: "refund.updated",
+      reference: connectorReference("sim_ref_1"),
+      paymentReference: connectorReference(`sim_${paymentId}`),
+      status: "succeeded",
+      amount: ngn(250n)
+    }
+    const parsed = yield* parse(simulatorWebhookRequest(simulatorDefaults.webhookSecret, event))
+    expect(Schema.encodeSync(WebhookEvent)(parsed)).toEqual(Schema.encodeSync(WebhookEvent)(event))
+  })
+)
+
+it.effect("rejects a signed body that is not a webhook event", () =>
+  Effect.gen(function*() {
+    const body = "{}"
+    const request: WebhookRequest = {
+      rawBody: body,
+      headers: { "x-simulator-signature": signSimulatorWebhook(simulatorDefaults.webhookSecret, body) }
+    }
+    const error = yield* Effect.flip(parse(request))
+    expect(error._tag).toBe("ConnectorUnexpectedResponse")
+  })
+)
+
+it.effect("declares the capabilities routing reads", () =>
+  Effect.gen(function*() {
+    const capabilities = yield* withConnector(config({}), (connector) => Effect.succeed(connector.capabilities))
+    expect(capabilities.connector).toBe("simulator")
+    expect(capabilities.methods).toContain("card")
+    expect(capabilities.currencies).toContain("NGN")
+    expect(capabilities.countries).toContain("NG")
+    expect(capabilities.webhook).toBe("hmac_sha256")
+    expect(capabilities.partialCapture).toBe(true)
+  })
+)
+
+it.effect("builds a Connector service from config", () =>
+  Effect.gen(function*() {
+    const connector = yield* Connector
+    expect(connector.capabilities.partialCapture).toBe(true)
+    expect(connectorAccountId).toBeDefined()
+    expect(connector.capabilities.connector).toBe("simulator")
+  }).pipe(Effect.provide(makeSimulatorLayer(config({}))))
+)
+
+it.effect("keeps a card without 3ds on the success path", () =>
+  Effect.gen(function*() {
+    const result = yield* withConnector(config({}), (connector) =>
+      connector.authorize(authorizeRequest({ paymentMethod: card(plainToken) }))
+    )
+    expect(result._tag).toBe("authorized")
+  })
+)
