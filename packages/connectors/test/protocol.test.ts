@@ -1,11 +1,11 @@
 import { it, expect } from "@effect/vitest"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import type { Effect } from "effect"
 import type { HttpClient } from "effect/http"
 import { ConnectorDeclined, makeMoney, TokenId } from "@zepay/domain"
 import type { ConnectorError, PaymentMethod } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
-import { paymentMethodKinds, RefundSyncStatus, SyncResult } from "../src/protocol.ts"
+import { AuthorizeResult, connectorReference, paymentMethodKinds, RefundSyncStatus, SyncResult } from "../src/protocol.ts"
 import type { PaymentMethodKind } from "../src/protocol.ts"
 
 type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -104,6 +104,39 @@ it("round-trips a sync result through its JSON form", () => {
   if (decoded.status._tag === "partially_captured") {
     expect(decoded.status.capturedAmount.amount).toBe(400n)
   }
+})
+
+it("round-trips an authorization that reports its capture", () => {
+  const result: AuthorizeResult = {
+    _tag: "authorized",
+    reference: connectorReference("pi_fake"),
+    amount: makeMoney(1000n, "NGN"),
+    rawStatus: "succeeded",
+    captured: true
+  }
+  const encoded = Schema.encodeSync(AuthorizeResult)(result)
+  expect(encoded._tag).toBe("authorized")
+  if (encoded._tag === "authorized") {
+    expect(encoded.captured).toBe(true)
+    expect("pending" in encoded).toBe(false)
+  }
+  const decoded = Schema.decodeSync(AuthorizeResult)(encoded)
+  expect(decoded._tag).toBe("authorized")
+  if (decoded._tag === "authorized") {
+    expect(decoded.captured).toBe(true)
+    expect(decoded.amount.amount).toBe(1000n)
+  }
+})
+
+it("refuses a false captured flag", () => {
+  const decoded = Schema.decodeUnknownOption(AuthorizeResult)({
+    _tag: "authorized",
+    reference: "pi_fake",
+    amount: makeMoney(1000n, "NGN"),
+    rawStatus: "succeeded",
+    captured: false
+  })
+  expect(Option.isNone(decoded)).toBe(true)
 })
 
 it("round-trips a declined refund verdict through its JSON form", () => {

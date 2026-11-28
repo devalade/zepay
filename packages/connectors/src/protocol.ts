@@ -133,10 +133,17 @@ export interface AuthorizeRequest {
   readonly returnUrl?: string
 }
 
+/**
+ * `captured` means the provider keeps the money without a capture call from
+ * Zepay; `pending` means it accepted the request but has not authorized yet, so
+ * the payment stays processing until a webhook or sync settles it.
+ */
 export const AuthorizedResult = Schema.TaggedStruct("authorized", {
   reference: ConnectorReference,
   amount: Money,
-  rawStatus: Schema.String
+  rawStatus: Schema.String,
+  captured: Schema.optionalKey(Schema.Literal(true)),
+  pending: Schema.optionalKey(Schema.Literal(true))
 })
 
 export const RequiresActionResult = Schema.TaggedStruct("requires_action", {
