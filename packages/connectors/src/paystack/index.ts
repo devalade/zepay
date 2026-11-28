@@ -57,6 +57,9 @@ const paystackReference = (value: string): string => value.replaceAll(/[^A-Za-z0
 const chargeReferenceOf = (request: AuthorizeRequest): string =>
   paystackReference(`zp-${request.paymentId}-${request.idempotencyKey}`)
 
+/** Paystack reports these while the transaction is in flight; none means authorized. */
+const pendingChargeStatuses: ReadonlySet<string> = new Set(["pending", "ongoing", "processing", "queued"])
+
 const refundReferenceOf = (request: RefundRequest): string => paystackReference(`zp-${request.refundId}`)
 
 const metadataOf = (request: AuthorizeRequest): JsonObject =>
@@ -138,7 +141,22 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
       }
       if (data.status === "success") {
         const amount = Option.getOrElse(toMoney(data.amount ?? 0, data.currency ?? ""), () => request.amount)
-        return { _tag: "authorized", reference: connectorReference(data.reference), amount, rawStatus: data.status }
+        return {
+          _tag: "authorized",
+          reference: connectorReference(data.reference),
+          amount,
+          rawStatus: data.status,
+          captured: true
+        }
+      }
+      if (pendingChargeStatuses.has(data.status)) {
+        return {
+          _tag: "authorized",
+          reference: connectorReference(data.reference),
+          amount: request.amount,
+          rawStatus: data.status,
+          pending: true
+        }
       }
       if (data.status === "failed") {
         const code = data.gateway_response_code ?? data.gateway_response ?? data.message ?? data.status
@@ -188,13 +206,23 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
       if (data.currency !== undefined && data.currency !== request.amount.currency) {
         return yield* unexpectedFrom(reply)
       }
+      if (pendingChargeStatuses.has(data.status)) {
+        return {
+          _tag: "authorized",
+          reference: connectorReference(data.reference),
+          amount: request.amount,
+          rawStatus: data.status,
+          pending: true
+        }
+      }
       switch (data.status) {
         case "success":
           return {
             _tag: "authorized",
             reference: connectorReference(data.reference),
             amount: request.amount,
-            rawStatus: data.status
+            rawStatus: data.status,
+            captured: true
           }
         case "failed":
         case "timeout":

@@ -213,6 +213,8 @@ describe("paystack authorize", () => {
         expect(result.reference).toBe(chargeReference)
         expect(result.amount).toEqual(ngn(1000n))
         expect(result.rawStatus).toBe("success")
+        expect(result.captured).toBe(true)
+        expect(result.pending).toBeUndefined()
       }
 
       const request = requestAt(received, 0)
@@ -228,6 +230,27 @@ describe("paystack authorize", () => {
       })
       expectDrained(pending)
     })
+  )
+
+  it.effect.each(["pending", "ongoing", "processing", "queued"])(
+    "reports a %s charge as pending instead of authorized",
+    (status) =>
+      Effect.gen(function*() {
+        const body = JSON.stringify({
+          status: true,
+          message: "Charge attempted",
+          data: { reference: chargeReference, status, amount: 1000, currency: "NGN" }
+        })
+        const { result } = yield* withMock([chargeRoute([{ body }])], (connector) => connector.authorize(authorizeRequest()))
+
+        expect(result._tag).toBe("authorized")
+        if (result._tag === "authorized") {
+          expect(result.rawStatus).toBe(status)
+          expect(result.pending).toBe(true)
+          expect(result.captured).toBeUndefined()
+          expect(result.amount).toEqual(ngn(1000n))
+        }
+      })
   )
 
   it.effect("sends the customer email and metadata the payment carries", () =>
@@ -357,6 +380,8 @@ describe("paystack authorize", () => {
       if (result._tag === "authorized") {
         expect(result.reference).toBe(chargeReference)
         expect(result.amount).toEqual(ngn(1000n))
+        expect(result.rawStatus).toBe("success")
+        expect(result.captured).toBe(true)
       }
       expect(received).toHaveLength(2)
       expect(requestAt(received, 1).method).toBe("GET")
