@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Schema } from "effect"
-import type { HttpClient } from "effect/http"
+import { DateTime, Duration, Effect, Layer, Schema } from "effect"
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { ConnectorAccountId, PaymentId, RefundId, TokenId, makeMoney } from "@zepay/domain"
 import type { DeclineCode } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
@@ -147,6 +147,26 @@ const signedWebhook = (secret: string, rawBody: string): WebhookRequest => ({
   rawBody,
   headers: { "x-paystack-signature": createHmac("sha512", secret).update(rawBody).digest("hex") }
 })
+
+/** Answers only after the delay, so the adapter's deadline has to win. */
+const slowHttp = (delayMs: number): Layer.Layer<HttpClient.HttpClient> =>
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.sleep(Duration.millis(delayMs)).pipe(
+        Effect.as(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })))
+      )
+    )
+  )
+
+/** Every exchange fails the way a refused socket does: a transport error with no HTTP status. */
+const offlineHttp = (): Layer.Layer<HttpClient.HttpClient> =>
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request }) }))
+    )
+  )
 
 const humanDeclines: ReadonlyArray<readonly [string, DeclineCode]> = [
   ["Declined", "generic_decline"],
@@ -448,16 +468,16 @@ describe("paystack authorize", () => {
     })
   )
 
-  it.effect.each([408, 504])("maps an HTTP %s to ConnectorTimeout", (status) =>
+  it.effect("maps an HTTP 408 to ConnectorTimeout", () =>
     Effect.gen(function*() {
-      const { result } = yield* withMock([chargeRoute([{ status, body: "" }])], (connector) =>
+      const { result } = yield* withMock([chargeRoute([{ status: 408, body: "" }])], (connector) =>
         Effect.flip(connector.authorize(authorizeRequest()))
       )
       expect(result._tag).toBe("ConnectorTimeout")
     })
   )
 
-  it.effect.each([500, 502, 503])("maps an HTTP %s to ConnectorUnavailable with its status", (status) =>
+  it.effect.each([500, 502, 503, 504])("maps an HTTP %s to ConnectorUnavailable with its status", (status) =>
     Effect.gen(function*() {
       const { result } = yield* withMock([chargeRoute([{ status, body: "" }])], (connector) =>
         Effect.flip(connector.authorize(authorizeRequest()))
@@ -530,6 +550,27 @@ describe("paystack authorize", () => {
       if (result._tag === "ConnectorDeclined") {
         expect(result.declineCode).toBe("insufficient_funds")
         expect(result.rawCode).toBe("Insufficient Funds")
+      }
+    })
+  )
+})
+
+describe("paystack transport", () => {
+  it.live("gives up on a hung connection after the configured deadline", () =>
+    Effect.gen(function*() {
+      const connector = makePaystackConnector({ ...config, timeoutMs: 5 })
+      const error = yield* connector.authorize(authorizeRequest()).pipe(Effect.provide(slowHttp(60)), Effect.flip)
+      expect(error._tag).toBe("ConnectorTimeout")
+    })
+  )
+
+  it.effect("reports a refused connection as unavailable instead of a timeout", () =>
+    Effect.gen(function*() {
+      const connector = makePaystackConnector(config)
+      const error = yield* connector.authorize(authorizeRequest()).pipe(Effect.provide(offlineHttp()), Effect.flip)
+      expect(error._tag).toBe("ConnectorUnavailable")
+      if (error._tag === "ConnectorUnavailable") {
+        expect(error.status).toBe(503)
       }
     })
   )

@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Cause, Duration, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { Headers } from "effect/http"
 import type { HttpClientError } from "effect/http"
@@ -11,7 +11,7 @@ import {
   ConnectorUnavailable
 } from "@zepay/domain"
 import type { ConnectorError } from "@zepay/domain"
-import { paystackBaseUrl } from "./config.ts"
+import { paystackBaseUrl, paystackDefaults } from "./config.ts"
 import type { PaystackConfig } from "./config.ts"
 import { declinedFrom } from "./codes.ts"
 import { ErrorResponse } from "./schemas.ts"
@@ -44,10 +44,32 @@ const snippetOf = (text: string): string => text.slice(0, 200)
 
 const defaultRetryAfterMs = 1000
 
-const transportFailureOf = (error: HttpClientError.HttpClientError): ConnectorError =>
-  error.reason._tag === "TransportError"
-    ? new ConnectorTimeout()
-    : new ConnectorUnexpectedResponse({ status: 0, bodySnippet: error.message })
+const unreachable = (value: never): never => value
+
+/**
+ * A refused or reset connection is Paystack being unreachable, not slow. Only a
+ * timeout raised by the transport itself is `ConnectorTimeout`; the adapter's
+ * own elapsed deadline is taken by the timeout around the exchange.
+ */
+const transportFailureOf = (error: HttpClientError.HttpClientError): ConnectorError => {
+  const reason = error.reason
+  switch (reason._tag) {
+    case "TransportError":
+      return Cause.isTimeoutError(reason.cause)
+        ? new ConnectorTimeout()
+        : new ConnectorUnavailable({ status: 503 })
+    case "EncodeError":
+      return new ConnectorInvalidRequest({ field: "body" })
+    case "InvalidUrlError":
+      return new ConnectorInvalidRequest({ field: "url" })
+    case "StatusCodeError":
+    case "DecodeError":
+    case "EmptyBodyError":
+      return new ConnectorUnexpectedResponse({ status: reason.response.status, bodySnippet: snippetOf(error.message) })
+    default:
+      return unreachable(reason)
+  }
+}
 
 const errorEnvelopeOf = (text: string): Option.Option<ErrorResponse> =>
   Schema.decodeUnknownOption(Schema.fromJsonString(ErrorResponse))(text)
@@ -67,8 +89,9 @@ const retryAfterMsOf = (headers: Headers.Headers): number => {
 /**
  * Every non-2xx answer lands on one tag: credentials are a `ConnectorAuthFailed`,
  * a named decline is a `ConnectorDeclined`, a rejected parameter is a
- * `ConnectorInvalidRequest`, overload a `ConnectorRateLimited`, a slow gateway a
- * `ConnectorTimeout`, and an outage a `ConnectorUnavailable`.
+ * `ConnectorInvalidRequest`, overload a `ConnectorRateLimited`, and an outage,
+ * including a gateway 504, a `ConnectorUnavailable`. Only a 408, which reports
+ * that the request itself ran out of time, is a `ConnectorTimeout`.
  */
 const failureOf = (status: number, text: string, headers: Headers.Headers): ConnectorError => {
   const envelope = errorEnvelopeOf(text)
@@ -84,7 +107,7 @@ const failureOf = (status: number, text: string, headers: Headers.Headers): Conn
   if (status === 429) {
     return new ConnectorRateLimited({ retryAfterMs: retryAfterMsOf(headers) })
   }
-  if (status === 408 || status === 504) {
+  if (status === 408) {
     return new ConnectorTimeout()
   }
   if (status === 402) {
@@ -99,12 +122,12 @@ const failureOf = (status: number, text: string, headers: Headers.Headers): Conn
   return new ConnectorUnexpectedResponse({ status, bodySnippet: snippetOf(text) })
 }
 
-/** One authenticated call. Transport failures map to a `ConnectorError`; the HTTP status is left to `decodeReply`. */
+/** One authenticated call. A transport failure or an elapsed deadline maps to a `ConnectorError`; the HTTP status is left to `decodeReply`. */
 export const sendJson = (
   config: PaystackConfig,
   call: JsonCall
-): Effect.Effect<RawReply, ConnectorError, HttpClient.HttpClient> =>
-  Effect.gen(function*() {
+): Effect.Effect<RawReply, ConnectorError, HttpClient.HttpClient> => {
+  const exchange = Effect.gen(function*() {
     const url = `${config.baseUrl ?? paystackBaseUrl}${call.path}`
     const base = call.method === "POST" ? HttpClientRequest.post(url) : HttpClientRequest.get(url)
     const authenticated = base.pipe(HttpClientRequest.bearerToken(config.secretKey), HttpClientRequest.acceptJson)
@@ -116,10 +139,16 @@ export const sendJson = (
             () => new ConnectorUnexpectedResponse({ status: 0, bodySnippet: "request body could not be encoded" })
           )
         )
-    const response = yield* HttpClient.execute(request).pipe(Effect.mapError(transportFailureOf))
-    const text = yield* response.text.pipe(Effect.mapError(transportFailureOf))
+    const response = yield* HttpClient.execute(request)
+    const text = yield* response.text
     return { status: response.status, text, headers: response.headers }
   })
+  return exchange.pipe(
+    Effect.timeout(Duration.millis(config.timeoutMs ?? paystackDefaults.timeoutMs)),
+    Effect.catchTag("TimeoutError", () => Effect.fail(new ConnectorTimeout())),
+    Effect.catchTag("HttpClientError", (error) => Effect.fail(transportFailureOf(error)))
+  )
+}
 
 export const decodeReply = <A, I>(
   reply: RawReply,
