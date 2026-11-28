@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/domain" },
+    { "path": "packages/connectors" },
+    { "path": "packages/core" },
+    { "path": "packages/api-spec" },
+    { "path": "packages/sdk" },
+    { "path": "apps/api" },
+    { "path": "apps/dashboard" },
+    { "path": "apps/checkout" }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zepay-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zepay",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "PAYMENT", "class_name": "PaymentDO" },
+      { "name": "ROUTER_STATS", "class_name": "RouterStatsDO" },
+      { "name": "VAULT", "class_name": "VaultDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PaymentDO", "RouterStatsDO", "VaultDO"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "WEBHOOKS_OUT", "queue": "zepay-webhooks-out" },
+      { "binding": "PSP_EVENTS", "queue": "zepay-psp-events" }
+    ]
+  },
+  "r2_buckets": [
+    {
+      "binding": "EVENTS",
+      "bucket_name": "zepay-events"
+    }
+  ],
+  "analytics_engine_datasets": [
+    {
+      "binding": "METRICS",
+      "dataset": "zepay_metrics"
+    }
+  ],
+  "workflows": [
+    {
+      "name": "zepay-workflows",
+      "binding": "FLOWS",
+      "class_name": "ZepayWorkflow"
+    }
+  ]
+}
