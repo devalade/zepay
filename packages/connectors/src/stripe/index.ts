@@ -162,9 +162,11 @@ const authorizeResultOf = (
     const reference = connectorReference(intent.id)
     switch (intent.status) {
       case "requires_capture":
-      case "processing":
-      case "succeeded":
         return { _tag: "authorized", reference, amount, rawStatus: intent.status }
+      case "processing":
+        return { _tag: "authorized", reference, amount, rawStatus: intent.status, pending: true }
+      case "succeeded":
+        return { _tag: "authorized", reference, amount, rawStatus: intent.status, captured: true }
       case "requires_action": {
         const nextAction = redirectOf(intent)
         if (Option.isNone(nextAction)) {

@@ -124,6 +124,8 @@ it.effect("authorizes a manual capture and sends the documented request", () =>
       expect(result.reference).toBe(connectorReference("pi_fake_zepay"))
       expect(result.amount).toEqual(usd(1000n))
       expect(result.rawStatus).toBe("requires_capture")
+      expect(result.captured).toBeUndefined()
+      expect(result.pending).toBeUndefined()
     }
 
     const received = yield* mock.received
@@ -146,7 +148,7 @@ it.effect("authorizes a manual capture and sends the documented request", () =>
   })
 )
 
-it.effect("reports an automatic capture as authorized with the Stripe status kept", () =>
+it.effect("reports an automatic capture as captured with the Stripe status kept", () =>
   Effect.gen(function*() {
     const body = yield* fixtures.text("payment-intent-succeeded.json")
     const { result } = yield* withStripe([paymentIntentRoute({ status: 200, body })], (connector) =>
@@ -156,6 +158,23 @@ it.effect("reports an automatic capture as authorized with the Stripe status kep
     if (result._tag === "authorized") {
       expect(result.rawStatus).toBe("succeeded")
       expect(result.amount).toEqual(usd(1000n))
+      expect(result.captured).toBe(true)
+      expect(result.pending).toBeUndefined()
+    }
+  })
+)
+
+it.effect("reports a processing intent as pending instead of authorized", () =>
+  Effect.gen(function*() {
+    const body = yield* fixtures.text("payment-intent-processing.json")
+    const { result } = yield* withStripe([paymentIntentRoute({ status: 200, body })], (connector) =>
+      connector.authorize(authorizeRequest({ captureMode: "automatic" }))
+    )
+    expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.rawStatus).toBe("processing")
+      expect(result.pending).toBe(true)
+      expect(result.captured).toBeUndefined()
     }
   })
 )
