@@ -1,0 +1,48 @@
+import { Context } from "effect"
+import type { Effect } from "effect"
+import type { HttpClient } from "effect/http"
+import type { ConnectorError } from "@zepay/domain"
+import type {
+  AuthorizeRequest,
+  AuthorizeResult,
+  CaptureRequest,
+  CaptureResult,
+  ConnectorCapabilities,
+  RefundRequest,
+  RefundResult,
+  SyncRequest,
+  SyncResult,
+  VoidRequest,
+  VoidResult,
+  WebhookEvent,
+  WebhookRequest
+} from "./protocol.ts"
+
+/**
+ * One PSP behind one credential set. Every method fails only with
+ * `ConnectorError`, and every method may reach the network through
+ * `HttpClient`, so callers provide the transport once for the whole program.
+ *
+ * `capabilities` is static data, not an effect: routing reads it without
+ * running anything.
+ */
+export interface ConnectorShape {
+  readonly capabilities: ConnectorCapabilities
+  readonly authorize: (
+    request: AuthorizeRequest
+  ) => Effect.Effect<AuthorizeResult, ConnectorError, HttpClient.HttpClient>
+  readonly capture: (
+    request: CaptureRequest
+  ) => Effect.Effect<CaptureResult, ConnectorError, HttpClient.HttpClient>
+  readonly void: (request: VoidRequest) => Effect.Effect<VoidResult, ConnectorError, HttpClient.HttpClient>
+  readonly refund: (request: RefundRequest) => Effect.Effect<RefundResult, ConnectorError, HttpClient.HttpClient>
+  readonly sync: (request: SyncRequest) => Effect.Effect<SyncResult, ConnectorError, HttpClient.HttpClient>
+  readonly verifyWebhook: (
+    request: WebhookRequest
+  ) => Effect.Effect<void, ConnectorError, HttpClient.HttpClient>
+  readonly parseWebhook: (
+    request: WebhookRequest
+  ) => Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient>
+}
+
+export class Connector extends Context.Service<Connector, ConnectorShape>()("@zepay/connectors/Connector") {}

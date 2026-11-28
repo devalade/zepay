@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["node"],
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
@@ -9,5 +10,8 @@
   "include": [
     "src",
     "test"
+  ],
+  "references": [
+    { "path": "../domain" }
   ]
 }

@@ -1,0 +1,239 @@
+import { Schema } from "effect"
+import {
+  CaptureMode,
+  CurrencyCode,
+  DeclineCode,
+  Money,
+  NextAction,
+  RefundState,
+  Timestamp
+} from "@zepay/domain"
+import type { ConnectorAccountId, PaymentId, PaymentMethod, RefundId } from "@zepay/domain"
+
+export const connectorKinds = ["simulator", "stripe", "adyen", "checkout", "paystack", "flutterwave"] as const
+
+export const ConnectorKind = Schema.Literals(connectorKinds)
+
+export type ConnectorKind = typeof ConnectorKind.Type
+
+export const paymentMethodKinds = ["card", "mobile_money", "bank_transfer", "wallet_redirect"] as const
+
+export const PaymentMethodKind = Schema.Literals(paymentMethodKinds)
+
+export type PaymentMethodKind = typeof PaymentMethodKind.Type
+
+/**
+ * ISO 3166-1 alpha-2 country code. Kept as a local brand because the domain
+ * package models money, ids and payments, not addresses.
+ */
+export const CountryCode = Schema.String.pipe(Schema.brand("CountryCode"))
+
+export type CountryCode = typeof CountryCode.Type
+
+export const countryCode = (value: string): CountryCode => Schema.decodeSync(CountryCode)(value)
+
+/**
+ * The identifier a PSP assigns to an object it holds (a payment, a refund).
+ * Opaque and only meaningful to the connector that produced it.
+ */
+export const ConnectorReference = Schema.String.pipe(Schema.brand("ConnectorReference"))
+
+export type ConnectorReference = typeof ConnectorReference.Type
+
+export const connectorReference = (value: string): ConnectorReference => Schema.decodeSync(ConnectorReference)(value)
+
+export const webhookStyles = ["hmac_sha256", "hmac_sha512", "asymmetric_signature", "basic_auth", "none"] as const
+
+export const WebhookStyle = Schema.Literals(webhookStyles)
+
+export type WebhookStyle = typeof WebhookStyle.Type
+
+/**
+ * What a connector account can do. Routing reads this to decide eligibility,
+ * the dashboard renders it, and adapters declare it once.
+ */
+export const ConnectorCapabilities = Schema.Struct({
+  connector: ConnectorKind,
+  methods: Schema.Array(PaymentMethodKind),
+  currencies: Schema.Array(CurrencyCode),
+  countries: Schema.Array(CountryCode),
+  captureModes: Schema.Array(CaptureMode),
+  webhook: WebhookStyle,
+  partialCapture: Schema.Boolean,
+  partialRefund: Schema.Boolean,
+  multipleCapture: Schema.Boolean,
+  voidAuthorization: Schema.Boolean,
+  sync: Schema.Boolean
+})
+
+export type ConnectorCapabilities = typeof ConnectorCapabilities.Type
+
+/**
+ * Normalized state of a payment at the PSP. A decline is a status here, not an
+ * error: the sync call itself succeeded.
+ */
+export const PendingStatus = Schema.TaggedStruct("pending", {
+  rawStatus: Schema.String
+})
+
+export const RequiresActionStatus = Schema.TaggedStruct("requires_action", {
+  nextAction: NextAction,
+  rawStatus: Schema.String
+})
+
+export const AuthorizedStatus = Schema.TaggedStruct("authorized", {
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export const PartiallyCapturedStatus = Schema.TaggedStruct("partially_captured", {
+  authorizedAmount: Money,
+  capturedAmount: Money,
+  rawStatus: Schema.String
+})
+
+export const CapturedStatus = Schema.TaggedStruct("captured", {
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export const CanceledStatus = Schema.TaggedStruct("canceled", {
+  rawStatus: Schema.String
+})
+
+export const DeclinedStatus = Schema.TaggedStruct("declined", {
+  declineCode: DeclineCode,
+  rawCode: Schema.String,
+  rawMessage: Schema.String
+})
+
+export const ConnectorSyncStatus = Schema.Union([
+  PendingStatus,
+  RequiresActionStatus,
+  AuthorizedStatus,
+  PartiallyCapturedStatus,
+  CapturedStatus,
+  CanceledStatus,
+  DeclinedStatus
+])
+
+export type ConnectorSyncStatus = typeof ConnectorSyncStatus.Type
+
+export interface AuthorizeRequest {
+  readonly paymentId: PaymentId
+  readonly connectorAccountId: ConnectorAccountId
+  readonly amount: Money
+  readonly captureMode: CaptureMode
+  readonly paymentMethod: PaymentMethod
+  readonly idempotencyKey: string
+  readonly metadata: Readonly<Record<string, string>>
+  readonly description?: string
+  readonly country?: CountryCode
+  readonly returnUrl?: string
+}
+
+export const AuthorizedResult = Schema.TaggedStruct("authorized", {
+  reference: ConnectorReference,
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export const RequiresActionResult = Schema.TaggedStruct("requires_action", {
+  reference: ConnectorReference,
+  amount: Money,
+  nextAction: NextAction,
+  rawStatus: Schema.String
+})
+
+export const AuthorizeResult = Schema.Union([AuthorizedResult, RequiresActionResult])
+
+export type AuthorizeResult = typeof AuthorizeResult.Type
+
+export interface CaptureRequest {
+  readonly paymentId: PaymentId
+  readonly reference: ConnectorReference
+  readonly amount: Money
+  readonly idempotencyKey: string
+}
+
+export const CaptureResult = Schema.TaggedStruct("captured", {
+  reference: ConnectorReference,
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export type CaptureResult = typeof CaptureResult.Type
+
+export interface VoidRequest {
+  readonly paymentId: PaymentId
+  readonly reference: ConnectorReference
+  readonly idempotencyKey: string
+}
+
+export const VoidResult = Schema.TaggedStruct("voided", {
+  reference: ConnectorReference,
+  rawStatus: Schema.String
+})
+
+export type VoidResult = typeof VoidResult.Type
+
+export interface RefundRequest {
+  readonly paymentId: PaymentId
+  readonly refundId: RefundId
+  readonly reference: ConnectorReference
+  readonly amount: Money
+  readonly idempotencyKey: string
+  readonly reason?: string
+}
+
+export const RefundResult = Schema.TaggedStruct("refunded", {
+  reference: ConnectorReference,
+  refundReference: ConnectorReference,
+  amount: Money,
+  rawStatus: Schema.String
+})
+
+export type RefundResult = typeof RefundResult.Type
+
+export interface SyncRequest {
+  readonly reference: ConnectorReference
+}
+
+export const SyncResult = Schema.Struct({
+  reference: ConnectorReference,
+  status: ConnectorSyncStatus
+})
+
+export type SyncResult = typeof SyncResult.Type
+
+/**
+ * A verified-able inbound webhook. `rawBody` is the exact bytes as text because
+ * signatures cover the bytes, not a re-serialized object. `headers` uses
+ * lowercased names.
+ */
+export interface WebhookRequest {
+  readonly rawBody: string
+  readonly headers: Readonly<Record<string, string>>
+}
+
+export const PaymentWebhookEvent = Schema.TaggedStruct("payment", {
+  eventId: Schema.String,
+  occurredAt: Timestamp,
+  rawType: Schema.String,
+  reference: ConnectorReference,
+  status: ConnectorSyncStatus
+})
+
+export const RefundWebhookEvent = Schema.TaggedStruct("refund", {
+  eventId: Schema.String,
+  occurredAt: Timestamp,
+  rawType: Schema.String,
+  reference: ConnectorReference,
+  paymentReference: ConnectorReference,
+  status: RefundState,
+  amount: Money
+})
+
+export const WebhookEvent = Schema.Union([PaymentWebhookEvent, RefundWebhookEvent])
+
+export type WebhookEvent = typeof WebhookEvent.Type
