@@ -12,8 +12,8 @@ read -r -d '' prompt <<'P' || true
 
 Program: the Unit DAG at the end of docs/PHASES.md (U00..U15). Content of each unit is the matching
 phase in docs/PHASES.md plus docs/SPEC.md. Read AGENTS.md, docs/SPEC.md, docs/PHASES.md, docs/adr/* first.
-U00 (scaffold) may already be committed on main: check `git log` and `pnpm check`; if green, mark U00 landed,
-otherwise make finishing it the pilot unit.
+U00 (scaffold) was interrupted mid-run: its partial, unverified work is on branch unit/U00 (commit 8b4ba2b). Make U00 the pilot:
+a worker finishes it from that branch in its own worktree until `pnpm check` is green, then you land it.
 
 Done predicate: every unit U00..U15 landed on main, each ledger-verified unit-test-verified or better
 (U13/U14 need live-ui-verified via control-ui at 390px and 1440px), and `pnpm check` green on main.
