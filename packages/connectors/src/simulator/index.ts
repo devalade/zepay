@@ -319,6 +319,6 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
 export const makeSimulatorLayer = (config: SimulatorConfig): Layer.Layer<Connector> =>
   Layer.effect(Connector, makeSimulatorConnector(config))
 
-export { simulatorDefaults } from "./config.ts"
-export type { ChaosConfig, LatencyConfig, OutageWindow, SimulatorConfig } from "./config.ts"
+export { SimulatorConfig, simulatorDefaults } from "./config.ts"
+export type { ChaosConfig, LatencyConfig, OutageWindow } from "./config.ts"
 export { simulatorWebhookHeader, signSimulatorWebhook, simulatorWebhookRequest } from "./webhook.ts"
