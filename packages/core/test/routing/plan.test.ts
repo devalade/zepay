@@ -279,6 +279,40 @@ describe("volume split", () => {
 })
 
 describe("bandit", () => {
+  it.effect("shuffles the candidates once the exploration floor fires", () =>
+    Effect.gen(function* () {
+      const facts = payment()
+      const strong = { alpha: 2000, beta: 1 }
+      const weak = { alpha: 1, beta: 2000 }
+      const accounts = [
+        account({ connectorAccountId: firstId }),
+        account({ connectorAccountId: secondId }),
+        account({ connectorAccountId: connectorAccountIdAt(2) })
+      ]
+      const stats: ReadonlyArray<RoutingStat> = [
+        { key: routingKeyOf(facts, firstId), stats: strong },
+        { key: routingKeyOf(facts, secondId), stats: weak },
+        { key: routingKeyOf(facts, connectorAccountIdAt(2)), stats: weak }
+      ]
+      const winners = (explorationFloor: number) =>
+        Effect.gen(function* () {
+          const routing = config({ bandit: { explorationFloor } })
+          const collected: Array<string> = []
+          for (let index = 0; index < 60; index += 1) {
+            const decision = yield* planRoute(routingInput({ accounts, stats, config: routing }))
+            collected.push(decision.candidates[0].connectorAccountId)
+          }
+          return collected
+        })
+
+      const exploit = yield* winners(0)
+      const explore = yield* winners(1)
+
+      expect(new Set(exploit)).toEqual(new Set([firstId]))
+      expect(new Set(explore)).toEqual(new Set([firstId, secondId, connectorAccountIdAt(2)]))
+    }).pipe(Random.withSeed("bandit-exploration-floor"))
+  )
+
   it.effect("orders candidates by descending sampled score", () =>
     Effect.gen(function* () {
       const decision = yield* planRoute(
