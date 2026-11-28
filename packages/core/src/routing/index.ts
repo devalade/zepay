@@ -1,4 +1,6 @@
 export * from "./bandit.ts"
 export * from "./breaker.ts"
+export * from "./cascade.ts"
 export * from "./config.ts"
 export * from "./model.ts"
+export * from "./plan.ts"
