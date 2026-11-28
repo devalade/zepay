@@ -1,7 +1,7 @@
 import { Effect, Layer, Scheduler } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
-import { ZepayApi } from "@zepay/api-spec"
+import { HttpApi, HttpApiBuilder } from "effect/http-api"
+import { SystemGroup } from "@zepay/api-spec"
 import type { HealthResponse } from "@zepay/api-spec"
 
 const VERSION = "0.0.0"
@@ -11,13 +11,16 @@ const SyncScheduler = Layer.succeed(
   new Scheduler.MixedScheduler("sync")
 )
 
-const SystemLive = HttpApiBuilder.group(ZepayApi, "system", (handlers) =>
+// The worker serves the health group until the v1 groups get their handlers.
+const HealthApi = HttpApi.make("Zepay").add(SystemGroup)
+
+const SystemLive = HttpApiBuilder.group(HealthApi, "system", (handlers) =>
   handlers.handle("health", () =>
     Effect.succeed({ ok: true, version: VERSION } satisfies HealthResponse)
   )
 )
 
-const HttpLive = HttpApiBuilder.layer(ZepayApi).pipe(
+const HttpLive = HttpApiBuilder.layer(HealthApi).pipe(
   Layer.provide(SystemLive),
   Layer.provide(HttpServer.layerServices),
   Layer.provideMerge(SyncScheduler)
