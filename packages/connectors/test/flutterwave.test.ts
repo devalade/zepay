@@ -46,7 +46,7 @@ const declineBody = (processorResponse: string): string =>
 const declaration = (error: ConnectorError): ConnectorDeclined | null =>
   error._tag === "ConnectorDeclined" ? error : null
 
-it.effect("authorizes a card charge through the tokenized charge endpoint", () =>
+it.effect("charges a card through the tokenized charge endpoint and reports it captured", () =>
   Effect.gen(function*() {
     const body = yield* fixtures.text("tokenized-charge-successful.json")
     const mock = yield* makeMockHttpClient([
@@ -60,6 +60,8 @@ it.effect("authorizes a card charge through the tokenized charge endpoint", () =
       expect(result.amount).toEqual(makeMoney(250_000n, "NGN"))
       expect(result.reference).toBe(connectorReference("2055476:FLW-MOCK-a1b2c3d4"))
       expect(result.rawStatus).toBe("successful")
+      expect(result.captured).toBe(true)
+      expect(result.pending).toBeUndefined()
     }
 
     const received = yield* mock.received
@@ -74,7 +76,7 @@ it.effect("authorizes a card charge through the tokenized charge endpoint", () =
   })
 )
 
-it.effect("treats a manual-capture charge as preauthorized and leaves an outstanding hold", () =>
+it.effect("reports a preauthorized charge that is still pending as pending", () =>
   Effect.gen(function*() {
     const body = yield* fixtures.text("tokenized-charge-preauthorized.json")
     const mock = yield* makeMockHttpClient([
@@ -86,6 +88,33 @@ it.effect("treats a manual-capture charge as preauthorized and leaves an outstan
       .pipe(Effect.provide(mock.layer))
 
     expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.pending).toBe(true)
+      expect(result.captured).toBeUndefined()
+      expect(result.rawStatus).toBe("pending")
+    }
+    const received = yield* mock.received
+    expect(received[0]?.body).toContain('"preauthorize":true')
+  })
+)
+
+it.effect("leaves a preauthorized hold for a manual capture", () =>
+  Effect.gen(function*() {
+    const body = yield* fixtures.text("tokenized-charge-successful.json")
+    const mock = yield* makeMockHttpClient([
+      { method: "POST", url: "https://api.flutterwave.com/v3/tokenized-charges", responses: [{ body }] }
+    ])
+    const connector = makeFlutterwaveConnector(config())
+    const result = yield* connector
+      .authorize(cardRequest({ captureMode: "manual" }))
+      .pipe(Effect.provide(mock.layer))
+
+    expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.captured).toBeUndefined()
+      expect(result.pending).toBeUndefined()
+      expect(result.rawStatus).toBe("successful")
+    }
     const received = yield* mock.received
     expect(received[0]?.body).toContain('"preauthorize":true')
   })

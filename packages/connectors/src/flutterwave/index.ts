@@ -458,10 +458,14 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
       const reading = chargeReadingOf(charge, envelope.message ?? "")
       switch (reading._tag) {
         case "succeeded":
-          return { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status }
+          return request.captureMode === "automatic"
+            ? { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, captured: true }
+            : { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status }
         case "pending": {
           if (request.captureMode === "manual") {
-            return { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status }
+            // preauthorize holds no funds until Flutterwave reports the charge
+            // successful, so a charge still pending is not authorized.
+            return { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, pending: true }
           }
           const nextAction = reading.nextAction ?? { _tag: "display_otp", message: "Complete the payment with Flutterwave" }
           return { _tag: "requires_action", reference, amount: reading.amount, nextAction, rawStatus: charge.status }
