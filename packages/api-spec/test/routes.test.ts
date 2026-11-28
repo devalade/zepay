@@ -1,0 +1,99 @@
+import { expect, it } from "@effect/vitest"
+import { ZepayApi } from "@zepay/api-spec"
+import { declaredEndpoints, routeOf } from "./support.ts"
+
+const specRoutes = [
+  "POST /v1/payments",
+  "GET /v1/payments",
+  "GET /v1/payments/:id",
+  "POST /v1/payments/:id/confirm",
+  "POST /v1/payments/:id/capture",
+  "POST /v1/payments/:id/cancel",
+  "POST /v1/refunds",
+  "GET /v1/refunds/:id",
+  "POST /v1/tokens",
+  "GET /v1/connector_accounts",
+  "POST /v1/connector_accounts",
+  "PATCH /v1/connector_accounts/:id",
+  "POST /v1/connector_accounts/:id/test",
+  "GET /v1/routing",
+  "PUT /v1/routing",
+  "POST /v1/routing/simulate",
+  "GET /v1/webhook_endpoints",
+  "POST /v1/webhook_endpoints",
+  "GET /v1/events",
+  "POST /v1/webhook_deliveries/:id/replay",
+  "GET /v1/errors",
+  "GET /v1/analytics/overview",
+  "POST /webhooks/:connector/:connectorAccountId",
+  "GET /health"
+] as const
+
+it("declares every SPEC §7 route exactly once", () => {
+  const routes = declaredEndpoints().map(({ endpoint }) => routeOf(endpoint))
+
+  expect(new Set(routes).size).toBe(routes.length)
+  expect([...routes].sort()).toEqual([...specRoutes].sort())
+})
+
+it("declares the expected groups", () => {
+  const byGroup = new Map<string, Array<string>>()
+  for (const declared of declaredEndpoints()) {
+    const routes = byGroup.get(declared.group) ?? []
+    routes.push(routeOf(declared.endpoint))
+    byGroup.set(declared.group, routes)
+  }
+
+  expect([...byGroup.keys()].sort()).toEqual(
+    [
+      "analytics",
+      "connectorAccounts",
+      "errors",
+      "payments",
+      "pspWebhooks",
+      "refunds",
+      "routing",
+      "system",
+      "tokens",
+      "webhooks"
+    ].sort()
+  )
+  expect(byGroup.get("payments")).toHaveLength(6)
+  expect(byGroup.get("webhooks")).toHaveLength(4)
+  expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
+})
+
+const unversioned = (path: string): boolean => path === "/health" || path.startsWith("/webhooks/")
+
+it("keeps every route either versioned or on the two documented unversioned paths", () => {
+  for (const { endpoint } of declaredEndpoints()) {
+    if (!unversioned(endpoint.path)) {
+      expect(endpoint.path.startsWith("/v1/")).toBe(true)
+    }
+  }
+})
+
+it("gives every endpoint a success and at least one typed error", () => {
+  for (const { endpoint, errorStatuses, successStatuses } of declaredEndpoints()) {
+    expect(successStatuses.length, routeOf(endpoint)).toBeGreaterThan(0)
+    expect(errorStatuses.length, routeOf(endpoint)).toBeGreaterThan(0)
+    expect(errorStatuses).toContain(500)
+  }
+})
+
+const creationRoutes = [
+  "payments.create",
+  "refunds.create",
+  "tokens.create",
+  "connectorAccounts.create",
+  "webhooks.createEndpoint"
+] as const
+
+it("answers creations with 201 and everything else with 200", () => {
+  for (const { group, endpoint, successStatuses } of declaredEndpoints()) {
+    const route = `${group}.${endpoint.identifier}`
+    const expected = creationRoutes.some((creation) => creation === route) ? 201 : 200
+
+    expect(successStatuses).toEqual([expected])
+  }
+})

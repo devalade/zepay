@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@zepay/domain": "workspace:*",
     "effect": "4.1.7"
   },
   "devDependencies": {

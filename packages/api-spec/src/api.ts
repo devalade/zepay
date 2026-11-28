@@ -1,0 +1,37 @@
+import { HttpApi, OpenApi } from "effect/http-api"
+import { SystemGroup } from "./system.ts"
+import { PaymentsGroup } from "./payments.ts"
+import { RefundsGroup } from "./refunds.ts"
+import { TokensGroup } from "./tokens.ts"
+import { ConnectorAccountsGroup } from "./connector-accounts.ts"
+import { RoutingGroup } from "./routing.ts"
+import { WebhooksGroup } from "./webhooks.ts"
+import { ErrorsGroup } from "./taxonomy.ts"
+import { AnalyticsGroup } from "./analytics.ts"
+import { PspWebhooksGroup } from "./psp-webhooks.ts"
+
+export const OPENAPI_PATH = "/openapi.json"
+
+export const ZepayApi = HttpApi.make("Zepay")
+  .add(
+    SystemGroup,
+    PaymentsGroup,
+    RefundsGroup,
+    TokensGroup,
+    ConnectorAccountsGroup,
+    RoutingGroup,
+    WebhooksGroup,
+    ErrorsGroup,
+    AnalyticsGroup,
+    PspWebhooksGroup
+  )
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "Zepay API",
+      version: "1.0.0",
+      description:
+        "One API, one error model, one webhook format for payment orchestration across connectors. Every failure returns the fixed error body described at GET /v1/errors."
+    })
+  )
+
+export const openApiDocument = (): OpenApi.OpenAPISpec => OpenApi.fromApi(ZepayApi)

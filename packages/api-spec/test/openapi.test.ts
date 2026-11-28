@@ -1,0 +1,76 @@
+import { expect, it } from "@effect/vitest"
+import { apiErrorCases, openApiDocument, OPENAPI_PATH } from "@zepay/api-spec"
+import { declaredEndpoints, operationFor, routeOf, toOpenApiPath } from "./support.ts"
+
+const doc = openApiDocument()
+
+it("documents every declared route", () => {
+  for (const { endpoint } of declaredEndpoints()) {
+    const path = toOpenApiPath(endpoint.path)
+
+    expect(doc.paths[path]).toBeDefined()
+    expect(operationFor(doc, path, endpoint.method)).toBeDefined()
+  }
+})
+
+it("documents the fixed error schema every endpoint can return", () => {
+  for (const tag of Object.keys(apiErrorCases)) {
+    expect(doc.components.schemas[`${tag}Error`]).toBeDefined()
+  }
+  expect(doc.components.schemas.InternalError).toBeDefined()
+})
+
+it("declares the merchant and publishable bearer schemes", () => {
+  const schemes = doc.components.securitySchemes
+
+  expect(schemes.merchantKey).toEqual({ type: "http", scheme: "Bearer" })
+  expect(schemes.publishableKey).toEqual({ type: "http", scheme: "Bearer" })
+})
+
+it("requires auth on every v1 route and the publishable key on token creation", () => {
+  for (const { endpoint } of declaredEndpoints()) {
+    if (!endpoint.path.startsWith("/v1/")) {
+      continue
+    }
+    const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
+
+    expect(operation?.security.length).toBeGreaterThan(0)
+  }
+
+  const tokens = operationFor(doc, "/v1/tokens", "POST")
+
+  expect(tokens?.security.some((requirement) => "publishableKey" in requirement)).toBe(true)
+  expect(tokens?.security.some((requirement) => "merchantKey" in requirement)).toBe(false)
+})
+
+it("documents a 500 for every operation", () => {
+  for (const { endpoint } of declaredEndpoints()) {
+    const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
+
+    expect(operation?.responses["500"]).toBeDefined()
+  }
+})
+
+it("requires the idempotency header on every POST except the inbound PSP webhook", () => {
+  for (const { endpoint } of declaredEndpoints()) {
+    if (endpoint.method !== "POST") {
+      continue
+    }
+    const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
+    const header = operation?.parameters.find(
+      (parameter) => parameter.name === "Idempotency-Key" && parameter.in === "header"
+    )
+
+    if (endpoint.path.startsWith("/webhooks/")) {
+      expect(header).toBeUndefined()
+      continue
+    }
+    expect(header?.required).toBe(true)
+  }
+})
+
+it("keeps the openapi path out of the route table", () => {
+  expect(OPENAPI_PATH).toBe("/openapi.json")
+  expect(declaredEndpoints().map(({ endpoint }) => routeOf(endpoint))).not.toContain(`GET ${OPENAPI_PATH}`)
+  expect(doc.paths[OPENAPI_PATH]).toBeUndefined()
+})

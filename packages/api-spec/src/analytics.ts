@@ -1,0 +1,57 @@
+import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { ConnectorAccountId, Money, Timestamp } from "@zepay/domain"
+import { MerchantAuth } from "./auth.ts"
+import { requestErrors } from "./errors.ts"
+
+export const AnalyticsWindow = Schema.Struct({
+  from: Timestamp,
+  to: Timestamp
+})
+
+export type AnalyticsWindow = typeof AnalyticsWindow.Type
+
+export const ConnectorAnalytics = Schema.Struct({
+  connectorAccountId: ConnectorAccountId,
+  payments: Schema.Int,
+  authorizationRate: Schema.Finite
+})
+
+export type ConnectorAnalytics = typeof ConnectorAnalytics.Type
+
+export const ErrorClassAnalytics = Schema.Struct({
+  code: Schema.String,
+  count: Schema.Int
+})
+
+export type ErrorClassAnalytics = typeof ErrorClassAnalytics.Type
+
+export const AnalyticsOverview = Schema.Struct({
+  window: AnalyticsWindow,
+  payments: Schema.Int,
+  authorized: Schema.Int,
+  authorizationRate: Schema.Finite,
+  volume: Schema.Array(Money),
+  byConnector: Schema.Array(ConnectorAnalytics),
+  byErrorClass: Schema.Array(ErrorClassAnalytics)
+})
+
+export type AnalyticsOverview = typeof AnalyticsOverview.Type
+
+export const AnalyticsOverviewQuery = Schema.Struct({
+  from: Schema.optionalKey(Timestamp),
+  to: Schema.optionalKey(Timestamp)
+})
+
+export type AnalyticsOverviewQuery = typeof AnalyticsOverviewQuery.Type
+
+export const AnalyticsGroup = HttpApiGroup.make("analytics")
+  .add(
+    HttpApiEndpoint.get("overview", "/analytics/overview", {
+      query: AnalyticsOverviewQuery,
+      success: AnalyticsOverview,
+      error: requestErrors
+    })
+  )
+  .prefix("/v1")
+  .middleware(MerchantAuth)
