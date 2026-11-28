@@ -1,0 +1,14 @@
+{
+  "id": "evt_fake_declined",
+  "type": "payment_declined",
+  "version": "1.0.29",
+  "created_on": "2023-05-22T11:57:04.8821546Z",
+  "data": {
+    "id": "pay_fake_declined",
+    "action_id": "act_fake_declined",
+    "amount": 5000,
+    "currency": "NGN",
+    "response_code": "20051",
+    "response_summary": "Insufficient funds"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "action_id": "act_fake_void",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "_links": {
+    "payment": { "href": "https://api.sandbox.checkout.com/payments/pay_fake_authorized" }
+  }
+}

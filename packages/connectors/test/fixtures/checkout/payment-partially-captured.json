@@ -1,0 +1,15 @@
+{
+  "id": "pay_fake_authorized",
+  "status": "Authorized",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": true,
+  "response_code": "10000",
+  "response_summary": "Approved",
+  "balances": {
+    "total_authorized": 5000,
+    "total_captured": 2000,
+    "total_refunded": 0,
+    "available_to_capture": 3000
+  }
+}

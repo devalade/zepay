@@ -1,0 +1,12 @@
+{
+  "id": "pay_fake_voided",
+  "status": "Voided",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": true,
+  "balances": {
+    "total_authorized": 5000,
+    "total_captured": 0,
+    "total_refunded": 0
+  }
+}

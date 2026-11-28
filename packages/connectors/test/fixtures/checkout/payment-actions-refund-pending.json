@@ -1,0 +1,8 @@
+[
+  {
+    "id": "act_fake_refund",
+    "type": "Refund",
+    "amount": 40000,
+    "response_summary": "Pending"
+  }
+]

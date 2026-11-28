@@ -1,0 +1,8 @@
+{
+  "id": "pay_fake_pending",
+  "status": "Pending",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "_links": {
+    "self": { "href": "https://api.sandbox.checkout.com/payments/pay_fake_pending" }
+  }
+}

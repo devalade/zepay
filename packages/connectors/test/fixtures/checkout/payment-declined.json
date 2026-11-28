@@ -1,0 +1,14 @@
+{
+  "id": "pay_fake_declined",
+  "status": "Declined",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": false,
+  "response_code": "20054",
+  "response_summary": "Expired Card",
+  "balances": {
+    "total_authorized": 0,
+    "total_captured": 0,
+    "total_refunded": 0
+  }
+}

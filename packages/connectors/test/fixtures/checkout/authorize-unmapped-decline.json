@@ -1,0 +1,9 @@
+{
+  "id": "pay_fake_unmapped_decline",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": false,
+  "status": "Declined",
+  "response_code": "99999",
+  "response_summary": "Declined by an unpublished rule"
+}

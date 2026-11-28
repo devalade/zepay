@@ -1,0 +1,10 @@
+{
+  "id": "pay_fake_pending",
+  "status": "Pending",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "3ds": { "downgraded": false, "enrolled": "Y" },
+  "_links": {
+    "self": { "href": "https://api.sandbox.checkout.com/payments/pay_fake_pending" },
+    "redirect": { "href": "https://api.sandbox.checkout.com/3ds/pay_fake_pending" }
+  }
+}

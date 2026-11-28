@@ -1,0 +1,10 @@
+{
+  "id": "pay_fake_declined",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": false,
+  "status": "Declined",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "response_code": "20051",
+  "response_summary": "Insufficient funds"
+}

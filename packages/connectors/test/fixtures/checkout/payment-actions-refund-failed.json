@@ -1,0 +1,11 @@
+[
+  {
+    "id": "act_fake_refund",
+    "type": "Refund",
+    "processed_on": "2024-01-20T10:30:48Z",
+    "amount": 40000,
+    "approved": false,
+    "response_code": "20054",
+    "response_summary": "Expired Card"
+  }
+]

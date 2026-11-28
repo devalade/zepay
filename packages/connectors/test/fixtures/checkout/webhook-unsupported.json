@@ -1,0 +1,11 @@
+{
+  "id": "evt_fake_dispute",
+  "type": "dispute_received",
+  "version": "1.0.29",
+  "created_on": "2023-06-01T08:00:00.0000000Z",
+  "data": {
+    "id": "pay_fake_authorized",
+    "amount": 5000,
+    "currency": "NGN"
+  }
+}

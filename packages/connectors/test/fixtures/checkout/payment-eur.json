@@ -1,0 +1,12 @@
+{
+  "id": "pay_fake_eur",
+  "status": "Captured",
+  "amount": 40000,
+  "currency": "EUR",
+  "approved": true,
+  "balances": {
+    "total_authorized": 40000,
+    "total_captured": 40000,
+    "total_refunded": 40000
+  }
+}

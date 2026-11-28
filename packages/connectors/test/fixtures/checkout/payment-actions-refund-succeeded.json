@@ -1,0 +1,20 @@
+[
+  {
+    "id": "act_fake_authorization",
+    "type": "Authorization",
+    "processed_on": "2024-01-17T09:30:48Z",
+    "amount": 40000,
+    "approved": true,
+    "response_code": "10000",
+    "response_summary": "Approved"
+  },
+  {
+    "id": "act_fake_refund",
+    "type": "Refund",
+    "processed_on": "2024-01-20T10:30:48Z",
+    "amount": 40000,
+    "approved": true,
+    "response_code": "10000",
+    "response_summary": "Approved"
+  }
+]

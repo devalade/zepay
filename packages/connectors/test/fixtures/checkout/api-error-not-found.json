@@ -1,0 +1,5 @@
+{
+  "request_id": "req_fake_not_found",
+  "error_type": "not_found",
+  "error_codes": ["payment_not_found"]
+}

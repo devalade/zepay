@@ -1,0 +1,14 @@
+{
+  "id": "pay_fake_authorized",
+  "action_id": "act_fake_authorized",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": true,
+  "status": "Authorized",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "response_code": "10000",
+  "response_summary": "Approved",
+  "_links": {
+    "self": { "href": "https://api.sandbox.checkout.com/payments/pay_fake_authorized" }
+  }
+}
