@@ -1,0 +1,98 @@
+import { Schema } from "effect"
+import { ConnectorAccountId, PaymentId } from "../ids.ts"
+import { makeMoney } from "../money.ts"
+import {
+  ConnectorAuthFailed,
+  ConnectorDeclined,
+  ConnectorInvalidRequest,
+  ConnectorRateLimited,
+  ConnectorTimeout,
+  ConnectorUnavailable,
+  ConnectorUnexpectedResponse
+} from "./connector.ts"
+import type { ConnectorError } from "./connector.ts"
+import { httpStatus, isRetryable, toPublicCode } from "./derive.ts"
+import type { HttpStatus, PublicCode } from "./derive.ts"
+import {
+  AllConnectorsFailed,
+  AmountExceedsCapturable,
+  Forbidden,
+  IdempotencyConflict,
+  InvalidTransition,
+  MerchantNotFound,
+  NoEligibleConnector,
+  PaymentNotFound,
+  RateLimited,
+  Unauthorized,
+  ValidationFailed,
+  VaultTokenInvalid
+} from "./payment.ts"
+import type { PaymentError } from "./payment.ts"
+import type { DomainError, DomainErrorTag } from "./union.ts"
+
+export const connectorErrorSamples = {
+  ConnectorDeclined: new ConnectorDeclined({
+    declineCode: "generic_decline",
+    rawCode: "05",
+    rawMessage: "Do not honor"
+  }),
+  ConnectorTimeout: new ConnectorTimeout({}),
+  ConnectorUnavailable: new ConnectorUnavailable({ status: 503 }),
+  ConnectorRateLimited: new ConnectorRateLimited({ retryAfterMs: 1000 }),
+  ConnectorAuthFailed: new ConnectorAuthFailed({}),
+  ConnectorInvalidRequest: new ConnectorInvalidRequest({ field: "amount" }),
+  ConnectorUnexpectedResponse: new ConnectorUnexpectedResponse({
+    status: 502,
+    bodySnippet: "<html>Bad gateway</html>"
+  })
+} satisfies Record<ConnectorError["_tag"], ConnectorError>
+
+const samplePaymentId = Schema.decodeSync(PaymentId)("pay_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+const sampleConnectorAccountId = Schema.decodeSync(ConnectorAccountId)(
+  "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+)
+
+export const paymentErrorSamples = {
+  InvalidTransition: new InvalidTransition({ from: "processing", to: "succeeded" }),
+  IdempotencyConflict: new IdempotencyConflict({ key: "idem_01ARZ3NDEKTSV4RRFFQ69G5FAV" }),
+  AmountExceedsCapturable: new AmountExceedsCapturable({
+    requested: makeMoney(1000n, "NGN"),
+    capturable: makeMoney(400n, "NGN")
+  }),
+  PaymentNotFound: new PaymentNotFound({ paymentId: samplePaymentId }),
+  NoEligibleConnector: new NoEligibleConnector({}),
+  AllConnectorsFailed: new AllConnectorsFailed({
+    attempts: [{ connectorAccountId: sampleConnectorAccountId, error: new ConnectorTimeout({}) }]
+  }),
+  VaultTokenInvalid: new VaultTokenInvalid({ token: "tok_unreadable" }),
+  MerchantNotFound: new MerchantNotFound({}),
+  Unauthorized: new Unauthorized({}),
+  Forbidden: new Forbidden({}),
+  ValidationFailed: new ValidationFailed({
+    issues: [{ path: ["amount"], message: "must be greater than zero" }]
+  }),
+  RateLimited: new RateLimited({})
+} satisfies Record<PaymentError["_tag"], PaymentError>
+
+export type ErrorKind = "connector" | "payment"
+
+export interface ErrorTaxonomyEntry {
+  readonly tag: DomainErrorTag
+  readonly kind: ErrorKind
+  readonly code: PublicCode
+  readonly httpStatus: HttpStatus
+  readonly retryable: boolean
+}
+
+const entry = (kind: ErrorKind, error: DomainError): ErrorTaxonomyEntry => ({
+  tag: error._tag,
+  kind,
+  code: toPublicCode(error),
+  httpStatus: httpStatus(error),
+  retryable: isRetryable(error)
+})
+
+export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
+  ...Object.values(connectorErrorSamples).map((error) => entry("connector", error)),
+  ...Object.values(paymentErrorSamples).map((error) => entry("payment", error))
+]

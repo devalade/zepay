@@ -1,0 +1,160 @@
+import type { DeclineCode } from "./connector.ts"
+import type { DomainError } from "./union.ts"
+
+export type PublicCode =
+  | "payment_declined"
+  | "connector_timeout"
+  | "connector_unavailable"
+  | "connector_rate_limited"
+  | "connector_auth_failed"
+  | "connector_invalid_request"
+  | "connector_unexpected_response"
+  | "invalid_transition"
+  | "idempotency_conflict"
+  | "amount_exceeds_capturable"
+  | "payment_not_found"
+  | "no_eligible_connector"
+  | "all_connectors_failed"
+  | "vault_token_invalid"
+  | "merchant_not_found"
+  | "unauthorized"
+  | "forbidden"
+  | "validation_failed"
+  | "rate_limited"
+
+export type HttpStatus =
+  | 400
+  | 401
+  | 402
+  | 403
+  | 404
+  | 409
+  | 422
+  | 429
+  | 500
+  | 502
+  | 503
+  | 504
+
+const assertNever = (value: never): never => value
+
+export const isRetryableDecline = (code: DeclineCode): boolean => code === "processing_error"
+
+export const isRetryable = (error: DomainError): boolean => {
+  switch (error._tag) {
+    case "ConnectorDeclined":
+      return isRetryableDecline(error.declineCode)
+    case "ConnectorTimeout":
+    case "ConnectorUnavailable":
+    case "ConnectorRateLimited":
+    case "ConnectorUnexpectedResponse":
+    case "RateLimited":
+      return true
+    case "ConnectorAuthFailed":
+    case "ConnectorInvalidRequest":
+    case "InvalidTransition":
+    case "IdempotencyConflict":
+    case "AmountExceedsCapturable":
+    case "PaymentNotFound":
+    case "NoEligibleConnector":
+    case "AllConnectorsFailed":
+    case "VaultTokenInvalid":
+    case "MerchantNotFound":
+    case "Unauthorized":
+    case "Forbidden":
+    case "ValidationFailed":
+      return false
+    default:
+      return assertNever(error)
+  }
+}
+
+export const toPublicCode = (error: DomainError): PublicCode => {
+  switch (error._tag) {
+    case "ConnectorDeclined":
+      return "payment_declined"
+    case "ConnectorTimeout":
+      return "connector_timeout"
+    case "ConnectorUnavailable":
+      return "connector_unavailable"
+    case "ConnectorRateLimited":
+      return "connector_rate_limited"
+    case "ConnectorAuthFailed":
+      return "connector_auth_failed"
+    case "ConnectorInvalidRequest":
+      return "connector_invalid_request"
+    case "ConnectorUnexpectedResponse":
+      return "connector_unexpected_response"
+    case "InvalidTransition":
+      return "invalid_transition"
+    case "IdempotencyConflict":
+      return "idempotency_conflict"
+    case "AmountExceedsCapturable":
+      return "amount_exceeds_capturable"
+    case "PaymentNotFound":
+      return "payment_not_found"
+    case "NoEligibleConnector":
+      return "no_eligible_connector"
+    case "AllConnectorsFailed":
+      return "all_connectors_failed"
+    case "VaultTokenInvalid":
+      return "vault_token_invalid"
+    case "MerchantNotFound":
+      return "merchant_not_found"
+    case "Unauthorized":
+      return "unauthorized"
+    case "Forbidden":
+      return "forbidden"
+    case "ValidationFailed":
+      return "validation_failed"
+    case "RateLimited":
+      return "rate_limited"
+    default:
+      return assertNever(error)
+  }
+}
+
+export const httpStatus = (error: DomainError): HttpStatus => {
+  switch (error._tag) {
+    case "ConnectorDeclined":
+      return 402
+    case "ConnectorTimeout":
+      return 504
+    case "ConnectorUnavailable":
+      return 503
+    case "ConnectorRateLimited":
+      return 429
+    case "ConnectorAuthFailed":
+      return 502
+    case "ConnectorInvalidRequest":
+      return 502
+    case "ConnectorUnexpectedResponse":
+      return 502
+    case "InvalidTransition":
+      return 409
+    case "IdempotencyConflict":
+      return 409
+    case "AmountExceedsCapturable":
+      return 422
+    case "PaymentNotFound":
+      return 404
+    case "NoEligibleConnector":
+      return 422
+    case "AllConnectorsFailed":
+      return 502
+    case "VaultTokenInvalid":
+      return 422
+    case "MerchantNotFound":
+      return 404
+    case "Unauthorized":
+      return 401
+    case "Forbidden":
+      return 403
+    case "ValidationFailed":
+      return 422
+    case "RateLimited":
+      return 429
+    default:
+      return assertNever(error)
+  }
+}
