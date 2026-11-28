@@ -111,6 +111,19 @@ const opensBreaker = (error: ConnectorError): boolean => {
   }
 }
 
+// The probe is the only attempt a half-open breaker admits, so every probe
+// failure exits the probe state. An availability failure restarts the cooldown.
+// Any other error says nothing about the account, so the original openedAt
+// stands and the next probe is admitted as soon as it had been due.
+const exitProbe = (
+  state: Extract<BreakerState, { _tag: "half_open" }>,
+  error: ConnectorError,
+  at: Timestamp
+): BreakerState => ({
+  _tag: "open",
+  openedAt: opensBreaker(error) ? at : state.openedAt
+})
+
 export const recordBreakerOutcome = (
   state: BreakerState,
   outcome: AttemptOutcome,
@@ -120,11 +133,11 @@ export const recordBreakerOutcome = (
   if (outcome._tag === "succeeded") {
     return closedBreaker
   }
+  if (state._tag === "half_open") {
+    return exitProbe(state, outcome.error, at)
+  }
   if (!opensBreaker(outcome.error)) {
     return state
-  }
-  if (state._tag === "half_open") {
-    return { _tag: "open", openedAt: at }
   }
   const recent =
     state._tag === "closed"
