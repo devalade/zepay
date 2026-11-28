@@ -108,6 +108,44 @@ describe("circuit breaker", () => {
     expect(declined).toEqual(closedBreaker)
   })
 
+  it("leaves the failure history alone when a decline follows two timeouts", () => {
+    const afterTwo = repeatFailure(closedBreaker, 2, timeout, 0)
+
+    const declined = recordBreakerOutcome(afterTwo, failed(decline), at(2000), settings)
+
+    expect(declined).toEqual({ _tag: "closed", failures: [at(0), at(1000)] })
+  })
+
+  it("returns a declined probe to open with the original openedAt", () => {
+    const opened = repeatFailure(closedBreaker, 3, new ConnectorUnavailable({ status: 503 }), 0)
+    expect(opened).toEqual({ _tag: "open", openedAt: at(2000) })
+
+    const probing = admitBreakerProbe(opened, at(32_000), settings)
+    expect(probing).toEqual({ _tag: "half_open", openedAt: at(2000) })
+
+    const declined = recordBreakerOutcome(probing, failed(decline), at(32_500), settings)
+
+    expect(declined).toEqual({ _tag: "open", openedAt: at(2000) })
+  })
+
+  it("keeps admitting one probe at a time after a declined probe", () => {
+    const opened = repeatFailure(closedBreaker, 3, new ConnectorUnavailable({ status: 503 }), 0)
+
+    expect(breakerAllowsAttempt(opened, at(31_999), settings)).toBe(false)
+
+    let state = opened
+    for (let round = 0; round < 5; round += 1) {
+      const probeAt = 32_000 + round * 1000
+      expect(breakerAllowsAttempt(state, at(probeAt), settings)).toBe(true)
+      const probing = admitBreakerProbe(state, at(probeAt), settings)
+      expect(probing._tag).toBe("half_open")
+      expect(breakerAllowsAttempt(probing, at(probeAt), settings)).toBe(false)
+      expect(admitBreakerProbe(probing, at(probeAt), settings)).toEqual(probing)
+      state = recordBreakerOutcome(probing, failed(decline), at(probeAt), settings)
+      expect(state).toEqual({ _tag: "open", openedAt: at(2000) })
+    }
+  })
+
   it("treats only timeouts and unavailable responses as breaker failures", () => {
     const cases: ReadonlyArray<readonly [ConnectorError, boolean]> = [
       [new ConnectorTimeout(), true],
