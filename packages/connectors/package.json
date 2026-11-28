@@ -4,7 +4,8 @@
   "type": "module",
   "name": "@zepay/connectors",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testkit": "./src/testkit/node.ts"
   },
   "scripts": {
     "test": "vitest run"
