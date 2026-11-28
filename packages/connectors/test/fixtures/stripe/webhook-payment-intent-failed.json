@@ -1,0 +1,25 @@
+{
+  "id": "evt_fake_failed",
+  "object": "event",
+  "type": "payment_intent.payment_failed",
+  "created": 1798765432,
+  "data": {
+    "object": {
+      "id": "pi_fake_zepay",
+      "object": "payment_intent",
+      "amount": 1000,
+      "amount_capturable": 0,
+      "amount_received": 0,
+      "currency": "usd",
+      "capture_method": "automatic",
+      "status": "requires_payment_method",
+      "next_action": null,
+      "last_payment_error": {
+        "type": "card_error",
+        "code": "card_declined",
+        "decline_code": "insufficient_funds",
+        "message": "Your card has insufficient funds."
+      }
+    }
+  }
+}

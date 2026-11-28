@@ -1,0 +1,12 @@
+{
+  "id": "evt_fake_customer",
+  "object": "event",
+  "type": "customer.created",
+  "created": 1798765432,
+  "data": {
+    "object": {
+      "id": "cus_fake_zepay",
+      "object": "customer"
+    }
+  }
+}

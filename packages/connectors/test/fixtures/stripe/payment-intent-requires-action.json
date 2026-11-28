@@ -1,0 +1,18 @@
+{
+  "id": "pi_fake_zepay",
+  "object": "payment_intent",
+  "amount": 1000,
+  "amount_capturable": 1000,
+  "amount_received": 0,
+  "currency": "usd",
+  "capture_method": "automatic",
+  "status": "requires_action",
+  "next_action": {
+    "type": "redirect_to_url",
+    "redirect_to_url": {
+      "url": "https://hooks.stripe.test/3ds/pi_fake_zepay",
+      "return_url": "https://zepay.test/return"
+    }
+  },
+  "last_payment_error": null
+}

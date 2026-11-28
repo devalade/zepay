@@ -1,0 +1,17 @@
+{
+  "id": "evt_fake_refund_updated",
+  "object": "event",
+  "type": "refund.updated",
+  "created": 1798765432,
+  "data": {
+    "object": {
+      "id": "re_fake_zepay",
+      "object": "refund",
+      "amount": 250,
+      "currency": "usd",
+      "payment_intent": "pi_fake_zepay",
+      "status": "succeeded",
+      "failure_reason": null
+    }
+  }
+}

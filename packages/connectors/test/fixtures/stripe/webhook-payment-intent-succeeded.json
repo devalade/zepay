@@ -1,0 +1,20 @@
+{
+  "id": "evt_fake_succeeded",
+  "object": "event",
+  "type": "payment_intent.succeeded",
+  "created": 1798765432,
+  "data": {
+    "object": {
+      "id": "pi_fake_zepay",
+      "object": "payment_intent",
+      "amount": 1000,
+      "amount_capturable": 0,
+      "amount_received": 1000,
+      "currency": "usd",
+      "capture_method": "automatic",
+      "status": "succeeded",
+      "next_action": null,
+      "last_payment_error": null
+    }
+  }
+}

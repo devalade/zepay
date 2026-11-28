@@ -1,0 +1,9 @@
+{
+  "id": "re_fake_zepay",
+  "object": "refund",
+  "amount": 250,
+  "currency": "usd",
+  "payment_intent": "pi_fake_zepay",
+  "status": "failed",
+  "failure_reason": "expired_or_canceled_card"
+}

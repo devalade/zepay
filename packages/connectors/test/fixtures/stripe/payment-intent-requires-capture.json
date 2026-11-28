@@ -1,0 +1,12 @@
+{
+  "id": "pi_fake_zepay",
+  "object": "payment_intent",
+  "amount": 1000,
+  "amount_capturable": 1000,
+  "amount_received": 0,
+  "currency": "usd",
+  "capture_method": "manual",
+  "status": "requires_capture",
+  "next_action": null,
+  "last_payment_error": null
+}
