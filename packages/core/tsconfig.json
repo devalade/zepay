@@ -9,5 +9,8 @@
   "include": [
     "src",
     "test"
+  ],
+  "references": [
+    { "path": "../domain" }
   ]
 }
