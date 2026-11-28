@@ -1,0 +1,15 @@
+{
+  "status": true,
+  "message": "Refund retrieved",
+  "data": {
+    "id": 3018286,
+    "status": "failed",
+    "amount": 700,
+    "currency": "NGN",
+    "reference": "zp-ref-01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "transaction": {
+      "id": 302961,
+      "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1"
+    }
+  }
+}

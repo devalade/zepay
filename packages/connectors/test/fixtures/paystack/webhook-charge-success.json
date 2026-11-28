@@ -1,0 +1,18 @@
+{
+  "event": "charge.success",
+  "data": {
+    "id": 302961,
+    "domain": "test",
+    "status": "success",
+    "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1",
+    "amount": 1000,
+    "currency": "NGN",
+    "channel": "mobile_money",
+    "gateway_response": "Approved",
+    "paid_at": "2026-11-29T09:00:00.000Z",
+    "created_at": "2026-11-29T08:59:58.000Z",
+    "customer": {
+      "email": "buyer@example.com"
+    }
+  }
+}

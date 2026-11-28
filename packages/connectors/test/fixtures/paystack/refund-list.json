@@ -1,0 +1,17 @@
+{
+  "status": true,
+  "message": "Refunds retrieved",
+  "data": [
+    {
+      "id": 3018284,
+      "status": "pending",
+      "amount": 700,
+      "currency": "NGN",
+      "reference": "zp-ref-01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "transaction": {
+        "id": 302961,
+        "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1"
+      }
+    }
+  ]
+}

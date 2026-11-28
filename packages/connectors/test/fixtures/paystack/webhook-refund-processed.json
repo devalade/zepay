@@ -1,0 +1,12 @@
+{
+  "event": "refund.processed",
+  "data": {
+    "id": 3018285,
+    "status": "processed",
+    "amount": 700,
+    "currency": "NGN",
+    "refund_reference": "zp-ref-01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "transaction_reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1",
+    "refunded_at": "2026-11-29T10:05:00.000Z"
+  }
+}

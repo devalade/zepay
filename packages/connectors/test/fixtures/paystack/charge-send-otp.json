@@ -1,0 +1,9 @@
+{
+  "status": true,
+  "message": "Charge attempted",
+  "data": {
+    "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1",
+    "status": "send_otp",
+    "display_text": "Please enter the OTP sent to you"
+  }
+}

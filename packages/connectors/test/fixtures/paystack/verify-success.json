@@ -1,0 +1,17 @@
+{
+  "status": true,
+  "message": "Verification successful",
+  "data": {
+    "id": 302961,
+    "domain": "test",
+    "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1",
+    "status": "success",
+    "amount": 1000,
+    "currency": "NGN",
+    "channel": "card",
+    "gateway_response": "Approved",
+    "gateway_response_code": "approved",
+    "paid_at": "2026-11-29T09:00:00.000Z",
+    "created_at": "2026-11-29T08:59:58.000Z"
+  }
+}
