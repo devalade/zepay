@@ -5,6 +5,7 @@ import {
   observeOutcome,
   priorStats,
   sampleBeta,
+  sampleStandardNormal,
   statsFor
 } from "../../src/routing/bandit.ts"
 import type { BetaStats, RoutingStat } from "../../src/routing/bandit.ts"
@@ -46,6 +47,20 @@ describe("bandit counters", () => {
 })
 
 describe("beta sampling", () => {
+  const zeroRandom: Random.Random = { nextIntUnsafe: () => 0, nextDoubleUnsafe: () => 0 }
+
+  it.effect("draws a finite normal and an in-range beta from a zero-valued random source", () =>
+    Effect.gen(function* () {
+      const normal = yield* sampleStandardNormal()
+      const draw = yield* sampleBeta({ alpha: 1.2, beta: 1.1 })
+
+      expect(Number.isFinite(normal)).toBe(true)
+      expect(Number.isFinite(draw)).toBe(true)
+      expect(draw).toBeGreaterThanOrEqual(0)
+      expect(draw).toBeLessThanOrEqual(1)
+    }).pipe(Effect.provideService(Random.Random, zeroRandom))
+  )
+
   it.effect("draws a uniform mean from a flat prior", () =>
     Effect.gen(function* () {
       let sum = 0

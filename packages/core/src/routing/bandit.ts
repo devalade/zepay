@@ -64,10 +64,15 @@ export const observeOutcome = (
 
 const maxGammaAttempts = 100
 
-const standardNormal = Effect.fnUntraced(function* (): Effect.fn.Return<number, never> {
+// Random.next is a half-open [0, 1), so a zero draw would make the log
+// infinite; clamping keeps the normal finite and leaves every other draw
+// unchanged.
+export const sampleStandardNormal = Effect.fnUntraced(function* (): Effect.fn.Return<number, never> {
   const first = yield* Random.next
   const second = yield* Random.next
-  return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second)
+  return (
+    Math.sqrt(-2 * Math.log(Math.max(first, Number.MIN_VALUE))) * Math.cos(2 * Math.PI * second)
+  )
 })
 
 // Marsaglia and Tsang's gamma sampler. A shape below one is boosted by one and
@@ -80,7 +85,7 @@ const sampleGamma = Effect.fnUntraced(function* (
   const adjusted = boosted ? shape + 1 : shape
   const spread = 1 / (3 * Math.sqrt(adjusted))
   for (let attempt = 0; attempt < maxGammaAttempts; attempt += 1) {
-    const normal = yield* standardNormal()
+    const normal = yield* sampleStandardNormal()
     const cube = (1 + spread * normal) ** 3
     if (cube <= 0) {
       continue
