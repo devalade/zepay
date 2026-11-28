@@ -206,13 +206,15 @@ it.effect("draws the same latency sequence from the same seed", () =>
     const first: Array<number> = []
     const second: Array<number> = []
     const run = (durations: Array<number>) =>
-      withConnector(latency, (connector) => connector.authorize(authorizeRequest({ idempotencyKey: "seed" }))).pipe(
-        Effect.provideService(Clock.Clock, recordingClock(durations, 0)),
-        Random.withSeed("zepay")
-      )
+      withConnector(latency, (connector) =>
+        Effect.gen(function*() {
+          yield* connector.authorize(authorizeRequest({ idempotencyKey: "seed-1" }))
+          return yield* connector.authorize(authorizeRequest({ idempotencyKey: "seed-2" }))
+        })
+      ).pipe(Effect.provideService(Clock.Clock, recordingClock(durations, 0)), Random.withSeed("zepay"))
     yield* run(first)
     yield* run(second)
-    expect(first).toHaveLength(1)
+    expect(first).toHaveLength(2)
     expect(second).toEqual(first)
     expect(first[0]).toBeGreaterThanOrEqual(5)
     expect(first[0]).toBeLessThanOrEqual(50)
