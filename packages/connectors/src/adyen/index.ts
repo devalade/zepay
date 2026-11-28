@@ -297,16 +297,33 @@ const authorizeOutcomeOf = (
     refusalReasonCode: response.refusalReasonCode
   })
   switch (response.resultCode) {
-    case "Authorised":
+    case "Authorised": {
+      const reference = connectorReference(response.pspReference)
+      const automatic = request.captureMode === "automatic"
+      // captureDelayHours: 0 tells Adyen to capture without a call from us, so
+      // the cached status reports what the authorize result already promised.
+      return Option.some({
+        _tag: "result",
+        result: automatic
+          ? { _tag: "authorized", reference, amount, rawStatus: response.resultCode, captured: true }
+          : { _tag: "authorized", reference, amount, rawStatus: response.resultCode },
+        status: automatic
+          ? { _tag: "captured", amount, rawStatus: response.resultCode }
+          : { _tag: "authorized", amount, rawStatus: response.resultCode }
+      })
+    }
+    case "Pending":
+    case "Received":
       return Option.some({
         _tag: "result",
         result: {
           _tag: "authorized",
           reference: connectorReference(response.pspReference),
           amount,
-          rawStatus: response.resultCode
+          rawStatus: response.resultCode,
+          pending: true
         },
-        status: { _tag: "authorized", amount, rawStatus: response.resultCode }
+        status: { _tag: "pending", rawStatus: response.resultCode }
       })
     case "RedirectShopper":
     case "ChallengeShopper":

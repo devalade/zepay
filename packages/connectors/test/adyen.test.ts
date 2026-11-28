@@ -118,6 +118,8 @@ it.effect("authorizes a card, signs the request and records the psP reference", 
       expect(result.reference).toBe(paymentReference)
       expect(result.amount).toEqual(eur(1000n))
       expect(result.rawStatus).toBe("Authorised")
+      expect(result.captured).toBe(true)
+      expect(result.pending).toBeUndefined()
     }
     expect(requests).toHaveLength(1)
     expect(requests[0]?.method).toBe("POST")
@@ -136,11 +138,17 @@ it.effect("authorizes a card, signs the request and records the psP reference", 
 it.effect("leaves captureDelayHours out for a manual capture", () =>
   Effect.gen(function*() {
     const body = yield* fixtures.text("payments-authorized.json")
-    const { requests } = yield* observe(
+    const { requests, outcome } = yield* observe(
       [{ method: "POST", url: `${base}/payments`, responses: [{ status: 200, body }] }],
       (connector) => connector.authorize(authRequest({ captureMode: "manual" }))
     )
     expect(sentPaymentOf(requests[0]).captureDelayHours).toBeUndefined()
+    const result = successOf(outcome)
+    expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.captured).toBeUndefined()
+      expect(result.pending).toBeUndefined()
+    }
   }))
 
 it.effect("declines a refusal with the mapped domain code and the raw values", () =>
@@ -198,18 +206,36 @@ it.effect("maps a 3-D Secure challenge to a requires_action result", () =>
     }
   }))
 
-it.effect("refuses to invent an outcome for a result the interface cannot carry", () =>
+it.effect("reports an accepted but unprocessed payment as pending", () =>
   Effect.gen(function*() {
     const body = yield* fixtures.text("payments-pending.json")
     const { outcome } = yield* observe(
       [{ method: "POST", url: `${base}/payments`, responses: [{ status: 200, body }] }],
       (connector) => connector.authorize(authRequest({}))
     )
-    const error = failureOf(outcome)
-    expect(error._tag).toBe("ConnectorUnexpectedResponse")
-    if (error._tag === "ConnectorUnexpectedResponse") {
-      expect(error.bodySnippet).toContain("Received")
+    const result = successOf(outcome)
+    expect(result._tag).toBe("authorized")
+    if (result._tag === "authorized") {
+      expect(result.pending).toBe(true)
+      expect(result.captured).toBeUndefined()
+      expect(result.rawStatus).toBe("Received")
+      expect(result.reference).toBe(paymentReference)
     }
+  }))
+
+it.effect("records the pending status so sync agrees with the authorize result", () =>
+  Effect.gen(function*() {
+    const body = yield* fixtures.text("payments-pending.json")
+    const { outcome } = yield* observe(
+      [{ method: "POST", url: `${base}/payments`, responses: [{ status: 200, body }] }],
+      (connector) =>
+        Effect.gen(function*() {
+          yield* connector.authorize(authRequest({}))
+          return yield* connector.sync({ reference: connectorReference(paymentReference) })
+        })
+    )
+    const sync = successOf(outcome)
+    expect(sync.status._tag).toBe("pending")
   }))
 
 it.effect("maps an HTTP 402 body to a decline", () =>
