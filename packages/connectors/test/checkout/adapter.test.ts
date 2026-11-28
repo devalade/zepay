@@ -266,6 +266,19 @@ it.effect("reads Retry-After on a 429", () =>
   })
 )
 
+it.effect("backs off a second when a 429 carries no Retry-After", () =>
+  Effect.gen(function*() {
+    const error = yield* run(
+      [{ method: "POST", url: `${apiBase}/payments`, responses: [{ status: 429, body: "{}" }] }],
+      (connector) => connector.authorize(authorizeRequest())
+    ).pipe(Effect.flip)
+    expect(error._tag).toBe("ConnectorRateLimited")
+    if (error._tag === "ConnectorRateLimited") {
+      expect(error.retryAfterMs).toBe(1000)
+    }
+  })
+)
+
 it.effect("maps a request the provider rejects to ConnectorInvalidRequest", () =>
   Effect.gen(function*() {
     const fixture = yield* fixtures.text("api-error-invalid.json")

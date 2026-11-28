@@ -88,13 +88,16 @@ const transportFailure = (error: HttpClientError.HttpClientError): ConnectorErro
   }
 }
 
+const defaultRetryAfterMs = 1000
+
+/** A 429 without a usable `Retry-After` still has to pace, so it takes the wave default of one second. */
 const retryAfterMs = (headers: Headers.Headers): number => {
   const value = headers["retry-after"]
   if (value === undefined) {
-    return 0
+    return defaultRetryAfterMs
   }
   const seconds = Number(value)
-  return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0
+  return Number.isFinite(seconds) ? Math.round(Math.max(seconds, 0) * 1000) : defaultRetryAfterMs
 }
 
 const apiErrorOf = (body: string): CkoApiError | null => {
