@@ -124,6 +124,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@zepay/domain':
+        specifier: workspace:*
+        version: link:../domain
       effect:
         specifier: 4.1.7
         version: 4.1.7
