@@ -176,14 +176,37 @@ it.effect("turns a redirect pending payment into requires_action", () =>
   })
 )
 
-it.effect("rejects a pending payment that carries no redirect instead of inventing an action", () =>
+it.effect("reports a pending payment with no redirect as pending, not as an action", () =>
   Effect.gen(function*() {
     const fixture = yield* fixtures.text("authorize-pending-no-redirect.json")
-    const error = yield* run(
+    const { result } = yield* run(
       [{ method: "POST", url: `${apiBase}/payments`, responses: [{ status: 202, body: fixture }] }],
       (connector) => connector.authorize(authorizeRequest())
-    ).pipe(Effect.flip)
-    expect(error._tag).toBe("ConnectorUnexpectedResponse")
+    )
+    expect(result).toEqual({
+      _tag: "authorized",
+      reference: connectorReference("pay_fake_pending"),
+      amount: makeMoney(5000n, "NGN"),
+      rawStatus: "Pending",
+      pending: true
+    })
+  })
+)
+
+it.effect("reports a captured payment as captured without a capture call", () =>
+  Effect.gen(function*() {
+    const fixture = yield* fixtures.text("authorize-captured.json")
+    const { result } = yield* run(
+      [{ method: "POST", url: `${apiBase}/payments`, responses: [{ status: 201, body: fixture }] }],
+      (connector) => connector.authorize(authorizeRequest())
+    )
+    expect(result).toEqual({
+      _tag: "authorized",
+      reference: connectorReference("pay_fake_captured"),
+      amount: makeMoney(5000n, "NGN"),
+      rawStatus: "Captured",
+      captured: true
+    })
   })
 )
 

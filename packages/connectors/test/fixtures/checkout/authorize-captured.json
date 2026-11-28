@@ -1,0 +1,20 @@
+{
+  "id": "pay_fake_captured",
+  "action_id": "act_fake_captured",
+  "amount": 5000,
+  "currency": "NGN",
+  "approved": true,
+  "status": "Captured",
+  "reference": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "response_code": "10000",
+  "response_summary": "Approved",
+  "balances": {
+    "total_authorized": 5000,
+    "total_captured": 5000,
+    "total_refunded": 0,
+    "available_to_capture": 0
+  },
+  "_links": {
+    "self": { "href": "https://api.sandbox.checkout.com/payments/pay_fake_captured" }
+  }
+}

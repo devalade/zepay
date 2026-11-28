@@ -209,8 +209,15 @@ export const makeCheckoutConnector = (input: CheckoutConfigInput): ConnectorShap
       const payment = decoded.value
       const reference = connectorReference(payment.id)
       switch (payment.status) {
-        case "Authorized":
         case "Captured":
+          return {
+            _tag: "authorized",
+            reference,
+            amount: moneyOf(payment.amount, payment.currency ?? request.amount.currency, request.amount),
+            rawStatus: payment.status,
+            captured: true
+          }
+        case "Authorized":
           return {
             _tag: "authorized",
             reference,
@@ -227,7 +234,13 @@ export const makeCheckoutConnector = (input: CheckoutConfigInput): ConnectorShap
         case "Pending": {
           const url = payment._links?.redirect?.href
           if (url === undefined) {
-            return yield* unexpectedOf(result)
+            return {
+              _tag: "authorized",
+              reference,
+              amount: moneyOf(payment.amount, payment.currency ?? request.amount.currency, request.amount),
+              rawStatus: payment.status,
+              pending: true
+            }
           }
           const nextAction: NextAction =
             request.returnUrl === undefined
