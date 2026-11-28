@@ -2,6 +2,7 @@ import { Effect, Layer, Scheduler } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ZepayApi } from "@zepay/api-spec"
+import type { HealthResponse } from "@zepay/api-spec"
 
 const VERSION = "0.0.0"
 
@@ -11,7 +12,9 @@ const SyncScheduler = Layer.succeed(
 )
 
 const SystemLive = HttpApiBuilder.group(ZepayApi, "system", (handlers) =>
-  handlers.handle("health", () => Effect.succeed({ ok: true as const, version: VERSION }))
+  handlers.handle("health", () =>
+    Effect.succeed({ ok: true, version: VERSION } satisfies HealthResponse)
+  )
 )
 
 const HttpLive = HttpApiBuilder.layer(ZepayApi).pipe(
@@ -21,6 +24,9 @@ const HttpLive = HttpApiBuilder.layer(ZepayApi).pipe(
 )
 
 const app = HttpRouter.toWebHandler(HttpLive)
+
+export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
+export { ZepayWorkflow } from "./workflows.ts"
 
 export default {
   fetch: (request: Request) => app.handler(request)
