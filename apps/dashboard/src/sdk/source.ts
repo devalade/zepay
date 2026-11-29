@@ -8,26 +8,24 @@ export interface DataSource {
   readonly layer: Layer.Layer<Zepay>
 }
 
-const hasWindow = (): boolean => typeof window !== "undefined"
+// The console is served from the API host, so a relative base URL is the
+// deployed case. `VITE_ZEPAY_BASE_URL` exists for a dev server on another port.
+export const baseUrlOf = (configured: string | undefined): string =>
+  configured === undefined || configured.trim() === "" ? window.location.origin : configured.trim()
 
-// The dev flag: `?mock=1`, `VITE_ZEPAY_MOCK=1`, or no key configured at all.
-// The console never guesses a base URL, so a missing key shows mock data with
-// the label saying so rather than calling production.
-const select = (): DataSource => {
-  const wantsMock =
-    (hasWindow() && new URLSearchParams(window.location.search).has("mock")) ||
-    import.meta.env.VITE_ZEPAY_MOCK === "1"
-  const baseUrl = import.meta.env.VITE_ZEPAY_BASE_URL
-  const apiKey = import.meta.env.VITE_ZEPAY_API_KEY
+const hostOf = (baseUrl: string): string => (URL.canParse(baseUrl) ? new URL(baseUrl).host : baseUrl)
 
-  if (wantsMock || baseUrl === undefined || apiKey === undefined || baseUrl === "" || apiKey === "") {
-    return { label: "Mock data · no API key configured", layer: layerMock }
-  }
+// Demo data is explicit: `?mock=1` in the URL, or VITE_ZEPAY_MOCK=1 at build
+// time. A missing key is never a reason to fall into mock mode.
+export const demoRequested = (search: URLSearchParams, configured: string | undefined): boolean =>
+  search.has("mock") || configured === "1"
 
-  return {
-    label: `Live · ${new URL(baseUrl).host}`,
-    layer: layerHttp({ baseUrl, apiKey })
-  }
-}
+export const demoSource = (): DataSource => ({
+  label: "Demo data · no API key",
+  layer: layerMock
+})
 
-export const dataSource = select()
+export const liveSource = (baseUrl: string, apiKey: string): DataSource => ({
+  label: `Live · ${hostOf(baseUrl)}`,
+  layer: layerHttp({ baseUrl, apiKey })
+})

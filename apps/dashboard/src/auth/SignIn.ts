@@ -1,0 +1,115 @@
+import { Command, Component, Head, UiSchema } from "@effect/ui"
+import { Html } from "@effect/ui/html"
+import { Effect, Option, Redacted, Schema } from "effect"
+import { FailureBlock } from "#components/FailureBlock"
+import { ZepayFailure } from "#sdk/Zepay"
+import { keyProblem } from "./key.ts"
+import { AuthSession } from "./Session.ts"
+
+export const SignInMessage = UiSchema.TaggedEnum({
+  UpdatedKey: { value: Schema.Redacted(Schema.String) },
+  SubmittedKey: {},
+  SucceededSignIn: {},
+  FailedSignIn: { failure: ZepayFailure }
+})
+
+export type SignInMessage = typeof SignInMessage.Type
+
+export class SubmitSecretKey extends Command.Service<SubmitSecretKey>()("dashboard/SubmitSecretKey", {
+  args: { key: Schema.Redacted(Schema.String) },
+  success: SignInMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const session = yield* AuthSession
+      return ({ key }) =>
+        session.signIn(Redacted.value(key)).pipe(
+          Effect.match({
+            onSuccess: () => SignInMessage.SucceededSignIn(),
+            onFailure: (failure) => SignInMessage.FailedSignIn({ failure })
+          })
+        )
+    })
+  )
+}
+
+const SignInModel = Schema.Struct({
+  key: Schema.Redacted(Schema.String),
+  submitting: Schema.Boolean,
+  failure: Schema.Option(ZepayFailure)
+})
+
+export const SignInNoDeps = Html.component({
+  name: "SignIn",
+  model: SignInModel,
+  message: SignInMessage
+}).make({
+  init: () => ({ key: Redacted.make(""), submitting: false, failure: Option.none() }),
+  update: ($, message) =>
+    SignInMessage.match(message, {
+      UpdatedKey: ({ value }) => $.set({ ...$.model, key: value, failure: Option.none() }),
+      SubmittedKey: () =>
+        $.model.submitting || keyProblem(Redacted.value($.model.key)) !== undefined
+          ? $.model
+          : $.set({ ...$.model, submitting: true, failure: Option.none() }).run(
+              SubmitSecretKey.make({ key: $.model.key })
+            ),
+      // The page reloads on success, so the model only has to stay honest about
+      // the request it just finished.
+      SucceededSignIn: () => $.set({ ...$.model, submitting: false }),
+      FailedSignIn: ({ failure }) => $.set({ ...$.model, submitting: false, failure: Option.some(failure) })
+    }),
+  head: () => [Head.title("Sign in")],
+  view: (h, model) => {
+    const problem = keyProblem(Redacted.value(model.key))
+    return h.main.class("signin").children(
+      h.div.class("signin-card").children(
+        h.div.class("brand").children(
+          h.span.class("brand-mark").children("Z"),
+          h.span.class("brand-name").children("Zepay")
+        ),
+        h.h1.children("Sign in"),
+        h.p.class("hint").children(
+          "The console reads and writes the API as this key, so paste the secret key of the merchant you want to work on. It is never part of the page or the address bar."
+        ),
+        h.form
+          .class("signin-form")
+          .on("submit", SignInMessage.SubmittedKey())
+          .children(
+            h.label.class("field").children(
+              h.span.children("Secret key"),
+              h.input
+                .attr("name", "key")
+                .attr("type", "password")
+                .attr("aria-label", "Secret key")
+                .attr("autocomplete", "off")
+                .attr("spellcheck", "false")
+                .value(Redacted.value(model.key))
+                .on("input", ({ value }) => SignInMessage.UpdatedKey({ value: Redacted.make(value) }))
+            ),
+            h.p.class("notice").attr("role", "status").children(
+              problem !== undefined
+                ? problem
+                : model.submitting
+                  ? "Checking the key against the API…"
+                  : ""
+            ),
+            h.button
+              .attr("type", "submit")
+              .attr("disabled", problem !== undefined || model.submitting ? "true" : undefined)
+              .children(model.submitting ? "Checking…" : "Sign in")
+          ),
+        Option.match(model.failure, {
+          onNone: () => undefined,
+          onSome: (failure) => FailureBlock(h, failure)
+        }),
+        h.p.class("footnote").children(
+          "The key stays in this tab: memory and session storage only, never local storage, a URL or a log. Closing the tab signs you out. ",
+          "Add ?mock=1 to the console URL to browse demo data with no key at all."
+        )
+      )
+    )
+  }
+})
+
+export const SignIn = SignInNoDeps.pipe(Component.provide([SubmitSecretKey.layer]))

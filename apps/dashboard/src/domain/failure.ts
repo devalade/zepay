@@ -73,7 +73,7 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
   },
   Unauthorized: {
     title: "The API key is missing or invalid",
-    action: "Set a valid merchant secret key in the console's configuration."
+    action: "Paste a valid merchant secret key on the sign-in screen, then reload."
   },
   Forbidden: {
     title: "This key cannot perform that action",

@@ -1,6 +1,7 @@
-import { Head, Router, UiSchema } from "@effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html, HtmlHead } from "@effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import { AuthSession } from "#auth/Session"
 import { navItems, AppRoute } from "./routes.ts"
 import { KeyValue } from "#components/Sheet"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
@@ -15,19 +16,35 @@ import { RoutingPage } from "./pages/routing/RoutingPage.ts"
 import { WebhooksPage } from "./pages/webhooks/WebhooksPage.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
-  ChangedRoute: { route: AppRoute }
+  ChangedRoute: { route: AppRoute },
+  ClickedSignOut: {}
 })
+
+// Signing out drops the key from session storage and reloads into the sign-in
+// screen. It is silent: the reload is the only feedback the page needs.
+export class SignOut extends Command.Service<SignOut>()("dashboard/SignOut") {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const session = yield* AuthSession
+      return () => session.signOut()
+    })
+  )
+}
 
 // The root holds the route and nothing else. Every page provides its own
 // domain Layers; the entry module provides the data source above this one.
-export const App = Html.component({
+export const AppNoDeps = Html.component({
   name: "App",
-  props: Schema.Struct({ route: AppRoute, dataSource: Schema.String }),
+  props: Schema.Struct({ route: AppRoute, dataSource: Schema.String, demo: Schema.Boolean }),
   model: Schema.Struct({ route: AppRoute }),
   message: AppMessage
 }).make({
   init: ($) => ({ route: $.props.route }),
-  update: (_, message) => AppMessage.match(message, { ChangedRoute: ({ route }) => ({ route }) }),
+  update: ($, message) =>
+    AppMessage.match(message, {
+      ChangedRoute: ({ route }) => ({ route }),
+      ClickedSignOut: () => $.set($.model).run(SignOut.make())
+    }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
   ],
@@ -41,10 +58,22 @@ export const App = Html.component({
           h.span.class("brand-name").children("Zepay")
         ),
         h.div.class("topbar-meta").children(
-          h.span.class("hint").children(h.props.dataSource),
-          h.a.class("topbar-link").attr("href", AppRoute.print(AppRoute.Errors())).children("Error codes")
+          h.span.class("hint").attr("data-source", h.props.demo ? "demo" : "live").children(
+            h.props.dataSource
+          ),
+          h.a.class("topbar-link").attr("href", AppRoute.print(AppRoute.Errors())).children("Error codes"),
+          h.button
+            .class("topbar-link")
+            .attr("type", "button")
+            .on("click", AppMessage.ClickedSignOut())
+            .children("Sign out")
         )
       ),
+      h.props.demo
+        ? h.p.class("demo-banner").attr("role", "status").children(
+            "Demo data. No API key is loaded and nothing on this page reaches the API; every number comes from the console's own fixtures. Remove ?mock=1 to sign in."
+          )
+        : undefined,
       h.div.class("shell-body").children(
         h.nav.class("sidebar").attr("aria-label", "Console").children(
           h.label.class("merchant").children(
@@ -91,3 +120,5 @@ export const App = Html.component({
       )
     )
 })
+
+export const App = AppNoDeps.pipe(Component.provide([SignOut.layer]))
