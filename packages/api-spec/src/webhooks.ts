@@ -9,7 +9,12 @@ export const webhookEventNames = [
   "payment.succeeded",
   "payment.failed",
   "payment.canceled",
-  "payment.refunded"
+  "payment.refunded",
+  "subscription.created",
+  "subscription.renewed",
+  "subscription.past_due",
+  "subscription.canceled",
+  "subscription.ended"
 ] as const
 
 export const WebhookEventName = Schema.Literals(webhookEventNames)

@@ -9,6 +9,7 @@ import {
   isRetryable,
   paymentErrorSamples,
   sellingErrorSamples,
+  subscriptionErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
@@ -92,6 +93,12 @@ const messageFor = (error: DomainError): string => {
       return `This price is not offered in ${error.currency}.`
     case "RatesUnavailable":
       return "No exchange rate newer than 24 hours is available."
+    case "SubscriptionNotFound":
+      return `The subscription ${error.subscriptionId} was not found.`
+    case "InvalidSubscriptionTransition":
+      return `A subscription cannot move from ${error.from} to ${error.to}.`
+    case "SubscriptionLinkInvalid":
+      return "This subscription link is invalid or has expired."
     default:
       return assertNever(error)
   }
@@ -177,6 +184,18 @@ export const CurrencyNotOfferedError = wireErrorCase(
   sellingErrorSamples.CurrencyNotOffered
 )
 export const RatesUnavailableError = wireErrorCase("RatesUnavailable", sellingErrorSamples.RatesUnavailable)
+export const SubscriptionNotFoundError = wireErrorCase(
+  "SubscriptionNotFound",
+  subscriptionErrorSamples.SubscriptionNotFound
+)
+export const InvalidSubscriptionTransitionError = wireErrorCase(
+  "InvalidSubscriptionTransition",
+  subscriptionErrorSamples.InvalidSubscriptionTransition
+)
+export const SubscriptionLinkInvalidError = wireErrorCase(
+  "SubscriptionLinkInvalid",
+  subscriptionErrorSamples.SubscriptionLinkInvalid
+)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -201,7 +220,10 @@ export const apiErrorCases = {
   ProductNotFound: ProductNotFoundError,
   PriceNotFound: PriceNotFoundError,
   CurrencyNotOffered: CurrencyNotOfferedError,
-  RatesUnavailable: RatesUnavailableError
+  RatesUnavailable: RatesUnavailableError,
+  SubscriptionNotFound: SubscriptionNotFoundError,
+  InvalidSubscriptionTransition: InvalidSubscriptionTransitionError,
+  SubscriptionLinkInvalid: SubscriptionLinkInvalidError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)

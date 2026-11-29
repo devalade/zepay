@@ -27,6 +27,9 @@ export const apiErrorTags = [
   "PriceNotFound",
   "CurrencyNotOffered",
   "RatesUnavailable",
+  "SubscriptionNotFound",
+  "InvalidSubscriptionTransition",
+  "SubscriptionLinkInvalid",
   "InternalError"
 ] as const
 

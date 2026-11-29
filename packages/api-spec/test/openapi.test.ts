@@ -37,6 +37,9 @@ const publicRoutes = [
   { path: "/v1/checkout_sessions/:id/confirm", method: "POST" },
   { path: "/v1/public/products/:id/quote", method: "GET" },
   { path: "/v1/public/products/:id/pay", method: "POST" },
+  { path: "/v1/public/subscriptions/:token", method: "GET" },
+  { path: "/v1/public/subscriptions/:token/cancel", method: "POST" },
+  { path: "/v1/public/subscriptions/:token/renewal", method: "POST" },
   { path: "/v1/auth/email-link", method: "POST" },
   { path: "/v1/auth/sign-out", method: "POST" }
 ] as const

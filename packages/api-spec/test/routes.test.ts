@@ -40,6 +40,13 @@ const specRoutes = [
   "PUT /v1/prices/:id/currency_prices",
   "GET /v1/public/products/:id/quote",
   "POST /v1/public/products/:id/pay",
+  "GET /v1/subscriptions",
+  "GET /v1/subscription_counts",
+  "GET /v1/subscriptions/:id",
+  "POST /v1/subscriptions/:id/cancel",
+  "GET /v1/public/subscriptions/:token",
+  "POST /v1/public/subscriptions/:token/cancel",
+  "POST /v1/public/subscriptions/:token/renewal",
   "GET /v1/connector_accounts",
   "POST /v1/connector_accounts",
   "PATCH /v1/connector_accounts/:id",
@@ -87,8 +94,10 @@ it("declares the expected groups", () => {
       "products",
       "pspWebhooks",
       "publicProducts",
+      "publicSubscriptions",
       "refunds",
       "routing",
+      "subscriptions",
       "system",
       "tokens",
       "webhooks"
@@ -104,6 +113,8 @@ it("declares the expected groups", () => {
   expect(byGroup.get("products")).toHaveLength(7)
   expect(byGroup.get("prices")).toHaveLength(3)
   expect(byGroup.get("publicProducts")).toHaveLength(2)
+  expect(byGroup.get("subscriptions")).toHaveLength(4)
+  expect(byGroup.get("publicSubscriptions")).toHaveLength(3)
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
 })
 
@@ -138,7 +149,8 @@ const creationRoutes = [
   "webhooks.createEndpoint",
   "products.create",
   "products.createPrice",
-  "publicProducts.pay"
+  "publicProducts.pay",
+  "publicSubscriptions.renewal"
 ] as const
 
 it("answers creations with 201 and everything else with 200", () => {

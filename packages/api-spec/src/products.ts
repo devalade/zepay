@@ -131,6 +131,9 @@ export const PublicCheckoutRequest = Schema.Struct({
   priceId: PriceId,
   currency: CurrencyCode,
   email: Schema.optionalKey(EmailAddress),
+  // A recurring price needs the shopper's explicit consent to save the method
+  // and charge it each period.
+  consentToSaveCard: Schema.optionalKey(Schema.Boolean),
   requestKey: Schema.String.pipe(
     Schema.check(Schema.isMinLength(8)),
     Schema.check(Schema.isMaxLength(200))

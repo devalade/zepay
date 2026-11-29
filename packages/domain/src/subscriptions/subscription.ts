@@ -87,11 +87,27 @@ export const RenewalAttempt = Schema.Struct({
 
 export type RenewalAttempt = typeof RenewalAttempt.Type
 
+export const renewalReminderKinds = ["before_due", "due"] as const
+
+export const RenewalReminderKind = Schema.Literals(renewalReminderKinds)
+
+export type RenewalReminderKind = typeof RenewalReminderKind.Type
+
+export const RenewalReminder = Schema.Struct({
+  subscriptionId: SubscriptionId,
+  periodIndex: Schema.Int,
+  kind: RenewalReminderKind,
+  sentAt: Timestamp
+})
+
+export type RenewalReminder = typeof RenewalReminder.Type
+
 /** The one value a subscription's Durable Object owns and projects to D1. */
 export const SubscriptionRecord = Schema.Struct({
   subscription: Subscription,
   periods: Schema.Array(SubscriptionPeriod),
-  renewals: Schema.Array(RenewalAttempt)
+  renewals: Schema.Array(RenewalAttempt),
+  reminders: Schema.Array(RenewalReminder)
 })
 
 export type SubscriptionRecord = typeof SubscriptionRecord.Type

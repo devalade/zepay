@@ -57,6 +57,12 @@ import type {
   PublicCheckoutRequest,
   PublicQuote,
   PublicQuoteQuery,
+  PublicRenewalRequest,
+  SubscriberView,
+  SubscriptionCounts,
+  SubscriptionDetail,
+  SubscriptionListQuery,
+  SubscriptionPage,
   CurrencyPricesReplaceRequest,
   PspWebhookAcknowledgement,
   RefundCounts,
@@ -83,7 +89,9 @@ import type {
   Product,
   ProductId,
   Refund,
-  RefundId
+  RefundId,
+  Subscription,
+  SubscriptionId
 } from "@zepay/domain"
 import { toZepayFailure } from "./errors.ts"
 import type { ZepayFailure } from "./errors.ts"
@@ -95,6 +103,8 @@ type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
 type ProductPageBody = typeof ProductPage.Type
 
 type PricePageBody = typeof PricePage.Type
+
+type SubscriptionPageBody = typeof SubscriptionPage.Type
 
 export interface ZepayClientOptions {
   readonly baseUrl: string | URL
@@ -275,6 +285,20 @@ export interface ZepayClient {
       request: PublicCheckoutRequest
     ) => Effect.Effect<PublicCheckout, ZepayFailure>
   }
+  readonly subscriptions: {
+    readonly list: (query?: SubscriptionListQuery) => Effect.Effect<SubscriptionPageBody, ZepayFailure>
+    readonly counts: () => Effect.Effect<SubscriptionCounts, ZepayFailure>
+    readonly get: (id: SubscriptionId) => Effect.Effect<SubscriptionDetail, ZepayFailure>
+    readonly cancel: (id: SubscriptionId, idempotencyKey?: string) => Effect.Effect<Subscription, ZepayFailure>
+  }
+  readonly publicSubscriptions: {
+    readonly get: (token: string) => Effect.Effect<SubscriberView, ZepayFailure>
+    readonly cancel: (token: string) => Effect.Effect<SubscriberView, ZepayFailure>
+    readonly renewal: (
+      token: string,
+      request: PublicRenewalRequest
+    ) => Effect.Effect<PublicCheckout, ZepayFailure>
+  }
 }
 
 export const newIdempotencyKey = (): IdempotencyKey => Schema.decodeSync(IdempotencyKey)(crypto.randomUUID())
@@ -443,6 +467,26 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     publicProducts: {
       quote: (id, query) => call(client.publicProducts.quote({ params: { id }, query: query ?? {} })),
       pay: (id, request) => call(client.publicProducts.pay({ params: { id }, payload: request }))
+    },
+    subscriptions: {
+      list: (query) => call(client.subscriptions.list({ query: query ?? {} })),
+      counts: () => call(client.subscriptions.counts()),
+      get: (id) => call(client.subscriptions.get({ params: { id } })),
+      cancel: (id, idempotencyKey) =>
+        call(client.subscriptions.cancel({ params: { id }, headers: keyOf(idempotencyKey) }))
+    },
+    publicSubscriptions: {
+      get: (token) => call(client.publicSubscriptions.get({ params: { token } })),
+      cancel: (token) =>
+        call(client.publicSubscriptions.cancel({ params: { token }, headers: keyOf(undefined) })),
+      renewal: (token, request) =>
+        call(
+          client.publicSubscriptions.renewal({
+            params: { token },
+            payload: request,
+            headers: keyOf(undefined)
+          })
+        )
     }
   }
 })

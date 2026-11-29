@@ -46,7 +46,9 @@ const parity = {
   checkoutSessions: true,
   products: true,
   prices: true,
-  publicProducts: true
+  publicProducts: true,
+  subscriptions: true,
+  publicSubscriptions: true
 } satisfies Parity
 
 const adminParity: SameNames<keyof DefinitionClient["admin"], keyof OperatorClient["admin"]> = true
@@ -75,6 +77,9 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "PriceNotFound",
   "CurrencyNotOffered",
   "RatesUnavailable",
+  "SubscriptionNotFound",
+  "InvalidSubscriptionTransition",
+  "SubscriptionLinkInvalid",
   "InternalError"
 ] satisfies ReadonlyArray<ApiErrorTag>
 
@@ -96,5 +101,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(24)
+  expect(coveredTags).toHaveLength(27)
 })
