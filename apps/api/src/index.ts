@@ -5,6 +5,7 @@ import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
+import { startScheduledFlows } from "./workflows/start.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -35,7 +36,7 @@ const appFor = (env: Env): App => {
 }
 
 export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
-export { ZepayWorkflow } from "./workflows.ts"
+export { ZepayWorkflow } from "./workflows/entry.ts"
 
 export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
@@ -43,12 +44,14 @@ export default {
     await Effect.runPromise(validateVaultKey(env))
     return appFor(env).handler(request)
   },
-  scheduled: async (controller, env): Promise<void> => {
+  scheduled: async (controller: ScheduledController, env: Env): Promise<void> => {
+    await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(
       archiveScheduledDay(env, controller.scheduledTime).pipe(
         Effect.tap((day) => Effect.logInfo(`archived ${day.events} events to ${day.key}`)),
         Effect.catchCause((cause) => Effect.logError(`event archive failed: ${String(cause)}`))
       )
     )
+    await Effect.runPromise(startScheduledFlows(env, controller.scheduledTime))
   }
 } satisfies ExportedHandler<Env>
