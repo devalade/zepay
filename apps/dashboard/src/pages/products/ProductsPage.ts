@@ -48,6 +48,7 @@ export const ProductsPageNoDeps = Html.component({
   head: () => [Head.title("Products")],
   view: (h) => {
     const activeTab: TabValue = h.props.route.search.tab === "archived" ? "archived" : "active"
+    const tab = activeTab === "archived" ? "archived" : undefined
     const sheetOpen = h.props.creating || Option.isSome(h.props.sheet)
     return h.div.class("page").children(
       AsyncResult.matchWithError(h.queries.products, {
@@ -73,7 +74,7 @@ export const ProductsPageNoDeps = Html.component({
                 }),
                 h.a
                   .class("ds-btn ds-btn-sm ds-btn-primary")
-                  .attr("href", AppRoute.print(newProductRoute(activeTab)))
+                  .attr("href", AppRoute.print(newProductRoute(tab)))
                   .children(Icon(h, { name: "plus", size: 16 }), "New product")
               ),
               Section(h, {
@@ -88,7 +89,7 @@ export const ProductsPageNoDeps = Html.component({
                           icon: "money",
                           action: h.a
                             .class("ds-btn ds-btn-sm ds-btn-secondary")
-                            .attr("href", AppRoute.print(newProductRoute(activeTab)))
+                            .attr("href", AppRoute.print(newProductRoute(tab)))
                             .children("Create a product")
                         })
                       : EmptyState(h, {
@@ -112,7 +113,7 @@ export const ProductsPageNoDeps = Html.component({
                                   h.span.class("ds-cell-title").children(
                                     h.a
                                       .class("row-link")
-                                      .attr("href", AppRoute.print(productRoute(product.id, activeTab)))
+                                      .attr("href", AppRoute.print(productRoute(product.id, tab)))
                                       .attr("aria-label", `Edit ${product.name}`)
                                       .children(product.name)
                                   ),
