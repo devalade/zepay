@@ -165,19 +165,19 @@ Something a seller sells, once or on repeat.
 _Avoid_: item, SKU, plan
 
 **Price**:
-One way to pay for a product: an amount in a base currency, and either one-time or recurring with an interval (month or year).
+One way to pay for a product, one-time or recurring with an interval (month or year), with an amount in one or more currencies.
 _Avoid_: plan, tier, rate
 
-**Currency override**:
-A fixed amount a seller sets for one currency, replacing the converted amount.
-_Avoid_: local price, manual price
+**Currency price**:
+The amount a seller sets for a price in one currency. Shoppers in that currency pay exactly this.
+_Avoid_: override, local price, manual price
 
 **Display currency**:
 The currency a shopper sees and pays in, picked from their country and changeable by them.
 _Avoid_: local currency, presentment currency (in prose)
 
 **Exchange rate**:
-The live rate used to convert a base price into a display currency.
+The live rate used to convert a price into a currency the seller did not set.
 _Avoid_: FX, conversion factor (in prose)
 
 **Payment page**:
@@ -219,7 +219,7 @@ _Avoid_: dunning window
 - A **Payment** has zero or more **Captures** and **Refunds**, and its **Events** are its full history.
 - Every **Event** that moves money adds balanced entries to the **Ledger**.
 - A **Seller** is a **Merchant** that signed up on its own. A **Seller** has many **Products**, and each **Product** has one or more **Prices** and one **Payment page**.
-- A **Price** has one base currency and zero or more **Currency overrides**.
+- A **Price** has one or more **Currency prices**. The first one the seller sets is its main currency.
 - A **Subscription** belongs to one **Subscriber** and one recurring **Price**. Each **Renewal** is a **Payment**.
 
 ## Business rules
@@ -239,7 +239,7 @@ _Avoid_: dunning window
 13. Zepay never holds funds. Providers move the money, and Zepay records what happened.
 14. Anyone can sign up as a **seller** with an email sign-in link. A new seller gets test keys at once. Live keys are turned on by the **platform operator**.
 15. A shopper's **display currency** comes from their country. They can switch it on the **payment page**.
-16. A price shown in another currency is the base price converted at the current **exchange rate**, rounded to a clean amount for that currency. A **currency override** always wins over conversion.
+16. Sellers set their own **currency prices**, and those always win. Only when a shopper's currency has no currency price is the main currency price converted at the current **exchange rate** and rounded to a clean amount. A seller can turn conversion off for a price, and then only its set currencies are offered.
 17. The amount a shopper sees is the amount they pay. The rate is fixed when the payment starts and stored with it.
 18. A card **subscription** renews automatically from the saved card. A mobile money or bank **subscription** gets a **renewal link** each **billing period**.
 19. A missed **renewal** starts a **grace period**. If it is not paid by the end of it, the subscription ends.
@@ -255,6 +255,7 @@ _Avoid_: dunning window
 ## Flagged ambiguities
 
 - "connector" (code) and **provider** (business) mean the same company. "Connector account" in code is a **provider account**.
+- "currency override" (code) and **currency price** (business) are the same thing.
 - "void" in provider APIs is what we call **cancel** when it happens before capture.
 - "customer" was used for both **merchant** and **shopper**. These are different people, and "customer" is not used.
 - "admin" was used for both the **platform operator** and a merchant's own staff. Only the platform operator creates merchants. Merchant staff are out of scope for now.
