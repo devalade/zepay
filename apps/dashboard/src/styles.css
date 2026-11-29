@@ -834,6 +834,18 @@ code {
   color: var(--neutral);
 }
 
+.payment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.status-hint {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -2805,6 +2817,12 @@ progress::-moz-progress-bar {
     grid-area: status;
     text-align: right;
     align-self: end;
+  }
+
+  .payments-table td.cell-status .payment-status {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
   }
 
   .payment-meta {

@@ -4,8 +4,8 @@ import { Schema } from "effect"
 import { DateTime } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { CurrencyCode, PaymentIntent, PaymentMethod } from "@zepay/domain"
-import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { PaymentStatus } from "#components/PaymentStatus"
 import {
   AlertIcon,
   ArrowDownIcon,
@@ -27,7 +27,6 @@ import {
 } from "#components/Icons"
 import { LinkMore } from "#components/Sheet"
 import { formatAmount, formatCount, formatDay, formatMoney, formatRate, shortId } from "#domain/money"
-import { paymentTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetOverview } from "#queries/analytics"
 import { ListPayments } from "#queries/payments"
@@ -332,7 +331,7 @@ export const OverviewNoDeps = Html.component({
                             ),
                             h.td.class("num cell-amount").children(formatMoney(payment.amount)),
                             h.td.class("cell-status").children(
-                              Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
+                              PaymentStatus(h, payment)
                             )
                           )
                         )

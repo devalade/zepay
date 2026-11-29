@@ -29,6 +29,10 @@ it.effect("lists a page of payments and keeps its filters in the URL", () =>
     })
     s.expect(Locator.text("GHS 150.00")).toExist()
     s.expect(Locator.text("End of the list.")).toExist()
+    // A decline and a provider outage read differently, as CONTEXT.md asks.
+    s.expect(Locator.text("Declined")).toExist()
+    s.expect(Locator.text("Insufficient funds")).toExist()
+    s.expect(Locator.text("Providers unavailable")).toExist()
 
     // Picking a status writes the URL rather than the Model.
     s.change(HtmlLocator.role("combobox", { name: "Status filter" }), "succeeded")

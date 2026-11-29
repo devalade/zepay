@@ -10,12 +10,11 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { BankIcon, CardIcon, MobileMoneyIcon, WalletIcon } from "#components/Icons"
+import { PaymentStatus } from "#components/PaymentStatus"
 import { PageHead, Sheet } from "#components/Sheet"
 import { formatCount, formatDay, formatMoney, shortId } from "#domain/money"
-import { paymentTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { ListPayments } from "#queries/payments"
 import { AppRoute, PaymentsRoute, paymentsRoute } from "../../routes.ts"
@@ -260,7 +259,7 @@ export const PaymentsPageNoDeps = Html.component({
                             ),
                             h.td.class("num cell-amount").children(formatMoney(payment.amount)),
                             h.td.class("cell-status").children(
-                              Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
+                              PaymentStatus(h, payment)
                             )
                           )
                         })

@@ -39,3 +39,34 @@ it.effect("shows the stored routing decision and switches to the event log", () 
     s.expect(Locator.text("captured")).toExist()
     s.expect(Locator.text("authorized")).toExist()
   }))
+
+const failedPayment = seed.payments.find((candidate) => candidate.id === mockIds.failedPayment)
+const providerFailurePayment = seed.payments.find(
+  (candidate) => candidate.id === mockIds.providerFailurePayment
+)
+
+if (failedPayment === undefined || providerFailurePayment === undefined) {
+  throw new Error("the mock seed must contain both failed payments")
+}
+
+it.effect("names a decline on a failed payment instead of a generic failure", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, { id: mockIds.failedPayment })
+    s.loaded("payment", failedPayment)
+      .loaded("events", seed.eventPage)
+      .loaded("connectors", seed.accountPage)
+    s.expect(Locator.text("Declined")).toExist()
+    s.expect(Locator.text("Insufficient funds")).toExist()
+    s.expect(Locator.text("Failed", { exact: true })).toBeAbsent()
+  }))
+
+it.effect("names a provider outage on a payment that failed after provider failures", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, { id: mockIds.providerFailurePayment })
+    s.loaded("payment", providerFailurePayment)
+      .loaded("events", seed.eventPage)
+      .loaded("connectors", seed.accountPage)
+    s.expect(Locator.text("Failed", { exact: true })).toExist()
+    s.expect(Locator.text("Providers unavailable")).toExist()
+    s.expect(Locator.text("Declined", { exact: true })).toBeAbsent()
+  }))

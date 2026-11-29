@@ -6,9 +6,10 @@ import { PaymentId } from "@zepay/domain"
 import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { AlertIcon, ClockIcon, RoutingIcon } from "#components/Icons"
+import { PaymentStatus } from "#components/PaymentStatus"
 import { KeyValue, Sheet } from "#components/Sheet"
 import { formatAmount, formatMoney, formatMoment, formatScore, shortId } from "#domain/money"
-import { attemptTone, paymentTone } from "#domain/tone"
+import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
 import { AppRoute } from "../../routes.ts"
@@ -99,7 +100,7 @@ export const PaymentPageNoDeps = Html.component({
                     h.span.class("currency").children(payment.amount.currency),
                     h.span.class("amount").children(formatAmount(payment.amount.amount, payment.amount.currency))
                   ),
-                  Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
+                  PaymentStatus(h, payment)
                 ),
                 h.p.class("page-hint").children(
                   `${payment.description ?? "No description"} · ${payment.captureMode} capture`

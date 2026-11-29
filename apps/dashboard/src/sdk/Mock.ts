@@ -3,6 +3,7 @@ import {
   ConnectorAccountId,
   ConnectorDeclined,
   ConnectorTimeout,
+  ConnectorUnavailable,
   EventId,
   MerchantId,
   PaymentId,
@@ -14,6 +15,7 @@ import {
 } from "@zepay/domain"
 import type {
   CaptureMode,
+  ConnectorError,
   DeclineCode,
   Money,
   PaymentAttempt,
@@ -102,6 +104,7 @@ interface PaymentSpec {
   readonly description: string
   readonly hour: number
   readonly decline: DeclineCode | undefined
+  readonly providerFailure?: boolean
   readonly failover?: boolean
 }
 
@@ -187,7 +190,9 @@ const specs: ReadonlyArray<PaymentSpec> = [
     method: card(5),
     description: "Order 1049",
     hour: 8,
-    decline: "do_not_honor"
+    decline: undefined,
+    providerFailure: true,
+    failover: true
   },
   {
     state: "processing",
@@ -342,16 +347,19 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
           rawMessage: "Declined by the issuer"
         })
 
+  const attemptError: ConnectorError | undefined =
+    spec.providerFailure === true ? new ConnectorUnavailable({ status: 503 }) : declineOf()
+
   const result: PaymentAttempt["result"] =
     spec.state === "failed"
-      ? "declined"
+      ? spec.providerFailure === true
+        ? "failed"
+        : "declined"
       : spec.state === "succeeded"
         ? "captured"
         : spec.state === "processing"
           ? "pending"
           : "authorized"
-
-  const attemptError = declineOf()
 
   const attempts: ReadonlyArray<PaymentAttempt> =
     spec.state === "requires_payment_method"
@@ -372,10 +380,12 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
               id: attemptIdOf(index * 2 + 2),
               intentId: id,
               connectorAccountId: account,
-              result: "declined",
+              result: spec.providerFailure === true ? "failed" : "declined",
               routingDecision: {
                 ...decisionOf(account, index + 1),
-                reason: "failover from Sandbox simulator after a retryable provider timeout"
+                reason: spec.providerFailure === true
+                  ? "failover after the simulator timed out; this account did not answer either"
+                  : "failover from Sandbox simulator after a retryable provider timeout"
               },
               error: attemptError,
               createdAt: updatedAt,
@@ -412,7 +422,6 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
   }
 
   const sequence = (n: number): number => index * 10 + n
-  const eventError = declineOf()
   const events: ReadonlyArray<PaymentEvent> = [
     {
       _tag: "payment_created",
@@ -457,7 +466,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
           }
         ]
       : []),
-    ...(eventError === undefined
+    ...(attemptError === undefined
       ? []
       : [
           {
@@ -466,7 +475,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
             intentId: id,
             sequence: 3,
             occurredAt: updatedAt,
-            error: eventError
+            error: attemptError
           }
         ])
   ]
@@ -831,6 +840,7 @@ export const mockAccountIds = {
 export const mockIds = {
   payment: paymentIdOf(1),
   failedPayment: paymentIdOf(3),
+  providerFailurePayment: paymentIdOf(8),
   refund: refundIdOf(1),
   endpoint: webhookIdOf(1)
 }
