@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
-import { Schema } from "effect"
+import { DateTime, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   ConnectorAccount,
@@ -10,6 +10,8 @@ import {
   WebhookEndpointCreated,
   WebhookEndpointPage
 } from "@zepay/api-spec"
+import { connectorReference, simulatorDefaults, simulatorWebhookRequest } from "@zepay/connectors"
+import type { WebhookEvent } from "@zepay/connectors"
 import { PaymentEvent, PaymentIntent } from "@zepay/domain"
 import {
   addSimulator,
@@ -18,6 +20,7 @@ import {
   expectErrorBody,
   get,
   post,
+  postWithKey,
   put,
   resetData,
   seed
@@ -136,7 +139,7 @@ describe("routes", () => {
     expect(page.data.every((event) => event.intentId === created.id)).toBe(true)
   })
 
-  it("replays a failed webhook delivery", async () => {
+  it("replays a failed delivery as a new pending row that points at the original", async () => {
     await env.DB.prepare(
       `INSERT INTO webhook_endpoints (id, merchant_id, url, description, events_json, status, secret, created_at)
        VALUES ('whk_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'mer_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'https://merchant.test/hooks', NULL, '["payment.succeeded"]', 'enabled', 'whsec_x', '2026-01-01T00:00:00.000Z')`
@@ -146,13 +149,39 @@ describe("routes", () => {
        VALUES ('whd_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'mer_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'whk_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'evt_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'failed', 2, 'timeout', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
     ).run()
 
-    const replayed = await post("/v1/webhook_deliveries/whd_01ARZ3NDEKTSV4RRFFQ69G5FAV/replay", {})
+    const replayKey = "replay-of-a-failed-delivery"
+    const replayed = await postWithKey("/v1/webhook_deliveries/whd_01ARZ3NDEKTSV4RRFFQ69G5FAV/replay", {}, replayKey)
     expect(replayed.status).toBe(200)
-    expect(decode(WebhookDelivery, await replayed.json())).toMatchObject({
-      id: "whd_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    const delivery = decode(WebhookDelivery, await replayed.json())
+    expect(delivery.id).not.toBe("whd_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+    expect(delivery).toMatchObject({
+      endpointId: "whk_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      eventId: "evt_01ARZ3NDEKTSV4RRFFQ69G5FAV",
       status: "pending",
+      attempts: 0
+    })
+    expect("lastError" in delivery).toBe(false)
+
+    const rows = await env.DB.prepare(
+      "SELECT id, status, attempts, replay_of, request_key FROM webhook_deliveries ORDER BY id"
+    ).all<{
+      id: string
+      status: string
+      attempts: number
+      replay_of: string | null
+      request_key: string
+    }>()
+    expect(rows.results).toHaveLength(2)
+    expect(rows.results.find((row) => row.id === delivery.id)).toMatchObject({
+      status: "pending",
+      attempts: 0,
+      replay_of: "whd_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      request_key: replayKey
+    })
+    expect(rows.results.find((row) => row.id === "whd_01ARZ3NDEKTSV4RRFFQ69G5FAV")).toMatchObject({
+      status: "failed",
       attempts: 2,
-      lastError: "timeout"
+      replay_of: null
     })
   })
 
@@ -179,19 +208,35 @@ describe("routes", () => {
     )
   })
 
-  it("answers an inbound PSP webhook with a retryable 500 until the route lands", async () => {
-    const response = await SELF.fetch(
-      "https://api.zepay.test/webhooks/simulator/ca_01ARZ3NDEKTSV4RRFFQ69G5FAV",
-      { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }
-    )
-    await expectErrorBody(response, {
-      status: 500,
-      type: "InternalError",
-      code: "internal_error",
-      message: "An unexpected error occurred.",
-      retryable: false
+  it("accepts a signed PSP webhook and refuses a body that is not JSON", async () => {
+    const account = await addSimulator()
+    const event: WebhookEvent = {
+      _tag: "payment",
+      eventId: "evt_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      occurredAt: DateTime.makeUnsafe(new Date().toISOString()),
+      rawType: "AUTHORISATION",
+      reference: connectorReference("sim_psp_webhook"),
+      status: { _tag: "pending", rawStatus: "pending" }
+    }
+    const signed = simulatorWebhookRequest(simulatorDefaults.webhookSecret, event)
+    const url = `https://api.zepay.test/webhooks/simulator/${account.id}`
+
+    const accepted = await SELF.fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...signed.headers },
+      body: signed.rawBody
     })
-    expect(decode(PspWebhookAcknowledgement, { received: true }).received).toBe(true)
+    expect(accepted.status).toBe(202)
+    expect(decode(PspWebhookAcknowledgement, await accepted.json())).toEqual({ received: true })
+
+    // The endpoint declares its body as text with the JSON content type, so the
+    // HTTP layer refuses anything else before the signature is even read.
+    const wrongType = await SELF.fetch(url, {
+      method: "POST",
+      headers: { "content-type": "text/plain", ...signed.headers },
+      body: signed.rawBody
+    })
+    expect(wrongType.status).toBe(415)
   })
 
   it("rejects unknown fields on the routing document", async () => {
