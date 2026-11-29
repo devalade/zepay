@@ -12,6 +12,13 @@ interface RouterStatsNamespace {
 		commit(patchJson: string): Promise<void>;
 	};
 }
+interface VaultNamespace {
+	idFromName(name: string): DurableObjectId;
+	get(id: DurableObjectId): {
+		tokenize(requestJson: string): Promise<string>;
+		detokenize(requestJson: string): Promise<string>;
+	};
+}
 interface __BaseEnv_Env {
 	CACHE: KVNamespace;
 	EVENTS: R2Bucket;
@@ -21,10 +28,11 @@ interface __BaseEnv_Env {
 	PSP_EVENTS: Queue;
 	PAYMENT: PaymentNamespace;
 	ROUTER_STATS: RouterStatsNamespace;
-	VAULT: DurableObjectNamespace<import("./src/index").VaultDO>;
+	VAULT: VaultNamespace;
 	FLOWS: Workflow<Parameters<import("./src/index").ZepayWorkflow['run']>[0]['payload']>;
 	TEST_MIGRATIONS: Array<import("@cloudflare/vitest-plugin").D1Migration>;
 	VAULT_KEY?: string;
+	VAULT_KEK?: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

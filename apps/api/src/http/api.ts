@@ -6,7 +6,8 @@ import { Bindings } from "../env.ts"
 import { MerchantAuthLive, PublishableKeyAuthLive } from "./auth.ts"
 import { PaymentsLive, RefundsLive } from "./payments.ts"
 import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, RoutingLive, WebhooksLive } from "./admin.ts"
-import { PspWebhooksLive, SystemLive, TokensLive } from "./system.ts"
+import { TokensLive } from "../vault/http.ts"
+import { PspWebhooksLive, SystemLive } from "./system.ts"
 
 const Groups = Layer.mergeAll(
   SystemLive,

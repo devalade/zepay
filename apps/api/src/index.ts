@@ -4,6 +4,7 @@ import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
+import { validateVaultKey } from "./vault/keys.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -39,6 +40,7 @@ export { ZepayWorkflow } from "./workflows.ts"
 export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
+    await Effect.runPromise(validateVaultKey(env))
     return appFor(env).handler(request)
   },
   scheduled: async (controller, env): Promise<void> => {

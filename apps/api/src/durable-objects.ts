@@ -13,6 +13,15 @@ import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from '
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
 import type { ConnectorAccountRow } from "./db/connector-accounts.ts"
+import { Card } from "./vault/card.ts"
+import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
+import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
+import {
+  DetokenizeCommand,
+  DetokenizeResult,
+  TokenizeCommand,
+  TokenizeResult
+} from "./vault/protocol.ts"
 
 // Built connectors keep per-process state: the simulator holds its PSP world in
 // memory and the refund sync adapters keep their status maps. One cache per
@@ -87,6 +96,16 @@ type BreakerRow = Record<string, SqlStorageValue> & {
   readonly state_json: string
 }
 
+type TokenRow = Record<string, SqlStorageValue> & {
+  readonly token: string
+  readonly merchant_id: string
+  readonly ciphertext: string
+  readonly iv: string
+  readonly wrapped_dek: string
+  readonly key_version: number
+  readonly created_at: string
+}
+
 export class RouterStatsDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -154,4 +173,102 @@ export class RouterStatsDO extends DurableObject<Env> {
   }
 }
 
-export class VaultDO extends DurableObject<Env> {}
+export class VaultDO extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.storage.sql.exec(
+      `CREATE TABLE IF NOT EXISTS tokens (
+        token TEXT PRIMARY KEY,
+        merchant_id TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        iv TEXT NOT NULL,
+        wrapped_dek TEXT NOT NULL,
+        key_version INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    )
+  }
+
+  async tokenize(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(TokenizeCommand)(JSON.parse(requestJson))
+    const result = await Effect.runPromise(this.#tokenize(command))
+    return JSON.stringify(Schema.encodeSync(TokenizeResult)(result))
+  }
+
+  async detokenize(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(DetokenizeCommand)(JSON.parse(requestJson))
+    const result = await Effect.runPromise(this.#detokenize(command))
+    return JSON.stringify(Schema.encodeSync(DetokenizeResult)(result))
+  }
+
+  #tokenize(command: TokenizeCommand): Effect.Effect<TokenizeResult> {
+    const env = this.env
+    const sql = this.ctx.storage.sql
+    return Effect.gen(function* () {
+      const kek = yield* kekOf(env.VAULT_KEK).pipe(Effect.orDie)
+      const rawDek = crypto.getRandomValues(new Uint8Array(32))
+      const wrappedDek = yield* seal(kek, rawDek)
+      const plaintext = new TextEncoder().encode(
+        JSON.stringify(Schema.encodeSync(Card)(command.card))
+      )
+      const sealed = yield* seal(yield* envelopeKey(rawDek), plaintext)
+      sql.exec(
+        `INSERT INTO tokens (token, merchant_id, ciphertext, iv, wrapped_dek, key_version, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        command.token,
+        command.merchantId,
+        sealed.data,
+        sealed.iv,
+        encodeSealed(wrappedDek),
+        vaultKeyVersion,
+        command.createdAt
+      )
+      const result: TokenizeResult = { ok: true }
+      return result
+    })
+  }
+
+  #detokenize(command: DetokenizeCommand): Effect.Effect<DetokenizeResult> {
+    const env = this.env
+    const sql = this.ctx.storage.sql
+    return Effect.gen(function* () {
+      const row = sql
+        .exec<TokenRow>(
+          "SELECT token, merchant_id, ciphertext, iv, wrapped_dek, key_version, created_at FROM tokens WHERE token = ?",
+          command.token
+        )
+        .toArray()
+        .at(0)
+      const refused: DetokenizeResult = {
+        ok: false,
+        error: "VaultTokenInvalid",
+        token: command.token
+      }
+      if (row === undefined || row.merchant_id !== command.merchantId) {
+        return refused
+      }
+      if (row.key_version !== vaultKeyVersion) {
+        return refused
+      }
+      const card = yield* Effect.option(
+        Effect.gen(function* () {
+          const kek = yield* kekOf(env.VAULT_KEK).pipe(Effect.orDie)
+          const rawDek = yield* open(kek, yield* decodeSealed(row.wrapped_dek))
+          const plaintext = yield* open(yield* envelopeKey(rawDek), {
+            v: 1,
+            iv: row.iv,
+            data: row.ciphertext
+          })
+          return yield* Schema.decodeUnknownEffect(Card)(
+            JSON.parse(new TextDecoder().decode(plaintext))
+          )
+        })
+      )
+      if (Option.isNone(card)) {
+        return refused
+      }
+      const result: DetokenizeResult = { ok: true, card: card.value }
+      return result
+    })
+  }
+}

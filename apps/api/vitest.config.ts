@@ -8,7 +8,9 @@ export default defineConfig({
       miniflare: {
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),
-          VAULT_KEY: "zepay-test-vault-key"
+          VAULT_KEY: "zepay-test-vault-key",
+          // A fixed 32-byte test key. Production reads the real KEK from Secrets.
+          VAULT_KEK: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
         }
       }
     }))
