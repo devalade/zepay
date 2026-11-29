@@ -4,6 +4,9 @@
 # local sandbox and must never be reused for a deployed worker.
 #
 # VAULT_KEY is a passphrase for connector credentials; VAULT_KEK is the base64
-# of exactly 32 bytes for the card vault.
+# of exactly 32 bytes for the card vault. OPERATOR_TOKEN is the local
+# operator's credential for /admin/v1; set the same value when running
+# `pnpm admin` against the local worker.
 VAULT_KEY=zepay-dev-only-vault-passphrase
 VAULT_KEK=emVwYXktZGV2LW9ubHktdmF1bHQta2VrLTMyYnl0ZSE=
+OPERATOR_TOKEN=zepay-dev-only-operator-token
