@@ -71,6 +71,17 @@ describe("fixed error bodies", () => {
     })
   })
 
+  it("answers a cascade in which every account failed", async () => {
+    await addSimulator({ failureRate: "1" })
+    await expectErrorBody(await post("/v1/payments", cardPayment()), {
+      status: 502,
+      type: "AllConnectorsFailed",
+      code: "all_connectors_failed",
+      message: "All 1 connector attempts failed.",
+      retryable: false
+    })
+  })
+
   it("answers a command on an unknown payment with not found", async () => {
     await expectErrorBody(await post("/v1/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV/capture", {}), {
       status: 404,
