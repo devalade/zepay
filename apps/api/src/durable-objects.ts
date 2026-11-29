@@ -21,6 +21,7 @@ import {
 } from "./vault/protocol.ts"
 import { applyPspEvent } from "./webhooks/apply.ts"
 import { decodePspEventJson } from "./webhooks/messages.ts"
+import { settleSubscriptionPayment } from "./subscriptions/service.ts"
 import { nowIso } from "./time.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
@@ -96,7 +97,16 @@ export class PaymentDO extends DurableObject<Env> {
             metrics: env.METRICS,
             webhooksOut: env.WEBHOOKS_OUT
           },
-          sql
+          sql,
+          onSettled: (intent) =>
+            settleSubscriptionPayment(env, intent).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  `subscription settlement for ${intent.id} failed: ${error._tag}`
+                )
+              ),
+              Effect.asVoid
+            )
         },
         message,
         yield* nowIso

@@ -33,13 +33,18 @@
     "bindings": [
       { "name": "PAYMENT", "class_name": "PaymentDO" },
       { "name": "ROUTER_STATS", "class_name": "RouterStatsDO" },
-      { "name": "VAULT", "class_name": "VaultDO" }
+      { "name": "VAULT", "class_name": "VaultDO" },
+      { "name": "SUBSCRIPTION", "class_name": "SubscriptionDO" }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
       "new_sqlite_classes": ["PaymentDO", "RouterStatsDO", "VaultDO"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["SubscriptionDO"]
     }
   ],
   "queues": {

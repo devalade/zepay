@@ -14,7 +14,7 @@ const target = join(root, "apps/api/worker-configuration.d.ts")
 
 const namespaces = `interface PaymentNamespace {
 \tidFromName(name: string): DurableObjectId;
-\tget(id: DurableObjectId): { execute(command: string): Promise<string> };
+\tget(id: DurableObjectId): { execute(command: string): Promise<string>; applyEvent(messageJson: string): Promise<string> };
 }
 interface RouterStatsNamespace {
 \tidFromName(name: string): DurableObjectId;
@@ -23,20 +23,48 @@ interface RouterStatsNamespace {
 \t\tcommit(patchJson: string): Promise<void>;
 \t};
 }
+interface SubscriptionNamespace {
+\tidFromName(name: string): DurableObjectId;
+\tget(id: DurableObjectId): { execute(command: string): Promise<string> };
+}
+interface VaultNamespace {
+\tidFromName(name: string): DurableObjectId;
+\tget(id: DurableObjectId): {
+\t\ttokenize(requestJson: string): Promise<string>;
+\t\tdetokenize(requestJson: string): Promise<string>;
+\t};
+}
 `
 
 const rewrites = [
   {
-    pattern: /^([ \t]*)PAYMENT: DurableObjectNamespace<import\("\.\/src\/index"\)\.PaymentDO>;$/mu,
+    pattern: /^([ \t]*)PAYMENT: (?:PaymentNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.PaymentDO>);$/mu,
     replacement: "$1PAYMENT: PaymentNamespace;"
   },
   {
-    pattern: /^([ \t]*)ROUTER_STATS: DurableObjectNamespace<import\("\.\/src\/index"\)\.RouterStatsDO>;$/mu,
+    pattern: /^([ \t]*)ROUTER_STATS: (?:RouterStatsNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.RouterStatsDO>);$/mu,
     replacement: "$1ROUTER_STATS: RouterStatsNamespace;"
+  },
+  {
+    pattern: /^([ \t]*)SUBSCRIPTION: (?:SubscriptionNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.SubscriptionDO>);$/mu,
+    replacement: "$1SUBSCRIPTION: SubscriptionNamespace;"
+  },
+  {
+    pattern: /^([ \t]*)VAULT: (?:VaultNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.VaultDO>);$/mu,
+    replacement: "$1VAULT: VaultNamespace;"
   }
 ]
 
-const required = ["interface PaymentNamespace", "interface RouterStatsNamespace", "PAYMENT: PaymentNamespace;", "ROUTER_STATS: RouterStatsNamespace;"]
+const required = [
+  "interface PaymentNamespace",
+  "interface RouterStatsNamespace",
+  "interface SubscriptionNamespace",
+  "interface VaultNamespace",
+  "PAYMENT: PaymentNamespace;",
+  "ROUTER_STATS: RouterStatsNamespace;",
+  "SUBSCRIPTION: SubscriptionNamespace;",
+  "VAULT: VaultNamespace;"
+]
 
 const anchor = "interface __BaseEnv_Env {"
 
@@ -49,14 +77,18 @@ const fail = (message) => {
   process.exit(1)
 }
 
+const stripNamespaces = (source) =>
+  source.replace(
+    /interface PaymentNamespace \{[\s\S]*?\n\}\ninterface RouterStatsNamespace \{[\s\S]*?\n\}\n(?:interface SubscriptionNamespace \{[\s\S]*?\n\}\n)?(?:interface VaultNamespace \{[\s\S]*?\n\}\n)?/u,
+    ""
+  )
+
 const applyDeclarations = (source) => {
-  if (source.includes("interface PaymentNamespace")) {
-    return source
-  }
-  if (!source.includes(anchor)) {
+  const stripped = stripNamespaces(source)
+  if (!stripped.includes(anchor)) {
     fail(`no ${anchor} in ${relative(root, target)}, wrangler changed its output shape`)
   }
-  const withNamespaces = source.replace(anchor, `${namespaces}${anchor}`)
+  const withNamespaces = stripped.replace(anchor, `${namespaces}${anchor}`)
   return rewrites.reduce((text, { pattern, replacement }) => {
     if (!pattern.test(text)) {
       fail(`no generated line matched ${String(pattern)}, wrangler changed its output shape`)

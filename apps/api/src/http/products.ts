@@ -510,8 +510,21 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
               })
             )
           }
+          if (price.type === "recurring" && payload.consentToSaveCard !== true) {
+            return yield* Effect.fail(
+              new ValidationFailed({
+                issues: [
+                  {
+                    path: ["consentToSaveCard"],
+                    message: "must be accepted before a subscription can start"
+                  }
+                ]
+              })
+            )
+          }
           const merchantId = decodeMerchantId(product.merchant_id)
           const keyMode = (yield* hasLiveSecretKey(env.DB, merchantId)) ? "live" : "test"
+          const subscriptionId = price.type === "recurring" ? yield* ids.subscriptionId() : ""
           const selection = [
             product.id,
             price.id,
@@ -534,7 +547,9 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
                 ? ""
                 : DateTime.formatIso(displayed.success.rateAsOf),
             subscriber_email: email ?? "",
-            subscription_intent: price.type === "recurring" ? "pending" : ""
+            subscription_intent: price.type === "recurring" ? "pending" : "",
+            subscription_id: subscriptionId,
+            subscription_consent: payload.consentToSaveCard === true ? "true" : ""
           }
           const body = JSON.stringify(
             Schema.encodeSync(PaymentCreateRequest)({

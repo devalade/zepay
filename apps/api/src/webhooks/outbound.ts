@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { PaymentEvent } from "@zepay/domain"
-import type { PaymentIntent } from "@zepay/domain"
+import type { EventId, IdGeneratorShape, MerchantId, PaymentIntent } from "@zepay/domain"
 import type { WebhookEventName } from "@zepay/api-spec"
 import { WebhookEventName as WebhookEventNameSchema } from "@zepay/api-spec"
 import { hexOf } from "../auth/keys.ts"
@@ -59,6 +59,48 @@ const namesOf = (endpoint: WebhookEndpointRow): ReadonlyArray<WebhookEventName> 
     () => []
   )
 
+export interface DeliveryTarget {
+  readonly db: D1Database
+  readonly ids: IdGeneratorShape
+  readonly webhooksOut: Queue
+}
+
+/** One delivery row per subscribed endpoint for one named event. */
+export const enqueueNamedDeliveries = (
+  target: DeliveryTarget,
+  merchantId: MerchantId,
+  eventId: EventId,
+  names: ReadonlyArray<WebhookEventName>,
+  at: string
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (names.length === 0) {
+      return
+    }
+    const endpoints = yield* enabledWebhookEndpoints(target.db, merchantId)
+    for (const endpoint of endpoints) {
+      const subscribed = namesOf(endpoint)
+      if (!names.some((name) => subscribed.includes(name))) {
+        continue
+      }
+      const deliveryId = yield* target.ids.webhookId()
+      const inserted = yield* insertDelivery(target.db, {
+        id: deliveryId,
+        merchantId,
+        endpointId: endpoint.id,
+        eventId,
+        at
+      })
+      if (!inserted) {
+        continue
+      }
+      yield* Effect.tryPromise({
+        try: () => target.webhooksOut.send(encodeDelivery({ deliveryId })),
+        catch: (cause) => new Error(`webhooks_out send failed: ${String(cause)}`)
+      }).pipe(Effect.orDie)
+    }
+  })
+
 /**
  * The commit path calls this once per payment write: every new state with a
  * merchant-facing name becomes one delivery row per subscribed endpoint, then
@@ -78,32 +120,15 @@ export const enqueueDeliveries = (
     if (announced.length === 0) {
       return
     }
-    const endpoints = yield* enabledWebhookEndpoints(deps.db, intent.merchantId)
-    if (endpoints.length === 0) {
-      return
-    }
     const at = yield* nowIso
     for (const { event, name } of announced) {
-      for (const endpoint of endpoints) {
-        if (!namesOf(endpoint).includes(name)) {
-          continue
-        }
-        const deliveryId = yield* deps.ids.webhookId()
-        const inserted = yield* insertDelivery(deps.db, {
-          id: deliveryId,
-          merchantId: intent.merchantId,
-          endpointId: endpoint.id,
-          eventId: event.eventId,
-          at
-        })
-        if (!inserted) {
-          continue
-        }
-        yield* Effect.tryPromise({
-          try: () => deps.webhooksOut.send(encodeDelivery({ deliveryId })),
-          catch: (cause) => new Error(`webhooks_out send failed: ${String(cause)}`)
-        }).pipe(Effect.orDie)
-      }
+      yield* enqueueNamedDeliveries(
+        { db: deps.db, ids: deps.ids, webhooksOut: deps.webhooksOut },
+        intent.merchantId,
+        event.eventId,
+        [name],
+        at
+      )
     }
   })
 
@@ -182,14 +207,23 @@ export const attemptDelivery = (
     if (stored === undefined) {
       return retryAfter(input.attempt, "the event is not projected yet")
     }
-    const data = yield* Schema.decodeUnknownEffect(codecPaymentEvent)(JSON.parse(stored.event_json)).pipe(
-      Effect.orDie
-    )
-    const name = webhookEventNameOf(data)
-    if (name === undefined) {
+    const name =
+      stored.source === "named"
+        ? stored.type
+        : webhookEventNameOf(
+            yield* Schema.decodeUnknownEffect(codecPaymentEvent)(JSON.parse(stored.event_json)).pipe(
+              Effect.orDie
+            )
+          )
+    if (name === null || name === undefined) {
       return { _tag: "skipped", reason: "the event has no merchant-facing name" } satisfies DeliveryOutcome
     }
-    const body = JSON.stringify({ id: row.event_id, type: name, created: stored.occurred_at, data: JSON.parse(stored.event_json) as unknown })
+    const body = JSON.stringify({
+      id: row.event_id,
+      type: name,
+      created: stored.occurred_at,
+      data: JSON.parse(stored.event_json) as unknown
+    })
     const signature = yield* Effect.promise(() => sign(endpoint.secret, input.timestampSeconds, body))
     const outcome = yield* Effect.result(
       Effect.tryPromise({

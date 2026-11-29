@@ -1,5 +1,14 @@
 import { Effect, Option, Schema } from "effect"
-import type { DomainError, Money, NextAction, PaymentAttempt, PaymentId, RefundId, Timestamp } from "@zepay/domain"
+import type {
+  DomainError,
+  Money,
+  NextAction,
+  PaymentAttempt,
+  PaymentId,
+  PaymentIntent,
+  RefundId,
+  Timestamp
+} from "@zepay/domain"
 import { ConnectorDeclined, PaymentId as PaymentIdSchema } from "@zepay/domain"
 import { fold, transition } from "@zepay/core"
 import type { Payment, PaymentCommand } from "@zepay/core"
@@ -145,6 +154,8 @@ export const refundStepsFor = (
 export interface ApplyContext {
   readonly deps: PaymentDeps
   readonly sql: SqlStorage
+  /** The shell settles a subscription when this payment is its first payment. */
+  readonly onSettled?: (intent: PaymentIntent) => Effect.Effect<void>
 }
 
 export type ApplyResult =
@@ -268,6 +279,9 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
       return { outcome: "ignored", reason: outcome.failure._tag } satisfies ApplyResult
     }
     payment = outcome.success
+  }
+  if (payment.intent.state === "succeeded" && context.onSettled !== undefined) {
+    yield* context.onSettled(payment.intent)
   }
   record(sql, message, at, "applied")
   return { outcome: "applied", steps: steps.length } satisfies ApplyResult

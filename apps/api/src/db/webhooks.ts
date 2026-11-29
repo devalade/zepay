@@ -30,6 +30,8 @@ export interface WebhookDeliveryRow {
 export interface WebhookEventRow {
   readonly event_json: string
   readonly occurred_at: string
+  readonly source: "named" | "payment"
+  readonly type: string | null
 }
 
 export const listWebhookEndpoints = (
@@ -217,7 +219,36 @@ export const deliveryEventById = (
   first<WebhookEventRow>("payment_events.byEventId", () =>
     statement(
       db,
-      "SELECT event_json, occurred_at FROM payment_events WHERE event_id = ? ORDER BY occurred_at DESC LIMIT 1",
+      `SELECT data_json AS event_json, occurred_at, 'named' AS source, type FROM webhook_events WHERE event_id = ?
+       UNION ALL
+       SELECT event_json, occurred_at, 'payment' AS source, NULL AS type FROM payment_events WHERE event_id = ?
+       LIMIT 1`,
+      eventId,
       eventId
     ).all<WebhookEventRow>()
+  )
+
+/** A subscription event is not a payment event, so it keeps its own payload. */
+export const insertNamedEvent = (
+  db: D1Database,
+  event: {
+    readonly eventId: string
+    readonly merchantId: string
+    readonly type: string
+    readonly dataJson: string
+    readonly at: string
+  }
+): Effect.Effect<void> =>
+  run("webhook_events.insert", () =>
+    statement(
+      db,
+      `INSERT INTO webhook_events (event_id, merchant_id, type, data_json, occurred_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (event_id) DO NOTHING`,
+      event.eventId,
+      event.merchantId,
+      event.type,
+      event.dataJson,
+      event.at
+    ).run()
   )

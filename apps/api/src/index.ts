@@ -6,6 +6,7 @@ import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
+import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 
@@ -38,23 +39,30 @@ const appFor = (env: Env): App => {
 }
 
 export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
+export { SubscriptionDO } from "./subscriptions/durable-object.ts"
 export { ZepayWorkflow } from "./workflows/entry.ts"
 
-// `/p/:productId` is one page shell for every product; the assets runtime has
-// no per-prefix fallback, so the worker hands it the shell it would serve at /p/.
-const paymentPageRequest = (request: Request, env: Env): Request | undefined => {
+// `/p/:productId` and `/s/:token` each need one page shell for every id; the
+// assets runtime has no per-prefix fallback, so the worker hands it the shell
+// it would serve at that prefix.
+const pageShellRequest = (request: Request, env: Env): Request | undefined => {
   const url = new URL(request.url)
-  if (request.method !== "GET" || env.ASSETS === undefined || !url.pathname.startsWith("/p/")) {
+  if (request.method !== "GET" || env.ASSETS === undefined) {
     return undefined
   }
-  return new Request(new URL("/p/index.html", url), request)
+  const shell = url.pathname.startsWith("/s/")
+    ? "/s/index.html"
+    : url.pathname.startsWith("/p/")
+      ? "/p/index.html"
+      : undefined
+  return shell === undefined ? undefined : new Request(new URL(shell, url), request)
 }
 
 export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(validateVaultKey(env))
-    const shell = paymentPageRequest(request, env)
+    const shell = pageShellRequest(request, env)
     if (shell !== undefined && env.ASSETS !== undefined) {
       return env.ASSETS.fetch(shell)
     }
@@ -79,6 +87,16 @@ export default {
       )
     }
     await Effect.runPromise(startScheduledFlows(env, controller.scheduledTime))
+    await Effect.runPromise(
+      runSubscriptionMaintenance(env, controller.scheduledTime).pipe(
+        Effect.tap((outcome) =>
+          Effect.logInfo(
+            `subscriptions: ${outcome.renewalsStarted} renewals started, ${outcome.remindersSent} reminders, ${outcome.ended} ended`
+          )
+        ),
+        Effect.catchCause((cause) => Effect.logError(`subscription sweep failed: ${String(cause)}`))
+      )
+    )
   },
   queue: async (batch: MessageBatch<unknown>, env: Env): Promise<void> => {
     await handleQueue(batch, env)

@@ -16,6 +16,7 @@ import { PspWebhooksLive, SystemLive } from "./system.ts"
 import { CheckoutSessionsLive } from "./checkout.ts"
 import { PricesLive, ProductsLive, PublicProductsLive } from "./products.ts"
 import { RatesLive } from "../rates/service.ts"
+import { PublicSubscriptionsLive, SubscriptionsLive } from "./subscriptions.ts"
 
 const Groups = Layer.mergeAll(
   SystemLive,
@@ -35,7 +36,9 @@ const Groups = Layer.mergeAll(
   CheckoutSessionsLive,
   ProductsLive,
   PricesLive,
-  PublicProductsLive
+  PublicProductsLive,
+  SubscriptionsLive,
+  PublicSubscriptionsLive
 )
 
 const Handlers = Groups.pipe(

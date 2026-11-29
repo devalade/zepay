@@ -21,6 +21,7 @@ import { intentOf, requestHash, send } from "../payments/client.ts"
 import { nowIso } from "../time.ts"
 import { failWire } from "./auth.ts"
 import { originOf } from "./origin.ts"
+import { settleSubscriptionPayment } from "../subscriptions/service.ts"
 
 // An hour is long enough for a customer to finish a payment and short enough
 // that a link left in an inbox stops working.
@@ -175,7 +176,17 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
             requestHash: yield* requestHash(`checkout_confirm:${paymentId}:${method}`),
             now: at
           })
-          return yield* intentOf(result)
+          const intent = yield* intentOf(result)
+          // A subscription that just paid is settled before the response is
+          // sent, so the shopper lands on an active subscription. A failure
+          // here must not undo or hide the successful payment.
+          yield* settleSubscriptionPayment(env, intent).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning(`subscription settlement for ${paymentId} failed: ${error._tag}`)
+            ),
+            Effect.asVoid
+          )
+          return intent
         })
       )
     )

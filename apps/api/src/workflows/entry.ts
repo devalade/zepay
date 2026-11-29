@@ -10,6 +10,8 @@ import {
   voidExpiredAuthorizations
 } from "./steps.ts"
 import type { CaptureOutcome, RefundSyncOutcome, VoidOutcome } from "./steps.ts"
+import { endAfterGrace, runRenewal } from "../subscriptions/renewal.ts"
+import type { RenewalOutcome } from "../subscriptions/renewal.ts"
 
 const defaultRounds = 5
 const defaultIntervalSeconds = 300
@@ -19,6 +21,7 @@ export type FlowResult =
   | CaptureOutcome
   | ReadonlyArray<VoidOutcome>
   | ReadonlyArray<RefundSyncOutcome>
+  | RenewalOutcome
   | undefined
 
 /**
@@ -79,6 +82,39 @@ export class ZepayWorkflow extends WorkflowEntrypoint<Env, FlowParams> {
           if (round < rounds) {
             await step.sleep(`wait for the PSP, pass ${round}`, `${intervalSeconds} seconds`)
           }
+        }
+        return last
+      }
+      case "subscription_renewal": {
+        let at = flow.dueAt
+        let last: RenewalOutcome | undefined
+        for (let pass = 0; pass < 5; pass += 1) {
+          const outcome = await step.do<RenewalOutcome>(`renew subscription, pass ${pass}`, async () =>
+            Effect.runPromise(runRenewal(env, flow.subscriptionId, at))
+          )
+          last = outcome
+          if (outcome.outcome !== "declined") {
+            return outcome
+          }
+          if (outcome.nextRetryAt !== undefined) {
+            const target = Date.parse(outcome.nextRetryAt)
+            if (target > (await Effect.runPromise(Clock.currentTimeMillis))) {
+              await step.sleepUntil(`wait for renewal retry ${pass}`, target)
+            }
+            at = outcome.nextRetryAt
+            continue
+          }
+          if (outcome.graceEndsAt === undefined) {
+            return outcome
+          }
+          const grace = Date.parse(outcome.graceEndsAt)
+          if (grace > (await Effect.runPromise(Clock.currentTimeMillis))) {
+            await step.sleepUntil("wait out the grace period", grace)
+          }
+          const ended = await step.do<boolean>("end after grace", async () =>
+            Effect.runPromise(endAfterGrace(env, flow.subscriptionId, outcome.graceEndsAt ?? at))
+          )
+          return ended ? { ...outcome, outcome: "ended" } : outcome
         }
         return last
       }

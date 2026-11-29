@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { PaymentId } from "@zepay/domain"
+import { PaymentId, SubscriptionId } from "@zepay/domain"
 
 /**
  * What a workflow run is told to do. The three flows share one binding, so the
@@ -23,6 +23,11 @@ export const FlowParams = Schema.Union([
     kind: Schema.Literal("refund_sync"),
     rounds: Schema.optionalKey(Schema.Int),
     intervalSeconds: Schema.optionalKey(Schema.Int)
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("subscription_renewal"),
+    subscriptionId: SubscriptionId,
+    dueAt: Schema.String
   })
 ])
 

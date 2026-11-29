@@ -97,8 +97,13 @@ export default Stack(
         }),
         EMAIL: Email.SendEmail("EMAIL"),
         MAIL_CAPTURE: spec.email.capture ? "1" : "0",
+        PUBLIC_URL: spec.host === null ? "http://localhost:8787" : `https://${spec.host}`,
         VAULT: DurableObject("VAULT", {
           className: "VaultDO",
+          storage: "sqlite"
+        }),
+        SUBSCRIPTION: DurableObject("SUBSCRIPTION", {
+          className: "SubscriptionDO",
           storage: "sqlite"
         }),
         FLOWS: Workflow("FLOWS", {

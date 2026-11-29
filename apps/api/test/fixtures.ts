@@ -35,6 +35,10 @@ export const seedMerchant = async (id: string, key: string, mode: "test" | "live
 export const resetData = async (): Promise<void> => {
   for (const table of [
     "mail_outbox",
+    "subscription_reminders",
+    "subscription_renewals",
+    "subscription_periods",
+    "subscriptions",
     "auth_rate_limits",
     "sessions",
     "sign_in_links",
