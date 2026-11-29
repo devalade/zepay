@@ -40,3 +40,11 @@ export const shortId = (id: string): string => {
   const separator = id.indexOf("_")
   return separator === -1 || id.length <= separator + 9 ? id : `${id.slice(0, separator + 5)}…${id.slice(-4)}`
 }
+
+/** The amount as a shopper reads it, symbol and grouped decimals. */
+export const moneyText = (money: Money): string => {
+  const { prefix, amount } = moneyParts(money)
+  return `${prefix}${amount}`
+}
+
+export const intervalText = (interval: "month" | "year"): string => interval

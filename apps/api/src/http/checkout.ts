@@ -1,8 +1,8 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, ZepayApi } from "@zepay/api-spec"
-import type { CheckoutSessionView } from "@zepay/api-spec"
+import type { CheckoutSessionView, CheckoutSummary } from "@zepay/api-spec"
 import {
   CheckoutSessionExpired,
   CheckoutSessionId as CheckoutSessionIdSchema,
@@ -13,13 +13,19 @@ import {
   PaymentId as PaymentIdSchema,
   PaymentMethod as PaymentMethodSchema,
   PaymentNotFound,
+  PriceId as PriceIdSchema,
+  ProductId as ProductIdSchema,
   RateLimited,
-  Timestamp as TimestampSchema
+  SubscriptionId as SubscriptionIdSchema,
+  Timestamp as TimestampSchema,
+  makeMoney
 } from "@zepay/domain"
 import type { CheckoutSessionId, DomainError, MerchantId, PaymentId, PaymentIntent } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { findCheckoutSession, findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
+import { currencyPriceRowsOf, decodeCurrency, findActiveProduct, findPrice } from "../db/catalog.ts"
+import { findMerchant } from "../db/merchants.ts"
 import { bumpAuthAttempt } from "../db/sessions.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import { nowIso } from "../time.ts"
@@ -28,6 +34,8 @@ import { tokenizeCard } from "../vault/client.ts"
 import { failWire } from "./auth.ts"
 import { originOf } from "./origin.ts"
 import { settleSubscriptionPayment } from "../subscriptions/service.ts"
+import { periodEndOf } from "@zepay/core"
+import { signSubscriberToken, subscriberLinkLifetimeMs } from "../subscriptions/links.ts"
 
 // An hour is long enough for a customer to finish a payment and short enough
 // that a link left in an inbox stops working.
@@ -99,16 +107,83 @@ const publicPaymentOf = (
     Effect.catchTag("PaymentNotFound", () => Effect.fail(new CheckoutSessionNotFound({ sessionId })))
   )
 
-const viewOf = (row: CheckoutSessionRow, payment: PaymentIntent, origin: string | undefined): CheckoutSessionView => ({
-  session: {
-    id: decodeSessionId(row.id),
-    paymentId: decodePaymentId(row.payment_id),
-    checkoutUrl: checkoutUrlOf(origin, row.id),
-    createdAt: decodeTimestamp(row.created_at),
-    expiresAt: decodeTimestamp(row.expires_at)
-  },
-  payment
-})
+const viewOf = (
+  env: Env,
+  row: CheckoutSessionRow,
+  payment: PaymentIntent,
+  origin: string | undefined
+): Effect.Effect<CheckoutSessionView> =>
+  Effect.gen(function* () {
+    const merchantId = decodeMerchantId(row.merchant_id)
+    const merchant = yield* findMerchant(env.DB, merchantId)
+    const productId = Option.flatMap(
+      Option.fromUndefinedOr(payment.metadata["product_id"]),
+      Schema.decodeUnknownOption(ProductIdSchema)
+    )
+    const product = Option.isSome(productId)
+      ? yield* findActiveProduct(env.DB, productId.value)
+      : undefined
+    const priceId = Option.flatMap(
+      Option.fromUndefinedOr(payment.metadata["price_id"]),
+      Schema.decodeUnknownOption(PriceIdSchema)
+    )
+    const priceRow = Option.isSome(priceId)
+      ? yield* findPrice(env.DB, merchantId, priceId.value)
+      : undefined
+    const interval: "month" | "year" | undefined =
+      priceRow?.interval === "month" ? "month" : priceRow?.interval === "year" ? "year" : undefined
+    const convertedFrom = yield* Effect.gen(function* () {
+      if (payment.metadata["amount_source"] !== "converted" || !Option.isSome(priceId) || priceRow === undefined) {
+        return undefined
+      }
+      const rows = yield* currencyPriceRowsOf(env.DB, priceId.value)
+      const main = rows.find((candidate) => candidate.currency === priceRow.main_currency)
+      return main === undefined
+        ? undefined
+        : makeMoney(BigInt(main.amount_minor), decodeCurrency(priceRow.main_currency))
+    })
+    const manageUrl = yield* Effect.gen(function* () {
+      const subscriptionId = Option.flatMap(
+        Option.fromUndefinedOr(payment.metadata["subscription_id"]),
+        Schema.decodeUnknownOption(SubscriptionIdSchema)
+      )
+      if (Option.isNone(subscriptionId)) {
+        return undefined
+      }
+      const at = yield* nowIso
+      const token = yield* signSubscriberToken(
+        env.VAULT_KEY,
+        subscriptionId.value,
+        Date.parse(at) + subscriberLinkLifetimeMs
+      )
+      return `${origin ?? ""}/s/${token}`
+    })
+    const email = payment.metadata["subscriber_email"]
+    const summary: CheckoutSummary = {
+      sellerName: merchant?.name ?? "Payment",
+      productName: product?.name ?? payment.description ?? "Payment",
+      ...(product?.image_url === null || product?.image_url === undefined
+        ? undefined
+        : { imageUrl: product.image_url }),
+      ...(interval === undefined ? undefined : { interval }),
+      ...(email === undefined || email === "" ? undefined : { receiptEmail: email }),
+      consentedToRecurring: payment.metadata["subscription_consent"] === "true",
+      ...(convertedFrom === undefined ? undefined : { convertedFrom }),
+      ...(interval === undefined ? undefined : { renewsAt: periodEndOf(payment.updatedAt, 1, interval) }),
+      ...(manageUrl === undefined ? undefined : { manageUrl })
+    }
+    return {
+      session: {
+        id: decodeSessionId(row.id),
+        paymentId: decodePaymentId(row.payment_id),
+        checkoutUrl: checkoutUrlOf(origin, row.id),
+        createdAt: decodeTimestamp(row.created_at),
+        expiresAt: decodeTimestamp(row.expires_at)
+      },
+      payment,
+      summary
+    }
+  })
 
 const replayedSession = (
   db: D1Database,
@@ -158,7 +233,7 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
           inserted === "created"
             ? row
             : yield* replayedSession(env.DB, merchantId, row.idempotency_key, row.request_hash)
-        return viewOf(stored, payment, originOf(request))
+        return yield* viewOf(env, stored, payment, originOf(request))
       })
     )
   )
@@ -179,7 +254,7 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
             if (payment.merchantId !== row.merchant_id) {
               return yield* Effect.fail(new CheckoutSessionNotFound({ sessionId: params.id }))
             }
-            return viewOf(row, payment, originOf(request))
+            return yield* viewOf(env, row, payment, originOf(request))
           })
         )
       )

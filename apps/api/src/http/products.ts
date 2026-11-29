@@ -36,7 +36,7 @@ import { claimIdempotency, run } from "./payments.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
 import { originOf } from "./origin.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
-import { hasLiveSecretKey } from "../db/merchants.ts"
+import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
 import { findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
 import {
@@ -172,10 +172,15 @@ const quoteEntry = (price: Price, displayed: DisplayedAmount): PublicQuotePrice 
     amount: displayed.amount,
     source: displayed.source
   }
+  const converted =
+    displayed.source === "converted"
+      ? price.currencyPrices.find((entry) => entry.amount.currency === price.mainCurrency)?.amount
+      : undefined
   const withInterval = price.interval === undefined ? base : { ...base, interval: price.interval }
+  const withFrom = converted === undefined ? withInterval : { ...withInterval, from: converted }
   return displayed.rate === undefined || displayed.rateAsOf === undefined
-    ? withInterval
-    : { ...withInterval, rate: displayed.rate, rateAsOf: displayed.rateAsOf }
+    ? withFrom
+    : { ...withFrom, rate: displayed.rate, rateAsOf: displayed.rateAsOf }
 }
 
 const publicProductOf = (product: ProductRow): PublicQuote["product"] => {
@@ -193,6 +198,7 @@ const publicProductOf = (product: ProductRow): PublicQuote["product"] => {
 const quote = (
   db: D1Database,
   product: ProductRow,
+  sellerName: string,
   currency: CurrencyCode,
   rates: RateSnapshot | undefined
 ): Effect.Effect<PublicQuote, CurrencyNotOffered | RatesUnavailable> =>
@@ -232,6 +238,7 @@ const quote = (
       return yield* Effect.fail(new CurrencyNotOffered({ currency }))
     }
     const base: PublicQuote = {
+      sellerName,
       product: publicProductOf(product),
       currency,
       currencies: [offer, ...otherOffers],
@@ -537,7 +544,8 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             Effect.flatMap((service) => service.snapshot()),
             Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
           )
-          return yield* quote(env.DB, product, currency, rates)
+          const seller = yield* findMerchant(env.DB, decodeMerchantId(product.merchant_id))
+          return yield* quote(env.DB, product, seller?.name ?? product.name, currency, rates)
         })
       )
     )

@@ -25,7 +25,7 @@ export const liveGatewayLayer = (config: LiveConfig): Layer.Layer<CheckoutGatewa
       const client = yield* makeZepayClient({ baseUrl: config.baseUrl })
 
       const gateway: CheckoutGatewayShape = {
-        loadPayment: (session) => client.publicCheckoutSessions.get(session).pipe(Effect.map((view) => view.payment)),
+        loadCheckout: (session) => client.publicCheckoutSessions.get(session),
         refreshPayment: (session) =>
           client.publicCheckoutSessions.get(session).pipe(Effect.map((view) => view.payment)),
         tokenizeCard: (session, card) =>

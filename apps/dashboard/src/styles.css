@@ -2325,6 +2325,23 @@ body {
   flex-direction: column;
 }
 
+.sheet-prices .price-card-head {
+  gap: 8px;
+}
+
+.sheet-prices .price-card-head .ds-cell-stack {
+  min-width: 120px;
+  flex: 1 1 120px;
+}
+
+.sheet-prices .price-card-head .ds-badge {
+  flex: 0 0 auto;
+}
+
+.sheet-prices .price-card-head > .ds-btn {
+  margin-left: 0;
+}
+
 .sheet-foot-row {
   display: flex;
   align-items: center;

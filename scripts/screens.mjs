@@ -94,6 +94,7 @@ const heightExempt = [
   ".ds-input-action",
   ".ds-id-copy",
   ".price-choice",
+  ".order-toggle",
   ".ds-stepper button",
   ".drawer-backdrop",
   ".palette-backdrop",
@@ -392,11 +393,17 @@ try {
       {
         name: "payment-page",
         path: "/p/prod_01J00000000000000000000001",
-        ready: "Ledger for small shops"
+        ready: "Ogunlesi & Sons Trading Company"
       },
       { name: "checkout-card", scenario: "card", ready: "How do you want to pay?" },
-      { name: "checkout-mobile", scenario: "mobile", ready: "Confirm the payment on your phone" },
-      { name: "checkout-paid", scenario: "paid", ready: "Payment complete" },
+      {
+        name: "checkout-mobile",
+        scenario: "card",
+        ready: "How do you want to pay?",
+        tab: "Mobile money"
+      },
+      { name: "checkout-mobile-wait", scenario: "mobile", ready: "Confirm the payment on your phone" },
+      { name: "checkout-paid", scenario: "paid", ready: "Payment received" },
       { name: "checkout-otp", scenario: "otp", ready: "Confirm the payment with your bank" }
     ]
 
@@ -412,6 +419,10 @@ try {
           { waitUntil: "networkidle" }
         )
         await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
+        if (entry.tab !== undefined) {
+          await page.getByRole("button", { name: entry.tab }).click()
+          await page.getByText("Mobile money provider", { exact: false }).first().waitFor({ state: "visible" })
+        }
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(180)
 
@@ -444,6 +455,9 @@ try {
         }
 
         if (entry.name === "checkout-card" && viewport.width <= 400) {
+          await page.getByRole("button", { name: "Details" }).click()
+          await page.waitForTimeout(220)
+          await shoot(page, "checkout-details-390x844")
           await page.getByRole("button", { name: "Mobile money" }).click()
           await page.waitForTimeout(220)
           await shoot(page, "state-checkout-mobile-form-390x844")

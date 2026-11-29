@@ -5,8 +5,8 @@ import { assert, it } from "@effect/vitest"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
 import { CheckoutMessage } from "../src/Messages.ts"
-import { CheckoutNoDeps, ConfirmPayment, LoadPayment, TokenizeCard } from "../src/Checkout.ts"
-import { fixturePayments, fixtureSessionId, tokenizedCard } from "./fixture.ts"
+import { CheckoutNoDeps, ConfirmPayment, LoadCheckout, TokenizeCard } from "../src/Checkout.ts"
+import { fixturePayments, fixtureSessionId, fixtureSummary, tokenizedCard } from "./fixture.ts"
 
 const banned = [
   ["URL", /\burls?\b/iu],
@@ -60,7 +60,7 @@ const declined = new ApiError({
 })
 
 const loadedCard = (s: HtmlScene.Steps<typeof CheckoutNoDeps, never>) =>
-  s.expectExact(LoadPayment).resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+  s.expectExact(LoadCheckout).resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
 
 it.effect("checkout copy talks to the shopper", () =>
   Effect.gen(function*() {
@@ -74,16 +74,16 @@ it.effect("checkout copy talks to the shopper", () =>
 it.effect("checkout waiting copy talks to the shopper", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.otp }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.otp, summary: fixtureSummary }))
     expectClean("checkout waiting for the bank", s.root)
   }))
 
 it.effect("checkout paid copy talks to the shopper", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.paid }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.paid, summary: fixtureSummary }))
     expectClean("checkout paid", s.root)
   }))
 

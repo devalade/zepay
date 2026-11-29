@@ -19,6 +19,7 @@ interface PriceEntry {
   readonly amount: { readonly currency: "NGN"; readonly amount: string }
   readonly source: "set" | "converted"
   interval?: "month"
+  from?: { readonly currency: "USD"; readonly amount: string }
   rate?: string
   rateAsOf?: string
 }
@@ -33,6 +34,9 @@ const priceEntry = (overrides: {
     amount: { currency: "NGN", amount: overrides.source === "converted" ? "9900000" : "8000000" },
     source: overrides.source ?? "set"
   }
+  if (overrides.source === "converted") {
+    entry.from = { currency: "USD", amount: "500" }
+  }
   if (overrides.recurring === true) {
     entry.interval = "month"
   }
@@ -45,6 +49,7 @@ const priceEntry = (overrides: {
 
 const quote = (overrides: { readonly source?: "set" | "converted"; readonly recurring?: boolean } = {}) =>
   decodeQuote({
+    sellerName: "Ogunlesi & Sons",
     product: {
       id: productId,
       name: "Ledger",
@@ -67,9 +72,9 @@ it.effect("shows the product, the price in the shopper's currency and no convert
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote() }))
       .expect(Locator.text("Ledger")).toExist()
-      .expect(Locator.text("A double-entry ledger for small shops")).toExist()
+      .expect(Locator.text("Ogunlesi & Sons")).toExist()
       .expect(Locator.text("₦80,000.00")).toExist()
-      .expect(HtmlLocator.role("button", { name: "Pay ₦80,000.00" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" })).toExist()
       // One price is a summary row, not a choice.
       .expect(HtmlLocator.role("button", { name: "One-time" })).toBeAbsent()
     assert.strictEqual(Locator.textOf(s.root).includes("Converted"), false)
@@ -81,6 +86,7 @@ it.effect("labels a converted amount with the rate it came from", () =>
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ source: "converted" }) }))
       .expect(Locator.text("Converted")).toExist()
+      .expect(Locator.text("Converted from $5.00")).toExist()
       .expect(Locator.text("₦99,000.00")).toExist()
   }))
 
@@ -90,7 +96,7 @@ it.effect("asks for an email before starting a recurring payment", () =>
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
       .expect(HtmlLocator.label("Email")).toExist()
-      .click(HtmlLocator.role("button", { name: "Pay ₦80,000.00" }))
+      .click(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" }))
       .expect(Locator.text("Add an email so the merchant can send each renewal.")).toExist()
     assert.strictEqual(s.pending.length, 0)
   }))
@@ -102,7 +108,7 @@ it.effect("starts one payment for the picked price and currency", () =>
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
       .type(HtmlLocator.label("Email"), "ada@example.test")
       .childEmit(Checkbox, "consent", CheckboxEvents.Toggled({ checked: true }))
-      .click(HtmlLocator.role("button", { name: "Pay ₦80,000.00" }))
+      .click(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" }))
       .expectExact(StartPayment)
     const pending = s.pending[0]?.command
     assert.strictEqual(pending?.name, "paymentPage/StartPayment")

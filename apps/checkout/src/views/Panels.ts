@@ -1,9 +1,10 @@
 import type { Validation } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { Option, Redacted } from "effect"
+import { DateTime, Option, Redacted } from "effect"
 import type { MobileMoneyProvider, Money, PaymentIntent } from "@zepay/domain"
 import { mobileMoneyProviders } from "@zepay/domain"
 import { Button, Icon, IdChip, Segmented, TextField } from "@zepay/ui"
+import type { CheckoutSummary } from "@zepay/api-spec"
 import { cardValidation } from "../domain/Card.ts"
 import type { CheckoutFailure, Guidance } from "../domain/Failure.ts"
 import { attemptGuidance, failureGuidance, stepLabel } from "../domain/Failure.ts"
@@ -11,14 +12,11 @@ import { actionOf, errorOf, methodName, pollLimit, providerName, secondsLeft } f
 import type { CheckoutModel } from "../Model.ts"
 import { CheckoutMessage } from "../Messages.ts"
 import type { MethodKind } from "../Messages.ts"
-import { moneyParts } from "../domain/Money.ts"
+import { moneyParts, moneyText } from "../domain/Money.ts"
 
 type H = Html.H<CheckoutMessage>
 
-const payLabel = (money: Money): string => {
-  const { prefix, amount } = moneyParts(money)
-  return `Pay ${prefix}${amount}`
-}
+const payLabel = (money: Money): string => `Pay ${moneyText(money)}`
 
 const MoneyRun = (h: H, money: Money) => {
   const { prefix, amount } = moneyParts(money)
@@ -60,32 +58,43 @@ const LoadingPanel = (h: H) =>
     )
   )
 
-export const CheckoutOrder = (h: H, payment: PaymentIntent) =>
-  h.section.class("order").children(
-    h.p.class("merchant").children("Payment"),
-    h.p.class("amount").children(...MoneyRun(h, payment.amount)),
-    Option.match(Option.fromUndefinedOr(payment.description), {
-      onNone: () => null,
-      onSome: (description) => h.p.class("description").children(description)
-    }),
-    Reference(h, payment.id, "order-reference")
-  )
-
-// A checkout that cannot be read still knows which link was opened. The left
-// panel names that reference instead of pretending the payment is still
-// loading, so the shopper can give the merchant something to look up.
-export const CheckoutFailedOrder = (
+// Until the session reads, the page shows its own mark and a skeleton rather
+// than a half-empty order panel. A link that cannot be read names the
+// reference instead, so the shopper can give the merchant something to look up.
+export const CheckoutWait = (
   h: H,
-  session: string | undefined,
-  failure: CheckoutFailure | undefined
-) => {
-  const reference = session ?? (failure?._tag === "ApiError" ? failure.traceId : undefined)
-  return h.section.class("order").children(
-    h.p.class("merchant").children("Payment"),
-    h.p.class("description").children("This payment could not be loaded"),
-    reference === undefined ? null : Reference(h, reference, "order-reference")
+  options: { readonly failed: CheckoutFailure | undefined; readonly session: string | undefined }
+) =>
+  h.main.class("checkout-wait").children(
+    h.div.class("wait-card").children(
+      h.header.class("pay-head").children(
+        h.span.class("brand-mark").attr("aria-hidden", "true").children(
+          Icon(h, { name: "routing", size: 16 })
+        ),
+        h.span.class("brand-note").children("Secure checkout")
+      ),
+      options.failed === undefined
+        ? h.div.class("wait-body").children(
+            h.p.attr("role", "status").class("panel-body").children("Reading the payment"),
+            h.div.class("ds-skeleton-stack").children(
+              h.span.class("ds-skeleton").style({ width: "70%" }),
+              h.span.class("ds-skeleton").style({ width: "45%" })
+            )
+          )
+        : h.div.class("wait-body").children(
+            h.p.class("panel-body").children("This payment could not be loaded"),
+            FailurePanel(
+              h,
+              failureGuidance(options.failed, "load", undefined),
+              options.failed,
+              false
+            ),
+            options.session === undefined
+              ? null
+              : Reference(h, options.session, "order-reference")
+          )
+    )
   )
-}
 
 const MethodTabs = (h: H, selected: MethodKind) =>
   Segmented(h, {
@@ -93,7 +102,8 @@ const MethodTabs = (h: H, selected: MethodKind) =>
     value: selected,
     segments: [
       { value: "card" as const, label: "Card", icon: "card" },
-      { value: "mobile_money" as const, label: "Mobile money", icon: "mobile" }
+      { value: "mobile_money" as const, label: "Mobile money", icon: "mobile" },
+      { value: "bank" as const, label: "Bank", icon: "bank" }
     ],
     onPick: (method) => CheckoutMessage.PickedMethod({ method })
   })
@@ -227,6 +237,22 @@ const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
   )
 }
 
+const BankForm = (h: H, payment: PaymentIntent) =>
+  h.form.class("form").on("submit", CheckoutMessage.SubmittedBankPayment()).children(
+    h.div.class("preset-note").children(
+      Icon(h, { name: "bank", size: 16 }),
+      h.span.children(
+        "Your bank's transfer details appear on the next screen and this page follows the payment for you."
+      )
+    ),
+    Button(h, {
+      label: payLabel(payment.amount),
+      type: "submit",
+      variant: "primary",
+      block: true
+    })
+  )
+
 const PresetMethodForm = (h: H, payment: PaymentIntent) => {
   const method = Option.fromUndefinedOr(payment.paymentMethod)
   return h.form.class("form").on("submit", CheckoutMessage.SubmittedPayment()).children(
@@ -329,17 +355,43 @@ const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
   return h.section.class("panel").children(panel)
 }
 
-const SettledPanel = (h: H, payment: PaymentIntent) => {
-  const title = payment.state === "requires_capture" ? "Payment authorised" : "Payment complete"
+const renewalText = (summary: CheckoutSummary): string | undefined => {
+  if (summary.interval === undefined || summary.renewsAt === undefined) {
+    return undefined
+  }
+  const date = new Date(DateTime.toEpochMillis(summary.renewsAt))
+  const day = new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC"
+  }).format(date)
+  return `Next renewal on ${day}`
+}
+
+const SettledPanel = (h: H, payment: PaymentIntent, summary: CheckoutSummary) => {
+  const title =
+    payment.state === "requires_capture" ? "Payment authorised" : "Payment received"
   const body = payment.state === "requires_capture"
     ? "The merchant will capture this payment. Nothing else is needed from you."
-    : "The merchant has been paid."
-  return h.section.class("panel panel-done").children(
+    : "The merchant has your payment."
+  const renewal = renewalText(summary)
+  return h.section.class("panel", "panel-done").children(
     h.div.class("panel-check").children(Icon(h, { name: "checkCircle", size: 20 })),
     h.h2.class("panel-title").children(title),
     h.p.attr("role", "status").class("panel-body").children(body),
     h.p.class("amount").children(...MoneyRun(h, payment.amount)),
-    Reference(h, payment.id, "settled-reference")
+    Reference(h, payment.id, "settled-reference"),
+    renewal === undefined
+      ? null
+      : h.div.class("renewal").children(
+          h.p.class("panel-body").children(renewal),
+          summary.manageUrl === undefined
+            ? null
+            : h.a.class("ds-btn ds-btn-secondary").attr("href", summary.manageUrl).children(
+                "Manage subscription"
+              )
+        )
   )
 }
 
@@ -371,7 +423,7 @@ const ClosedPanel = (h: H, payment: PaymentIntent) => {
   )
 }
 
-export const CheckoutPanel = (h: H, model: CheckoutModel) => {
+export const CheckoutPanel = (h: H, model: CheckoutModel, summary: CheckoutSummary) => {
   const payment = Option.getOrUndefined(model.payment)
   switch (model.phase) {
     case "loading":
@@ -401,7 +453,11 @@ export const CheckoutPanel = (h: H, model: CheckoutModel) => {
             ? h.div.class("stack").children(
               h.h2.class("panel-title").children("How do you want to pay?"),
               MethodTabs(h, model.method),
-              model.method === "card" ? CardForm(h, model, payment) : MobileForm(h, model, payment)
+              model.method === "card"
+                ? CardForm(h, model, payment)
+                : model.method === "mobile_money"
+                  ? MobileForm(h, model, payment)
+                  : BankForm(h, payment)
             )
             : h.div.class("stack").children(
               h.h2.class("panel-title").children("Confirm this payment"),
@@ -418,7 +474,7 @@ export const CheckoutPanel = (h: H, model: CheckoutModel) => {
     case "awaiting":
       return payment === undefined ? LoadingPanel(h) : ActionPanel(h, model, payment)
     case "paid":
-      return payment === undefined ? LoadingPanel(h) : SettledPanel(h, payment)
+      return payment === undefined ? LoadingPanel(h) : SettledPanel(h, payment, summary)
     case "closed":
       return payment === undefined ? LoadingPanel(h) : ClosedPanel(h, payment)
     default: {

@@ -3,13 +3,15 @@ import { Html } from "@effect/ui/html"
 import { PublicCheckoutRequest, PublicQuote } from "@zepay/api-spec"
 import type { PublicQuotePrice } from "@zepay/api-spec"
 import { CurrencyCode, PriceId, ProductId } from "@zepay/domain"
-import { Button, Checkbox, Icon, SelectField, TextField, Tooltip } from "@zepay/ui"
-import { DateTime, Effect, Layer, Option, Schema } from "effect"
+import { Button, Checkbox, Icon, SelectField, TextField } from "@zepay/ui"
+import { Effect, Layer, Option, Schema } from "effect"
 import { PaymentPageGateway } from "./api/PageGateway.ts"
 import { CheckoutFailure } from "./domain/Failure.ts"
 import type { CheckoutFailure as CheckoutFailureType } from "./domain/Failure.ts"
 import { failureGuidance } from "./domain/Failure.ts"
-import { moneyParts } from "./domain/Money.ts"
+import { moneyText } from "./domain/Money.ts"
+import { CheckoutShell } from "./views/Shell.ts"
+import type { OrderView } from "./views/Shell.ts"
 
 const priceLabel = (price: PublicQuotePrice): string => {
   switch (price.type) {
@@ -20,9 +22,13 @@ const priceLabel = (price: PublicQuotePrice): string => {
   }
 }
 
-const moneyText = (price: PublicQuotePrice): string => {
-  const { prefix, amount } = moneyParts(price.amount)
-  return `${prefix}${amount}`
+const intervalOf = (price: PublicQuotePrice): "month" | "year" | undefined => {
+  switch (price.type) {
+    case "one_time":
+      return undefined
+    case "recurring":
+      return price.interval === "year" ? "year" : "month"
+  }
 }
 
 const PriceChoice = (
@@ -33,7 +39,7 @@ const PriceChoice = (
 ) => {
   const content = [
     h.span.class("price-choice-label").children(priceLabel(price)),
-    h.span.class("price-choice-amount").children(moneyText(price))
+    h.span.class("price-choice-amount").children(moneyText(price.amount))
   ]
   return single
     ? h.div.key(price.id).class("price-choice", "is-static", selected && "is-selected").children(...content)
@@ -44,17 +50,6 @@ const PriceChoice = (
       .attr("aria-pressed", String(selected))
       .on("click", PaymentPageMessage.PickedPrice({ value: price.id }))
       .children(...content)
-}
-
-const convertedTooltip = (price: PublicQuotePrice): string | undefined => {
-  if (price.source !== "converted") {
-    return undefined
-  }
-  const at =
-    price.rateAsOf === undefined
-      ? ""
-      : ` on ${DateTime.formatIso(price.rateAsOf).slice(0, 16).replace("T", " ")} UTC`
-  return price.rate === undefined ? `Converted${at}` : `Converted at ${price.rate}${at}`
 }
 
 const requestKeyOf = (): string => {
@@ -69,6 +64,7 @@ export const PaymentPageMessage = UiSchema.TaggedEnum({
   FailedLoadQuote: { failure: CheckoutFailure },
   PickedCurrency: { value: Schema.String },
   PickedPrice: { value: Schema.String },
+  ToggledSummary: {},
   UpdatedEmail: { value: Schema.String },
   ToggledConsent: { checked: Schema.Boolean },
   SubmittedPayment: {},
@@ -115,20 +111,6 @@ export class StartPayment extends Command.Service<StartPayment>()("paymentPage/S
   )
 }
 
-const ProductHead = (h: Html.H<PaymentPageMessage>, quote: PublicQuote) =>
-  h.section.class("product-head").children(
-    Option.match(Option.fromUndefinedOr(quote.product.imageUrl), {
-      onNone: () => undefined,
-      onSome: (src) =>
-        h.img.class("product-image").attr("src", src).attr("alt", quote.product.name).attr("loading", "lazy")
-    }),
-    h.h1.class("product-title").children(quote.product.name),
-    Option.match(Option.fromUndefinedOr(quote.product.description), {
-      onNone: () => undefined,
-      onSome: (description) => h.p.class("product-description").children(description)
-    })
-  )
-
 const FailureView = (h: Html.H<PaymentPageMessage>, failure: CheckoutFailureType) => {
   const guidance = failureGuidance(failure, "load", undefined)
   return h.section.class("panel panel-error").children(
@@ -136,6 +118,30 @@ const FailureView = (h: Html.H<PaymentPageMessage>, failure: CheckoutFailureType
     h.p.class("panel-body").attr("role", "alert").children(guidance.body),
     h.p.class("panel-advice").children(guidance.advice)
   )
+}
+
+const orderOf = (quote: PublicQuote, price: PublicQuotePrice | undefined): OrderView => {
+  if (price === undefined) {
+    return {
+      sellerName: quote.sellerName,
+      productName: quote.product.name,
+      ...(quote.product.imageUrl === undefined ? undefined : { imageUrl: quote.product.imageUrl }),
+      total: "",
+      lines: []
+    }
+  }
+  const interval = intervalOf(price)
+  return {
+    sellerName: quote.sellerName,
+    productName: quote.product.name,
+    ...(quote.product.imageUrl === undefined ? undefined : { imageUrl: quote.product.imageUrl }),
+    total: moneyText(price.amount),
+    ...(interval === undefined ? undefined : { interval }),
+    lines: [{ label: quote.product.name, value: moneyText(price.amount) }],
+    ...(price.from === undefined
+      ? undefined
+      : { convertedFrom: `Converted from ${moneyText(price.from)}` })
+  }
 }
 
 export const PaymentPageNoDeps = Html.component({
@@ -148,6 +154,7 @@ export const PaymentPageNoDeps = Html.component({
     quote: Schema.Option(PublicQuote),
     selected: Schema.Option(PriceId),
     currency: Schema.Option(CurrencyCode),
+    detailsOpen: Schema.Boolean,
     email: Schema.String,
     emailProblem: Schema.Option(Schema.String),
     consent: Schema.Boolean,
@@ -163,6 +170,7 @@ export const PaymentPageNoDeps = Html.component({
       quote: Option.none(),
       selected: Option.none(),
       currency: $.props.currency,
+      detailsOpen: false,
       email: "",
       emailProblem: Option.none(),
       consent: false,
@@ -210,6 +218,7 @@ export const PaymentPageNoDeps = Html.component({
           onSome: (id) => $.set({ ...$.model, selected: Option.some(id), failure: Option.none() })
         })
       },
+      ToggledSummary: () => $.set({ ...$.model, detailsOpen: !$.model.detailsOpen }),
       UpdatedEmail: ({ value }) =>
         $.set({ ...$.model, email: value, emailProblem: Option.none() }),
       ToggledConsent: ({ checked }) =>
@@ -268,117 +277,116 @@ export const PaymentPageNoDeps = Html.component({
         ? undefined
         : view.prices.find((price) => price.id === Option.getOrUndefined(model.selected))
     const currency = Option.getOrUndefined(model.currency) ?? view?.currency ?? "USD"
-    return h.main.class("payment-page").children(
-      h.div.class("product-sheet").children(
-        h.header.class("sheet-head").children(
-          h.span.class("brand-mark").children(Icon(h, { name: "routing", size: 16 })),
-          h.p.class("brand").children("Zepay"),
-          h.p.class("brand-note").children("Payment")
-        ),
-        view === undefined
-          ? h.section.class("payment-body").children(
-              failure === undefined
-                ? h.div.class("panel").children(
-                    h.h2.class("panel-title").children("Loading this product"),
-                    h.div.class("ds-skeleton-stack").children(
-                      h.span.class("ds-skeleton").style({ width: "60%" }),
-                      h.span.class("ds-skeleton").style({ width: "38%" })
-                    )
-                  )
-                : FailureView(h, failure)
-            )
-          : h.section.class("payment-body").children(
-              ProductHead(h, view),
-              h.div.class("payment-form").children(
-                SelectField(h, {
-                  key: "currency",
-                  props: {
-                    name: "payment-currency",
-                    label: "Currency",
-                    value: currency,
-                    placeholder: "Currency",
-                    hint: "",
-                    invalid: "",
-                    compact: true,
-                    disabled: false,
-                    hideLabel: false,
-                    items: view.currencies.map((entry) => ({
-                      value: entry.currency,
-                      label:
-                        entry.source === "converted"
-                          ? `${entry.currency} · converted`
-                          : entry.currency
-                    }))
-                  },
-                  onEmit: ({ value }) => PaymentPageMessage.PickedCurrency({ value })
-                }),
-                h.div.class("price-choices").children(
-                  view.prices.map((price) =>
-                    PriceChoice(h, price, selected?.id === price.id, view.prices.length === 1)
-                  )
-                ),
-                selected === undefined
-                  ? undefined
-                  : Option.match(Option.fromUndefinedOr(convertedTooltip(selected)), {
-                      onNone: () => undefined,
-                      onSome: (tip) =>
-                        Tooltip(h, {
-                          label: tip,
-                          children: h.span.class("converted-hint").children("Converted")
-                        })
-                    }),
-                selected?.type === "recurring"
-                  ? TextField(h, {
-                      name: "payment-email",
-                      label: "Email",
-                      value: model.email,
-                      type: "email",
-                      inputMode: "email",
-                      autoComplete: "email",
-                      placeholder: "you@example.com",
-                      ...(Option.isSome(model.emailProblem)
-                        ? { invalid: model.emailProblem.value }
-                        : { hint: "The merchant sends each renewal here." }),
-                      onInput: (value) => PaymentPageMessage.UpdatedEmail({ value })
-                    })
-                  : undefined,
-                selected?.type === "recurring"
-                  ? Checkbox(h, {
-                      key: "consent",
-                      props: {
-                        name: "save-card-consent",
-                        label: `I agree to be charged ${moneyText(selected)} every ${
-                          selected.interval === "year" ? "year" : "month"
-                        } until I cancel, and to Zepay saving my payment method for these renewals.`,
-                        checked: model.consent,
-                        disabled: false
-                      },
-                      onEmit: ({ checked }) =>
-                        PaymentPageMessage.ToggledConsent({ checked })
-                    })
-                  : undefined,
-                selected?.type === "recurring"
-                  ? Option.match(model.consentProblem, {
-                      onNone: () => undefined,
-                      onSome: (problem) =>
-                        h.p.class("ds-field-error").attr("role", "alert").children(problem)
-                    })
-                  : undefined,
-                failure === undefined ? undefined : FailureView(h, failure),
-                Button(h, {
-                  label: selected === undefined ? "Pay" : `Pay ${moneyText(selected)}`,
-                  variant: "primary",
-                  block: true,
-                  loading: model.paying,
-                  disabled: selected === undefined
-                }).on("click", PaymentPageMessage.SubmittedPayment())
-              )
+    if (view === undefined) {
+      return h.main.class("checkout-wait").children(
+        h.div.class("wait-card").children(
+          h.header.class("pay-head").children(
+            h.span.class("brand-mark").attr("aria-hidden", "true").children(
+              Icon(h, { name: "routing", size: 16 })
             ),
-        h.footer.class("sheet-foot").children(
-          "You finish this payment on Zepay's secure checkout."
+            h.span.class("brand-note").children("Payment")
+          ),
+          h.div.class("wait-body").children(
+            failure === undefined
+              ? h.div.class("panel").children(
+                  h.h2.class("panel-title").children("Loading this product"),
+                  h.div.class("ds-skeleton-stack").children(
+                    h.span.class("ds-skeleton").style({ width: "60%" }),
+                    h.span.class("ds-skeleton").style({ width: "38%" })
+                  )
+                )
+              : FailureView(h, failure)
+          )
         )
       )
-    )
+    }
+    return CheckoutShell(h, {
+      order: orderOf(view, selected),
+      detailsOpen: model.detailsOpen,
+      onToggleDetails: () => PaymentPageMessage.ToggledSummary(),
+      currency: SelectField(h, {
+        key: "currency",
+        props: {
+          name: "payment-currency",
+          label: "Currency",
+          value: currency,
+          placeholder: "Currency",
+          hint: "",
+          invalid: "",
+          compact: true,
+          disabled: false,
+          hideLabel: true,
+          items: view.currencies.map((entry) => ({
+            value: entry.currency,
+            label: entry.source === "converted" ? `${entry.currency} · converted` : entry.currency
+          }))
+        },
+        onEmit: ({ value }) => PaymentPageMessage.PickedCurrency({ value })
+      }),
+      children: h.div.children(
+        h.header.class("pay-head").children(
+          h.span.class("brand-mark").attr("aria-hidden", "true").children(
+            Icon(h, { name: "routing", size: 16 })
+          ),
+          h.span.class("brand-note").children("Payment")
+        ),
+        h.section.class("panel").children(
+          h.div.class("stack").children(
+            h.h2.class("panel-title").children("Review your payment"),
+            h.div.class("price-choices").children(
+              view.prices.map((price) =>
+                PriceChoice(h, price, selected?.id === price.id, view.prices.length === 1)
+              )
+            ),
+            selected?.type === "recurring"
+              ? TextField(h, {
+                  name: "payment-email",
+                  label: "Email",
+                  value: model.email,
+                  type: "email",
+                  inputMode: "email",
+                  autoComplete: "email",
+                  placeholder: "you@example.com",
+                  ...(Option.isSome(model.emailProblem)
+                    ? { invalid: model.emailProblem.value }
+                    : { hint: "The merchant sends each renewal here." }),
+                  onInput: (value) => PaymentPageMessage.UpdatedEmail({ value })
+                })
+              : undefined,
+            selected?.type === "recurring"
+              ? Checkbox(h, {
+                  key: "consent",
+                  props: {
+                    name: "save-card-consent",
+                    label: `I agree to be charged ${selected === undefined ? "" : moneyText(selected.amount)} every ${
+                      selected.interval === "year" ? "year" : "month"
+                    } until I cancel, and to Zepay saving my payment method for these renewals.`,
+                    checked: model.consent,
+                    disabled: false
+                  },
+                  onEmit: ({ checked }) =>
+                    PaymentPageMessage.ToggledConsent({ checked })
+                })
+              : undefined,
+            selected?.type === "recurring"
+              ? Option.match(model.consentProblem, {
+                  onNone: () => undefined,
+                  onSome: (problem) =>
+                    h.p.class("ds-field-error").attr("role", "alert").children(problem)
+                })
+              : undefined,
+            failure === undefined ? undefined : FailureView(h, failure),
+            Button(h, {
+              label: selected === undefined ? "Continue" : `Continue · ${moneyText(selected.amount)}`,
+              variant: "primary",
+              block: true,
+              loading: model.paying,
+              disabled: selected === undefined
+            }).on("click", PaymentPageMessage.SubmittedPayment())
+          )
+        )
+      )
+    })
   }
 })
 

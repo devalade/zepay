@@ -1,15 +1,17 @@
 import { UiSchema } from "@effect/ui"
+import { CheckoutSummary } from "@zepay/api-spec"
 import { MobileMoneyProvider, PaymentIntent, TokenId } from "@zepay/domain"
 import { Schema } from "effect"
 import { CheckoutFailure } from "./domain/Failure.ts"
 
-export const MethodKind = Schema.Literals(["card", "mobile_money"])
+export const MethodKind = Schema.Literals(["card", "mobile_money", "bank"])
 
 export type MethodKind = typeof MethodKind.Type
 
 export const CheckoutMessage = UiSchema.TaggedEnum({
-  SucceededLoadPayment: { payment: PaymentIntent },
+  SucceededLoadCheckout: { payment: PaymentIntent, summary: CheckoutSummary },
   FailedLoadPayment: { failure: CheckoutFailure },
+  ToggledSummary: {},
   PickedMethod: { method: MethodKind },
   UpdatedCardNumber: { value: Schema.Redacted(Schema.String) },
   UpdatedCardExpiry: { value: Schema.String },
@@ -19,6 +21,7 @@ export const CheckoutMessage = UiSchema.TaggedEnum({
   UpdatedMobileNumber: { value: Schema.String },
   SubmittedCardPayment: {},
   SubmittedMobilePayment: {},
+  SubmittedBankPayment: {},
   SubmittedPayment: {},
   SucceededTokenizeCard: { token: TokenId },
   FailedTokenizeCard: { failure: CheckoutFailure },

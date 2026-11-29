@@ -1,6 +1,14 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { CheckoutSessionId, PaymentId, PaymentIntent, PaymentMethod, Timestamp } from "@zepay/domain"
+import {
+  CheckoutSessionId,
+  Money,
+  PaymentId,
+  PaymentIntent,
+  PaymentMethod,
+  PriceInterval,
+  Timestamp
+} from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
   CheckoutSessionExpiredError,
@@ -27,9 +35,31 @@ export const CheckoutSession = Schema.Struct({
 
 export type CheckoutSession = typeof CheckoutSession.Type
 
+/**
+ * What the page shows beside the payment form: who is being paid, for what, at
+ * which price, and, once it is paid, when it renews and where to manage it.
+ * Every field is derived from the payment and the seller's catalog when the
+ * page is read, so an archived product still reads correctly.
+ */
+export const CheckoutSummary = Schema.Struct({
+  sellerName: Schema.String,
+  productName: Schema.String,
+  imageUrl: Schema.optionalKey(Schema.String),
+  interval: Schema.optionalKey(PriceInterval),
+  receiptEmail: Schema.optionalKey(Schema.String),
+  consentedToRecurring: Schema.Boolean,
+  /** The seller's main-currency amount, set only when the shopper pays a converted one. */
+  convertedFrom: Schema.optionalKey(Money),
+  renewsAt: Schema.optionalKey(Timestamp),
+  manageUrl: Schema.optionalKey(Schema.String)
+})
+
+export type CheckoutSummary = typeof CheckoutSummary.Type
+
 export const CheckoutSessionView = Schema.Struct({
   session: CheckoutSession,
-  payment: PaymentIntent
+  payment: PaymentIntent,
+  summary: CheckoutSummary
 })
 
 export type CheckoutSessionView = typeof CheckoutSessionView.Type

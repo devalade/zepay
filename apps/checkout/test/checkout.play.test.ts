@@ -2,11 +2,12 @@
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { CheckoutSessionId, Timestamp } from "@zepay/domain"
 import { CheckoutGateway } from "../src/api/Gateway.ts"
 import type { CheckoutGatewayShape } from "../src/api/Gateway.ts"
 import { checkoutComponent } from "../src/Checkout.ts"
-import { fixturePayments, fixtureSessionId, tokenizedCard } from "./fixture.ts"
+import { fixturePayments, fixtureSessionId, fixtureSummary, tokenizedCard } from "./fixture.ts"
 
 const pan = "4242424242424242"
 const securityCode = "987"
@@ -22,7 +23,18 @@ it.effect("pays with a card through the vault and nowhere else", () =>
     const numbers: Array<string> = []
     const codes: Array<string> = []
     const gateway: CheckoutGatewayShape = {
-      loadPayment: () => Effect.succeed(fixturePayments.card),
+      loadCheckout: () =>
+        Effect.succeed({
+          session: {
+            id: Schema.decodeSync(CheckoutSessionId)("cs_0BJS07ENW3AHRZ6DMV29GQY5CK"),
+            paymentId: fixturePayments.card.id,
+            checkoutUrl: "/checkout/",
+            createdAt: Schema.decodeSync(Timestamp)("2026-11-29T09:12:00.000Z"),
+            expiresAt: Schema.decodeSync(Timestamp)("2026-11-29T10:12:00.000Z")
+          },
+          payment: fixturePayments.card,
+          summary: fixtureSummary
+        }),
       refreshPayment: () => Effect.succeed(fixturePayments.paid),
       tokenizeCard: (_session, card) => {
         numbers.push(card.number)
@@ -39,7 +51,7 @@ it.effect("pays with a card through the vault and nowhere else", () =>
     yield* play.type(HtmlLocator.label("Security code"), securityCode)
     yield* play.type(HtmlLocator.label("Name on card"), "Ada Lovelace")
     yield* play.click(HtmlLocator.role("button", { name: "Pay ₦1,050.00" }))
-    yield* play.expect(Locator.text("Payment complete")).toExist()
+    yield* play.expect(Locator.text("Payment received")).toExist()
 
     assert.deepStrictEqual(numbers, [pan])
     assert.deepStrictEqual(codes, [securityCode])

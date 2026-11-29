@@ -69,8 +69,11 @@ describe("surface", () => {
     const { client } = testClient(reply(200, { ok: true, version: "0.0.0" }))
     const zepay = await Effect.runPromise(client)
 
+    // `media` carries the one picture upload that is a plain multipart POST
+    // outside the typed definition, because a Worker has no filesystem for the
+    // platform's buffered multipart decoder.
     expect(Object.keys(zepay).sort()).toEqual(
-      groupIdentifiers.filter((group) => group !== "admin" && group !== "authCallback").sort()
+      [...groupIdentifiers.filter((group) => group !== "admin" && group !== "authCallback"), "media"].sort()
     )
   })
 

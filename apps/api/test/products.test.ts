@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { DateTime, Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { PublicCheckout, PublicQuote } from "@zepay/api-spec"
+import { CheckoutSessionView, PublicCheckout, PublicQuote } from "@zepay/api-spec"
 import { Price, Product } from "@zepay/domain"
 import type { Price as PriceBody, Product as ProductBody } from "@zepay/domain"
 import { writeRates, ratesKey } from "../src/rates/store.ts"
@@ -423,6 +423,43 @@ describe("the payment page", () => {
       404,
       "product_not_found"
     )
+  })
+
+  it("shows the seller, the product and the converted-from amount on the checkout", async () => {
+    await seedRates()
+    const product = await createProduct({
+      name: "Ledger",
+      imageUrl: "https://example.test/ledger.png"
+    })
+    const price = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+
+    const quoted = decodeQuote(await (await quote(product.id, "USD")).json())
+    expect(quoted.sellerName).toBe("Merchant 5FAV")
+
+    const checkout = decodeCheckout(
+      await (
+        await publicPay(product.id, {
+          priceId: price.id,
+          currency: "USD",
+          requestKey: "summary-page-request-key"
+        })
+      ).json()
+    )
+    const sessionId = new URL(checkout.checkoutUrl, "https://api.zepay.test").searchParams.get("session")
+    const view = await SELF.fetch(
+      `https://api.zepay.test/v1/public/checkout_sessions/${sessionId ?? ""}`
+    )
+    expect(view.status).toBe(200)
+    const body = Schema.decodeUnknownSync(CheckoutSessionView)(await view.json())
+    expect(body.summary.sellerName).toBe("Merchant 5FAV")
+    expect(body.summary.productName).toBe("Ledger")
+    expect(body.summary.imageUrl).toBe("https://example.test/ledger.png")
+    expect(body.summary.convertedFrom).toEqual({ currency: "NGN", amount: 8_000_000n })
+    expect(body.summary.interval).toBeUndefined()
+    expect(body.summary.manageUrl).toBeUndefined()
   })
 
   it("replays one payment for one page request key", async () => {

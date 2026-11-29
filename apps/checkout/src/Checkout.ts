@@ -3,21 +3,25 @@ import { Html } from "@effect/ui/html"
 import { CheckoutSessionId, PaymentMethod } from "@zepay/domain"
 import { Icon } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
+import type { CheckoutSummary } from "@zepay/api-spec"
 import { CheckoutGateway } from "./api/Gateway.ts"
 import { cardDigits, cardPayload, cardValidation, phoneProblem } from "./domain/Card.ts"
 import type { CardPayload } from "./domain/Card.ts"
 import { BadPaymentLink } from "./domain/Failure.ts"
 import { pollInterval, pollLimit } from "./domain/Intent.ts"
+import { moneyText } from "./domain/Money.ts"
 import { CheckoutMessage } from "./Messages.ts"
 import { CheckoutModel, emptyModel, withIntent } from "./Model.ts"
-import { CheckoutOrder, CheckoutPanel, CheckoutFailedOrder } from "./views/Panels.ts"
+import { CheckoutPanel, CheckoutWait } from "./views/Panels.ts"
+import { CheckoutShell } from "./views/Shell.ts"
+import type { OrderView } from "./views/Shell.ts"
 
 const expiryOf = (value: string): string => {
   const digits = value.replaceAll(/\D/g, "").slice(0, 4)
   return digits.length <= 2 ? digits : `${digits.slice(0, 2)}/${digits.slice(2)}`
 }
 
-export class LoadPayment extends Command.Service<LoadPayment>()("checkout/LoadPayment", {
+export class LoadCheckout extends Command.Service<LoadCheckout>()("checkout/LoadCheckout", {
   args: { id: CheckoutSessionId },
   success: CheckoutMessage
 }) {
@@ -25,9 +29,10 @@ export class LoadPayment extends Command.Service<LoadPayment>()("checkout/LoadPa
     Effect.gen(function* () {
       const gateway = yield* CheckoutGateway
       return ({ id }) =>
-        gateway.loadPayment(id).pipe(
+        gateway.loadCheckout(id).pipe(
           Effect.match({
-            onSuccess: (payment) => CheckoutMessage.SucceededLoadPayment({ payment }),
+            onSuccess: (view) =>
+              CheckoutMessage.SucceededLoadCheckout({ payment: view.payment, summary: view.summary }),
             onFailure: (failure) => CheckoutMessage.FailedLoadPayment({ failure })
           })
         )
@@ -175,6 +180,16 @@ const submitMobile = CheckoutDef.update("SubmittedMobilePayment", ($) => {
   })
 })
 
+const submitBank = CheckoutDef.update("SubmittedBankPayment", ($) => {
+  const session = sessionIdOf($.model)
+  if ($.model.phase !== "collect" || session === undefined) {
+    return $.model
+  }
+  return $.set({ ...$.model, phase: "submitting" }).run(
+    ConfirmPayment.make({ id: session, method: { _tag: "bank_transfer" } })
+  )
+})
+
 const submitPreset = CheckoutDef.update("SubmittedPayment", ($) => {
   const payment = Option.getOrUndefined($.model.payment)
   const session = sessionIdOf($.model)
@@ -211,6 +226,22 @@ const checkStatus = CheckoutDef.update("ClickedCheckStatus", ($) => {
     )
 })
 
+const orderOf = (summary: CheckoutSummary, total: string): OrderView => {
+  const interval =
+    summary.interval === "year" ? "year" : summary.interval === "month" ? "month" : undefined
+  return {
+    sellerName: summary.sellerName,
+    productName: summary.productName,
+    ...(summary.imageUrl === undefined ? undefined : { imageUrl: summary.imageUrl }),
+    total,
+    ...(interval === undefined ? undefined : { interval }),
+    lines: [{ label: summary.productName, value: total }],
+    ...(summary.convertedFrom === undefined
+      ? undefined
+      : { convertedFrom: `Converted from ${moneyText(summary.convertedFrom)}` })
+  }
+}
+
 export const CheckoutNoDeps = CheckoutDef.make({
   init: ($) => {
     const model = emptyModel($.props.today)
@@ -218,13 +249,15 @@ export const CheckoutNoDeps = CheckoutDef.make({
     return Option.match(session, {
       onNone: () =>
         $.set({ ...model, phase: "load_failed", failure: Option.some(new BadPaymentLink()) }),
-      onSome: (id) => $.set({ ...model, session }).run(LoadPayment.make({ id }))
+      onSome: (id) => $.set({ ...model, session }).run(LoadCheckout.make({ id }))
     })
   },
   update: {
-    SucceededLoadPayment: ($, { payment }) => $.set(withIntent($.model, payment, $.props.returned)),
+    SucceededLoadCheckout: ($, { payment, summary }) =>
+      $.set({ ...withIntent($.model, payment, $.props.returned), summary: Option.some(summary) }),
     FailedLoadPayment: ($, { failure }) =>
       $.set({ ...$.model, phase: "load_failed", failure: Option.some(failure) }),
+    ToggledSummary: ($) => $.set({ ...$.model, detailsOpen: !$.model.detailsOpen }),
     PickedMethod: ($, { method }) => $.set({ ...$.model, method }),
     UpdatedCardNumber: ($, { value }) =>
       $.set({
@@ -259,6 +292,7 @@ export const CheckoutNoDeps = CheckoutDef.make({
       $.set({ ...$.model, phone: value, phoneProblem: Option.none() }),
     SubmittedCardPayment: submitCard,
     SubmittedMobilePayment: submitMobile,
+    SubmittedBankPayment: submitBank,
     SubmittedPayment: submitPreset,
     SucceededTokenizeCard: ($, { token }) => {
       const session = sessionIdOf($.model)
@@ -290,37 +324,32 @@ export const CheckoutNoDeps = CheckoutDef.make({
   ],
   view: (h, model) => {
     const payment = Option.getOrUndefined(model.payment)
-    return h.main.class("checkout").children(
-      h.div.class("sheet").children(
-        h.header.class("sheet-head").children(
-          h.span.class("brand-mark").children(Icon(h, { name: "routing", size: 16 })),
-          h.p.class("brand").children("Zepay"),
-          h.p.class("brand-note").children("Secure checkout")
+    const summary = Option.getOrUndefined(model.summary)
+    if (payment === undefined || summary === undefined) {
+      return CheckoutWait(h, {
+        failed: model.phase === "load_failed" ? Option.getOrUndefined(model.failure) : undefined,
+        session: Option.getOrUndefined(model.session)
+      })
+    }
+    return CheckoutShell(h, {
+      order: orderOf(summary, moneyText(payment.amount)),
+      detailsOpen: model.detailsOpen,
+      onToggleDetails: () => CheckoutMessage.ToggledSummary(),
+      children: h.div.children(
+        h.header.class("pay-head").children(
+          h.span.class("brand-mark").attr("aria-hidden", "true").children(
+            Icon(h, { name: "routing", size: 16 })
+          ),
+          h.span.class("brand-note").children("Secure checkout")
         ),
-        payment === undefined
-          ? model.phase === "load_failed"
-            ? CheckoutFailedOrder(
-              h,
-              Option.getOrUndefined(model.session),
-              Option.getOrUndefined(model.failure)
-            )
-            : h.section.class("order").children(
-              h.p.class("merchant").children("Payment"),
-              h.p.class("amount").children(""),
-              h.p.class("description").children("Reading the payment")
-            )
-          : CheckoutOrder(h, payment),
-        h.div.class("pay").children(CheckoutPanel(h, model)),
-        h.footer.class("sheet-foot").children(
-          "Your card details are only used to pay this merchant."
-        )
+        CheckoutPanel(h, model, summary)
       )
-    )
+    })
   }
 })
 
 const commandLayers = Layer.mergeAll(
-  LoadPayment.layer,
+  LoadCheckout.layer,
   TokenizeCard.layer,
   ConfirmPayment.layer,
   RefreshPayment.layer

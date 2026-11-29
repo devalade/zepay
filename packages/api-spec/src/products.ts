@@ -123,6 +123,8 @@ export const PublicQuotePrice = Schema.Struct({
   interval: Schema.optionalKey(PriceInterval),
   amount: Money,
   source: QuoteAmountSource,
+  /** The seller's main-currency amount, when the shopper pays a converted one. */
+  from: Schema.optionalKey(Money),
   rate: Schema.optionalKey(Schema.String),
   rateAsOf: Schema.optionalKey(Timestamp)
 })
@@ -141,6 +143,8 @@ export type PublicCurrencyOption = typeof PublicCurrencyOption.Type
  * seller set comes before one that was converted at the live rate.
  */
 export const PublicQuote = Schema.Struct({
+  /** Whose product this is; the checkout names the seller, not only the item. */
+  sellerName: Schema.String,
   product: PublicProduct,
   currency: CurrencyCode,
   ratesAsOf: Schema.optionalKey(Timestamp),

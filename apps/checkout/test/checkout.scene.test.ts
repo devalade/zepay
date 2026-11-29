@@ -5,8 +5,8 @@ import { assert, it } from "@effect/vitest"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
 import { CheckoutMessage } from "../src/Messages.ts"
-import { CheckoutNoDeps, ConfirmPayment, LoadPayment, RefreshPayment, TokenizeCard } from "../src/Checkout.ts"
-import { fixturePayments, fixtureSessionId, tokenizedCard } from "./fixture.ts"
+import { CheckoutNoDeps, ConfirmPayment, LoadCheckout, RefreshPayment, TokenizeCard } from "../src/Checkout.ts"
+import { fixturePayments, fixtureSessionId, fixtureSummary, tokenizedCard } from "./fixture.ts"
 
 const props = (sessionId: string, returned = false) => ({
   sessionId,
@@ -39,10 +39,10 @@ const fillCard = (s: Cursor, number = "4242424242424242") =>
 it.effect("renders the amount, the reference and both methods for a card payment", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
       .expect(amount).toExist()
-      .expect(Locator.text("A-1042, two bags of coffee")).toExist()
+      .expect(Locator.text("Ledger for small shops")).toExist()
       .expect(cardLabel("Card number")).toExist()
       .expect(HtmlLocator.role("button", { name: "Mobile money" })).toExist()
       .click(HtmlLocator.role("button", { name: "Mobile money" }))
@@ -53,8 +53,8 @@ it.effect("renders the amount, the reference and both methods for a card payment
 it.effect("rejects a mistyped card number without asking the vault", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
     fillCard(s, "4242 4242 4242 4241")
       .click(payButton)
       .expect(Locator.text("This card number is not valid")).toExist()
@@ -64,8 +64,8 @@ it.effect("rejects a mistyped card number without asking the vault", () =>
 it.effect("rejects an expired card", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
       .type(cardLabel("Card number"), "4242424242424242")
       .type(cardLabel("Expiry (MM/YY)"), "01/24")
       .type(cardLabel("Security code"), "123")
@@ -76,8 +76,8 @@ it.effect("rejects an expired card", () =>
 it.effect("asks for a usable mobile number before confirming", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
       .click(HtmlLocator.role("button", { name: "Mobile money" }))
       .type(cardLabel("Mobile number"), "0123")
       .click(payButton)
@@ -87,8 +87,8 @@ it.effect("asks for a usable mobile number before confirming", () =>
 it.effect("tokenizes the card before it confirms the payment", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
     fillCard(s)
       .type(cardLabel("Name on card"), "Ada Lovelace")
       .click(payButton)
@@ -96,14 +96,14 @@ it.effect("tokenizes the card before it confirms the payment", () =>
       .resolve(TokenizeCard, CheckoutMessage.SucceededTokenizeCard({ token: tokenizedCard }))
       .expectExact(ConfirmPayment)
       .resolve(ConfirmPayment, CheckoutMessage.SucceededConfirmPayment({ payment: fixturePayments.paid }))
-      .expect(Locator.text("Payment complete")).toExist()
+      .expect(Locator.text("Payment received")).toExist()
   }))
 
 it.effect("renders a decline from its decline code", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.card, summary: fixtureSummary }))
     fillCard(s)
       .click(payButton)
       .expectExact(TokenizeCard)
@@ -119,8 +119,8 @@ it.effect("renders a decline from its decline code", () =>
 it.effect("waits for the bank's one time code instead of collecting it", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.otp }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.otp, summary: fixtureSummary }))
       .expect(Locator.text("Confirm the payment with your bank")).toExist()
       .expect(Locator.text("Your bank sent a 6 digit code to the phone ending 0101.")).toExist()
       .expect(
@@ -130,14 +130,14 @@ it.effect("waits for the bank's one time code instead of collecting it", () =>
       .click(HtmlLocator.role("button", { name: "Check payment status" }))
       .expectExact(RefreshPayment)
       .resolve(RefreshPayment, CheckoutMessage.SucceededRefreshPayment({ payment: fixturePayments.paid }))
-      .expect(Locator.text("Payment complete")).toExist()
+      .expect(Locator.text("Payment received")).toExist()
   }))
 
 it.effect("shows the bank redirect link and checks the status by itself on return", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.redirect }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.redirect, summary: fixtureSummary }))
       .expect(Locator.text("Your bank needs to verify this payment")).toExist()
       .expect(HtmlLocator.role("link", { name: "Continue to your bank" })).toHaveAttribute(
         "href",
@@ -147,33 +147,33 @@ it.effect("shows the bank redirect link and checks the status by itself on retur
       .click(HtmlLocator.role("button", { name: "Check payment status" }))
       .expectExact(RefreshPayment)
       .resolve(RefreshPayment, CheckoutMessage.SucceededRefreshPayment({ payment: fixturePayments.paid }))
-      .expect(Locator.text("Payment complete")).toExist()
+      .expect(Locator.text("Payment received")).toExist()
   }))
 
 it.effect("waits for a mobile money confirmation with a countdown", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.mobile }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.mobile, summary: fixtureSummary }))
       .expect(Locator.text("Confirm the payment on your phone")).toExist()
       .expect(Locator.text("Approve the payment in the MTN Mobile Money prompt on 024 555 0101.")).toExist()
       .expect(Locator.text("Checking again in 2 seconds. 30 seconds left in this check.")).toExist()
       .click(HtmlLocator.role("button", { name: "Check payment status" }))
       .expectExact(RefreshPayment)
       .resolve(RefreshPayment, CheckoutMessage.SucceededRefreshPayment({ payment: fixturePayments.paid }))
-      .expect(Locator.text("Payment complete")).toExist()
+      .expect(Locator.text("Payment received")).toExist()
   }))
 
 it.effect("confirms a payment that already carries its method", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.preset }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.SucceededLoadCheckout({ payment: fixturePayments.preset, summary: fixtureSummary }))
       .expect(Locator.text("MTN Mobile Money · 024 555 0101")).toExist()
       .click(payButton)
       .expectExact(ConfirmPayment)
       .resolve(ConfirmPayment, CheckoutMessage.SucceededConfirmPayment({ payment: fixturePayments.paid }))
-      .expect(Locator.text("Payment complete")).toExist()
+      .expect(Locator.text("Payment received")).toExist()
   }))
 
 it.effect("shows the link's reference when the payment cannot be loaded", () =>
@@ -189,8 +189,8 @@ it.effect("shows the link's reference when the payment cannot be loaded", () =>
       docUrl: "https://zepay.dev/docs/errors#checkout_session_not_found"
     })
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
-    s.expectExact(LoadPayment)
-      .resolve(LoadPayment, CheckoutMessage.FailedLoadPayment({ failure: missing }))
+    s.expectExact(LoadCheckout)
+      .resolve(LoadCheckout, CheckoutMessage.FailedLoadPayment({ failure: missing }))
       .expect(Locator.text("Reading the payment")).toBeAbsent()
       .expect(Locator.text("This payment could not be loaded")).toExist()
       .expect(Locator.text("Reference")).toExist()

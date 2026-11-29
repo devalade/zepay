@@ -1,4 +1,6 @@
 import { CheckoutSessionId, MobileMoneyProvider, NextAction, PaymentIntent } from "@zepay/domain"
+import type { CheckoutSummary } from "@zepay/api-spec"
+import { CheckoutSummary as CheckoutSummarySchema } from "@zepay/api-spec"
 import { Option, Schema } from "effect"
 import { CardState, emptyCard } from "./domain/Card.ts"
 import type { Today } from "./domain/Card.ts"
@@ -14,6 +16,8 @@ export const CheckoutModel = Schema.Struct({
   session: Schema.Option(CheckoutSessionId),
   phase: Schema.Literals(phases),
   payment: Schema.Option(PaymentIntent),
+  summary: Schema.Option(CheckoutSummarySchema),
+  detailsOpen: Schema.Boolean,
   failure: Schema.Option(CheckoutFailure),
   action: Schema.Option(NextAction),
   method: MethodKind,
@@ -32,6 +36,8 @@ export const emptyModel = (today: Today): CheckoutModel => ({
   session: Option.none(),
   phase: "loading",
   payment: Option.none(),
+  summary: Option.none(),
+  detailsOpen: false,
   failure: Option.none(),
   action: Option.none(),
   method: "card",
@@ -55,3 +61,5 @@ export const withIntent = (model: CheckoutModel, intent: PaymentIntent, poll: bo
     polling: poll && phase === "awaiting"
   }
 }
+
+export type Summary = CheckoutSummary

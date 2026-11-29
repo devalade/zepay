@@ -39,6 +39,8 @@ const specRoutes = [
   "DELETE /v1/products/:id",
   "GET /v1/products/:id/prices",
   "POST /v1/products/:id/prices",
+  "GET /v1/products/:id/images",
+  "PUT /v1/products/:id/images",
   "PATCH /v1/prices/:id",
   "DELETE /v1/prices/:id",
   "PUT /v1/prices/:id/currency_prices",
@@ -118,7 +120,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("checkoutSessions")).toHaveLength(1)
   expect(byGroup.get("publicCheckoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)
-  expect(byGroup.get("products")).toHaveLength(7)
+  expect(byGroup.get("products")).toHaveLength(9)
   expect(byGroup.get("prices")).toHaveLength(3)
   expect(byGroup.get("publicProducts")).toHaveLength(2)
   expect(byGroup.get("subscriptions")).toHaveLength(4)

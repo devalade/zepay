@@ -1,8 +1,8 @@
 import type { PaymentId, PaymentIntent } from "@zepay/domain"
 import { SubscriptionId } from "@zepay/domain"
-import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, Timestamp, TokenId } from "@zepay/domain"
+import { AttemptId, CheckoutSessionId as CheckoutSessionIdSchema, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, Timestamp, TokenId } from "@zepay/domain"
 import { PublicQuote } from "@zepay/api-spec"
-import type { SubscriberView } from "@zepay/api-spec"
+import type { CheckoutSessionView, CheckoutSummary, SubscriberView } from "@zepay/api-spec"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Layer, Option, Schema } from "effect"
 import { CheckoutGateway } from "../src/api/Gateway.ts"
@@ -132,6 +132,32 @@ const decline = new ApiError({
 
 export const tokenizedCard = tok("tok_0S07ENW3AHRZ6DMV29GQY5CKT1")
 
+const sessionId = Schema.decodeSync(CheckoutSessionIdSchema)("cs_0BJS07ENW3AHRZ6DMV29GQY5CK")
+
+const checkoutOf = (payment: PaymentIntent, summary: CheckoutSummary): CheckoutSessionView => ({
+  session: {
+    id: sessionId,
+    paymentId: payment.id,
+    checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
+    createdAt: Schema.decodeSync(Timestamp)("2026-11-29T09:12:00.000Z"),
+    expiresAt: Schema.decodeSync(Timestamp)("2026-11-29T10:12:00.000Z")
+  },
+  payment,
+  summary
+})
+
+export const fixtureSummary: CheckoutSummary = {
+  sellerName: "Ogunlesi & Sons Trading Company",
+  productName: "Ledger for small shops",
+  imageUrl:
+    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><rect width='640' height='360' fill='%23dfe9df'/></svg>",
+  receiptEmail: "ada@example.test",
+  consentedToRecurring: true,
+  interval: "month",
+  renewsAt: Schema.decodeSync(Timestamp)("2026-12-29T09:12:00.000Z"),
+  manageUrl: "/s/fixture-subscriber-token"
+}
+
 const fixtureScenarios = ["card", "decline", "otp", "redirect", "mobile", "preset", "paid"] as const
 
 type FixtureScenario = (typeof fixtureScenarios)[number]
@@ -166,7 +192,7 @@ export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<Checko
   const scenario = scenarioOf(params)
   const loaded = fixturePayment(scenario)
   const gateway: CheckoutGatewayShape = {
-    loadPayment: () => Effect.succeed(loaded),
+    loadCheckout: () => Effect.succeed(checkoutOf(loaded, fixtureSummary)),
     refreshPayment: () => Effect.succeed(fixturePayments.paid),
     tokenizeCard: (_session, _card) => Effect.succeed(tokenizedCard),
     confirmPayment: () => (scenario === "decline" ? Effect.fail(decline) : Effect.succeed(fixturePayments.paid))
@@ -181,6 +207,7 @@ const pagePriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000001
 const pageYearlyPriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000002")
 
 const pageQuote = Schema.decodeSync(PublicQuote)({
+  sellerName: "Ogunlesi & Sons Trading Company",
   product: {
     id: pageProductId,
     name: "Ledger for small shops",
@@ -200,6 +227,7 @@ const pageQuote = Schema.decodeSync(PublicQuote)({
       interval: "month",
       amount: { currency: "USD", amount: "499" },
       source: "converted",
+      from: { currency: "NGN", amount: "800000" },
       rate: "0.000625",
       rateAsOf: "2026-11-29T09:12:00.000Z"
     },
@@ -209,6 +237,7 @@ const pageQuote = Schema.decodeSync(PublicQuote)({
       interval: "year",
       amount: { currency: "USD", amount: "4900" },
       source: "converted",
+      from: { currency: "NGN", amount: "8000000" },
       rate: "0.000625",
       rateAsOf: "2026-11-29T09:12:00.000Z"
     }
