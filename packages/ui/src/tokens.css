@@ -184,7 +184,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   height: var(--control);
   padding: 0 14px;
   border: 1px solid var(--line-strong);
@@ -287,8 +287,19 @@ button {
 .ds-btn-sm {
   height: var(--control-sm);
   padding: 0 10px;
+  gap: 6px;
   font-size: 11.5px;
   border-radius: var(--radius-sm);
+}
+
+.ds-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-btn-sm .ds-btn-label {
+  gap: 6px;
 }
 
 .ds-btn-sm .icon {
