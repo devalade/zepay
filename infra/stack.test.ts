@@ -151,6 +151,8 @@ await describe("the prod Alchemy stack matches the vitest-pool-workers wrangler 
       [spec.email.binding]
     )
     assert.equal(spec.email.sender, "no-reply@zepay.zecreator.com")
+    assert.equal(spec.email.capture, false)
+    assert.equal(stackSpecFor("dev").email.capture, true)
     assert.deepEqual(wrangler.analytics_engine_datasets, [
       { binding: spec.analytics.binding, dataset: spec.analytics.dataset }
     ])

@@ -112,6 +112,7 @@ describe("seller sign-in", () => {
     expect(session).toContain("Secure")
     expect(session.toLowerCase()).toContain("samesite=lax")
     expect(session).toContain("Path=/")
+    expect(session).toContain("Max-Age=2592000")
 
     const cookie = sessionCookieOf(callback)
     if (cookie === undefined) {
@@ -189,6 +190,25 @@ describe("seller sign-in", () => {
       Schema.Struct({ error: Schema.Struct({ code: Schema.String, retryable: Schema.Boolean }) })
     )(await refused.json())
     expect(body.error).toEqual({ code: "rate_limited", retryable: true })
+  })
+
+  it("stops one address from asking for links for many emails", async () => {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      expect((await requestLink(`seller${attempt}@example.com`)).status).toBe(200)
+    }
+    expect((await requestLink("one-too-many@example.com")).status).toBe(429)
+  })
+
+  it("slides the session window forward on every use", async () => {
+    const cookie = await signIn("ada@example.com")
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    await env.DB.prepare("UPDATE sessions SET expires_at = ?").bind(soon).run()
+
+    expect((await SELF.fetch(`${origin}/v1/merchant`, { headers: { cookie } })).status).toBe(200)
+
+    const row = await env.DB.prepare("SELECT expires_at FROM sessions").first<{ expires_at: string }>()
+    const daysLeft = (Date.parse(row?.expires_at ?? "") - Date.now()) / (24 * 60 * 60 * 1000)
+    expect(daysLeft).toBeGreaterThan(29)
   })
 
   it("ends the session on sign-out", async () => {

@@ -96,6 +96,7 @@ export default Stack(
           storage: "sqlite"
         }),
         EMAIL: Email.SendEmail("EMAIL"),
+        MAIL_CAPTURE: spec.email.capture ? "1" : "0",
         VAULT: DurableObject("VAULT", {
           className: "VaultDO",
           storage: "sqlite"

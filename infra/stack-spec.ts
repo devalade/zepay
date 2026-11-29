@@ -64,7 +64,11 @@ export interface StackSpec {
     readonly consumers: ReadonlyArray<QueueConsumerSpec>
   }
   readonly r2: { readonly binding: string; readonly name: string }
-  readonly email: { readonly binding: string; readonly sender: string }
+  readonly email: {
+    readonly binding: string
+    readonly sender: string
+    readonly capture: boolean
+  }
   readonly analytics: { readonly binding: string; readonly dataset: string }
   readonly workflow: {
     readonly binding: string
@@ -158,7 +162,12 @@ export const stackSpecFor = (stage: DeploymentStage): StackSpec => {
       ]
     },
     r2: { binding: "EVENTS", name: physicalName("zepay-events", stage) },
-    email: { binding: "EMAIL", sender: "no-reply@zepay.zecreator.com" },
+    email: {
+      binding: "EMAIL",
+      sender: "no-reply@zepay.zecreator.com",
+      // The dev stage keeps mail in the worker's outbox instead of sending it.
+      capture: stage === "dev"
+    },
     analytics: { binding: "METRICS", dataset: "zepay_metrics" },
     workflow: {
       binding: "FLOWS",
