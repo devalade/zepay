@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { ErrorTaxonomyResponse } from "@zepay/api-spec"
+import { ErrorTaxonomyResponse, taxonomyResponse } from "@zepay/api-spec"
 import { PaymentIntent } from "@zepay/domain"
 import {
   addSimulator,
@@ -153,5 +153,12 @@ describe("fixed error bodies", () => {
     expect(taxonomy.errors.filter((entry) => entry.code === "forbidden")).toEqual([
       { tag: "Forbidden", kind: "payment", code: "forbidden", httpStatus: 403, retryable: false }
     ])
+  })
+
+  it("serves the whole taxonomy to a caller with no key", async () => {
+    const response = await SELF.fetch("https://api.zepay.test/v1/errors")
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(taxonomyResponse)
   })
 })

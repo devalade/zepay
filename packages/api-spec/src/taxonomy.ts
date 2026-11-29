@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { errorTaxonomy } from "@zepay/domain"
-import { MerchantAuth } from "./auth.ts"
 import { requestErrors } from "./errors.ts"
 
 export const TaxonomyErrorKind = Schema.Literals(["connector", "payment"])
@@ -34,6 +33,7 @@ export const taxonomyResponse: ErrorTaxonomyResponse = {
   }))
 }
 
+// Public on purpose: the published taxonomy is the product's promise, so a stranger with curl reads it without a key.
 export const ErrorsGroup = HttpApiGroup.make("errors")
   .add(
     HttpApiEndpoint.get("taxonomy", "/errors", {
@@ -42,4 +42,3 @@ export const ErrorsGroup = HttpApiGroup.make("errors")
     })
   )
   .prefix("/v1")
-  .middleware(MerchantAuth)

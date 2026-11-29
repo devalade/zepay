@@ -27,15 +27,19 @@ it("declares the merchant and publishable bearer schemes", () => {
   expect(schemes.publishableKey).toEqual({ type: "http", scheme: "Bearer" })
 })
 
-it("requires auth on every v1 route and the publishable key on token creation", () => {
+it("requires auth on every v1 route except the published taxonomy", () => {
   for (const { endpoint } of declaredEndpoints()) {
-    if (!endpoint.path.startsWith("/v1/")) {
+    if (!endpoint.path.startsWith("/v1/") || endpoint.path === "/v1/errors") {
       continue
     }
     const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
 
     expect(operation?.security.length).toBeGreaterThan(0)
   }
+
+  const taxonomy = operationFor(doc, "/v1/errors", "GET")
+
+  expect(taxonomy?.security ?? []).toEqual([])
 
   const tokens = operationFor(doc, "/v1/tokens", "POST")
 
