@@ -37,6 +37,9 @@
       "new_sqlite_classes": ["PaymentDO", "RouterStatsDO", "VaultDO"]
     }
   ],
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "queues": {
     "producers": [
       { "binding": "WEBHOOKS_OUT", "queue": "zepay-webhooks-out" },

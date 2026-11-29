@@ -275,3 +275,96 @@ cd /Users/macuser/Works/personal/zepay-wt/U09 && pnpm install && pnpm check
   KEK, seal with the new one, bump the column.
 - Decide the CVC retention rule before any PCI scope.
 - `VaultDO` has no erasure RPC; a merchant delete must reach it.
+## U11 status, workflows
+
+`pnpm check` is green on `unit/U11` at the commit that adds this section.
+Delayed capture, auto-void and refund reconciliation run as one
+`ZepayWorkflow` class with three payload kinds. The step functions live in
+`src/workflows/steps.ts` and every decision is in them; the class only
+sequences steps and sleeps.
+
+### What is covered, and where
+
+The local dev runtime behind `@cloudflare/vitest-plugin` executes the class for
+real, so both layers are tested:
+
+- `test/workflows/steps.test.ts` calls the step functions directly. Delayed
+  capture captures once and reports the second run as skipped. Auto-void picks
+  only the authorization past the window, never the fresh or the captured one,
+  and replays instead of voiding twice when the read model still shows the hold.
+  Refund sync leaves a settled refund alone, settles a refund stranded without a
+  PSP reference, and leaves a refund pending with `ConnectorUnavailable` in the
+  outcome when the PSP is unreachable. The retry policy itself is asserted on
+  `retryTransient`: two calls on a transient error, one on a decline.
+- `test/workflows/flows.test.ts` starts real instances and waits for
+  `status() === "complete"`: one `auto_void` run voids, one `delayed_capture`
+  run captures, one `refund_sync` run settles and returns before its next pass,
+  and a payload that is not a flow completes without doing anything.
+
+Not covered anywhere, because the harness cannot produce the state: a refund
+the PSP answers `pending` after a *successful* sync. The adapter and the DO path
+for it are exercised only through `refundReference`-known syncs that answer
+`succeeded`. The simulator's pending verdict needs a chaos failure rate above
+zero at the moment the refund is requested, which cannot coexist with an
+authorization on the same instance.
+
+Two tests deliberately remove a connector account so the refund command dies
+after recording the refund (that is the only reachable way to strand one). The
+Durable Object's rejected RPC prints `uncaught exception` from workerd in the
+test log; the tests pass and `pnpm check` exits 0.
+
+### Wiring
+
+`src/index.ts` exports the class from `src/workflows/entry.ts` (the stub file
+`src/workflows.ts` is gone) and adds a `scheduled` handler that starts one
+`auto_void` and one `refund_sync` instance per five-minute bucket through
+`FLOWS.createBatch`. `wrangler.jsonc` gains
+`"triggers": {"crons": ["*/5 * * * *"]}`. Nothing else changed outside
+`src/workflows/**`, `test/workflows/**`, `src/payments/{protocol,engine}.ts` and
+`NOTES.md`.
+
+Nothing public schedules a delayed capture yet: `POST /v1/payments` has no
+`captureAt` field, so the flow is started by whoever adds one (or by a future
+`POST /v1/payments/:id/capture_at`). The payload shape is the contract.
+
+### Deviations, with the reason
+
+- **`src/payments/{protocol,engine}.ts` changed, which the scope list does not
+  name.** Settling a pending refund needs a command the DO accepts, and the file
+  list had no path for it. Two additive changes: a `syncRefund` command, and
+  refund-reference persistence in the existing `attempt_references` table under
+  `refund:<refundId>` (written by `refund` and by `syncRefund`).
+- **The refund's PSP idempotency key is now `refund:<refundId>`, not the
+  caller's `Idempotency-Key`.** The reconcile path has to re-send the refund
+  request when the PSP never answered the first one, and it can only do that
+  safely if both calls carry the same PSP-side key. The DO's own idempotency
+  table still keys on the caller's header.
+- **`syncRefund` re-requests the refund when no reference is stored.** A refund
+  recorded but never confirmed has no PSP handle to poll, so the only move that
+  converges is asking the PSP again under the refund's key.
+- **Sleeping until a past capture time is skipped.** The runtime answers "You
+  can't sleep until a time in the past, time-traveler" and errors the instance;
+  a late alarm, a restart or a replayed run all arrive that way.
+- **Auto-void selects on `payments.updated_at`.** A payment still in
+  `requires_capture` has not moved since its authorization, so the projection
+  timestamp is the authorization instant. The projection is best effort, so each
+  candidate is re-read through its DO before anything is voided, and the command
+  key `auto-void:<paymentId>` replays a previous void.
+- **The sweep is best effort per payment.** A payment the PSP refuses is
+  reported as `failed` in the instance output and the sweep continues; the next
+  cron tick retries it. Aborting the sweep would let one bad payment stop every
+  other expiry.
+
+### Follow-ups
+
+- **Refund reconciliation has no trigger from the API.** The cron sweep is the
+  only path; a refund that goes pending right after a request waits up to five
+  minutes. Start the instance from `POST /v1/refunds` when that endpoint grows
+  the wiring.
+- **A refunded `pending` that never settles is retried five times, then left
+  for the next cron tick**, which starts a new instance with the next round
+  number. Nothing alerts on a refund that has been pending for hours; that is
+  the analytics unit's surface.
+- **`partial capture` is out of the auto-void sweep.** Only `requires_capture`
+  is selected; a `partially_captured` hold that outlives the window keeps
+  whatever is left on hold.
