@@ -7,6 +7,7 @@ import type { Payment } from "@zepay/core"
 import { insertEntries } from "../db/ledger.ts"
 import { projectEvent, projectPayment, projectRefund } from "../db/payments.ts"
 import { projectReferences } from "../webhooks/references.ts"
+import { enqueueDeliveries } from "../webhooks/outbound.ts"
 import type { PaymentDeps } from "./deps.ts"
 
 const project = (deps: PaymentDeps, after: Payment, events: ReadonlyArray<PaymentEvent>): Effect.Effect<void> =>
@@ -27,6 +28,7 @@ const project = (deps: PaymentDeps, after: Payment, events: ReadonlyArray<Paymen
       deps.store.references(),
       Schema.encodeSync(Timestamp)(after.intent.updatedAt)
     )
+    yield* enqueueDeliveries(deps, after.intent, events)
   }).pipe(
     // The DO's own storage is the record of record. D1 holds the read models
     // that list and filter payments, and a projection failure must not turn a

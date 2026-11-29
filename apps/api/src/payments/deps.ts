@@ -14,4 +14,5 @@ export interface PaymentDeps {
   readonly ids: IdGeneratorShape
   readonly vaultKey: string
   readonly connectorFor: (row: ConnectorAccountRow) => Effect.Effect<ConnectorShape, ValidationFailed>
+  readonly webhooksOut: Queue
 }

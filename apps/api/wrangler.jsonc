@@ -44,6 +44,23 @@
     "producers": [
       { "binding": "WEBHOOKS_OUT", "queue": "zepay-webhooks-out" },
       { "binding": "PSP_EVENTS", "queue": "zepay-psp-events" }
+    ],
+    "consumers": [
+      {
+        "queue": "zepay-psp-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "zepay-psp-events-dlq"
+      },
+      {
+        "queue": "zepay-webhooks-out",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "zepay-webhooks-dlq"
+      },
+      { "queue": "zepay-webhooks-dlq", "max_batch_size": 10, "max_retries": 2 }
     ]
   },
   "r2_buckets": [

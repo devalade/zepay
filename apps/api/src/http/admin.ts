@@ -48,10 +48,10 @@ import { openCredentials, sealCredentials, vaultKeyOf } from "../sealing.ts"
 import { listEvents } from "../db/payments.ts"
 import {
   insertWebhookEndpoint,
-  markDeliveryPending,
   listWebhookEndpoints,
   webhookEndpointById
 } from "../db/webhooks.ts"
+import { replayDelivery } from "../webhooks/replay.ts"
 import { decodeSnapshot, encodeAccountIds } from "../payments/protocol.ts"
 import type { RouterStatsStub } from "../payments/protocol.ts"
 import { overview } from "../analytics/overview.ts"
@@ -394,21 +394,20 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
         })
       )
     )
-    .handle("replayDelivery", ({ params }) =>
+    .handle("replayDelivery", ({ headers, params }) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const row = yield* markDeliveryPending(env.DB, merchantId, params.id, yield* nowIso)
-          if (row === undefined) {
-            return yield* Effect.fail(
-              new ValidationFailed({ issues: [{ path: ["id"], message: "webhook delivery was not found" }] })
-            )
-          }
-          yield* Effect.tryPromise({
-            try: () => env.WEBHOOKS_OUT.send({ deliveryId: row.id }),
-            catch: (cause) => new Error(`queue send failed: ${String(cause)}`)
-          }).pipe(Effect.orDie)
+          const ids = yield* IdGenerator
+          const row = yield* replayDelivery(
+            env,
+            merchantId,
+            params.id,
+            headers["Idempotency-Key"],
+            yield* ids.webhookId(),
+            yield* nowIso
+          )
           const delivery: Mutable<typeof WireWebhookDelivery.Type> = {
             id: row.id,
             endpointId: decodeWebhookId(row.endpoint_id),

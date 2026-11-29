@@ -373,3 +373,78 @@ Nothing public schedules a delayed capture yet: `POST /v1/payments` has no
 - **`partial capture` is out of the auto-void sweep.** Only `requires_capture`
   is selected; a `partially_captured` hold that outlives the window keeps
   whatever is left on hold.
+# U10 status, webhooks in, out, queues and replay
+
+`pnpm check` is green on `unit/U10` at the commit that adds this file.
+
+## Slice status
+
+1. **Inbound route, done.** `POST /webhooks/:connector/:connectorAccountId`
+   resolves the account, opens its credentials, verifies the raw body with the
+   connector, enqueues each normalized event on `PSP_EVENTS`, and answers 202.
+   A bad signature, an unknown account, a connector that does not match the
+   path, and a disabled account all answer the same 401 body, so the route
+   leaks no account existence.
+2. **Batched Adyen, done.** `notificationItems` is split into single-item
+   payloads before `parseWebhook`, because the adapter normalizes exactly one.
+3. **Ack and drop, done.** A payload the adapter rejects as
+   `ConnectorUnexpectedResponse` is acknowledged with 200 and logged; a
+   transport failure answers 503 so the provider retries the whole batch.
+4. **Apply once, done.** The queue consumer resolves the PSP reference through
+   `payment_references` and calls `PaymentDO.applyEvent`, which plans the
+   missing steps from the current fold, applies them through `transition`, and
+   records the neutral `eventId` in a DO-local `webhook_events` table. A
+   redelivery finds the step plan empty or the id recorded.
+5. **Outbound, done.** Every commit that produces a merchant-facing event
+   inserts one delivery row per subscribed endpoint and enqueues it. The
+   consumer signs `<timestamp>.<raw body>` with HMAC-SHA256 in
+   `zepay-signature: t=…,v1=…`, records status and attempt count in D1, and
+   retries with capped exponential backoff (5s doubling, 300s cap).
+6. **DLQ, done.** `zepay-webhooks-out` has `max_retries: 5` and
+   `dead_letter_queue: zepay-webhooks-dlq`; the DLQ consumer marks the stored
+   delivery `failed` once the platform gives up.
+7. **Replay, done.** `POST /v1/webhook_deliveries/:id/replay` writes a new
+   delivery row linked by `replay_of`, is idempotent per `Idempotency-Key` via
+   the `(endpoint_id, request_key)` unique index, and enqueues only the row it
+   created.
+8. **Tests, done.** `apps/api/test/webhooks.test.ts`: accept, tampered body,
+   wrong secret, missing header, unknown account, mismatched connector,
+   unmodelled payload acked 200, Adyen batch split, apply once plus redelivery,
+   unknown reference dropped, signed delivery logged, backoff then DLQ, replay
+   idempotency.
+
+## Deviations, with the reason
+
+- **`packages/api-spec/src/psp-webhooks.ts` declares the payload as
+  `asText({ contentType: "application/json" })`.** As declared it registered
+  only `text/plain`, so every real provider body and every test body was
+  answered 415 before reaching a handler. This is the one file outside
+  `apps/api` that had to change.
+- **Attempt references are projected into D1 (`payment_references`).** The DO
+  keeps the reference per attempt but a DO is keyed by payment id, so an
+  inbound event carrying only a PSP reference cannot find its payment any other
+  way. The projection runs in `persist.project`, next to the other read models,
+  and is best effort like them.
+- **The connector cache moved to `src/connectors/cache.ts`.** The route and the
+  DO share one instance per account, which the simulator needs.
+- **`PaymentDeps` carries `webhooksOut`.** The commit path is the one place
+  that sees every state change, so the delivery enqueue lives there. A unit that
+  builds `PaymentDeps` elsewhere must pass the queue.
+- **A refund webhook is matched by pending refund amount, not by reference.**
+  `connector.refund`'s `refundReference` is not stored on the refund, so a
+  refund event is settled only when exactly one pending refund of the same
+  amount exists; two identical pending refunds are recorded and left alone
+  rather than guessed at.
+
+## Follow-ups
+
+- Project `refundReference` (a `refund_recorded` field plus a
+  `refund_references` index) so a refund webhook resolves exactly.
+- Put a deadline on the outbound `fetch`; a hung merchant endpoint holds a
+  queue consumer until the platform's wall-clock limit.
+- The pool harness reports retried messages without their `delaySeconds`, so
+  the backoff schedule is asserted on the pure `backoffSeconds` function; the
+  consumer test asserts the retry itself.
+- A delivery row whose queue send died after its insert stays `pending` with no
+  message. A sweeper for old `pending` rows without an attempt would close it;
+  replay covers it by hand today.

@@ -3,7 +3,7 @@
 // Runtime types generated with workerd@1.20261127.1 2026-11-28 nodejs_compat
 interface PaymentNamespace {
 	idFromName(name: string): DurableObjectId;
-	get(id: DurableObjectId): { execute(command: string): Promise<string> };
+	get(id: DurableObjectId): { execute(command: string): Promise<string>; applyEvent(messageJson: string): Promise<string> };
 }
 interface RouterStatsNamespace {
 	idFromName(name: string): DurableObjectId;

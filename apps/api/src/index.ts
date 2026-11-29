@@ -6,6 +6,7 @@ import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
+import { handleQueue } from "./webhooks/queue.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -53,5 +54,8 @@ export default {
       )
     )
     await Effect.runPromise(startScheduledFlows(env, controller.scheduledTime))
+  },
+  queue: async (batch: MessageBatch<unknown>, env: Env): Promise<void> => {
+    await handleQueue(batch, env)
   }
 } satisfies ExportedHandler<Env>

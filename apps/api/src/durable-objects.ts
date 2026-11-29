@@ -10,6 +10,18 @@ import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from '
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
 import { connectorForRow } from "./connectors/cache.ts"
+import { Card } from "./vault/card.ts"
+import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
+import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
+import {
+  DetokenizeCommand,
+  DetokenizeResult,
+  TokenizeCommand,
+  TokenizeResult
+} from "./vault/protocol.ts"
+import { applyPspEvent } from "./webhooks/apply.ts"
+import { decodePspEventJson } from "./webhooks/messages.ts"
+import { nowIso } from "./time.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
@@ -32,7 +44,8 @@ export class PaymentDO extends DurableObject<Env> {
           routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
           ids,
           vaultKey,
-          connectorFor: (row) => connectorForRow(row, vaultKey)
+          connectorFor: (row) => connectorForRow(row, vaultKey),
+          webhooksOut: env.WEBHOOKS_OUT
         },
         command
       )
@@ -44,6 +57,48 @@ export class PaymentDO extends DurableObject<Env> {
       ),
       Effect.provide(IdGenerator.layer),
       Effect.provide(FetchHttpClient.layer)
+    )
+    const result = await Effect.runPromise(program)
+    return JSON.stringify(result)
+  }
+
+  /**
+   * The inbound queue hands a verified provider event to this payment's DO.
+   * Both paths share one store, so a webhook and an API command serialize on
+   * the same event log.
+   */
+  async applyEvent(messageJson: string): Promise<string> {
+    const message = decodePspEventJson(messageJson)
+    const env = this.env
+    const store = this.#store
+    const sql = this.ctx.storage.sql
+    const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
+    const program = Effect.gen(function* () {
+      const ids = yield* IdGenerator
+      return yield* applyPspEvent(
+        {
+          deps: {
+            db: env.DB,
+            store,
+            routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
+            ids,
+            vaultKey,
+            connectorFor: (row) => connectorForRow(row, vaultKey),
+            metrics: env.METRICS,
+            webhooksOut: env.WEBHOOKS_OUT
+          },
+          sql
+        },
+        message,
+        yield* nowIso
+      )
+    }).pipe(
+      Effect.tapDefect((defect) =>
+        Effect.logError(
+          `payment do defect applying a webhook: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
+        )
+      ),
+      Effect.provide(IdGenerator.layer)
     )
     const result = await Effect.runPromise(program)
     return JSON.stringify(result)

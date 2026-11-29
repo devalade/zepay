@@ -36,6 +36,7 @@ export const resetData = async (): Promise<void> => {
   for (const table of [
     "webhook_deliveries",
     "webhook_endpoints",
+    "payment_references",
     "ledger_entries",
     "payment_events",
     "refunds",
