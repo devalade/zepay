@@ -48,3 +48,7 @@ v3 APIs and docs are wrong here.
 ## UI copy
 
 Write for the merchant or the shopper, never about the implementation. No subtitles that explain URLs, paging, schemas, the API/SDK, sessions or storage. Most section headers need no subtitle. Errors say what happened and what to do next, plus a trace ID for support. Empty states are one line and one action.
+
+## One place per thing
+
+Every action and every fact appears in exactly one place in the UI. Before adding a button, link, card or stat, check that it doesn't already exist elsewhere. If it does, link to that place or leave it out. Don't add extra features or helper surfaces beyond the request.
