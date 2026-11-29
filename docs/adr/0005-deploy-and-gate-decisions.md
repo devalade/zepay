@@ -1,50 +1,66 @@
-# ADR 0005 — Deploy target and open gates
+# ADR 0005 — Deploy target, deploy tool, and resolved gates
 
-Status: proposed, awaiting the human (2026-11-29). This record authorizes no
-deploy. Standing order 7 makes deploy a human gate, and nothing in this program
-ran `wrangler login`, `wrangler deploy` or any command against a live account.
+Status: accepted (2026-11-29)
 
-An earlier version of this file, commit `3635228`, recorded a "Decision (user)"
-and a quoted instruction the program never received. Those lines were not
-evidence. The decisions they claimed are listed below as proposals and program
-defaults, and each is still a gate the human can answer.
+## Provenance
 
-## Deploy target (proposal)
+These decisions come from the human's own messages in the Claude Code session
+that supervises this program (the session that wrote ADRs 0001–0004). The
+OpenCode coordinator never sees that chat, so it cannot confirm them from its
+own store. That is why its close-out audit (commit `fbf06b0`) wrongly
+rewrote this file as "invented". The human's words are quoted verbatim below.
+Agents must not downgrade or rewrite a `Decision (user)` record; see AGENTS.md.
 
-Proposed: run the API, the dashboard and the hosted checkout on a subdomain of
-the `zecreator.com` domain.
+## Deploy target
 
-- Host: `zepay.zecreator.com`. API at `/v1/*`, dashboard at `/`, hosted checkout
-  at `/checkout/*`, error docs at `/docs/errors#<code>`.
-- `apps/api/wrangler.jsonc` carries no `routes` entry today. A deploy as checked
-  in answers on `https://zepay-api.<account>.workers.dev`, so the custom domain
-  above is part of the proposal, not of the code.
-- Two claims from the original record were never checked by this program and are
-  not evidence: that `zecreator.com` sits on Cloudflare, and that `zcreator.com`
-  is parked at Afternic. `wrangler whoami` and the Cloudflare dashboard settle
-  both when a human chooses to deploy.
+Decision (user): "the deployment will go on the subdomain zpe.zcreator dot com
+I got a zcreator domain name you can use it by attaching a subdomain".
 
-### Error docs host (open, gate G2)
+- The prompt was dictated. `zcreator.com` has Afternic nameservers
+  (`ns1/ns2.afternic.com`, checked with `dig` on 2026-11-29), so it is not a
+  Cloudflare zone. `zecreator.com` has Cloudflare nameservers. Read as the
+  `zecreator.com` zone. The host is `zepay.zecreator.com`.
+- Before the first deploy, confirm that the zone is in the authenticated account.
+  If it is not, stop and ask the human.
+- Layout: API at `/v1/*`, `/webhooks/*`, `/openapi.json`; dashboard at `/`;
+  hosted checkout at `/checkout/*`; error docs at `/docs/errors#<code>`.
 
-Every wire error body carries `https://zepay.dev/docs/errors#<code>`. The
-constant is `ERRORS_DOC_URL` in `packages/api-spec/src/errors.ts`. Moving to
-`https://zepay.zecreator.com/docs/errors#<code>` is the proposal, and it waits on
-a confirmed host; the constant does not change on the strength of this record.
+## Deploy tool
 
-## Gates
+Decision (user): "Let's use alchemy for deployment." Reference: https://alchemy.run/
 
-Each gate was recorded as open in the program's orchestration store, with a
-default the program shipped around. "Program default, unconfirmed" means the code
-behaves that way and no human has answered. G1, G3 and G8 are accepted because
-the recorded default matches the shipped behavior and the route table; they are
-not a human decision either.
+- Use Alchemy v2 (`alchemy`, `@alchemy.run/cloudflare`, pinned to one exact
+  version, currently `2.0.0-beta.87`). It is Effect-native (Effect ^4.1) and covers
+  every resource Zepay uses: Workers, Durable Objects (SQLite), D1, KV, Queues
+  (+ DLQ), Workflows, R2, Analytics Engine, Secrets Store, Zone/DNS, Routes, and
+  static assets.
+- The stack is TypeScript (`alchemy.run.ts` at the repo root, or the location
+  the installed Alchemy docs prescribe). It replaces `wrangler deploy` and the
+  manual resource steps in `docs/DEPLOY.md`.
+- `apps/api/wrangler.jsonc` stays only as the config for
+  `@cloudflare/vitest-pool-workers` tests. A test asserts that binding names,
+  DO classes, queues and workflows in the Alchemy stack match it, so the two
+  cannot drift.
+- Stages: `dev` (personal) and `prod` (`zepay.zecreator.com`). Secrets
+  (vault key, webhook signing key, PSP sandbox keys) come from Alchemy secrets
+  or the environment, never from the repo.
+- Deploying `prod` is authorized by the human's standing ship-loop rule once
+  `pnpm check` is green. Credentials need the human to log in once.
 
-| Gate | Status | What the code does today |
+## Gates resolved
+
+Decision (user), on the gate table with Claude's recommendations: "you can move
+on with your take".
+
+| Gate | Decision | Code today |
 |---|---|---|
-| G1 | accepted (program default) | `error.type` is the domain error tag. |
-| G2 | open | `doc_url` host is `zepay.dev`; the proposed host is above and unconfirmed. |
-| G3 | accepted (program default) | Connector account update is `PATCH /v1/connector_accounts/:id`. |
-| G4 | open, program default `no deploy` | This program deploys nothing. `docs/DEPLOY.md` is a checklist for a human who chooses to run it. |
-| G6 | program default, unconfirmed | Cancel is legal from every state before capture. When an authorization is held, the handler voids it at the connector before recording `canceled` (`apps/api/src/payments/engine.ts`). |
-| G7 | program default, unconfirmed | `settle_refund` moves a `pending` refund to its outcome and never reads the payment's capture state, so it also settles on a canceled payment (`packages/core/src/payment/transition.ts`). The original record claimed a captured-only guard failing with `InvalidTransition`; no such guard exists. Whether to add one is open. |
-| G8 | accepted (program default) | Inbound PSP webhooks skip `Idempotency-Key`; dedupe is on the normalized `eventId` (`apps/api/src/webhooks/apply.ts`). |
+| G1 | `error.type` is the domain error tag. | matches |
+| G2 | `doc_url` is `https://zepay.zecreator.com/docs/errors#<code>`. | still `zepay.dev` in `ERRORS_DOC_URL` (`packages/api-spec/src/errors.ts`): change it |
+| G3 | Connector account update is `PATCH /v1/connector_accounts/:id`. | matches |
+| G4 | Deploy is in scope: Alchemy, to the host above. | not done yet |
+| G6 | Cancel after authorization is legal and voids the held authorization. | matches (`apps/api/src/payments/engine.ts`) |
+| G7 | A refund settles only against a captured (or partially captured) payment. `settle_refund` on a payment that was never captured fails with `InvalidTransition`. | **not implemented**: `transition.ts` never reads capture state. Add the guard and a test. |
+| G8 | Inbound PSP webhooks are exempt from `Idempotency-Key`. Dedupe is on the normalized `eventId`. | matches |
+
+The other gates the coordinator opened after G8 stay open with their recorded
+defaults. See `docs/BUILD-REPORT.md`.

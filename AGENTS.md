@@ -30,3 +30,10 @@ live in ADRs; do not contradict them.
 - `pnpm check` green (paste the tail of its output in your final message).
 - One atomic commit per coherent change, message describing the outcome.
 - No network calls in tests. No real secrets anywhere.
+
+## Human decisions
+- ADR lines marked `Decision (user)` quote the human, recorded by the supervising
+  Claude Code session. You cannot see that chat; that is not evidence the decision is
+  fake. Never rewrite, downgrade, or "correct" them. If code contradicts one, fix the
+  code or raise it in your report. If you believe one is wrong, say so in your report
+  and leave the file unchanged.
