@@ -12,8 +12,9 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { BankIcon, CardIcon, MobileMoneyIcon, WalletIcon } from "#components/Icons"
 import { PageHead, Sheet } from "#components/Sheet"
-import { formatCount, formatMoney, formatMoment, shortId } from "#domain/money"
+import { formatCount, formatDay, formatMoney, shortId } from "#domain/money"
 import { paymentTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { ListPayments } from "#queries/payments"
@@ -143,13 +144,13 @@ export const PaymentsPageNoDeps = Html.component({
           )
       ),
       h.label.class("filter").children(
-        h.span.children("Connector"),
+        h.span.children("Provider"),
         h.select
-          .attr("aria-label", "Connector filter")
+          .attr("aria-label", "Provider filter")
           .value(search.connectorAccountId ?? "")
           .on("change", ({ value }) => PaymentsPageMessage.PickedConnector({ value }))
           .children(
-            h.option.attr("value", "").children("Any connector"),
+            h.option.attr("value", "").children("Any provider"),
             accounts.map((account) =>
               h.option.key(account.id).attr("value", account.id).children(account.label ?? shortId(account.id))
             )
@@ -177,7 +178,7 @@ export const PaymentsPageNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: "Payments",
-        hint: "Every payment the API recorded, newest first. Filters live in the URL, so a refresh keeps them."
+        hint: "Newest first. Filters live in the URL, so a refresh keeps them."
       }),
       filterBar,
       AsyncResult.matchWithError(h.queries.payments, {
@@ -186,15 +187,26 @@ export const PaymentsPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: page, waiting }) => {
           const currency = search.currency
-          const rows =
-            currency === undefined ? page.data : page.data.filter((payment) => payment.amount.currency === currency)
+          const needle = (search.q ?? "").trim().toLowerCase()
+          const rows = page.data
+            .filter((payment) => currency === undefined || payment.amount.currency === currency)
+            .filter((payment) => {
+              if (needle === "") {
+                return true
+              }
+              return (
+                payment.id.toLowerCase().includes(needle) ||
+                (payment.description ?? "").toLowerCase().includes(needle) ||
+                formatMoney(payment.amount).toLowerCase().includes(needle)
+              )
+            })
           return h.div.class("stack").attr("aria-busy", String(waiting)).children(
             Sheet(h, {
               title: `${formatCount(rows.length)} on this page`,
               hint:
-                currency === undefined
-                  ? "The API pages by cursor. Status, connector and dates filter on the server."
-                  : `Currency ${currency} narrows the rows already loaded: /v1/payments has no currency parameter.`,
+                needle === ""
+                  ? "Status, provider and dates filter on the server. The cursor pages the rest."
+                  : `Search “${needle}” narrows the rows already loaded.`,
               children: [
                 rows.length === 0
                   ? EmptyBlock(
@@ -202,43 +214,62 @@ export const PaymentsPageNoDeps = Html.component({
                       "No payments match these filters",
                       "Widen the dates, clear the status, or reset the filters."
                     )
-                  : h.table.class("table").children(
+                  : h.table.class("table payments-table").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Payment"),
-                          h.th.class("col-created").children("Created"),
-                          h.th.class("col-method").children("Method"),
-                          h.th.class("col-connector").children("Connector"),
+                          h.th.children("Provider"),
                           h.th.class("num").children("Amount"),
-                          h.th.children("State")
+                          h.th.children("Status")
                         )
                       ),
                       h.tbody.children(
-                        rows.map((payment) =>
-                          h.tr.key(payment.id).children(
-                            h.td.class("cell-id").children(
-                              h.a
-                                .attr("href", AppRoute.print(AppRoute.Payment({ params: { id: payment.id } })))
-                                .children(shortId(payment.id))
+                        rows.map((payment) => {
+                          const attempt = payment.attempts.at(-1)
+                          const method = payment.paymentMethod
+                          const methodIcon =
+                            method?._tag === "mobile_money"
+                              ? MobileMoneyIcon(h)
+                              : method?._tag === "bank_transfer"
+                                ? BankIcon(h)
+                                : method?._tag === "wallet_redirect"
+                                  ? WalletIcon(h)
+                                  : CardIcon(h)
+                          return h.tr.key(payment.id).children(
+                            h.td.class("cell-main").children(
+                              h.div.class("payment-cell").children(
+                                h.span.class("method-icon").children(methodIcon),
+                                h.div.class("payment-copy").children(
+                                  h.a
+                                    .class("payment-desc")
+                                    .attr(
+                                      "href",
+                                      AppRoute.print(AppRoute.Payment({ params: { id: payment.id } }))
+                                    )
+                                    .children(payment.description ?? shortId(payment.id)),
+                                  h.span.class("payment-meta").children(
+                                    `${shortId(payment.id)} · ${formatDay(payment.createdAt)}`
+                                  )
+                                )
+                              )
                             ),
-                            h.td.class("col-created").children(formatMoment(payment.createdAt)),
-                            h.td.class("col-method").children(
-                              payment.paymentMethod?._tag.replaceAll("_", " ") ?? "none"
+                            h.td.class("cell-provider").children(
+                              h.span.class("hint").children(
+                                attempt === undefined ? "Not routed" : labelOf(attempt.connectorAccountId)
+                              )
                             ),
-                            h.td.class("col-connector").children(
-                              payment.attempts[0] === undefined
-                                ? "not routed"
-                                : labelOf(payment.attempts[0].connectorAccountId)
-                            ),
-                            h.td.class("num").children(formatMoney(payment.amount)),
-                            h.td.children(Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state]))
+                            h.td.class("num cell-amount").children(formatMoney(payment.amount)),
+                            h.td.class("cell-status").children(
+                              Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
+                            )
                           )
-                        )
+                        })
                       )
                     ),
                 h.div.class("pager").children(
                   h.span.class("hint").children(page.hasMore ? "More payments available." : "End of the list."),
                   h.button
+                    .class("btn btn-sm")
                     .attr("type", "button")
                     .disabled(!page.hasMore)
                     .on("click", PaymentsPageMessage.ClickedNextPage())

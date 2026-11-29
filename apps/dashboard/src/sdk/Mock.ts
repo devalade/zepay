@@ -2,6 +2,7 @@ import {
   AttemptId,
   ConnectorAccountId,
   ConnectorDeclined,
+  ConnectorTimeout,
   EventId,
   MerchantId,
   PaymentId,
@@ -27,6 +28,7 @@ import type {
 import { taxonomyResponse } from "@zepay/api-spec"
 import type {
   AnalyticsOverview,
+  AnalyticsOverviewQuery,
   ConnectorAccount,
   ConnectorAccountCreateRequest,
   ConnectorAccountPage,
@@ -72,10 +74,10 @@ const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_
 const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
 
-const epoch = Date.UTC(2026, 10, 20, 8, 0, 0)
+const demoNow = Date.UTC(2026, 10, 29, 18, 0, 0)
 
 const momentAt = (hours: number): DateTime.Utc =>
-  Schema.decodeSync(Timestamp)(new Date(epoch + hours * 3_600_000).toISOString())
+  Schema.decodeSync(Timestamp)(new Date(demoNow - hours * 3_600_000).toISOString())
 
 const money = (currency: Money["currency"], amount: bigint): Money => ({ amount, currency })
 
@@ -99,6 +101,7 @@ interface PaymentSpec {
   readonly description: string
   readonly hour: number
   readonly decline: DeclineCode | undefined
+  readonly failover?: boolean
 }
 
 const card = (n: number): PaymentMethod => ({ _tag: "card", token: tokenIdOf(n) })
@@ -132,7 +135,8 @@ const specs: ReadonlyArray<PaymentSpec> = [
     method: card(2),
     description: "Order 1044",
     hour: 3,
-    decline: "insufficient_funds"
+    decline: "insufficient_funds",
+    failover: true
   },
   {
     state: "requires_capture",
@@ -223,6 +227,56 @@ const specs: ReadonlyArray<PaymentSpec> = [
     description: "Order 1053",
     hour: 12,
     decline: undefined
+  },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 4_500_000n,
+    account: 2,
+    method: card(8),
+    description: "Order 0987",
+    hour: 840,
+    decline: undefined
+  },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 3_400_000n,
+    account: 3,
+    method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348023456789" },
+    description: "Order 0988",
+    hour: 960,
+    decline: undefined
+  },
+  {
+    state: "failed",
+    currency: "USD",
+    amount: 25_000n,
+    account: 2,
+    method: card(9),
+    description: "Order 0989",
+    hour: 1080,
+    decline: "expired_card"
+  },
+  {
+    state: "succeeded",
+    currency: "XOF",
+    amount: 2_000_000n,
+    account: 4,
+    method: { _tag: "wallet_redirect", provider: "wave" },
+    description: "Order 0990",
+    hour: 1200,
+    decline: undefined
+  },
+  {
+    state: "canceled",
+    currency: "GHS",
+    amount: 12_000n,
+    account: 1,
+    method: card(10),
+    description: "Order 0991",
+    hour: 1320,
+    decline: undefined
   }
 ]
 
@@ -277,7 +331,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
   const id = paymentIdOf(index + 1)
   const account = accountIdOf(spec.account)
   const createdAt = momentAt(spec.hour)
-  const updatedAt = momentAt(spec.hour + 1)
+  const updatedAt = momentAt(spec.hour - 0.25)
   const declineOf = (): ConnectorDeclined | undefined =>
     spec.decline === undefined
       ? undefined
@@ -301,18 +355,44 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
   const attempts: ReadonlyArray<PaymentAttempt> =
     spec.state === "requires_payment_method"
       ? []
-      : [
-          {
-            id: attemptIdOf(index * 2 + 1),
-            intentId: id,
-            connectorAccountId: account,
-            result,
-            routingDecision: decisionOf(account, index),
-            ...(attemptError === undefined ? undefined : { error: attemptError }),
-            createdAt,
-            updatedAt
-          }
-        ]
+      : spec.failover === true && attemptError !== undefined
+        ? [
+            {
+              id: attemptIdOf(index * 2 + 1),
+              intentId: id,
+              connectorAccountId: accountIdOf(1),
+              result: "failed",
+              routingDecision: decisionOf(accountIdOf(1), index),
+              error: new ConnectorTimeout({}),
+              createdAt,
+              updatedAt
+            },
+            {
+              id: attemptIdOf(index * 2 + 2),
+              intentId: id,
+              connectorAccountId: account,
+              result: "declined",
+              routingDecision: {
+                ...decisionOf(account, index + 1),
+                reason: "failover from Sandbox simulator after a retryable provider timeout"
+              },
+              error: attemptError,
+              createdAt: updatedAt,
+              updatedAt
+            }
+          ]
+        : [
+            {
+              id: attemptIdOf(index * 2 + 1),
+              intentId: id,
+              connectorAccountId: account,
+              result,
+              routingDecision: decisionOf(account, index),
+              ...(attemptError === undefined ? undefined : { error: attemptError }),
+              createdAt,
+              updatedAt
+            }
+          ]
 
   const captureMode: CaptureMode = spec.state === "requires_capture" ? "manual" : "automatic"
 
@@ -543,14 +623,17 @@ const seedStore = (): Store => {
 const compareDescending = (left: string, right: string): number => (left < right ? 1 : left > right ? -1 : 0)
 
 const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentListQuery): PaymentPage => {
-  const sorted = payments.slice().sort((left, right) => compareDescending(left.id, right.id))
+  const sorted = payments.slice().sort((left, right) => {
+    const byDate = DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt)
+    return byDate === 0 ? compareDescending(left.id, right.id) : byDate
+  })
   const filtered = sorted.filter((payment) => {
     if (query.state !== undefined && payment.state !== query.state) {
       return false
     }
     if (
       query.connectorAccountId !== undefined &&
-      payment.attempts[0]?.connectorAccountId !== query.connectorAccountId
+      payment.attempts.at(-1)?.connectorAccountId !== query.connectorAccountId
     ) {
       return false
     }
@@ -595,12 +678,21 @@ const sumVolume = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Money>
 const isAuthorized = (state: PaymentState): boolean =>
   state === "succeeded" || state === "requires_capture" || state === "partially_captured"
 
-const overviewOf = (store: Store): AnalyticsOverview => {
-  const payments = store.payments
+const thirtyDays = 30 * 24 * 3_600_000
+
+const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): AnalyticsOverview => {
+  const to = query.to ?? DateTime.fromDateUnsafe(new Date(demoNow))
+  const from = query.from ?? DateTime.fromDateUnsafe(new Date(demoNow - thirtyDays))
+  const fromMs = DateTime.toEpochMillis(from)
+  const toMs = DateTime.toEpochMillis(to)
+  const payments = store.payments.filter((payment) => {
+    const at = DateTime.toEpochMillis(payment.createdAt)
+    return at >= fromMs && at <= toMs
+  })
   const authorized = payments.filter((payment) => isAuthorized(payment.state))
   const byAccount = new Map<ConnectorAccountId, { readonly payments: number; readonly authorized: number }>()
   for (const payment of payments) {
-    const account = payment.attempts[0]?.connectorAccountId
+    const account = payment.attempts.at(-1)?.connectorAccountId
     if (account === undefined) {
       continue
     }
@@ -619,13 +711,8 @@ const overviewOf = (store: Store): AnalyticsOverview => {
       }
     }
   }
-  const first = payments[0]
-  const last = payments.at(-1)
   return {
-    window: {
-      from: first?.createdAt ?? momentAt(0),
-      to: last?.updatedAt ?? momentAt(1)
-    },
+    window: { from, to },
     payments: payments.length,
     authorized: authorized.length,
     authorizationRate: payments.length === 0 ? 0 : authorized.length / payments.length,
@@ -875,7 +962,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         taxonomy: () => Effect.succeed<ErrorTaxonomyResponse>(taxonomyResponse)
       },
       analytics: {
-        overview: () => Effect.succeed(overviewOf(store))
+        overview: (query) => Effect.succeed(overviewOf(store, query))
       },
       pspWebhooks: {
         receive: () => Effect.fail(unsupported("pspWebhooks.receive"))

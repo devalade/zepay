@@ -8,23 +8,26 @@ import { OverviewNoDeps } from "../src/pages/Overview.ts"
 import { mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
+const props = { merchant: "Ogunlesi & Sons Trading Company", mode: "test", demo: true } as const
 
-it.effect("renders the window's authorization rate, volume and connector health", () =>
+it.effect("renders the hero, currency cards, provider health and recent payments", () =>
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(OverviewNoDeps, {})
+    const s = yield* HtmlScene.make(OverviewNoDeps, props)
     s.loaded("overview", seed.overview)
+      .loaded("previous", seed.overview)
       .loaded("connectors", seed.accountPage)
-      .expect(Locator.text("50.0%")).toExist()
-      // 6 of 12 payments authorized, so the hint under the rate says so.
-      .expect(Locator.text("6 of 12 payments")).toExist()
-      .expect(Locator.text("NGN 96,800.00")).toExist()
-      .expect(Locator.text("XOF 4,200,000")).toExist()
-      .expect(Locator.text("ZAR 1,250.00")).toExist()
-      // Errors by class come from public codes, not error tags.
-      .expect(Locator.text("payment_declined")).toExist()
-      .expect(Locator.text("Connector health")).toExist()
+      .loaded("payments", { data: seed.payments, hasMore: false })
+      .loaded("endpoints", seed.endpointPage)
+    s.expect(Locator.text("96,800.00")).toExist()
+    s.expect(Locator.text("6 of 12 payments authorized · 50.0%")).toExist()
+    s.expect(Locator.text("4,200,000")).toExist()
+    s.expect(Locator.text("1,250.00")).toExist()
+    s.expect(Locator.text("Provider health")).toExist()
+    s.expect(Locator.text("Decline spike")).toExist()
+    s.expect(Locator.text("Recent payments")).toExist()
+    s.expect(Locator.text("Order 1042")).toExist()
 
-    // A connector row drills into that connector's payments through the URL.
+    // A provider row drills into that provider's payments through the URL.
     s.expect(HtmlLocator.role("link", { name: "Stripe · NG cards" })).toHaveAttributes({
       href: `/payments?connectorAccountId=${mockAccountIds.stripe}`
     })
@@ -33,19 +36,22 @@ it.effect("renders the window's authorization rate, volume and connector health"
 
 it.effect("renders the typed failure when the overview cannot load", () =>
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(OverviewNoDeps, {})
-    s.loaded("connectors", seed.accountPage).loadFailed(
-      "overview",
-      new ApiError({
-        type: "Unauthorized",
-        code: "unauthorized",
-        message: "The API key is missing or invalid.",
-        retryable: false,
-        declineCode: Option.none(),
-        attemptId: Option.none(),
-        traceId: "trace_1",
-        docUrl: "https://zepay.dev/docs/errors#unauthorized"
-      })
-    )
+    const s = yield* HtmlScene.make(OverviewNoDeps, props)
+    s.loaded("connectors", seed.accountPage)
+      .loaded("payments", seed.paymentPage)
+      .loaded("endpoints", seed.endpointPage)
+      .loadFailed(
+        "overview",
+        new ApiError({
+          type: "Unauthorized",
+          code: "unauthorized",
+          message: "The API key is missing or invalid.",
+          retryable: false,
+          declineCode: Option.none(),
+          attemptId: Option.none(),
+          traceId: "trace_1",
+          docUrl: "https://zepay.dev/docs/errors#unauthorized"
+        })
+      )
     s.expect(Locator.text("The API key is missing or invalid")).toExist()
   }))

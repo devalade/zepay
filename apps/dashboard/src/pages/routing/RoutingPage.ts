@@ -213,7 +213,7 @@ const entriesOf = (selections: Record<string, number>, total: number): ReadonlyA
     .sort((left, right) => right.selections - left.selections)
 
 // The v1 simulate request has no outage or chaos field, so chaos is a
-// projection over the server's own split: the least-selected connector's
+// projection over the server's own split: the least-selected provider account's
 // share is redistributed across the survivors in proportion to their share.
 // The view labels it, so nobody reads it as a server simulation.
 const chaosProjection = (entries: ReadonlyArray<Share>) => {
@@ -321,7 +321,7 @@ export const RoutingPageNoDeps = Html.component({
           return $.evolve({ notice: "The routing configuration has not loaded yet." })
         }
         if (rule === undefined) {
-          return $.evolve({ notice: "A rule needs an id and at least one connector account id." })
+          return $.evolve({ notice: "A rule needs an id and at least one provider account id." })
         }
         return $.evolve({ notice: null }).run(
           SaveRoutingConfig.make({ config: { ...config.value, rules: [...config.value.rules, rule] } })
@@ -559,8 +559,8 @@ export const RoutingPageNoDeps = Html.component({
                 ),
                 h.p.class("hint").children(
                   accounts.length === 0
-                    ? "No connector accounts to route to yet."
-                    : `Accounts: ${accounts.map((account) => `${account.label ?? "account"} (${account.id})`).join(" · ")}`
+                    ? "No provider accounts to route to yet."
+                    : `Provider accounts: ${accounts.map((account) => `${account.label ?? "account"} (${shortId(account.id)})`).join(" · ")}. Full ids are in the placeholder above.`
                 )
               ]
             }),
@@ -633,7 +633,7 @@ export const RoutingPageNoDeps = Html.component({
                 )
               )
             }),
-            Sheet(h, {
+            h.div.attr("id", "simulator").children(Sheet(h, {
               title: "Simulator",
               hint: "Runs the sample in ten slices so the chart moves while the run progresses. Every slice is a real /v1/routing/simulate call.",
               children: [
@@ -696,7 +696,7 @@ export const RoutingPageNoDeps = Html.component({
                       .attr("aria-label", "Chaos")
                       .prop("checked", model.run.chaos)
                       .on("change", RoutingPageMessage.ToggledChaos()),
-                    h.span.children("Chaos: take the least-selected connector out")
+                    h.span.children("Chaos: take the least-selected provider account out")
                   ),
                   h.button
                     .attr("type", "button")
@@ -710,7 +710,7 @@ export const RoutingPageNoDeps = Html.component({
                 ),
                 model.run.chaos
                   ? h.p.class("hint").children(
-                      "Chaos is a projection: the least-selected connector's share moves to the survivors in proportion to theirs. /v1/routing/simulate has no outage input."
+                      "Chaos is a projection: the least-selected provider account's share moves to the survivors in proportion to theirs. /v1/routing/simulate has no outage input."
                     )
                   : undefined,
                 model.runState.failure === null ? undefined : FailureBlock(h, model.runState.failure),
@@ -723,7 +723,7 @@ export const RoutingPageNoDeps = Html.component({
                     title: `After (${formatCount(model.runState.total)} payments)`,
                     hint:
                       shown.down === undefined
-                        ? "Selected per connector in this run."
+                        ? "Selected per provider account in this run."
                         : `${labelOf(shown.down)} is out: its share moved to the survivors.`,
                     children: barsOf(shown.entries, "Share after")
                   }),
@@ -737,7 +737,7 @@ export const RoutingPageNoDeps = Html.component({
                   h.div.class("metric").children(
                     h.p.class("metric-label").children("Projected authorization rate"),
                     h.p.class("metric-value").children(now === undefined ? "unknown" : formatRate(now)),
-                    h.p.class("metric-hint").children("Simulated share × measured per-connector rate.")
+                    h.p.class("metric-hint").children("Simulated share × measured per-provider rate.")
                   ),
                   h.div.class("metric").children(
                     h.p.class("metric-label").children("Before"),
@@ -757,7 +757,7 @@ export const RoutingPageNoDeps = Html.component({
                   )
                 )
               ]
-            })
+            }))
           )
       })
     )

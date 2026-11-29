@@ -29,6 +29,7 @@
     "types:worker": "node scripts/worker-types.mjs",
     "types:worker:check": "node scripts/worker-types.mjs check",
     "errors:docs": "node packages/domain/scripts/generate-errors-docs.ts",
+    "screens": "node scripts/screens.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
@@ -42,6 +43,7 @@
     "alchemy": "2.0.0-beta.87",
     "effect": "4.1.7",
     "oxlint": "^1.95.0",
+    "playwright": "^1.65.1",
     "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"

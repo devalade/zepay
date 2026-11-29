@@ -8,7 +8,8 @@ const Filter = {
   connectorAccountId: Schema.optional(ConnectorAccountId),
   from: Schema.optional(Schema.String),
   to: Schema.optional(Schema.String),
-  cursor: Schema.optional(Schema.String)
+  cursor: Schema.optional(Schema.String),
+  q: Schema.optional(Schema.String)
 }
 
 export const AppRoute = Route.union({
@@ -22,6 +23,7 @@ export const AppRoute = Route.union({
   Webhooks: Route.make("/webhooks"),
   Errors: Route.make("/errors"),
   Keys: Route.make("/keys"),
+  Settings: Route.make("/settings"),
   NotFound: Route.make("/*")
 })
 
@@ -41,14 +43,16 @@ export const routingRoute = AppRoute.Routing()
 export const webhooksRoute = AppRoute.Webhooks()
 export const errorsRoute = AppRoute.Errors()
 export const keysRoute = AppRoute.Keys()
+export const settingsRoute = AppRoute.Settings()
 
 export const navItems = [
   { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview" },
   { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments" },
   { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds" },
-  { label: "Connectors", href: AppRoute.print(connectorsRoute), match: "Connectors" },
+  { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors" },
   { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing" },
   { label: "Webhooks", href: AppRoute.print(webhooksRoute), match: "Webhooks" },
   { label: "Errors", href: AppRoute.print(errorsRoute), match: "Errors" },
-  { label: "API keys", href: AppRoute.print(keysRoute), match: "Keys" }
+  { label: "API keys", href: AppRoute.print(keysRoute), match: "Keys" },
+  { label: "Settings", href: AppRoute.print(settingsRoute), match: "Settings" }
 ] as const

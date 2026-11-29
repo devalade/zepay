@@ -12,32 +12,32 @@ export interface FailureCopy {
 // generic message.
 export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
   ConnectorDeclined: {
-    title: "The connector declined the payment",
-    action: "Read the decline code before retrying. Another connector may authorize the same payment."
+    title: "The provider declined the payment",
+    action: "Read the decline code before retrying. Another provider may authorize the same payment."
   },
   ConnectorTimeout: {
-    title: "The connector did not answer in time",
-    action: "Retry. Routing cascades to the next eligible connector on a timeout."
+    title: "The provider did not answer in time",
+    action: "Retry. Routing fails over to the next eligible provider account on a timeout."
   },
   ConnectorUnavailable: {
-    title: "The connector is unavailable",
-    action: "Retry later, or disable the connector account so routing stops selecting it."
+    title: "The provider is unavailable",
+    action: "Retry later, or disable the provider account so routing stops selecting it."
   },
   ConnectorRateLimited: {
-    title: "The connector is rate-limiting this account",
+    title: "The provider is rate-limiting this account",
     action: "Wait out the retry window, then retry. Add a second account to spread the load."
   },
   ConnectorAuthFailed: {
-    title: "The connector rejected the stored credentials",
-    action: "Update the connector account's credentials on the Connectors page, then test the account."
+    title: "The provider rejected the stored credentials",
+    action: "Update the provider account's credentials on the Providers page, then test the account."
   },
   ConnectorInvalidRequest: {
-    title: "The connector rejected the request",
+    title: "The provider rejected the request",
     action: "Fix the field named in the message, then retry the payment."
   },
   ConnectorUnexpectedResponse: {
-    title: "The connector returned an unexpected response",
-    action: "Retry once. If it repeats, open the trace in the connector's own dashboard."
+    title: "The provider returned an unexpected response",
+    action: "Retry once. If it repeats, open the trace in the provider's own dashboard."
   },
   InvalidTransition: {
     title: "That state change is not allowed",
@@ -56,12 +56,12 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     action: "Check the id, or pick a payment from the list."
   },
   NoEligibleConnector: {
-    title: "No connector is eligible for this payment",
-    action: "Enable a connector account, or widen the routing rules for this currency, method and country."
+    title: "No provider account is eligible for this payment",
+    action: "Enable a provider account, or widen the routing rules for this currency, method and country."
   },
   AllConnectorsFailed: {
-    title: "Every connector attempt failed",
-    action: "Open the attempt timeline, fix the connectors that failed, then retry."
+    title: "Every provider attempt failed",
+    action: "Open the attempt timeline, fix the provider accounts that failed, then retry."
   },
   VaultTokenInvalid: {
     title: "The card token is invalid or expired",

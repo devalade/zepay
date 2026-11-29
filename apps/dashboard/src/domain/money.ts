@@ -30,3 +30,12 @@ export const shortId = (id: string): string => {
 }
 
 export const formatMoment = (moment: DateTime.Utc): string => DateTime.formatIso(moment).slice(0, 16).replace("T", " ") + " UTC"
+
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+export const formatDay = (moment: DateTime.Utc): string => {
+  const iso = DateTime.formatIso(moment)
+  const [date, time] = iso.split("T")
+  const [, month, day] = (date ?? "").split("-")
+  return `${day ?? ""} ${months[Number(month) - 1] ?? ""} ${(time ?? "").slice(0, 5)}`
+}

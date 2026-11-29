@@ -177,8 +177,10 @@ export const WebhooksPageNoDeps = Html.component({
                         page.data.map((endpoint) =>
                           h.tr.key(endpoint.id).children(
                             h.td.attr("data-label", "URL").children(
-                              h.span.class("account-label").children(endpoint.url),
-                              h.span.class("hint").children(endpoint.description ?? endpoint.id)
+                              h.div.children(
+                                h.span.class("account-label").children(endpoint.url),
+                                h.span.class("hint").children(endpoint.description ?? endpoint.id)
+                              )
                             ),
                             h.td.attr("data-label", "Events").children(endpoint.events.join(", ")),
                             h.td
@@ -202,7 +204,7 @@ export const WebhooksPageNoDeps = Html.component({
               hint: "The endpoint receives a signed POST per event it subscribes to.",
               children: h.div.class("stack").children(
                 h.div.class("form-row").children(
-                  h.label.class("field").children(
+                  h.label.class("field field-wide").children(
                     h.span.children("URL"),
                     h.input
                       .attr("aria-label", "Endpoint URL")
@@ -233,14 +235,15 @@ export const WebhooksPageNoDeps = Html.component({
                   )
                 ),
                 h.button
+                  .class("btn btn-primary")
                   .attr("type", "button")
                   .on("click", WebhooksPageMessage.ClickedCreateEndpoint())
                   .children("Create endpoint")
               )
             }),
-            Sheet(h, {
+            h.div.attr("id", "replay").children(Sheet(h, {
               title: "Replay a delivery",
-              hint: "The v1 SDK replays by delivery id and lists no deliveries, so paste the id from your logs or a failed delivery's payload.",
+              hint: "The API replays by delivery id and does not list deliveries, so paste the id from your logs.",
               children: h.div.class("form-row").children(
                 h.label.class("field").children(
                   h.span.children("Delivery id"),
@@ -252,6 +255,7 @@ export const WebhooksPageNoDeps = Html.component({
                     .on("input", ({ value }) => WebhooksPageMessage.UpdatedDeliveryId({ value }))
                 ),
                 h.button
+                  .class("btn")
                   .attr("type", "button")
                   .on("click", WebhooksPageMessage.ClickedReplayDelivery())
                   .children("Replay"),
@@ -261,7 +265,7 @@ export const WebhooksPageNoDeps = Html.component({
                       `Replayed · ${model.replay.status} · ${formatCount(model.replay.attempts)} attempts`
                     )
               )
-            }),
+            })),
             AsyncResult.matchWithError(h.queries.events, {
               onInitial: () => LoadingBlock(h, "Loading the event feed…"),
               onError: (error) => FailureBlock(h, error),

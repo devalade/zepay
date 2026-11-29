@@ -16,7 +16,7 @@ it.effect("browses the taxonomy and filters by class", () =>
     s.expect(Locator.text(`${seed.taxonomy.errors.length} of ${seed.taxonomy.errors.length} errors`)).toExist()
     // Every row carries the console's own copy, not a generic message.
     s.expect(
-      Locator.text("The connector declined the payment. Read the decline code before retrying. Another connector may authorize the same payment.")
+      Locator.text("The provider declined the payment. Read the decline code before retrying. Another provider may authorize the same payment.")
     ).toExist()
 
     s.change(HtmlLocator.role("combobox", { name: "Error kind filter" }), "connector")

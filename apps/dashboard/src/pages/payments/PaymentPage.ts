@@ -5,8 +5,9 @@ import { AsyncResult } from "effect/reactivity"
 import { PaymentId } from "@zepay/domain"
 import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { KeyValue, PageHead, Sheet } from "#components/Sheet"
-import { formatMoney, formatMoment, formatScore, shortId } from "#domain/money"
+import { AlertIcon, ClockIcon, RoutingIcon } from "#components/Icons"
+import { KeyValue, Sheet } from "#components/Sheet"
+import { formatAmount, formatMoney, formatMoment, formatScore, shortId } from "#domain/money"
 import { attemptTone, paymentTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
@@ -59,7 +60,6 @@ export const PaymentPageNoDeps = Html.component({
       accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortId(id)}`
 
     return h.div.class("page").children(
-      h.p.class("crumbs").children(h.a.attr("href", AppRoute.print(AppRoute.Payments())).children("Payments")),
       AsyncResult.matchWithError(h.queries.payment, {
         onInitial: () => LoadingBlock(h, "Loading the payment…"),
         onError: (error) => FailureBlock(h, error),
@@ -71,87 +71,143 @@ export const PaymentPageNoDeps = Html.component({
                 .slice()
                 .sort((left, right) => left.sequence - right.sequence)
             : []
+          const finalAttempt = payment.attempts.at(-1)
 
           return h.div.class("stack").children(
-            PageHead(h, {
-              title: `Payment ${shortId(payment.id)}`,
-              hint: `${payment.description ?? "No description"} · ${payment.captureMode} capture`
-            }),
-            h.div.class("metrics").children(
-              h.div.class("metric").children(
-                h.p.class("metric-label").children("Amount"),
-                h.p.class("metric-value").children(formatMoney(payment.amount))
-              ),
-              h.div.class("metric").children(
-                h.p.class("metric-label").children("State"),
-                h.p.class("metric-value").children(
-                  Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
+            h.div.class("detail-top").children(
+              h.div.class("detail-title").children(
+                h.p.class("crumbs").children(
+                  h.a.attr("href", AppRoute.print(AppRoute.Payments())).children("Payments"),
+                  h.span.children(" / "),
+                  h.span.children(shortId(payment.id))
+                ),
+                h.div.class("detail-amount").children(
+                  h.span.class("currency").children(payment.amount.currency),
+                  h.span.class("amount").children(formatAmount(payment.amount.amount, payment.amount.currency))
+                ),
+                h.p.class("page-hint").children(
+                  `${payment.description ?? "No description"} · ${payment.captureMode} capture`
                 )
               ),
-              h.div.class("metric").children(
-                h.p.class("metric-label").children("Created"),
-                h.p.class("metric-value").children(formatMoment(payment.createdAt))
-              ),
-              h.div.class("metric").children(
-                h.p.class("metric-label").children("Method"),
-                h.p.class("metric-value").children(payment.paymentMethod?._tag.replaceAll("_", " ") ?? "none")
+              h.div.class("page-actions").children(
+                Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
               )
             ),
-            Sheet(h, {
-              title: "Attempt timeline · why this connector",
-              hint: "One entry per attempt, oldest first, with the stored routing decision. Score is informational unless the strategy is bandit.",
-              children:
-                payment.attempts.length === 0
-                  ? EmptyBlock(h, "Not routed yet", "This payment has no attempt, so no decision was stored.")
-                  : h.div.class("attempts").children(
-                      payment.attempts.map((attempt) =>
-                        h.article.key(attempt.id).class("attempt").children(
-                          h.header.class("attempt-head").children(
-                            h.span.class("attempt-connector").children(labelOf(attempt.connectorAccountId)),
-                            Badge(h, attempt.result, attemptTone[attempt.result]),
-                            h.span.class("hint").children(formatMoment(attempt.createdAt))
-                          ),
-                          attempt.routingDecision === undefined
-                            ? h.p.class("hint").children("No routing decision was stored for this attempt.")
-                            : h.div.class("decision").children(
-                                h.p.class("decision-reason").children(attempt.routingDecision.reason),
-                                h.p.class("hint").children(
-                                  `Strategy ${attempt.routingDecision.strategy}`,
-                                  attempt.routingDecision.ruleId === undefined
-                                    ? ""
-                                    : ` · ${attempt.routingDecision.ruleId}`
-                                ),
-                                h.table.class("table").children(
-                                  h.thead.children(
-                                    h.tr.children(
-                                      h.th.children("Ranked candidate"),
-                                      h.th.class("num").children("Score"),
-                                      h.th.children("Reason")
-                                    )
+            h.section.class("card").children(
+              h.div.class("card-body").children(
+                h.div.class("detail-id-row").children(
+                  h.span.children("Payment id"),
+                  h.code.class("detail-fact-id").children(payment.id)
+                ),
+                h.div.class("facts-grid").children(
+                  h.div.class("detail-fact").children(
+                    h.span.children("Provider"),
+                    h.span.children(
+                      finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)
+                    )
+                  ),
+                  h.div.class("detail-fact").children(
+                    h.span.children("Method"),
+                    h.span.children(payment.paymentMethod?._tag.replaceAll("_", " ") ?? "none")
+                  ),
+                  h.div.class("detail-fact").children(
+                    h.span.children("Capture mode"),
+                    h.span.children(payment.captureMode)
+                  ),
+                  h.div.class("detail-fact").children(
+                    h.span.children("Created"),
+                    h.span.children(formatMoment(payment.createdAt))
+                  ),
+                  h.div.class("detail-fact").children(
+                    h.span.children("Merchant"),
+                    h.span.children(shortId(payment.merchantId))
+                  )
+                )
+              )
+            ),
+            h.div.class("columns").children(
+              Sheet(h, {
+                title: "Attempt timeline · why this provider",
+                hint: "One entry per attempt, oldest first, with the routing reason stored with it.",
+                children:
+                  payment.attempts.length === 0
+                    ? EmptyBlock(h, "Not routed yet", "This payment has no attempt, so no routing reason was stored.")
+                    : h.div.class("attempts").children(
+                        payment.attempts.map((attempt) => (
+                          h.article.key(attempt.id).class("attempt").children(
+                            h.header.class("attempt-head").children(
+                              h.span.class("attempt-connector").children(labelOf(attempt.connectorAccountId)),
+                              Badge(h, attempt.result, attemptTone[attempt.result]),
+                              h.span.class("hint").children(formatMoment(attempt.createdAt))
+                            ),
+                            attempt.routingDecision === undefined
+                              ? h.p.class("hint").children("No routing reason was stored for this attempt.")
+                              : h.div.class("decision").children(
+                                  h.p.class("decision-reason").children(
+                                    h.span.class("decision-icon").children(RoutingIcon(h)),
+                                    attempt.routingDecision.reason
                                   ),
-                                  h.tbody.children(
-                                    attempt.routingDecision.candidates.map((candidate) =>
-                                      h.tr.key(candidate.connectorAccountId).children(
-                                        h.td.children(labelOf(candidate.connectorAccountId)),
-                                        h.td.class("num").children(formatScore(candidate.score)),
-                                        h.td.children(candidate.reason)
+                                  h.p.class("hint").children(
+                                    `Strategy ${attempt.routingDecision.strategy}`,
+                                    attempt.routingDecision.ruleId === undefined
+                                      ? ""
+                                      : ` · ${attempt.routingDecision.ruleId}`
+                                  ),
+                                  h.table.class("table table-records").children(
+                                    h.thead.children(
+                                      h.tr.children(
+                                        h.th.children("Ranked candidate"),
+                                        h.th.class("num").children("Score"),
+                                        h.th.children("Reason")
+                                      )
+                                    ),
+                                    h.tbody.children(
+                                      attempt.routingDecision.candidates.map((candidate) =>
+                                        h.tr.key(candidate.connectorAccountId).children(
+                                          h.td.attr("data-label", "Candidate").children(
+                                            labelOf(candidate.connectorAccountId)
+                                          ),
+                                          h.td.class("num").attr("data-label", "Score").children(
+                                            formatScore(candidate.score)
+                                          ),
+                                          h.td.attr("data-label", "Reason").children(candidate.reason)
+                                        )
                                       )
                                     )
                                   )
+                                ),
+                            attempt.error === undefined
+                              ? undefined
+                              : h.p.class("failure-inline").attr("role", "alert").children(
+                                  h.span.children(AlertIcon(h)),
+                                  `Provider error ${attempt.error._tag}`,
+                                  attempt.error._tag === "ConnectorDeclined"
+                                    ? ` · decline ${attempt.error.declineCode} · ${attempt.error.rawMessage}`
+                                    : ""
                                 )
-                              ),
-                          attempt.error === undefined
-                            ? undefined
-                            : h.p.class("failure-inline").attr("role", "alert").children(
-                                `Connector error ${attempt.error._tag}`,
-                                attempt.error._tag === "ConnectorDeclined"
-                                  ? ` · decline ${attempt.error.declineCode} · ${attempt.error.rawMessage}`
-                                  : ""
-                              )
-                        )
+                          )
+                        ))
                       )
-                    )
-            }),
+              }),
+              h.div.class("stack").children(
+                Sheet(h, {
+                  title: "Payment record",
+                  hint: "As the API returned it.",
+                  children: KeyValue(h, [
+                    ["Capture mode", payment.captureMode],
+                    ["Updated", formatMoment(payment.updatedAt)],
+                    ["Metadata", JSON.stringify(payment.metadata)]
+                  ])
+                }),
+                h.section.class("rail-card").children(
+                  ClockIcon(h),
+                  h.p.class("card-title").children("Attempts"),
+                  h.p.class("card-hint").children(
+                    `${payment.attempts.length} ${payment.attempts.length === 1 ? "attempt" : "attempts"} recorded. Failover only happens after a retryable provider failure.`
+                  )
+                )
+              )
+            ),
             h.div.class("tabs").attr("role", "tablist").attr("aria-label", "Payment detail").children(
               tabButton(h, {
                 tab: "events",
@@ -169,7 +225,7 @@ export const PaymentPageNoDeps = Html.component({
             model.tab === "events"
               ? Sheet(h, {
                   title: "Event log",
-                  hint: "The feed carries every payment's events. This is the page of the feed that mentions this payment.",
+                  hint: "Every change to this payment, in order.",
                   children:
                     events.length === 0
                       ? EmptyBlock(
@@ -177,7 +233,7 @@ export const PaymentPageNoDeps = Html.component({
                           "No events in the loaded feed",
                           "The feed is cursor-paged: this payment's events may sit past the first page."
                         )
-                      : h.table.class("table").children(
+                      : h.table.class("table table-records").children(
                           h.thead.children(
                             h.tr.children(
                               h.th.class("num").children("#"),
@@ -188,9 +244,9 @@ export const PaymentPageNoDeps = Html.component({
                           h.tbody.children(
                             events.map((event) =>
                               h.tr.key(event.eventId).children(
-                                h.td.class("num").children(String(event.sequence)),
-                                h.td.children(event._tag.replaceAll("_", " ")),
-                                h.td.children(formatMoment(event.occurredAt))
+                                h.td.class("num").attr("data-label", "#").children(String(event.sequence)),
+                                h.td.attr("data-label", "Event").children(event._tag.replaceAll("_", " ")),
+                                h.td.attr("data-label", "Occurred").children(formatMoment(event.occurredAt))
                               )
                             )
                           )
@@ -237,18 +293,7 @@ export const PaymentPageNoDeps = Html.component({
                         )
                   })()
                 })
-              : undefined,
-            Sheet(h, {
-              title: "Payment record",
-              hint: "As the API returned it.",
-              children: KeyValue(h, [
-                ["Payment id", payment.id],
-                ["Merchant", shortId(payment.merchantId)],
-                ["Capture mode", payment.captureMode],
-                ["Updated", formatMoment(payment.updatedAt)],
-                ["Metadata", JSON.stringify(payment.metadata)]
-              ])
-            })
+              : undefined
           )
         }
       })

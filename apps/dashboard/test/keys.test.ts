@@ -12,7 +12,7 @@ it.effect("proves the connection and checks a key's shape", () =>
     s.expect(Locator.text("reachable")).toExist()
     s.expect(Locator.text("mock")).toExist()
     // The page is honest about the missing route instead of inventing keys.
-    s.expect(Locator.text("Keys this console cannot list")).toExist()
+    s.expect(Locator.text("Key management")).toExist()
 
     // A password field has no ARIA textbox role, so locate it by its label.
     const field = Locator.attr("aria-label", "API key to check")

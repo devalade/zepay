@@ -1,10 +1,13 @@
 import type { Layer } from "effect"
+import { secretKeyPrefixes } from "#auth/key"
 import { layerHttp } from "./Zepay.ts"
 import type { Zepay } from "./Zepay.ts"
 import { layerMock } from "./Mock.ts"
 
 export interface DataSource {
   readonly label: string
+  readonly merchant: string
+  readonly mode: "test" | "live"
   readonly layer: Layer.Layer<Zepay>
 }
 
@@ -22,10 +25,16 @@ export const demoRequested = (search: URLSearchParams, configured: string | unde
 
 export const demoSource = (): DataSource => ({
   label: "Demo data · no API key",
+  merchant: "Ogunlesi & Sons Trading Company",
+  mode: "test",
   layer: layerMock
 })
 
+const liveMerchant = (baseUrl: string): string => `Merchant · ${hostOf(baseUrl)}`
+
 export const liveSource = (baseUrl: string, apiKey: string): DataSource => ({
   label: `Live · ${hostOf(baseUrl)}`,
+  merchant: liveMerchant(baseUrl),
+  mode: secretKeyPrefixes[1] !== undefined && apiKey.startsWith(secretKeyPrefixes[1]) ? "live" : "test",
   layer: layerHttp({ baseUrl, apiKey })
 })
