@@ -132,6 +132,37 @@ describe("a payment whose 3DS challenge completes by signed webhook", () => {
     expect(await ledgerNet("captured")).toBe(0n)
   })
 
+  it("captures the hold the challenge authenticated once the merchant asks", async () => {
+    const settled = await settleChallenge("manual", {
+      _tag: "authorized",
+      amount: makeMoney(5000n, "NGN"),
+      rawStatus: "authorized"
+    })
+    expect(settled.state).toBe("requires_capture")
+
+    const captured = await post(`/v1/payments/${settled.id}/capture`, {})
+    expect(captured.status).toBe(200)
+    const final = decodePayment(await captured.json())
+    expect(final.state).toBe("succeeded")
+    // A merchant capture moves the money; it does not rewrite the attempt the
+    // webhook settled.
+    expect(final.attempts).toHaveLength(1)
+    expect(final.attempts[0]?.result).toBe("authorized")
+    expect(await eventsOf(final.id)).toEqual([
+      "payment_created",
+      "payment_confirmed",
+      "attempt_recorded",
+      "action_required",
+      "action_completed",
+      "attempt_recorded",
+      "payment_authorized",
+      "payment_captured"
+    ])
+    expect(await ledgerNet("authorized")).toBe(0n)
+    expect(await ledgerNet("captured")).toBe(-5000n)
+    expect(await ledgerNet("merchant_receivable")).toBe(5000n)
+  })
+
   it("lets the provider capture the challenge it authenticated", async () => {
     const settled = await settleChallenge("automatic", {
       _tag: "captured",

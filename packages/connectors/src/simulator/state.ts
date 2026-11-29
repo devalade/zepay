@@ -15,6 +15,15 @@ export interface SimulatedPayment {
   readonly canceled: boolean
 }
 
+/**
+ * A real PSP learns the cardholder's answer from the issuer. The sandbox has no
+ * issuer and no call that reports the answer, so a caller that reaches for the
+ * hold it left behind has come back from the challenge, and that return is the
+ * only completion signal there is.
+ */
+export const challengeCompleted = (payment: SimulatedPayment): SimulatedPayment =>
+  Option.isNone(payment.pendingAction) ? payment : { ...payment, pendingAction: Option.none() }
+
 export const statusOf = (payment: SimulatedPayment): ConnectorSyncStatus => {
   if (payment.canceled) {
     return { _tag: "canceled", rawStatus: "canceled" }

@@ -103,6 +103,69 @@ it.effect("asks for the 3DS redirect, replays it for the same key, then complete
   })
 )
 
+it.effect("treats a capture as the answer to an open challenge", () =>
+  Effect.gen(function*() {
+    const state = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const challenged = yield* connector.authorize(authorizeRequest({ paymentMethod: card(threeDsToken) }))
+        const captured = yield* connector.capture({
+          paymentId,
+          reference: challenged.reference,
+          amount: ngn(1000n),
+          idempotencyKey: "capture-3ds"
+        })
+        const synced = yield* connector.sync({ reference: challenged.reference })
+        return { challenged, captured, synced } as const
+      })
+    )
+    expect(state.challenged._tag).toBe("requires_action")
+    expect(state.captured._tag).toBe("captured")
+    expect(state.synced.status._tag).toBe("captured")
+  })
+)
+
+it.effect("reports an open challenge as authorized once the caller asks", () =>
+  Effect.gen(function*() {
+    const statuses = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const challenged = yield* connector.authorize(
+          authorizeRequest({ paymentId: otherPaymentId, paymentMethod: card(threeDsToken) })
+        )
+        const first = yield* connector.sync({ reference: challenged.reference })
+        const second = yield* connector.sync({ reference: challenged.reference })
+        return [first.status._tag, second.status._tag] as const
+      })
+    )
+    expect(statuses).toEqual(["authorized", "authorized"])
+  })
+)
+
+it.effect("refuses an over-capture on a challenge payment and leaves the challenge open", () =>
+  Effect.gen(function*() {
+    const request = authorizeRequest({ paymentMethod: card(threeDsToken) })
+    const state = yield* withConnector(config({}), (connector) =>
+      Effect.gen(function*() {
+        const challenged = yield* connector.authorize(request)
+        const error = yield* Effect.flip(
+          connector.capture({
+            paymentId,
+            reference: challenged.reference,
+            amount: ngn(1001n),
+            idempotencyKey: "capture-3ds-too-much"
+          })
+        )
+        const replay = yield* connector.authorize(request)
+        return { error, replay } as const
+      })
+    )
+    expect(state.error._tag).toBe("ConnectorInvalidRequest")
+    if (state.error._tag === "ConnectorInvalidRequest") {
+      expect(state.error.field).toBe("amount")
+    }
+    expect(state.replay._tag).toBe("requires_action")
+  })
+)
+
 it.effect("reports a sync status that follows captures and refunds", () =>
   Effect.gen(function*() {
     const state = yield* withConnector(config({}), (connector) =>

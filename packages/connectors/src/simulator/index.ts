@@ -33,7 +33,7 @@ import type {
 } from "../protocol.ts"
 import type { SimulatorConfig } from "./config.ts"
 import { outcomeOf } from "./outcomes.ts"
-import { refundStatusOf, statusOf } from "./state.ts"
+import { challengeCompleted, refundStatusOf, statusOf } from "./state.ts"
 import type { PendingAction, SimulatedPayment, SimulatedRefund } from "./state.ts"
 import { verifySimulatorWebhook } from "./webhook.ts"
 
@@ -214,7 +214,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
         return yield* new ConnectorInvalidRequest({ field: "reference" })
       }
       const payment = current.value
-      if (payment.canceled || Option.isSome(payment.pendingAction)) {
+      if (payment.canceled) {
         return yield* new ConnectorInvalidRequest({ field: "reference" })
       }
       if (request.amount.currency !== payment.authorized.currency) {
@@ -224,9 +224,12 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       if (request.amount.amount <= 0n || request.amount.amount > remaining) {
         return yield* new ConnectorInvalidRequest({ field: "amount" })
       }
+      // Recorded with the capture, after every refusal, so a refused capture
+      // leaves the challenge open.
+      const completed = challengeCompleted(payment)
       yield* save(request.reference, {
-        ...payment,
-        captured: makeMoney(payment.captured.amount + request.amount.amount, payment.authorized.currency)
+        ...completed,
+        captured: makeMoney(completed.captured.amount + request.amount.amount, completed.authorized.currency)
       })
       return { _tag: "captured", reference: request.reference, amount: request.amount, rawStatus: "captured" }
     })
@@ -304,7 +307,11 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       if (Option.isNone(current)) {
         return yield* new ConnectorInvalidRequest({ field: "reference" })
       }
-      return { reference: request.reference, status: statusOf(current.value) }
+      const completed = challengeCompleted(current.value)
+      if (completed !== current.value) {
+        yield* save(request.reference, completed)
+      }
+      return { reference: request.reference, status: statusOf(completed) }
     })
 
   const syncRefund = (

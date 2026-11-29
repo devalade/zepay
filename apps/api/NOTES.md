@@ -553,17 +553,30 @@ hold and the attempt agree. The settlement re-records the attempt, which is why
 the log gains a second `attempt_recorded` after `action_completed`. The attempt
 is upserted by id, and `record_attempt` is the only command that writes one.
 
-## What is still refused, and where the fix belongs
+## Where the refusal was, and what the simulator does now
 
-A merchant capture of that 3DS hold now reaches the connector and answers `502
-connector_invalid_request`. The simulator keeps its own world and refuses
-`capture` while a `pendingAction` is open, and nothing in the connector
+A merchant capture of that 3DS hold used to reach the connector and answer `502
+connector_invalid_request`. The simulator keeps its own world and refused
+`capture` while a `pendingAction` was open, and nothing in the connector
 protocol lets Zepay tell it the cardholder finished. The signed webhook only
-reaches Zepay. So the simulator, not the capture path, is what refuses: a
-provider-side capture (`payment.captured`) settles the payment end to end and is
-pinned, and the merchant capture is blocked on a `packages/connectors` change
-(clear the pending action when the simulator is told the challenge completed)
-that is outside this unit's write scope.
+reaches Zepay. So the simulator, not the capture path, was what refused.
+
+The sandbox no longer keeps a challenge it cannot close. A real PSP learns the
+cardholder's answer from the issuer. The simulator has no issuer and no call
+that reports the answer, so a caller that reaches for the hold it left behind
+has come back from the challenge, and that return is the only completion signal
+there is: `capture` and `sync` on a payment with an open challenge clear the
+pending action and report the hold as authorized
+(`packages/connectors/src/simulator/state.ts`, `challengeCompleted`). The
+capture then proceeds, so a merchant capture of a challenge-completed hold
+settles `requires_capture` to `succeeded` end to end.
+
+The refusal survives for every case that was never about the challenge. A
+canceled payment, an unknown reference, a currency mismatch, and an amount that
+is not positive or exceeds what is left of the hold all still answer
+`ConnectorInvalidRequest`, and a refused capture is checked before the save, so
+it leaves the challenge open. `authorize` still replays `requires_action` for
+the same idempotency key and still completes the action on a new one.
 
 ## The cron that never ran
 
@@ -575,3 +588,19 @@ file as text and fails on a repeated key inside the same object, which a
 `JSON.parse` cannot do because it silently keeps the last one, then pins both
 cron expressions on that single block. Adding the duplicate back fails both
 tests. It was proved that way and restored.
+
+# U15d status, the sandbox closes its own challenge
+
+`pnpm check` is green on `unit/U15d` at the commit that adds this section.
+
+The capture after a 3DS challenge is now the full story: a card payment with a
+`3ds` token answers `requires_action`, the signed simulator webhook plus the
+queue settles the attempt and the hold, `POST /v1/payments/:id/capture` answers
+`200`, and the payment reaches `succeeded` with the money on the ledger.
+`test/three-ds.test.ts` pins the state, the attempt result, the event log
+(`payment_authorized` then `payment_captured`) and the three ledger nets.
+
+Why the sandbox closes the challenge on its own, and what it still refuses, in
+"Where the refusal was, and what the simulator does now" above.
+`packages/connectors/test/simulator.test.ts` pins the capture transition, the
+sync answer, and the over-capture that leaves the challenge open.
