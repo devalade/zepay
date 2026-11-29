@@ -1,6 +1,7 @@
 {
   "files": [],
   "references": [
+    { "path": "scripts/seed" },
     { "path": "packages/domain" },
     { "path": "packages/connectors" },
     { "path": "packages/core" },

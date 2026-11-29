@@ -1,0 +1,9 @@
+# Local-only secrets for `wrangler dev`.
+#
+# Copy this file to apps/api/.dev.vars. Both values are public fixtures for a
+# local sandbox and must never be reused for a deployed worker.
+#
+# VAULT_KEY is a passphrase for connector credentials; VAULT_KEK is the base64
+# of exactly 32 bytes for the card vault.
+VAULT_KEY=zepay-dev-only-vault-passphrase
+VAULT_KEK=emVwYXktZGV2LW9ubHktdmF1bHQta2VrLTMyYnl0ZSE=
