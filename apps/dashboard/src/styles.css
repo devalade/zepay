@@ -443,14 +443,14 @@ body {
   font-weight: 500;
 }
 
+/* The count is a flex item, so vertical-align does nothing: lift it instead. */
 .topbar-count {
-  margin-left: 1px;
   color: var(--ink-faint);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  vertical-align: super;
+  transform: translateY(-4px);
 }
 
 .topbar-search {
