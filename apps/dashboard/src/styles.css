@@ -132,6 +132,12 @@ code {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 100vh;
+  background-image: linear-gradient(
+    to right,
+    var(--canvas) 0 calc(var(--sidebar) - 1px),
+    var(--line) calc(var(--sidebar) - 1px) var(--sidebar),
+    transparent var(--sidebar)
+  );
 }
 
 .sidebar {
@@ -2335,6 +2341,7 @@ progress::-moz-progress-bar {
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
+    background-image: none;
   }
 
   .sidebar {
