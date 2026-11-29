@@ -56,7 +56,11 @@ export const SelectField = Html.component({
         value: h.props.value,
         items: h.props.items,
         name: h.props.name,
-        disabled: h.props.disabled
+        disabled: h.props.disabled,
+        side: "bottom",
+        align: "start",
+        sideOffset: 4,
+        alignItemWithTrigger: false
       },
       onEmit: {
         RequestedOpen: () => SelectFieldMessage.RequestedOpenSelect(),
@@ -167,7 +171,10 @@ export const ComboboxField = Html.component({
         value: h.props.value === "" ? null : h.props.value,
         inputValue: model.text,
         items: h.props.items,
-        name: h.props.name
+        name: h.props.name,
+        side: "bottom",
+        align: "start",
+        sideOffset: 4
       },
       onEmit: {
         RequestedOpen: () => ComboboxFieldMessage.RequestedOpenCombobox(),
@@ -206,7 +213,7 @@ export const ComboboxField = Html.component({
                   combobox.list(h.div).children(
                     combobox.items.map((item) =>
                       combobox.item({ element: h.div.class("ds-option"), value: item.value }).children(
-                        item.label,
+                        h.div.class("ds-option-text").children(item.label),
                         combobox.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
                           Icon(h, { name: "check", size: 16 })
                         )
