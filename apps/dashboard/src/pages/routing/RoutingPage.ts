@@ -514,7 +514,7 @@ export const RoutingPageNoDeps = Html.component({
                           h.th.children("Rule"),
                           h.th.children("When"),
                           h.th.children("Accounts"),
-                          h.th.children("")
+                          h.th.children("Actions")
                         )
                       ),
                       h.tbody.children(
@@ -523,7 +523,7 @@ export const RoutingPageNoDeps = Html.component({
                             h.td.attr("data-label", "Rule").children(h.code.children(rule.id)),
                             h.td.attr("data-label", "When").children(conditionLabel(rule.when)),
                             h.td.attr("data-label", "Accounts").children(rule.accounts.map(labelOf).join(", ")),
-                            h.td.children(
+                            h.td.attr("data-label", "Actions").children(
                               h.button
                                 .attr("type", "button")
                                 .attr("aria-label", `Remove rule ${rule.id}`)
