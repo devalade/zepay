@@ -95,6 +95,7 @@ it.effect("overview copy stays about the merchant's payments", () =>
       .loaded("connectors", seed.accountPage)
       .loaded("payments", { data: seed.payments, hasMore: false })
       .loaded("endpoints", seed.endpointPage)
+      .loaded("subscriptionCounts", seed.subscriptionCounts)
     expectClean("overview", s.root)
   }))
 

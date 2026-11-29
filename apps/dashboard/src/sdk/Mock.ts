@@ -10,6 +10,7 @@ import {
   PriceId,
   ProductId,
   RefundId,
+  SubscriptionId,
   Timestamp,
   TokenId,
   WebhookId,
@@ -29,7 +30,10 @@ import type {
   Product,
   Refund,
   RoutingCandidate,
-  RoutingDecision
+  RoutingDecision,
+  Subscription,
+  SubscriptionPeriod,
+  RenewalAttempt
 } from "@zepay/domain"
 import { taxonomyResponse } from "@zepay/api-spec"
 import type {
@@ -68,7 +72,12 @@ import type {
   WebhookEndpointPage,
   CurrencyPricesReplaceRequest,
   PublicQuote,
-  PublicQuoteQuery
+  PublicQuoteQuery,
+  SubscriberView,
+  SubscriptionCounts,
+  SubscriptionDetail,
+  SubscriptionListQuery,
+  SubscriptionPage
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
@@ -92,6 +101,7 @@ const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_
 const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
 const productIdOf = (n: number): ProductId => Schema.decodeSync(ProductId)(`prod_${ulid(n)}`)
 const priceIdOf = (n: number): PriceId => Schema.decodeSync(PriceId)(`price_${ulid(n)}`)
+const subscriptionIdOf = (n: number): SubscriptionId => Schema.decodeSync(SubscriptionId)(`sub_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
 
 const demoNow = Date.UTC(2026, 10, 28, 18, 0, 0)
@@ -622,6 +632,8 @@ interface Store {
   endpoints: Array<WebhookEndpoint>
   deliveries: Array<WebhookDelivery>
   routing: RoutingConfig
+  subscriptions: Array<Subscription>
+  subscriptionPeriods: Array<SubscriptionPeriod>
   simulations: number
 }
 
@@ -647,9 +659,98 @@ const seedStore = (): Store => {
     endpoints: seedEndpoints().slice(),
     deliveries: seedDeliveries().slice(),
     routing: seedRouting(),
+    subscriptions: seedSubscriptions(),
+    subscriptionPeriods: seedSubscriptionPeriods(),
     simulations: 0
   }
 }
+
+const seedSubscriptions = (): Array<Subscription> => [
+  {
+    id: subscriptionIdOf(1),
+    merchantId,
+    productId: productIdOf(1),
+    priceId: priceIdOf(1),
+    subscriberEmail: "ada@example.com",
+    state: "active",
+    amount: { currency: "NGN", amount: 8_000_000n },
+    interval: "month",
+    anchorAt: momentAt(720),
+    currentPeriodStart: momentAt(24),
+    currentPeriodEnd: momentAt(-744),
+    periodIndex: 2,
+    cancelAtPeriodEnd: false,
+    methodKind: "card",
+    cardToken: tokenIdOf(1),
+    firstPaymentId: paymentIdOf(1),
+    lastRenewalAt: momentAt(24),
+    createdAt: momentAt(720),
+    updatedAt: momentAt(24)
+  },
+  {
+    id: subscriptionIdOf(2),
+    merchantId,
+    productId: productIdOf(1),
+    priceId: priceIdOf(1),
+    subscriberEmail: "tunde@example.com",
+    state: "past_due",
+    amount: { currency: "NGN", amount: 8_000_000n },
+    interval: "month",
+    anchorAt: momentAt(960),
+    currentPeriodStart: momentAt(72),
+    currentPeriodEnd: momentAt(0),
+    periodIndex: 2,
+    cancelAtPeriodEnd: false,
+    methodKind: "mobile_money",
+    firstPaymentId: paymentIdOf(2),
+    graceEndsAt: momentAt(-6),
+    lastRenewalAt: momentAt(72),
+    createdAt: momentAt(960),
+    updatedAt: momentAt(0)
+  },
+  {
+    id: subscriptionIdOf(3),
+    merchantId,
+    productId: productIdOf(1),
+    priceId: priceIdOf(1),
+    subscriberEmail: "mira@example.com",
+    state: "canceling",
+    amount: { currency: "NGN", amount: 8_000_000n },
+    interval: "month",
+    anchorAt: momentAt(1200),
+    currentPeriodStart: momentAt(120),
+    currentPeriodEnd: momentAt(-48),
+    periodIndex: 2,
+    cancelAtPeriodEnd: true,
+    methodKind: "card",
+    cardToken: tokenIdOf(2),
+    firstPaymentId: paymentIdOf(3),
+    lastRenewalAt: momentAt(120),
+    createdAt: momentAt(1200),
+    updatedAt: momentAt(48)
+  }
+]
+
+const seedSubscriptionPeriods = (): Array<SubscriptionPeriod> =>
+  seedSubscriptions().flatMap((subscription) => [
+    {
+      subscriptionId: subscription.id,
+      index: 1,
+      startAt: subscription.anchorAt,
+      endAt: subscription.currentPeriodStart,
+      state: "paid",
+      ...(subscription.firstPaymentId === undefined
+        ? undefined
+        : { paymentId: subscription.firstPaymentId })
+    },
+    {
+      subscriptionId: subscription.id,
+      index: 2,
+      startAt: subscription.currentPeriodStart,
+      endAt: subscription.currentPeriodEnd,
+      state: "paid"
+    }
+  ])
 
 const seedProducts = (): Array<Product> => [
   {
@@ -981,6 +1082,7 @@ export interface MockSeed {
   readonly eventPage: PaymentEventPage
   readonly accountPage: ConnectorAccountPageBody
   readonly endpointPage: WebhookEndpointPageBody
+  readonly subscriptionCounts: SubscriptionCounts
   readonly taxonomy: ErrorTaxonomyResponse
 }
 
@@ -998,6 +1100,19 @@ export const mockSeed = (): MockSeed => {
     eventPage: { data: store.events.slice().reverse(), hasMore: false },
     accountPage: { data: store.accounts, hasMore: false },
     endpointPage: { data: store.endpoints, hasMore: false },
+    subscriptionCounts: {
+      all: store.subscriptions.length,
+      active: store.subscriptions.filter((entry) => entry.state === "active").length,
+      pastDue: store.subscriptions.filter((entry) => entry.state === "past_due").length,
+      canceling: store.subscriptions.filter((entry) => entry.state === "canceling").length,
+      ended: store.subscriptions.filter((entry) => entry.state === "ended").length,
+      mrr: {
+        currency: "NGN",
+        amount: store.subscriptions
+          .filter((entry) => entry.state === "active" || entry.state === "canceling")
+          .reduce((total, entry) => total + entry.amount.amount, 0n)
+      }
+    },
     taxonomy: taxonomyResponse
   }
 }
@@ -1313,6 +1428,64 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         quote: (_id: ProductId, _query?: PublicQuoteQuery): Effect.Effect<PublicQuote, RequestFailed> =>
           Effect.fail(unsupported("publicProducts.quote")),
         pay: () => Effect.fail(unsupported("publicProducts.pay"))
+      },
+      subscriptions: {
+        list: (query?: SubscriptionListQuery): Effect.Effect<SubscriptionPage, RequestFailed> => {
+          const state = query?.state
+          const rows = store.subscriptions
+            .filter((entry) => state === undefined || entry.state === state)
+            .slice(0, query?.limit ?? 100)
+          return Effect.succeed({ data: rows, hasMore: false })
+        },
+        counts: (): Effect.Effect<SubscriptionCounts, RequestFailed> => {
+          const countOf = (state: Subscription["state"]): number =>
+            store.subscriptions.filter((entry) => entry.state === state).length
+          const paying = store.subscriptions.filter(
+            (entry) => entry.state === "active" || entry.state === "canceling"
+          )
+          const amount = paying.reduce((total, entry) => total + entry.amount.amount, 0n)
+          return Effect.succeed({
+            all: store.subscriptions.length,
+            active: countOf("active"),
+            pastDue: countOf("past_due"),
+            canceling: countOf("canceling"),
+            ended: countOf("ended"),
+            mrr: { currency: "NGN", amount }
+          })
+        },
+        get: (id: SubscriptionId): Effect.Effect<SubscriptionDetail, RequestFailed> => {
+          const subscription = store.subscriptions.find((entry) => entry.id === id)
+          if (subscription === undefined) {
+            return Effect.fail(unsupported("subscriptions.get"))
+          }
+          const periods = store.subscriptionPeriods.filter(
+            (entry) => entry.subscriptionId === id
+          )
+          const renewals: ReadonlyArray<RenewalAttempt> = []
+          return Effect.succeed({ subscription, periods, renewals })
+        },
+        cancel: (id: SubscriptionId): Effect.Effect<Subscription, RequestFailed> => {
+          const subscription = store.subscriptions.find((entry) => entry.id === id)
+          if (subscription === undefined) {
+            return Effect.fail(unsupported("subscriptions.cancel"))
+          }
+          const next: Subscription = {
+            ...subscription,
+            state: "canceling",
+            cancelAtPeriodEnd: true
+          }
+          store.subscriptions = store.subscriptions.map((entry) =>
+            entry.id === id ? next : entry
+          )
+          return Effect.succeed(next)
+        }
+      },
+      publicSubscriptions: {
+        get: (_token: string): Effect.Effect<SubscriberView, RequestFailed> =>
+          Effect.fail(unsupported("publicSubscriptions.get")),
+        cancel: (_token: string): Effect.Effect<SubscriberView, RequestFailed> =>
+          Effect.fail(unsupported("publicSubscriptions.cancel")),
+        renewal: () => Effect.fail(unsupported("publicSubscriptions.renewal"))
       }
     })
   })

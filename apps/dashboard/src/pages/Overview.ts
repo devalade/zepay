@@ -18,6 +18,7 @@ import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, formatCount, formatRate, shortRef } from "#domain/money"
 import { ListConnectors } from "#queries/connectors"
 import { GetOverview } from "#queries/analytics"
+import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListPayments } from "#queries/payments"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AppRoute, paymentsRoute } from "../routes.ts"
@@ -61,7 +62,8 @@ export const OverviewNoDeps = Html.component({
     },
     connectors: { query: ListConnectors, args: () => ({}) },
     payments: { query: ListPayments, args: () => ({ limit: 100 }) },
-    endpoints: { query: ListWebhookEndpoints, args: () => ({ limit: 50 }) }
+    endpoints: { query: ListWebhookEndpoints, args: () => ({ limit: 50 }) },
+    subscriptionCounts: { query: GetSubscriptionCounts, args: () => ({}) }
   }
 }).make({
   init: () => ({}),
@@ -141,6 +143,9 @@ export const OverviewNoDeps = Html.component({
           })
           const declineCount = overview.byErrorClass.find((entry) => entry.code === "payment_declined")?.count ?? 0
           const disabledEndpoint = endpointList.find((endpoint) => endpoint.status === "disabled")
+          const recurring = AsyncResult.isSuccess(h.queries.subscriptionCounts)
+            ? h.queries.subscriptionCounts.value
+            : undefined
 
           return h.div.class("overview").attr("aria-busy", String(waiting)).children(
             h.section.class("hero").children(
@@ -183,7 +188,27 @@ export const OverviewNoDeps = Html.component({
                     )
                   )
                 ]
-              })
+              }),
+              h.div.key("recurring").class("currency-card").children(
+                h.div.class("currency-head").children(
+                  h.span.class("currency-code").children("Recurring"),
+                  h.span.class("currency-count").children(
+                    recurring === undefined
+                      ? "Not loaded"
+                      : `${formatCount(recurring.active + recurring.canceling)} paying`
+                  )
+                ),
+                h.p
+                  .class(
+                    "currency-amount",
+                    (recurring?.mrr.amount ?? 0n) === 0n && "is-zero"
+                  )
+                  .children(
+                    recurring === undefined
+                      ? "—"
+                      : formatAmount(recurring.mrr.amount, recurring.mrr.currency)
+                  )
+              )
             ),
             h.div.class("overview-grid").children(
               h.div.class("overview-main").children(
@@ -408,6 +433,7 @@ export const Overview = OverviewNoDeps.pipe(
     GetOverview.layer,
     ListConnectors.layer,
     ListPayments.layer,
-    ListWebhookEndpoints.layer
+    ListWebhookEndpoints.layer,
+    GetSubscriptionCounts.layer
   ])
 )

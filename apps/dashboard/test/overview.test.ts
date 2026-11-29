@@ -18,6 +18,7 @@ it.effect("renders the hero, currency cards, provider health and recent payments
       .loaded("connectors", seed.accountPage)
       .loaded("payments", { data: seed.payments, hasMore: false })
       .loaded("endpoints", seed.endpointPage)
+      .loaded("subscriptionCounts", seed.subscriptionCounts)
     s.expect(Locator.text("96,800.00")).toExist()
     s.expect(Locator.text("6 of 12 payments authorized · 50.0%")).toExist()
     s.expect(Locator.text("4,200,000")).toExist()
@@ -29,7 +30,7 @@ it.effect("renders the hero, currency cards, provider health and recent payments
     s.expect(Locator.text("Order 1042")).toExist()
 
     // The hero shows the primary currency, so its card is left out of the row.
-    s.expect(Locator.attr("class", "currency-card")).toHaveCount(7)
+    s.expect(Locator.attr("class", "currency-card")).toHaveCount(8)
     s.expect(Locator.text("GBP")).toExist()
     s.expect(Locator.text("USD")).toExist()
 
@@ -46,6 +47,7 @@ it.effect("renders the typed failure when the overview cannot load", () =>
     s.loaded("connectors", seed.accountPage)
       .loaded("payments", seed.paymentPage)
       .loaded("endpoints", seed.endpointPage)
+      .loaded("subscriptionCounts", seed.subscriptionCounts)
       .loadFailed(
         "overview",
         new ApiError({

@@ -7,7 +7,8 @@ import {
   PaymentId,
   ProductId,
   RefundId,
-  RefundState
+  RefundState,
+  SubscriptionId
 } from "@zepay/domain"
 import { Schema } from "effect"
 
@@ -32,6 +33,10 @@ export const AppRoute = Route.union({
   Product: Route.make("/products/:id", { params: { id: ProductId } }),
   Payments: Route.make("/payments", { search: PaymentFilter }),
   Payment: Route.make("/payments/:id", { params: { id: PaymentId } }),
+  Subscriptions: Route.make("/subscriptions", {
+    search: { tab: Schema.optional(Schema.Literals(["active", "past_due", "canceling", "ended"])) }
+  }),
+  Subscription: Route.make("/subscriptions/:id", { params: { id: SubscriptionId } }),
   Refunds: Route.make("/refunds", { search: RefundFilter }),
   Refund: Route.make("/refunds/:id", { params: { id: RefundId } }),
   Connectors: Route.make("/connectors"),
@@ -47,6 +52,10 @@ export const AppRoute = Route.union({
 export type AppRoute = typeof AppRoute.Type
 
 export const ProductsRoute = AppRoute.subset(["Products"])
+
+export const SubscriptionsRoute = AppRoute.subset(["Subscriptions"])
+
+export type SubscriptionsRouteValue = typeof SubscriptionsRoute.Type
 
 export type ProductsRouteValue = typeof ProductsRoute.Type
 
@@ -64,6 +73,8 @@ export const newProductRoute = AppRoute.NewProduct()
 export const productRoute = (id: ProductId) => AppRoute.Product({ params: { id } })
 export const paymentsRoute = AppRoute.Payments()
 export const paymentRoute = (id: PaymentId) => AppRoute.Payment({ params: { id } })
+export const subscriptionsRoute = AppRoute.Subscriptions()
+export const subscriptionRoute = (id: SubscriptionId) => AppRoute.Subscription({ params: { id } })
 export const refundsRoute = AppRoute.Refunds()
 export const refundRoute = (id: RefundId) => AppRoute.Refund({ params: { id } })
 export const connectorsRoute = AppRoute.Connectors()
@@ -79,6 +90,7 @@ export const navItems = [
   { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview", icon: "overview", route: overviewRoute },
   { label: "Products", href: AppRoute.print(productsRoute), match: "Products", icon: "money", route: productsRoute },
   { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments", icon: "payments", route: paymentsRoute },
+  { label: "Subscriptions", href: AppRoute.print(subscriptionsRoute), match: "Subscriptions", icon: "calendar", route: subscriptionsRoute },
   { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds", icon: "refunds", route: refundsRoute },
   { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors", icon: "providers", route: connectorsRoute },
   { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing", icon: "routing", route: routingRoute },

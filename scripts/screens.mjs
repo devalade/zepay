@@ -49,6 +49,12 @@ const pages = [
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
   { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
+  { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Active subscriptions" },
+  {
+    name: "subscription-detail",
+    path: "/subscriptions/sub_01J00000000000000000000001?mock=1",
+    ready: "Billing periods"
+  },
   { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
   { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },

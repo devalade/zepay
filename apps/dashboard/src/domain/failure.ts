@@ -83,6 +83,18 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "Some details are not valid",
     action: "Fix the fields named in the message, then try again."
   },
+  SubscriptionNotFound: {
+    title: "The subscription was not found",
+    action: "Reload the list. A subscription removed elsewhere no longer opens."
+  },
+  InvalidSubscriptionTransition: {
+    title: "The subscription cannot make that change",
+    action: "Reload the page to see the current subscription state."
+  },
+  SubscriptionLinkInvalid: {
+    title: "The subscriber link is not valid",
+    action: "Send the subscriber a fresh renewal link from the subscription."
+  },
   RateLimited: {
     title: "Too many requests for this merchant",
     action: "Wait a moment, then try again."

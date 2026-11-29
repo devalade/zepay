@@ -28,6 +28,8 @@ import { RefundPage } from "./pages/refunds/RefundPage.ts"
 import { RefundsPage } from "./pages/refunds/RefundsPage.ts"
 import { RoutingPage } from "./pages/routing/RoutingPage.ts"
 import { SettingsView } from "./pages/Settings.ts"
+import { SubscriptionPage } from "./pages/subscriptions/SubscriptionPage.ts"
+import { SubscriptionsPage } from "./pages/subscriptions/SubscriptionsPage.ts"
 import { WebhooksPage } from "./pages/webhooks/WebhooksPage.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -98,6 +100,9 @@ const titleOf = (route: AppRoute): string => {
       return "Payments"
     case "Payment":
       return "Payments"
+    case "Subscriptions":
+    case "Subscription":
+      return "Subscriptions"
     case "Refunds":
       return "Refunds"
     case "Refund":
@@ -252,6 +257,15 @@ export const AppNoDeps = Html.component({
             h.span.class("topbar-title-sep").children("/"),
             IdChip(h, { key: "topbar-refund", props: { value: model.route.params.id, href: "" } })
           )
+        case "Subscription":
+          return h.div.class("topbar-title").children(
+            h.a
+              .class("topbar-title-link")
+              .attr("href", AppRoute.print(AppRoute.Subscriptions()))
+              .children("Subscriptions"),
+            h.span.class("topbar-title-sep").children("/"),
+            IdChip(h, { key: "topbar-subscription", props: { value: model.route.params.id, href: "" } })
+          )
         default:
           return h.div.class("topbar-title").children(
             h.span.class("topbar-title-text").children(titleOf(model.route)),
@@ -340,6 +354,9 @@ export const AppNoDeps = Html.component({
             Product: (route) => ProductPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Payments: (route) => PaymentsPage(h, { key: "Payments", props: { route } }),
             Payment: (route) => PaymentPage(h, { key: route.params.id, props: { id: route.params.id } }),
+            Subscriptions: (route) => SubscriptionsPage(h, { key: "Subscriptions", props: { route } }),
+            Subscription: (route) =>
+              SubscriptionPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Refunds: (route) => RefundsPage(h, { key: "Refunds", props: { route } }),
             Refund: (route) => RefundPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Connectors: () => ConnectorsPage(h, { key: "Connectors" }),

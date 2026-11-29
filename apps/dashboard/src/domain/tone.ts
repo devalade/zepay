@@ -1,4 +1,4 @@
-import type { AttemptResult, PaymentState, RefundState } from "@zepay/domain"
+import type { AttemptResult, PaymentState, RefundState, SubscriptionState } from "@zepay/domain"
 import type { ConnectorAccountStatus, WebhookDeliveryStatus } from "@zepay/api-spec"
 
 export type Tone = "ok" | "danger" | "warn" | "neutral"
@@ -28,6 +28,14 @@ export const refundTone: Record<RefundState, Tone> = {
   pending: "warn",
   succeeded: "ok",
   failed: "danger"
+}
+
+export const subscriptionTone: Record<SubscriptionState, Tone> = {
+  incomplete: "neutral",
+  active: "ok",
+  past_due: "warn",
+  canceling: "warn",
+  ended: "neutral"
 }
 
 export const connectorTone: Record<ConnectorAccountStatus, Tone> = {
