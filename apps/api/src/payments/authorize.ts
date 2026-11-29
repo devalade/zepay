@@ -45,6 +45,8 @@ import { findMerchant } from "../db/merchants.ts"
 import { routingConfigOf } from "../db/routing.ts"
 import { commit } from "./persist.ts"
 import type { PaymentDeps } from "./deps.ts"
+import { datapointOf } from "../analytics/datapoint.ts"
+import { recordOutcome } from "../analytics/record.ts"
 import { decodeSnapshot, encodeAccountIds, encodePatch } from "./protocol.ts"
 import type { RouterStatsStub } from "./protocol.ts"
 
@@ -226,6 +228,30 @@ export const authorize = (
 
       const connector: ConnectorShape = yield* deps.connectorFor(row)
       const attemptId = yield* deps.ids.attemptId()
+      const attemptStarted = yield* Clock.currentTimeMillis
+      // One datapoint per attempt outcome, written by the branch that knows the
+      // final result. Latency is read at write time so a capture that follows
+      // the authorize lands inside the attempt's own number.
+      const recordAttemptOutcome = (
+        result: PaymentAttempt["result"],
+        error: ConnectorError | undefined
+      ) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          recordOutcome(
+            deps.metrics,
+            datapointOf({
+              merchantId: current.intent.merchantId,
+              connectorAccountId: row.id,
+              connector: row.connector,
+              method: method._tag,
+              country: countryCode,
+              amount: current.intent.amount,
+              result,
+              latencyMs: now - attemptStarted,
+              error
+            })
+          )
+        )
       const authorizeRequest: Mutable<AuthorizeRequest> = {
         paymentId: current.intent.id,
         connectorAccountId: row.id,
@@ -275,6 +301,7 @@ export const authorize = (
             },
             at
           )
+          yield* recordAttemptOutcome(resultForError(capture.failure), capture.failure)
           observe(stats, key, "failure", config)
           breakers.set(
             row.id,
@@ -313,6 +340,7 @@ export const authorize = (
           succeeded.nextAction = value.nextAction
         }
         current = yield* recordAttempt(deps, current, succeeded, at)
+        yield* recordAttemptOutcome(finalResult, undefined)
         deps.store.putReference({
           attemptId,
           connectorAccountId: row.id,
@@ -375,6 +403,7 @@ export const authorize = (
           config.breaker
         )
       )
+      yield* recordAttemptOutcome(resultForError(error), error)
       failures.push({ connectorAccountId: row.id, error })
 
       const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt

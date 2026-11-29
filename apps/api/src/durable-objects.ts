@@ -54,6 +54,7 @@ export class PaymentDO extends DurableObject<Env> {
         {
           db: env.DB,
           store,
+          metrics: env.METRICS,
           routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
           ids,
           vaultKey,

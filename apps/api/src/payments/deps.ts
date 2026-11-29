@@ -9,6 +9,7 @@ import type { RouterStatsStub } from "./protocol.ts"
 export interface PaymentDeps {
   readonly db: D1Database
   readonly store: PaymentStore
+  readonly metrics: AnalyticsEngineDataset
   readonly routerStats: (merchantId: string) => RouterStatsStub
   readonly ids: IdGeneratorShape
   readonly vaultKey: string
