@@ -3,6 +3,7 @@ import type { Html } from "@effect/ui/html"
 import { Option, Redacted } from "effect"
 import type { MobileMoneyProvider, Money, PaymentIntent } from "@zepay/domain"
 import { mobileMoneyProviders } from "@zepay/domain"
+import { Button, Icon, IdChip, Segmented, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
 import type { CheckoutFailure, Guidance } from "../domain/Failure.ts"
 import { attemptGuidance, failureGuidance, stepLabel } from "../domain/Failure.ts"
@@ -10,22 +11,24 @@ import { actionOf, errorOf, methodName, pollLimit, providerName, secondsLeft } f
 import type { CheckoutModel } from "../Model.ts"
 import { CheckoutMessage } from "../Messages.ts"
 import type { MethodKind } from "../Messages.ts"
-import { moneyParts, shortId } from "../domain/Money.ts"
+import { moneyParts } from "../domain/Money.ts"
 
 type H = Html.H<CheckoutMessage>
 
-// The symbol keeps its own element so the stylesheet can hold it off the digits.
-// Some fonts draw a currency glyph right up to the edge of its advance, and the
-// two runs then read as one.
+const payLabel = (money: Money): string => {
+  const { prefix, amount } = moneyParts(money)
+  return `Pay ${prefix}${amount}`
+}
+
 const MoneyRun = (h: H, money: Money) => {
   const { prefix, amount } = moneyParts(money)
   return [h.span.class("money-prefix").children(prefix), amount]
 }
 
-const Reference = (h: H, label: string, value: string) =>
+const Reference = (h: H, paymentId: string, key: string) =>
   h.div.class("reference").children(
-    h.span.class("reference-label").children(label),
-    h.code.class("reference-value").children(value)
+    h.span.class("reference-label").children("Reference"),
+    IdChip(h, { key, props: { value: paymentId, href: "" } })
   )
 
 const FailurePanel = (h: H, guidance: Guidance, failure: CheckoutFailure, onRefresh: boolean) => {
@@ -36,12 +39,13 @@ const FailurePanel = (h: H, guidance: Guidance, failure: CheckoutFailure, onRefr
     h.p.class("panel-advice").children(guidance.advice),
     Option.match(trace, {
       onNone: () => null,
-      onSome: (value) => Reference(h, "Reference", value)
+      onSome: (value) => h.p.class("panel-trace").children("Reference ", h.code.children(value))
     }),
     (guidance.next === "check_status" || guidance.next === "retry") && onRefresh
-      ? h.button.attr("type", "button").class("button").on("click", CheckoutMessage.ClickedCheckStatus()).children(
-        stepLabel(guidance.next)
-      )
+      ? Button(h, { label: stepLabel(guidance.next), variant: "primary" }).on(
+          "click",
+          CheckoutMessage.ClickedCheckStatus()
+        )
       : null
   )
 }
@@ -49,31 +53,37 @@ const FailurePanel = (h: H, guidance: Guidance, failure: CheckoutFailure, onRefr
 const LoadingPanel = (h: H) =>
   h.section.class("panel").children(
     h.h2.class("panel-title").children("Loading this payment"),
-    h.p.attr("role", "status").class("panel-body").children("One moment while the payment is read.")
+    h.p.attr("role", "status").class("panel-body").children("One moment while the payment is read."),
+    h.div.class("ds-skeleton-stack").children(
+      h.span.class("ds-skeleton").style({ width: "70%" }),
+      h.span.class("ds-skeleton").style({ width: "45%" })
+    )
   )
 
 export const CheckoutOrder = (h: H, payment: PaymentIntent) =>
   h.section.class("order").children(
-    h.p.class("merchant").children("Payment to ", h.span.class("mono").children(shortId(payment.merchantId))),
+    h.p.class("merchant").children(
+      "Payment to ",
+      IdChip(h, { key: "merchant", props: { value: payment.merchantId, href: "" } })
+    ),
     h.p.class("amount").children(...MoneyRun(h, payment.amount)),
     Option.match(Option.fromUndefinedOr(payment.description), {
       onNone: () => null,
       onSome: (description) => h.p.class("description").children(description)
     }),
-    Reference(h, "Reference", shortId(payment.id))
+    Reference(h, payment.id, "order-reference")
   )
 
-const MethodTabs = (h: H, selected: MethodKind) => {
-  const tab = (method: MethodKind, label: string) =>
-    h.button.attrs({ type: "button", "aria-pressed": method === selected ? "true" : "false" })
-      .class("tab", method === selected && "tab-active")
-      .on("click", CheckoutMessage.PickedMethod({ method }))
-      .children(label)
-  return h.div.attr("role", "group").attr("aria-label", "Payment method").class("tabs").children(
-    tab("card", "Card"),
-    tab("mobile_money", "Mobile money")
-  )
-}
+const MethodTabs = (h: H, selected: MethodKind) =>
+  Segmented(h, {
+    label: "Payment method",
+    value: selected,
+    segments: [
+      { value: "card" as const, label: "Card", icon: "card" },
+      { value: "mobile_money" as const, label: "Mobile money", icon: "mobile" }
+    ],
+    onPick: (method) => CheckoutMessage.PickedMethod({ method })
+  })
 
 interface FieldOptions {
   readonly id: string
@@ -84,39 +94,39 @@ interface FieldOptions {
   readonly inputMode?: "numeric" | "text" | undefined
   readonly maxLength?: number | undefined
   readonly type?: string | undefined
+  readonly hint?: string
+  readonly placeholder?: string
   readonly onInput: (value: string) => CheckoutMessage
 }
 
-const Field = (h: H, options: FieldOptions) => {
-  const invalid = options.field._tag === "Invalid"
-  const errors = invalid ? options.field.errors : []
-  return h.div.class("field").children(
-    h.label.attr("for", options.id).children(options.label),
-    h.input.attrs({
-      id: options.id,
-      name: options.id,
-      type: options.type ?? "text",
-      inputmode: options.inputMode,
-      autocomplete: options.autoComplete,
-      maxlength: options.maxLength === undefined ? undefined : String(options.maxLength),
-      "aria-invalid": invalid ? "true" : undefined,
-      "aria-describedby": invalid ? `${options.id}-error` : undefined
-    }).value(options.value).on("input", ({ value }) => options.onInput(value)),
-    invalid
-      ? h.ul.attr("id", `${options.id}-error`).class("field-errors").children(
-        errors.map((error) => h.li.children(error))
-      )
-      : null
-  )
+const firstError = (field: Validation.Field<unknown>): string | undefined =>
+  field._tag === "Invalid" ? field.errors[0] : undefined
+
+const CardField = (h: H, options: FieldOptions) => {
+  const invalid = firstError(options.field)
+  return TextField(h, {
+    name: options.id,
+    label: options.label,
+    value: options.value,
+    type: options.type === "password" ? "password" : options.type === "tel" ? "tel" : "text",
+    autoComplete: options.autoComplete,
+    ...(options.inputMode === undefined ? undefined : { inputMode: options.inputMode }),
+    ...(options.maxLength === undefined ? undefined : { maxLength: options.maxLength }),
+    placeholder: options.placeholder ?? options.label,
+    ...(invalid === undefined ? undefined : { invalid }),
+    ...(options.hint === undefined ? undefined : { hint: options.hint }),
+    onInput: options.onInput
+  })
 }
 
 const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
   const form = cardValidation(model.today)
   const { fields } = form.validate(model.card)
   return h.form.attr("novalidate", "").class("form").on("submit", CheckoutMessage.SubmittedCardPayment()).children(
-    Field(h, {
+    CardField(h, {
       id: "card-number",
       label: "Card number",
+      placeholder: "1234 1234 1234 1234",
       value: Redacted.value(fields.number.value),
       field: fields.number,
       autoComplete: "cc-number",
@@ -125,9 +135,10 @@ const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
       onInput: (value) => CheckoutMessage.UpdatedCardNumber({ value: Redacted.make(value) })
     }),
     h.div.class("row").children(
-      Field(h, {
+      CardField(h, {
         id: "card-expiry",
         label: "Expiry (MM/YY)",
+        placeholder: "MM/YY",
         value: fields.expiry.value,
         field: fields.expiry,
         autoComplete: "cc-exp",
@@ -135,9 +146,10 @@ const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
         maxLength: 5,
         onInput: (value) => CheckoutMessage.UpdatedCardExpiry({ value })
       }),
-      Field(h, {
+      CardField(h, {
         id: "card-security-code",
         label: "Security code",
+        placeholder: "CVC",
         value: Redacted.value(fields.cvc.value),
         field: fields.cvc,
         autoComplete: "cc-csc",
@@ -146,61 +158,82 @@ const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
         onInput: (value) => CheckoutMessage.UpdatedCardSecurityCode({ value: Redacted.make(value) })
       })
     ),
-    Field(h, {
+    CardField(h, {
       id: "card-holder",
       label: "Name on card",
+      placeholder: "Ada Lovelace",
       value: fields.holder.value,
       field: fields.holder,
       autoComplete: "cc-name",
       maxLength: 64,
       onInput: (value) => CheckoutMessage.UpdatedCardHolder({ value })
     }),
-    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
+    Button(h, {
+      label: payLabel(payment.amount),
+      type: "submit",
+      variant: "primary",
+      block: true,
+      size: "md"
+    })
   )
 }
 
 const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
-  const provider = (candidate: MobileMoneyProvider) =>
-    h.button.attrs({ type: "button", "aria-pressed": candidate === model.provider ? "true" : "false" })
-      .class("chip", candidate === model.provider && "chip-active")
-      .on("click", CheckoutMessage.UpdatedMobileProvider({ provider: candidate }))
-      .children(providerName(candidate))
+  const problem = Option.getOrUndefined(model.phoneProblem)
   return h.form.attr("novalidate", "").class("form").on("submit", CheckoutMessage.SubmittedMobilePayment()).children(
-    h.fieldset.class("providers").children(
-      h.legend.children("Mobile money provider"),
-      h.div.class("chips").children(mobileMoneyProviders.map(provider))
-    ),
-    h.div.class("field").children(
-      h.label.attr("for", "mobile-number").children("Mobile number"),
-      h.input.attrs({
-        id: "mobile-number",
-        name: "mobile-number",
-        type: "tel",
-        inputmode: "tel",
-        autocomplete: "tel",
-        "aria-invalid": Option.isSome(model.phoneProblem) ? "true" : undefined
-      }).value(model.phone).on("input", ({ value }) => CheckoutMessage.UpdatedMobileNumber({ value })),
-      Option.match(model.phoneProblem, {
-        onNone: () => null,
-        onSome: (problem) => h.p.class("field-errors").children(problem)
+    h.div.class("provider-picker").children(
+      h.span.class("ds-label").children("Mobile money provider"),
+      Segmented(h, {
+        label: "Mobile money provider",
+        value: model.provider,
+        segments: mobileMoneyProviders.map((provider: MobileMoneyProvider) => ({
+          value: provider,
+          label: providerName(provider),
+          icon: "mobile" as const
+        })),
+        onPick: (provider) => CheckoutMessage.UpdatedMobileProvider({ provider })
       })
     ),
-    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
+    TextField(h, {
+      name: "mobile-number",
+      label: "Mobile number",
+      value: model.phone,
+      type: "tel",
+      inputMode: "tel",
+      autoComplete: "tel",
+      placeholder: "+234 801 234 5678",
+      ...(problem === undefined ? undefined : { invalid: problem }),
+      onInput: (value) => CheckoutMessage.UpdatedMobileNumber({ value })
+    }),
+    Button(h, {
+      label: payLabel(payment.amount),
+      type: "submit",
+      variant: "primary",
+      block: true
+    })
   )
 }
 
 const PresetMethodForm = (h: H, payment: PaymentIntent) => {
   const method = Option.fromUndefinedOr(payment.paymentMethod)
   return h.form.class("form").on("submit", CheckoutMessage.SubmittedPayment()).children(
-    h.p.class("panel-body").children(
-      "This payment is ready to go through with ",
-      Option.match(method, {
-        onNone: () => "the method the merchant set",
-        onSome: (value) => methodName(value)
-      }),
-      "."
+    h.div.class("preset-note").children(
+      Icon(h, { name: "checkCircle", size: 16 }),
+      h.span.children(
+        "Ready to go through with ",
+        Option.match(method, {
+          onNone: () => "the method the merchant set",
+          onSome: (value) => methodName(value)
+        }),
+        "."
+      )
     ),
-    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
+    Button(h, {
+      label: payLabel(payment.amount),
+      type: "submit",
+      variant: "primary",
+      block: true
+    })
   )
 }
 
@@ -216,8 +249,9 @@ const PollLine = (h: H, model: CheckoutModel) =>
     )
 
 const CheckStatusButton = (h: H) =>
-  h.button.attr("type", "button").class("button").on("click", CheckoutMessage.ClickedCheckStatus()).children(
-    "Check payment status"
+  Button(h, { label: "Check payment status", variant: "secondary" }).on(
+    "click",
+    CheckoutMessage.ClickedCheckStatus()
   )
 
 const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
@@ -246,7 +280,7 @@ const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
             h.p.class("panel-body").children(
               "Finish the verification on your bank's page, then come back here. This page checks the result by itself."
             ),
-            h.a.attrs({ href: value.url, rel: "noopener noreferrer", class: "button primary" }).children(
+            h.a.attrs({ href: value.url, rel: "noopener noreferrer", class: "ds-btn ds-btn-primary ds-btn-block" }).children(
               "Continue to your bank"
             ),
             PollLine(h, model),
@@ -288,10 +322,11 @@ const SettledPanel = (h: H, payment: PaymentIntent) => {
     ? "The merchant will capture this payment. Nothing else is needed from you."
     : "The merchant has been paid."
   return h.section.class("panel panel-done").children(
+    h.div.class("panel-check").children(Icon(h, { name: "checkCircle", size: 20 })),
     h.h2.class("panel-title").children(title),
     h.p.attr("role", "status").class("panel-body").children(body),
     h.p.class("amount").children(...MoneyRun(h, payment.amount)),
-    Reference(h, "Reference", shortId(payment.id))
+    Reference(h, payment.id, "settled-reference")
   )
 }
 
@@ -319,7 +354,7 @@ const ClosedPanel = (h: H, payment: PaymentIntent) => {
     h.h2.class("panel-title").children(guidance.title),
     h.p.attr("role", "alert").class("panel-body").children(guidance.body),
     h.p.class("panel-advice").children(guidance.advice),
-    Reference(h, "Reference", shortId(payment.id))
+    Reference(h, payment.id, "closed-reference")
   )
 }
 
@@ -350,12 +385,12 @@ export const CheckoutPanel = (h: H, model: CheckoutModel) => {
         ? LoadingPanel(h)
         : h.section.class("panel").children(
           payment.paymentMethod === undefined
-            ? h.div.children(
+            ? h.div.class("stack").children(
               h.h2.class("panel-title").children("How do you want to pay?"),
               MethodTabs(h, model.method),
               model.method === "card" ? CardForm(h, model, payment) : MobileForm(h, model, payment)
             )
-            : h.div.children(
+            : h.div.class("stack").children(
               h.h2.class("panel-title").children("Confirm this payment"),
               PresetMethodForm(h, payment)
             )

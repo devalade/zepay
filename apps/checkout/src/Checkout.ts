@@ -1,6 +1,7 @@
 import { Command, Component, Subscription } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { CheckoutSessionId, PaymentMethod } from "@zepay/domain"
+import { Icon } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
 import { CheckoutGateway } from "./api/Gateway.ts"
 import { cardDigits, cardPayload, cardValidation, phoneProblem } from "./domain/Card.ts"
@@ -286,6 +287,7 @@ export const CheckoutNoDeps = CheckoutDef.make({
     return h.main.class("checkout").children(
       h.div.class("sheet").children(
         h.header.class("sheet-head").children(
+          h.span.class("brand-mark").children(Icon(h, { name: "routing", size: 16 })),
           h.p.class("brand").children("Zepay"),
           h.p.class("brand-note").children("Hosted checkout")
         ),

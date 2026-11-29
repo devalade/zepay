@@ -3,6 +3,7 @@ import { Effect, Layer } from "effect"
 import { checkoutComponent } from "./Checkout.ts"
 import type { CheckoutGateway } from "./api/Gateway.ts"
 import { liveGatewayLayer } from "./api/live.ts"
+import "@zepay/ui/tokens.css"
 import "./styles.css"
 
 const params = new URLSearchParams(window.location.search)

@@ -1,147 +1,164 @@
-:root {
-  --ground: #f4f5f7;
-  --surface: #ffffff;
-  --ink: #14161a;
-  --muted: #626a76;
-  --line: #e2e5ea;
-  --line-strong: #c9ced6;
-  --accent: #1f4fd8;
-  --accent-ink: #ffffff;
-  --danger: #a3271c;
-  --radius: 12px;
-  --font: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  color-scheme: light;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  padding: 0;
-}
+/* Hosted checkout. Tokens and controls come from @zepay/ui/tokens.css. */
 
 body {
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+  background: var(--canvas);
 }
 
 .checkout {
   min-height: 100dvh;
   display: grid;
   place-items: safe center;
-  padding: 32px 16px 48px;
+  padding: 32px 16px 40px;
 }
 
 .sheet {
-  width: min(920px, 100%);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  width: min(880px, 100%);
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "head"
     "order"
     "pay"
     "foot";
   overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(25 30 27 / 4%), 0 20px 48px rgb(25 30 27 / 6%);
 }
 
 .sheet-head {
   grid-area: head;
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 18px 24px;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.sheet-head .brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #f3f1e9;
+}
+
+.sheet-head .brand-mark .icon {
+  width: 15px;
+  height: 15px;
 }
 
 .brand {
-  margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .brand-note {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  color: var(--ink-faint);
 }
 
 .order {
-  padding: 24px;
-  border-bottom: 1px solid var(--line);
+  grid-area: order;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
 }
 
 .merchant {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  color: var(--ink-faint);
 }
 
 .amount {
   margin: 0;
-  font-size: 34px;
-  font-weight: 620;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+  color: var(--ink);
 }
 
-/* The naira's bars reach the edge of its advance, so the symbol crowds the first
-   digit. A margin keeps the gap independent of the side bearing a font leaves. */
-.money-prefix {
-  margin-right: 0.08em;
+.ds-amount-display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.ds-amount-display .ds-amount-code {
+  margin-right: 8px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
 }
 
 .description {
-  margin: 0;
-  font-size: 14px;
-  color: var(--muted);
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 .reference {
   display: flex;
-  gap: 8px;
-  margin-top: auto;
-  align-items: baseline;
-  font-size: 12px;
-  color: var(--muted);
+  align-items: center;
   justify-content: space-between;
-  border-top: 1px dashed var(--line);
+  gap: 10px;
+  margin-top: 6px;
   padding-top: 10px;
+  border-top: 1px dashed var(--line-strong);
 }
 
-.reference-value {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink);
+.reference-label {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
-.mono {
-  font-family: var(--mono);
+.order-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+.order-foot .icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--accent-mid);
 }
 
 .pay {
-  padding: 24px;
+  grid-area: pay;
   display: flex;
   flex-direction: column;
+  padding: 20px;
 }
 
 .panel {
@@ -151,26 +168,40 @@ body {
 }
 
 .panel-title {
-  margin: 0;
   font-size: 17px;
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 
 .panel-body {
-  margin: 0;
-  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
 }
 
 .panel-advice {
-  margin: 0;
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--ink);
 }
 
 .panel-note {
-  margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--danger);
+}
+
+.panel-trace {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.panel-check {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 
 .stack {
@@ -185,75 +216,39 @@ body {
 
 .panel-done .amount {
   font-size: 28px;
-  text-align: left;
+}
+
+.panel-done .ds-amount-display {
+  font-size: 28px;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-.tabs {
-  display: grid;
+.form .ds-btn {
   margin-top: 2px;
-  margin-bottom: 4px;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  overflow: hidden;
 }
 
-.tab {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 10px 12px;
-  font: inherit;
-  font-weight: 550;
-  color: var(--muted);
-  cursor: pointer;
+.form .ds-seg {
+  width: 100%;
+  flex-wrap: wrap;
 }
 
-.tab + .tab {
-  border-left: 1px solid var(--line-strong);
+.form .ds-seg button {
+  flex: 1 1 auto;
 }
 
-.tab-active {
-  background: var(--ink);
-  color: var(--accent-ink);
+.provider-picker .ds-seg {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.field label {
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.field input {
-  font: inherit;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.field input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-  border-color: var(--accent);
-}
-
-.field input[aria-invalid="true"] {
-  border-color: var(--danger);
+.provider-picker .ds-seg button {
+  width: 100%;
 }
 
 .row {
@@ -262,106 +257,49 @@ body {
   gap: 12px;
 }
 
-.field-errors {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  color: var(--danger);
+.preset-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-deep);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
-.providers {
-  border: 0;
-  margin: 0;
-  padding: 0;
+.preset-note .icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+}
+
+.poll {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.ds-skeleton-stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.providers legend {
-  font-size: 13px;
-  font-weight: 550;
-  padding: 0;
-  margin-bottom: 6px;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip {
-  appearance: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 550;
-  padding: 8px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.chip-active {
-  border-color: var(--ink);
-  color: var(--ink);
-  background: var(--ground);
-}
-
-.button {
-  appearance: none;
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.button.primary:hover {
-  background: #1a44bb;
-}
-
-.panel .button:not(.primary) {
-  align-self: start;
-}
-
-.button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.poll {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
 .sheet-foot {
   grid-area: foot;
-  padding: 14px 24px;
+  padding: 12px 20px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--ground);
+  background: var(--surface-soft);
+  font-size: 11px;
+  color: var(--ink-faint);
 }
 
 @media (min-width: 880px) {
   .sheet {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
     grid-template-areas:
       "head head"
       "order pay"
@@ -371,10 +309,44 @@ body {
   .order {
     border-bottom: 0;
     border-right: 1px solid var(--line);
-    min-height: 420px;
+  }
+}
+
+@media (max-width: 720px) {
+  .checkout {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .sheet {
+    min-height: 100dvh;
+    grid-template-rows: auto auto 1fr auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .pay {
-    min-height: 420px;
+    align-self: start;
   }
+
+  .order {
+    padding: 16px;
+  }
+
+  .pay {
+    padding: 16px;
+  }
+
+  .ds-amount-display {
+    font-size: 34px;
+  }
+
+  .row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.money-prefix {
+  margin-right: 0.14em;
 }
