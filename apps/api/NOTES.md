@@ -530,3 +530,48 @@ returns it, and there is no policy layer to make it reachable. A refund command
 still mints its `refundId` before the DO decides; the id is a name, not a side
 effect, and the DO reads its idempotency row before it uses the id, so the
 minted-but-unused id costs nothing.
+
+# U15b status, the shadowed cron and the 3DS capture
+
+`pnpm check` is green on `unit/U15b` at the commit that adds this section.
+
+## The capture 500
+
+A capture of a payment whose 3DS challenge completed by webhook answered
+`internal_error` because nothing settled the attempt. `authorize` records an
+attempt with the provider's answer already in hand, so an API-driven
+authorization reads `authorized` from the start. A 3DS authorization answers
+`requires_action`, so the attempt is recorded `pending`, and the webhook that
+later reports `authorized` planned `complete_action` and `authorize_payment`
+but no step that touched the attempt. The payment reached `requires_capture`
+holding the money while its only attempt still said `pending`. `capture`
+resolves the provider reference from an attempt whose result is `authorized` or
+`captured`, found none, and died, and a defect at the HTTP edge is the
+`internal_error` 500. The apply plan now settles the last attempt from
+`pending` to `authorized` before it authorizes (`src/webhooks/apply.ts`), so the
+hold and the attempt agree. The settlement re-records the attempt, which is why
+the log gains a second `attempt_recorded` after `action_completed`. The attempt
+is upserted by id, and `record_attempt` is the only command that writes one.
+
+## What is still refused, and where the fix belongs
+
+A merchant capture of that 3DS hold now reaches the connector and answers `502
+connector_invalid_request`. The simulator keeps its own world and refuses
+`capture` while a `pendingAction` is open, and nothing in the connector
+protocol lets Zepay tell it the cardholder finished. The signed webhook only
+reaches Zepay. So the simulator, not the capture path, is what refuses: a
+provider-side capture (`payment.captured`) settles the payment end to end and is
+pinned, and the merchant capture is blocked on a `packages/connectors` change
+(clear the pending action when the simulator is told the challenge completed)
+that is outside this unit's write scope.
+
+## The cron that never ran
+
+`wrangler.jsonc` carried `"triggers"` twice: `10 0 * * *` near the top and
+`*/5 * * * *` lower down, added by two parallel units. The parser keeps the last
+one, so the daily archive never fired and nothing reported it. There is one
+block now, holding both expressions. `test/wrangler-config.test.ts` reads the
+file as text and fails on a repeated key inside the same object, which a
+`JSON.parse` cannot do because it silently keeps the last one, then pins both
+cron expressions on that single block. Adding the duplicate back fails both
+tests. It was proved that way and restored.
