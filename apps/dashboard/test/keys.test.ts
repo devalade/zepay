@@ -11,7 +11,6 @@ it.effect("proves the connection and checks a key's shape", () =>
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
     s.loaded("health", { ok: true, version: "mock" })
     s.expect(Locator.text("reachable")).toExist()
-    s.expect(Locator.text("mock")).toExist()
     // The page is honest about the missing route instead of inventing keys.
     s.expect(Locator.text("Key management")).toExist()
 
@@ -19,5 +18,5 @@ it.effect("proves the connection and checks a key's shape", () =>
     s.expect(Locator.text("Not a Zepay key id")).toExist()
 
     s.childEmit(SecretField, "candidate", SecretFieldEvents.Updated({ value: "key_01J00000000000000000000000" }))
-    s.expect(Locator.text("Valid shape: key_ plus a 26-character Crockford ULID")).toExist()
+    s.expect(Locator.text("Looks like a Zepay key id")).toExist()
   }))

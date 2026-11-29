@@ -93,9 +93,7 @@ export const SignInNoDeps = Html.component({
             h.span.class("brand-name").children("Zepay")
           ),
           h.h1.children("Welcome back."),
-          h.p.class("signin-lead").children(
-            "Sign in with the secret key of the merchant you want to work on. The key stays in this browser tab only."
-          ),
+          h.p.class("signin-lead").children("Paste your secret key to sign in."),
           h.form
             .class("ds-form")
             .on("submit", SignInMessage.SubmittedKey())
@@ -106,7 +104,7 @@ export const SignInNoDeps = Html.component({
                   name: "key",
                   label: "Secret key",
                   value: typed,
-                  hint: "Keys start with sk_test_ or sk_live_.",
+                  hint: "Only kept in this tab.",
                   invalid: message ?? "",
                   placeholder: "sk_test_…",
                   autoComplete: "off"
@@ -132,7 +130,7 @@ export const SignInNoDeps = Html.component({
             h.span.children("No key yet?"),
             h.a.attr("href", "?mock=1").children("View demo data", Icon(h, { name: "arrowUpRight", size: 16 }))
           ),
-          h.p.class("footnote").children("Demo data is realistic but local: nothing on those pages reaches the API.")
+          h.p.class("footnote").children("Sample data. Nothing here is real.")
         )
       )
     )

@@ -21,11 +21,11 @@ interface Verdict {
 
 const verdict = (candidate: string): Verdict => {
   if (candidate.trim() === "") {
-    return { label: "Paste a key to check its format", tone: "neutral" }
+    return { label: "Paste a key to check it", tone: "neutral" }
   }
   const decoded = decodeKey(candidate.trim())
   return Option.isSome(decoded)
-    ? { label: "Valid shape: key_ plus a 26-character Crockford ULID", tone: "ok" }
+    ? { label: "Looks like a Zepay key id", tone: "ok" }
     : { label: "Not a Zepay key id", tone: "danger" }
 }
 
@@ -45,26 +45,23 @@ export const KeysPageNoDeps = Html.component({
     const result = verdict(model.candidate)
     return h.div.class("page").children(
       PageHead(h, {
-        title: "API keys",
-        subtitle: "What this session can prove about your keys."
+        title: "API keys"
       }),
       AsyncResult.matchWithError(h.queries.health, {
-        onInitial: () => LoadingBlock(h, "Checking the API connection…"),
+        onInitial: () => LoadingBlock(h, "Checking the connection…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: health }) =>
           h.div.class("stack").children(
             Section(h, {
               title: "Connection",
-              subtitle: "Proven with the cheapest authenticated read",
               children: Facts(h, [
-                ["API", Badge(h, health.ok ? "reachable" : "unreachable", health.ok ? "ok" : "danger")],
-                ["Version", health.version]
+                ["Service", Badge(h, health.ok ? "reachable" : "unreachable", health.ok ? "ok" : "danger")]
               ])
             }),
             Section(h, {
-              title: "Check a key's shape",
-              subtitle: "Format only. It does not test whether the key is live.",
+              title: "Check a key",
+              subtitle: "Format only, not whether it works.",
               children: h.div.class("key-check").children(
                 SecretField(h, {
                   key: "candidate",
@@ -86,9 +83,8 @@ export const KeysPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Key management",
-              subtitle: "Not exposed by the API yet",
               children: h.p.class("ds-inline-meta").children(
-                "You can prove the key works and check the shape of a key id. Listing keys, seeing prefixes or revoking a key is not available from this console yet."
+                "Listing, viewing or revoking keys is not available yet."
               )
             })
           )

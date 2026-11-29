@@ -108,7 +108,7 @@ export const OrderedMultiSelect = Html.component({
         ? undefined
         : h.span.class("ds-inline-meta").children(
             Icon(h, { name: "info", size: 16 }),
-            "Attempts try these accounts from top to bottom."
+            "Payments try these accounts in order."
           )
     )
   }

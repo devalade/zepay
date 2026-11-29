@@ -23,7 +23,7 @@ it.effect("lists endpoints, then creates one and shows its signing secret", () =
 
     // Unchecking refunds leaves two events, so the request carries them both.
     s.childEmit(Checkbox, "payment.refunded", CheckboxEvents.Toggled({ checked: true }))
-    s.type(HtmlLocator.label("URL"), "https://new.example/hooks")
+    s.type(HtmlLocator.label("Endpoint address"), "https://new.example/hooks")
       .click(HtmlLocator.role("button", { name: "Create endpoint" }))
       .expectExact(CreateWebhookEndpoint)
       .resolve(

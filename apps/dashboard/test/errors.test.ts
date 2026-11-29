@@ -17,7 +17,7 @@ it.effect("browses the taxonomy and filters by class", () =>
     s.expect(Locator.text(`${seed.taxonomy.errors.length} of ${seed.taxonomy.errors.length} errors`)).toExist()
     // Every row carries the console's own copy, not a generic message.
     s.expect(
-      Locator.text("The provider declined the payment. Read the decline code before retrying. Another provider may authorize the same payment.")
+      Locator.text("The payment was declined. Read the decline reason before you retry. Another provider account may approve the same payment.")
     ).toExist()
 
     s.childEmit(SelectField, "error-kind", SelectFieldEvents.Picked({ value: "connector" }))

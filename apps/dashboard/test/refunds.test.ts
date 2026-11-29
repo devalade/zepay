@@ -16,7 +16,7 @@ it.effect("lists refunds from the event feed and filters by state", () =>
     s.loaded("events", seed.eventPage)
     s.expect(Locator.text("2 refunds")).toExist()
     s.expect(Locator.text("NGN 6,125.00")).toExist()
-    s.expect(Locator.text("Customer returned one item")).toExist()
+    s.expect(Locator.text("Shopper returned one item")).toExist()
 
     s.childEmit(SelectField, "refund-state", SelectFieldEvents.Picked({ value: "pending" }))
     s.expect(Locator.text("1 refund")).toExist()

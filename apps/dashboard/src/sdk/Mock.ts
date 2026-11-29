@@ -306,7 +306,7 @@ const candidatesOf = (
     const candidate: RoutingCandidate = {
       connectorAccountId: account,
       score: index === 0 ? 0.81 : 0.7,
-      reason: index === 0 ? "next in line for failover on a retryable failure" : "eligible if earlier accounts keep failing"
+      reason: index === 0 ? "next account if this one fails" : "taken if the earlier accounts fail"
     }
     return [candidate]
   })
@@ -320,10 +320,10 @@ const decisionOf = (winner: ConnectorAccountId, index: number): RoutingDecision 
     ...(strategy === "rule" ? { ruleId: "rule_ngn_cards" } : undefined),
     reason:
       strategy === "rule"
-        ? "matched rule rule_ngn_cards on currency NGN and card"
+        ? "matched rule rule_ngn_cards for NGN cards"
         : strategy === "volume_split"
-          ? "weighted split, 60/30/10 across enabled accounts"
-          : "success-rate learning picked the provider with the best recent approvals for card · NGN · NG",
+          ? "weighted split across enabled accounts"
+          : "best recent approvals for card · NGN · NG",
     candidates: candidatesOf(winner, [accountIdOf(1), accountIdOf(2), accountIdOf(3)])
   }
 }
@@ -528,7 +528,7 @@ const seedRefunds = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Refu
       intentId: target.id,
       amount: money(target.amount.currency, target.amount.amount / 4n),
       state: "succeeded",
-      reason: "Customer returned one item",
+      reason: "Shopper returned one item",
       createdAt: momentAt(30),
       updatedAt: momentAt(31)
     },
@@ -927,8 +927,8 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             latencyMs: current.connector === "simulator" ? 12 : 240,
             message:
               current.status === "enabled"
-                ? "Authorization accepted by the connector."
-                : "The account is disabled, so the test did not reach the connector."
+                ? "The provider accepted the keys."
+                : "The account is off, so the test did not reach the provider."
           }
           return Effect.succeed(result)
         }

@@ -89,7 +89,6 @@ export const PaymentPageNoDeps = Html.component({
             ),
             PageHead(h, {
               title: payment.description ?? "Payment",
-              subtitle: `${payment.captureMode} capture · ${payment.paymentMethod?._tag.replaceAll("_", " ") ?? "no method"}`,
               actions: [
                 Amount(h, {
                   code: payment.amount.currency,
@@ -101,7 +100,6 @@ export const PaymentPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Payment record",
-              subtitle: "As the API returned it",
               children: h.div.children(
                 Facts(h, [
                   ["Payment", IdChip(h, { key: "payment-id", props: { value: payment.id, href: "" } })],
@@ -125,7 +123,7 @@ export const PaymentPageNoDeps = Html.component({
                   payment.attempts.length === 0
                     ? EmptyState(h, {
                         title: "Not routed yet",
-                        hint: "This payment has no attempt, so no routing reason was stored.",
+                        hint: "This payment has not been sent to a provider.",
                         icon: "routing"
                       })
                     : h.div.class("attempts").children(
@@ -139,7 +137,7 @@ export const PaymentPageNoDeps = Html.component({
                               )
                             ),
                             attempt.routingDecision === undefined
-                              ? h.p.class("ds-hint").children("No routing reason was stored for this attempt.")
+                              ? h.p.class("ds-hint").children("No routing reason was recorded for this attempt.")
                               : h.div.class("decision").children(
                                   h.p.class("decision-reason").children(
                                     Icon(h, { name: "routing", size: 16 }),
@@ -176,21 +174,19 @@ export const PaymentPageNoDeps = Html.component({
                               ? undefined
                               : h.p.class("failure-inline").attr("role", "alert").children(
                                   Icon(h, { name: "alertDiamond", size: 16 }),
-                                  `Provider error ${attempt.error._tag}`,
                                   attempt.error._tag === "ConnectorDeclined"
-                                    ? ` · decline ${attempt.error.declineCode} · ${attempt.error.rawMessage}`
-                                    : ""
+                                    ? `Declined · ${attempt.error.declineCode} · ${attempt.error.rawMessage}`
+                                    : "The provider did not answer"
                                 )
                           )
                         ))
                       )
               }),
               Section(h, {
-                title: "Attempts",
-                subtitle: "Failover only after a retryable provider failure",
+                title: "Outcome",
                 children: h.div.class("ds-metrics").children(
                   h.div.class("ds-metric").children(
-                    h.span.class("ds-metric-label").children("Recorded"),
+                    h.span.class("ds-metric-label").children("Attempts"),
                     h.span.class("ds-metric-value").children(String(payment.attempts.length))
                   ),
                   h.div.class("ds-metric").children(
@@ -217,8 +213,8 @@ export const PaymentPageNoDeps = Html.component({
                   children:
                     events.length === 0
                       ? EmptyState(h, {
-                          title: "No events in the loaded feed",
-                          hint: "The feed is cursor-paged: this payment's events may sit past the first page.",
+                          title: "No events yet",
+                          hint: "Events appear here as the payment moves.",
                           icon: "activity"
                         })
                       : h.table.class("ds-table ds-table-sm attempt-table").children(
@@ -242,7 +238,6 @@ export const PaymentPageNoDeps = Html.component({
                 })
               : Section(h, {
                   title: "Money movement",
-                  subtitle: "Derived from this payment's events",
                   flush: true,
                   children: (() => {
                     const movements = events.flatMap((event) => {

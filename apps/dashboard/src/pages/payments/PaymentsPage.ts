@@ -266,8 +266,7 @@ export const PaymentsPageNoDeps = Html.component({
 
     return h.div.class("page").children(
       PageHead(h, {
-        title: "Payments",
-        subtitle: "Newest first. Filters live in the URL, so a refresh keeps them."
+        title: "Payments"
       }),
       toolbar,
       AsyncResult.matchWithError(h.queries.payments, {
@@ -290,17 +289,14 @@ export const PaymentsPageNoDeps = Html.component({
               )
             })
           return Section(h, {
-            title: `${formatCount(rows.length)} on this page`,
-            subtitle: needle === "" ? "Server filters, cursor paging" : `Search “${needle}” narrows loaded rows`,
+            title: `${formatCount(rows.length)} ${rows.length === 1 ? "payment" : "payments"}`,
             flush: true,
-            actions: h.span.class("ds-inline-meta").attr("aria-busy", String(waiting)).children(
-              waiting ? "Updating…" : "Live"
-            ),
+            actions: waiting ? h.span.class("ds-inline-meta").attr("aria-busy", "true").children("Updating…") : undefined,
             children:
               rows.length === 0
                 ? EmptyState(h, {
                     title: "No payments match these filters",
-                    hint: "Widen the dates, clear the status, or reset the filters.",
+                    hint: "Try a wider date range, or reset the filters.",
                     icon: "payments",
                     action: hasFilters
                       ? h.a.class("ds-btn ds-btn-sm").attr("href", AppRoute.print(paymentsRoute)).children("Reset filters")
@@ -364,8 +360,7 @@ export const PaymentsPageNoDeps = Html.component({
                       )
                     ),
                     h.div.class("ds-table-foot").children(
-                      h.span.children(page.hasMore ? "More payments available." : "End of the list."),
-                      Button(h, {
+                      h.span.children(page.hasMore ? "More payments available." : "End of the list."),                      Button(h, {
                         label: "Next page",
                         size: "sm",
                         icon: "arrowRight",

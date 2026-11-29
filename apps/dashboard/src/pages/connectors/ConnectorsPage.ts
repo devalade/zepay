@@ -129,7 +129,9 @@ const credentialsOf = (model: {
 const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
 
-const connectorItems = connectorNames.map((name) => ({ value: name, label: name }))
+const connectorLabel = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
+
+const connectorItems = connectorNames.map((name) => ({ value: name, label: connectorLabel(name) }))
 
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
@@ -168,11 +170,11 @@ export const ConnectorsPageNoDeps = Html.component({
       ClickedAddAccount: () => {
         const connector = decodeConnector($.model.connector)
         if (Option.isNone(connector)) {
-          return $.evolve({ notice: "Pick a connector." })
+          return $.evolve({ notice: "Choose a provider." })
         }
         const credentials = credentialsOf($.model)
         if (Object.keys(credentials).length === 0) {
-          return $.evolve({ notice: "A connector account needs at least one credential." })
+          return $.evolve({ notice: "Add at least one credential." })
         }
         const account: ConnectorAccountCreateRequest = {
           connector: connector.value,
@@ -192,7 +194,7 @@ export const ConnectorsPageNoDeps = Html.component({
       ClickedTestAccount: ({ id }) => {
         const account = decodeAccountId(id)
         return Option.isNone(account)
-          ? $.evolve({ notice: "That account id is not a connector account id." })
+          ? $.evolve({ notice: "That account could not be read." })
           : $.run(TestConnectorAccount.make({ id: account.value }))
       },
       CompletedTestAccount: ({ id, ok, latencyMs }) =>
@@ -203,11 +205,11 @@ export const ConnectorsPageNoDeps = Html.component({
           })
         }),
       FailedTestAccount: ({ id, failure }) =>
-        $.evolve({ tests: (tests) => ({ ...tests, [id]: `failed · ${failure._tag}` }), failure }),
+        $.evolve({ tests: (tests) => ({ ...tests, [id]: "Test failed" }), failure }),
       ClickedSetAccountStatus: ({ id, status }) => {
         const account = decodeAccountId(id)
         return Option.isNone(account)
-          ? $.evolve({ notice: "That account id is not a connector account id." })
+          ? $.evolve({ notice: "That account could not be read." })
           : $.run(SetConnectorAccountStatus.make({ id: account.value, status }))
       },
       CompletedSetAccountStatus: () => $.evolve({ notice: "Provider account updated." }),
@@ -227,7 +229,7 @@ export const ConnectorsPageNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: "Providers",
-        subtitle: "One provider account per credential set. Test before enabling."
+        subtitle: "Test an account before you enable it."
       }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
@@ -239,13 +241,12 @@ export const ConnectorsPageNoDeps = Html.component({
           h.div.class("stack").children(
             Section(h, {
               title: `${formatCount(page.data.length)} accounts`,
-              subtitle: "Status, routing volume and last test",
               flush: true,
               children:
                 page.data.length === 0
                   ? EmptyState(h, {
-                      title: "No connector accounts",
-                      hint: "Add one below to route a payment.",
+                      title: "No provider accounts",
+                      hint: "Add one below to start routing payments.",
                       icon: "providers"
                     })
                   : h.table.class("ds-table").children(
@@ -255,7 +256,7 @@ export const ConnectorsPageNoDeps = Html.component({
                           h.th.children("Provider"),
                           h.th.children("Status"),
                           h.th.class("num").children("Payments"),
-                          h.th.class("num").children("Auth rate"),
+                          h.th.class("num").children("Approval rate"),
                           h.th.children("Last test"),
                           h.th.children("")
                         )
@@ -271,7 +272,7 @@ export const ConnectorsPageNoDeps = Html.component({
                                 )
                               )
                             ),
-                            h.td.children(h.span.class("ds-inline-meta").children(account.connector)),
+                            h.td.children(h.span.class("ds-inline-meta").children(connectorLabel(account.connector))),
                             h.td.children(Badge(h, account.status, connectorTone[account.status])),
                             h.td.class("num").children(formatCount(volumes.get(account.id) ?? 0)),
                             h.td.class("num").children(
@@ -289,7 +290,7 @@ export const ConnectorsPageNoDeps = Html.component({
                                   label: `Test ${account.label ?? account.id}`,
                                   size: "sm",
                                   variant: "ghost",
-                                  tooltip: "Test reachability"
+                                  tooltip: "Test this account"
                                 }).on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id })),
                                 Button(h, {
                                   label: account.status === "enabled" ? "Disable" : "Enable",
@@ -312,7 +313,6 @@ export const ConnectorsPageNoDeps = Html.component({
             h.div.attr("id", "add-provider").children(
               Section(h, {
                 title: "Add a provider account",
-                subtitle: "Credentials go to the API only",
                 children: h.div.class("ds-form").children(
                   h.div.class("ds-form-row").children(
                     SelectField(h, {

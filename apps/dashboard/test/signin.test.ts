@@ -76,6 +76,6 @@ it.effect("refuses a malformed key before any request and shows a wrong key's ty
       .expectExact(SubmitSecretKey.make({ key: Redacted.make(secret) }))
       .resolve(SubmitSecretKey, SignInMessage.FailedSignIn({ failure: rejected }))
     // The API's own error reaches the screen: no generic "something went wrong".
-    s.expect(Locator.text("The API key is missing or invalid")).toExist()
+    s.expect(Locator.text("The key is missing or not valid")).toExist()
     s.expect(Locator.text("unauthorized")).toExist()
   }))

@@ -4,7 +4,6 @@ import { Effect, Schema } from "effect"
 import { AuthSession } from "#auth/Session"
 import { Button, Icon, TextField } from "@zepay/ui"
 import type { IconName } from "@zepay/ui"
-import { KeyValue } from "@zepay/ui"
 import { navItems, AppRoute, designSystemRoute } from "./routes.ts"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
 import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
@@ -117,7 +116,7 @@ export const AppNoDeps = Html.component({
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Zepay`), HtmlHead.lang("en")],
   view: (h, model) => {
-    const modeLabel = h.props.demo ? "Test mode · demo" : h.props.mode === "live" ? "Live mode" : "Test mode"
+    const modeLabel = h.props.demo ? "Demo data" : h.props.mode === "live" ? "Live mode" : "Test mode"
     const initials = initialsOf(h.props.merchant)
 
     return h.div.class("app-shell").children(
@@ -139,8 +138,8 @@ export const AppNoDeps = Html.component({
         h.div.class("sidebar-spacer"),
         h.div.class("sidebar-card").children(
           Icon(h, { name: "routing", size: 18 }),
-          h.p.class("sidebar-card-title").children("Run a routing simulation"),
-          h.p.class("sidebar-card-hint").children("Replay a payment across your provider accounts."),
+          h.p.class("sidebar-card-title").children("Test your routing"),
+          h.p.class("sidebar-card-hint").children("See which provider account takes a payment."),
           h.a
             .class("sidebar-card-link")
             .attr("href", AppRoute.print(AppRoute.Routing()))
@@ -154,7 +153,7 @@ export const AppNoDeps = Html.component({
           "Design system"
         ),
         h.p.class("sidebar-foot").children(
-          h.props.demo ? "Demo data · this tab" : h.props.mode === "live" ? "Live keys · this tab" : "Test keys · this tab"
+          h.props.demo ? "Demo data" : h.props.mode === "live" ? "Live keys" : "Test keys"
         ),
         h.button
           .class("menu-button sidebar-close")
@@ -243,10 +242,11 @@ export const AppNoDeps = Html.component({
             NotFound: () =>
               h.section.class("page").children(
                 h.div.class("ds-page-head").children(
-                  h.h1.class("ds-page-title").children("Page not found"),
-                  h.span.class("ds-page-subtitle").children("That URL is not a console page.")
+                  h.h1.class("ds-page-title").children("Page not found")
                 ),
-                KeyValue(h, [["Try", AppRoute.print(AppRoute.Overview())]])
+                h.p.class("footnote").children(
+                  h.a.attr("href", AppRoute.print(AppRoute.Overview())).children("Back to overview")
+                )
               )
           })
         )

@@ -23,7 +23,7 @@ it.effect("shows the stored routing decision and switches to the event log", () 
       .loaded("connectors", seed.accountPage)
     s.expect(Locator.text("24,500.00")).toExist()
     // Why this connector: the stored decision, its rule and its ranked candidates.
-    s.expect(Locator.text("matched rule rule_ngn_cards on currency NGN and card")).toExist()
+    s.expect(Locator.text("matched rule rule_ngn_cards for NGN cards")).toExist()
     s.expect(Locator.text("Strategy rule · rule_ngn_cards")).toExist()
     s.expect(Locator.text("0.920")).toExist()
     s.expect(Locator.text("best recent success rate for this payment")).toExist()

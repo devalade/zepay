@@ -90,7 +90,6 @@ export const OverviewNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: `Good evening, ${h.props.merchant}`,
-        subtitle: "What your payment stack did in the last 30 days.",
         actions: h.span.class("page-mode").children(
           Badge(h, h.props.demo ? "Demo data" : h.props.mode === "live" ? "Live keys" : "Test keys", h.props.mode === "live" ? "ok" : "accent")
         )
@@ -228,7 +227,6 @@ export const OverviewNoDeps = Html.component({
               h.div.class("overview-main").children(
                 Section(h, {
                   title: "Recent payments",
-                  subtitle: "Newest first, with the account that answered",
                   flush: true,
                   actions: h.a.class("ds-btn ds-btn-sm ds-btn-ghost").attr("href", AppRoute.print(paymentsRoute)).children(
                     "View all",
@@ -238,7 +236,7 @@ export const OverviewNoDeps = Html.component({
                     recent.length === 0
                       ? EmptyState(h, {
                           title: "No payments yet",
-                          hint: "Create a payment with the API and it appears here.",
+                          hint: "Payments show up here as soon as you take one.",
                           icon: "payments"
                         })
                       : h.table.class("ds-table", "payments-table").children(
@@ -347,7 +345,6 @@ export const OverviewNoDeps = Html.component({
               h.aside.class("rail").children(
                 Section(h, {
                   title: "Provider health",
-                  subtitle: "Auth rate",
                   actions: h.a.class("ds-btn ds-btn-sm ds-btn-ghost").attr("href", AppRoute.print(AppRoute.Connectors())).children(
                     "View all"
                   ),
@@ -400,7 +397,6 @@ export const OverviewNoDeps = Html.component({
                 }),
                 Section(h, {
                   title: "Needs attention",
-                  subtitle: "Last 30 days",
                   children: h.div.class("attention-list").children(
                     declineCount === 0
                       ? h.div.class("attention-item").children(
@@ -455,7 +451,6 @@ export const OverviewNoDeps = Html.component({
                     h.div.class("help-copy").children(
                       h.span.class("help-icon").children(Icon(h, { name: "help", size: 16 })),
                       h.p.class("help-hint").children("Every error code has its own next step."),
-                      h.span.class("help-label").children("Need a hand?"),
                       h.a.class("help-link").attr("href", AppRoute.print(AppRoute.Errors())).children(
                         "Open the error guide",
                         Icon(h, { name: "arrowUpRight", size: 16 })

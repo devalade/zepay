@@ -44,8 +44,7 @@ export const RefundsPageNoDeps = Html.component({
   view: (h, model) =>
     h.div.class("page").children(
       PageHead(h, {
-        title: "Refunds",
-        subtitle: "Every refund comes from the payment event feed."
+        title: "Refunds"
       }),
       h.div.class("ds-toolbar").attr("aria-label", "Refund filters").children(
         SelectField(h, {
@@ -91,13 +90,12 @@ export const RefundsPageNoDeps = Html.component({
             ]),
             Section(h, {
               title: `${formatCount(rows.length)} ${rows.length === 1 ? "refund" : "refunds"}`,
-              subtitle: "Recorded on the feed that feeds the webhooks",
               flush: true,
               children:
                 rows.length === 0
                   ? EmptyState(h, {
                       title: "No refunds match",
-                      hint: "Clear the state filter, or create a refund with the API.",
+                      hint: "Clear the state filter to see every refund.",
                       icon: "refunds"
                     })
                   : h.table.class("ds-table").children(

@@ -43,7 +43,7 @@ const waitForServer = async (target = base) => {
 const pages = [
   { name: "signin", path: "/", ready: "Welcome back." },
   { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
-  { name: "payments", path: "/payments?mock=1", ready: "on this page" },
+  { name: "payments", path: "/payments?mock=1", ready: "Next page" },
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
   { name: "providers", path: "/connectors?mock=1", ready: "4 accounts" },

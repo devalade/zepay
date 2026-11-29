@@ -20,7 +20,7 @@ import {
   TextField
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { formatCount, formatMoney, formatRate, formatShare, shortRef } from "#domain/money"
+import { formatAmount, formatCount, formatMoney, formatRate, formatShare, shortRef } from "#domain/money"
 import { ConnectorsTag, RoutingTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
 import { ListConnectors } from "#queries/connectors"
@@ -37,13 +37,17 @@ const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 const decodeMethod = Schema.decodeUnknownOption(PaymentMethodKind)
 
 const conditionLabel = (condition: RoutingCondition): string => {
+  const amount = (minor: bigint): string =>
+    condition.currency === undefined
+      ? `amount ${formatCount(Number(minor))}`
+      : formatAmount(minor, condition.currency)
   const parts = [
     condition.currency,
     condition.method === undefined ? undefined : condition.method.replaceAll("_", " "),
     condition.country,
-    condition.captureMode === undefined ? undefined : `capture ${condition.captureMode}`,
-    condition.amount?.minMinor === undefined ? undefined : `≥ ${condition.amount.minMinor} minor`,
-    condition.amount?.maxMinor === undefined ? undefined : `≤ ${condition.amount.maxMinor} minor`
+    condition.captureMode === undefined ? undefined : `${condition.captureMode} capture`,
+    condition.amount?.minMinor === undefined ? undefined : `from ${amount(condition.amount.minMinor)}`,
+    condition.amount?.maxMinor === undefined ? undefined : `up to ${amount(condition.amount.maxMinor)}`
   ].filter((part): part is string => part !== undefined)
   return parts.length === 0 ? "any payment" : parts.join(" · ")
 }
@@ -368,7 +372,7 @@ export const RoutingPageNoDeps = Html.component({
         const config = $.queries.routing
         const rule = ruleOf($.model)
         if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "The routing configuration has not loaded yet." })
+          return $.evolve({ notice: "Routing is still loading." })
         }
         if (rule === undefined) {
           return $.evolve({ notice: "A rule needs an id and at least one provider account." })
@@ -392,7 +396,7 @@ export const RoutingPageNoDeps = Html.component({
       ClickedSaveSplit: () => {
         const config = $.queries.routing
         if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "The routing configuration has not loaded yet." })
+          return $.evolve({ notice: "Routing is still loading." })
         }
         const weights = Object.entries($.model.weights).flatMap(([id, text]) => {
           const account = decodeAccount(id)
@@ -408,7 +412,7 @@ export const RoutingPageNoDeps = Html.component({
         const next: RoutingConfig = { ...config.value, split: { weights: [firstWeight, ...restWeights] } }
         const decoded = decodeConfig(next)
         return Option.isNone(decoded)
-          ? $.evolve({ notice: "Those weights do not match the routing schema." })
+          ? $.evolve({ notice: "Those weights are not valid." })
           : $.run(SaveRoutingConfig.make({ config: decoded.value }))
       },
       UpdatedExplorationFloor: ({ value }) => $.evolve({ explorationFloor: value }),
@@ -416,7 +420,7 @@ export const RoutingPageNoDeps = Html.component({
       ClickedSaveBandit: () => {
         const config = $.queries.routing
         if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "The routing configuration has not loaded yet." })
+          return $.evolve({ notice: "Routing is still loading." })
         }
         const next: RoutingConfig = {
           ...config.value,
@@ -451,7 +455,7 @@ export const RoutingPageNoDeps = Html.component({
       ClickedRunSimulation: () => {
         const request = requestOf($.model.run)
         return request === undefined
-          ? $.evolve({ notice: "That amount is not a valid minor-unit amount for the chosen currency." })
+          ? $.evolve({ notice: "That amount is not valid for this currency." })
           : $.evolve({ runState: startRun($.model.runState), notice: null }).run(
               RunRoutingSimulation.make({ request: sliceRequest(request) })
             )
@@ -467,7 +471,7 @@ export const RoutingPageNoDeps = Html.component({
         $.evolve({ runState: (runState) => ({ ...runState, phase: "failed", failure }) }),
       CompletedSaveRouting: () =>
         $.evolve({
-          notice: "Saved. The simulator now runs against this configuration.",
+          notice: "Saved.",
           saveFailure: null
         }),
       FailedSaveRouting: ({ failure }) => $.evolve({ saveFailure: failure })
@@ -516,8 +520,7 @@ export const RoutingPageNoDeps = Html.component({
 
     return h.div.class("page").children(
       PageHead(h, {
-        title: "Routing",
-        subtitle: "Rules, split and success-rate learning."
+        title: "Routing"
       }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.saveFailure === null ? undefined : FailureBlock(h, model.saveFailure),
@@ -545,13 +548,12 @@ export const RoutingPageNoDeps = Html.component({
           return h.div.class("stack").children(
             Section(h, {
               title: `Rules (${config.rules.length})`,
-              subtitle: "Currency, method and provider accounts, in order",
               flush: true,
               children:
                 config.rules.length === 0
                   ? EmptyState(h, {
                       title: "No rules",
-                      hint: "Every payment falls through to the split.",
+                      hint: "Every payment goes to the split instead.",
                       icon: "routing"
                     })
                   : h.table.class("ds-table", "rules-table").children(
@@ -585,7 +587,7 @@ export const RoutingPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Rule builder",
-              subtitle: "The payment tries these accounts from top to bottom",
+              subtitle: "Tries these accounts in order",
               children: h.div.class("ds-form").children(
                 h.div.class("ds-form-row").children(
                   TextField(h, {
@@ -633,7 +635,7 @@ export const RoutingPageNoDeps = Html.component({
                   key: "rule-accounts",
                   props: {
                     label: "Accounts, in order",
-                    hint: "Failover walks this list after a retryable failure.",
+                    hint: "If one fails, the next account tries the payment.",
                     empty: "No provider accounts selected yet.",
                     placeholder: "Choose a provider account",
                     options: accounts.map((account) => ({
@@ -671,12 +673,12 @@ export const RoutingPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Weighted split",
-              subtitle: "Traffic no rule matches",
+              subtitle: "Applies when no rule matches",
               children:
                 config.split === undefined
                   ? EmptyState(h, {
                       title: "No split configured",
-                      hint: "Without a split, routing divides traffic evenly across enabled accounts.",
+                      hint: "Without a split, traffic is shared evenly across enabled accounts.",
                       icon: "routing"
                     })
                   : h.div.class("ds-form").children(
@@ -715,7 +717,7 @@ export const RoutingPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Success-rate learning",
-              subtitle: "Prefer the account that approves similar payments",
+              subtitle: "Prefers the account that approves similar payments",
               children: h.div.class("ds-form").children(
                 h.div.class("ds-form-row").children(
                   NumberField(h, {
@@ -753,7 +755,7 @@ export const RoutingPageNoDeps = Html.component({
                     RoutingPageMessage.ClickedSaveBandit()
                   ),
                   h.span.class("ds-inline-meta").children(
-                    `Saved: floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · up to ${config.maxAttempts} attempts`
+                    `Saved · floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · ${config.maxAttempts} attempts per payment`
                   )
                 )
               )
@@ -761,7 +763,6 @@ export const RoutingPageNoDeps = Html.component({
             h.div.attr("id", "simulator").children(
               Section(h, {
                 title: "Simulator",
-                subtitle: "Runs the sample in ten real /v1/routing/simulate slices",
                 children: h.div.class("ds-form").children(
                   h.div.class("ds-form-row").children(
                     MoneyField(h, {
@@ -841,7 +842,7 @@ export const RoutingPageNoDeps = Html.component({
                     Button(h, {
                       label:
                         model.runState.phase === "running"
-                          ? `Running slice ${model.runState.index + 1} of ${slices}`
+                          ? `Running ${model.runState.index + 1} of ${slices}`
                           : `Run ${model.run.sampleSize} payments`,
                       variant: "primary",
                       icon: "chart",
@@ -852,7 +853,7 @@ export const RoutingPageNoDeps = Html.component({
                   model.run.chaos
                     ? h.p.class("ds-inline-meta").children(
                         Icon(h, { name: "info", size: 16 }),
-                        "Chaos is a projection: the least-selected account's share moves to the survivors in proportion."
+                        "The least-used account drops out, and its share moves to the others."
                       )
                     : undefined,
                   model.runState.failure === null ? undefined : FailureBlock(h, model.runState.failure),
@@ -866,21 +867,20 @@ export const RoutingPageNoDeps = Html.component({
                       title: `After (${formatCount(model.runState.total)} payments)`,
                       subtitle:
                         shown.down === undefined
-                          ? "Selected per account in this run"
-                          : `${labelOf(shown.down)} is out: its share moved to the survivors`,
+                          ? undefined
+                          : `${labelOf(shown.down)} is out: its share moved to the others`,
                       children: barsOf(shown.entries, "Share after")
                     }),
                     Section(h, {
                       title: `Before (${formatCount(model.runState.previousTotal)} payments)`,
-                      subtitle: "The previous run under its configuration",
                       children: barsOf(shownPrevious.entries, "Share before")
                     })
                   ),
                   h.div.class("ds-metrics").children(
                     h.div.class("ds-metric").children(
-                      h.span.class("ds-metric-label").children("Projected authorization rate"),
+                      h.span.class("ds-metric-label").children("Projected approval rate"),
                       h.span.class("ds-metric-value").children(now === undefined ? "unknown" : formatRate(now)),
-                      h.span.class("ds-metric-hint").children("Simulated share × measured provider rate.")
+                      h.span.class("ds-metric-hint").children("Simulated share × measured approval rate.")
                     ),
                     h.div.class("ds-metric").children(
                       h.span.class("ds-metric-label").children("Before"),

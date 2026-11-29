@@ -12,111 +12,111 @@ export interface FailureCopy {
 // generic message.
 export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
   ConnectorDeclined: {
-    title: "The provider declined the payment",
-    action: "Read the decline code before retrying. Another provider may authorize the same payment."
+    title: "The payment was declined",
+    action: "Read the decline reason before you retry. Another provider account may approve the same payment."
   },
   ConnectorTimeout: {
     title: "The provider did not answer in time",
-    action: "Retry. Routing fails over to the next eligible provider account on a timeout."
+    action: "Try again. Routing moves the payment to the next provider account."
   },
   ConnectorUnavailable: {
     title: "The provider is unavailable",
-    action: "Retry later, or disable the provider account so routing stops selecting it."
+    action: "Try again later, or turn the account off so routing stops using it."
   },
   ConnectorRateLimited: {
-    title: "The provider is rate-limiting this account",
-    action: "Wait out the retry window, then retry. Add a second account to spread the load."
+    title: "The provider is limiting requests",
+    action: "Wait a few minutes, then try again. A second account shares the load."
   },
   ConnectorAuthFailed: {
-    title: "The provider rejected the stored credentials",
-    action: "Update the provider account's credentials on the Providers page, then test the account."
+    title: "The provider did not accept the account's keys",
+    action: "Update the account's keys on the Providers page, then test it."
   },
   ConnectorInvalidRequest: {
-    title: "The provider rejected the request",
-    action: "Fix the field named in the message, then retry the payment."
+    title: "The provider rejected this payment",
+    action: "Fix the field named in the message, then try the payment again."
   },
   ConnectorUnexpectedResponse: {
-    title: "The provider returned an unexpected response",
-    action: "Retry once. If it repeats, open the trace in the provider's own dashboard."
+    title: "The provider gave an unexpected answer",
+    action: "Try once more. If it happens again, check the provider's own dashboard."
   },
   InvalidTransition: {
-    title: "That state change is not allowed",
-    action: "Reload the payment. Its state moved on since this page loaded."
+    title: "This payment has already moved on",
+    action: "Reload the payment to see where it is now."
   },
   IdempotencyConflict: {
-    title: "This idempotency key was already used for another request",
+    title: "That idempotency key was already used",
     action: "Send the request again with a new idempotency key."
   },
   AmountExceedsCapturable: {
     title: "The capture is larger than the authorized amount",
-    action: "Capture the authorized amount or less. Read the remaining capturable from the payment."
+    action: "Capture the authorized amount or less."
   },
   PaymentNotFound: {
     title: "That payment does not exist",
     action: "Check the id, or pick a payment from the list."
   },
   NoEligibleConnector: {
-    title: "No provider account is eligible for this payment",
-    action: "Enable a provider account, or widen the routing rules for this currency, method and country."
+    title: "No provider account can take this payment",
+    action: "Turn on a provider account, or widen the routing rules for this currency, method and country."
   },
   AllConnectorsFailed: {
     title: "Every provider attempt failed",
-    action: "Open the attempt timeline, fix the provider accounts that failed, then retry."
+    action: "Open the attempt timeline and fix the accounts that failed."
   },
   VaultTokenInvalid: {
-    title: "The card token is invalid or expired",
-    action: "Collect the card again to mint a fresh token."
+    title: "The card token is not valid",
+    action: "Ask the shopper to enter the card again."
   },
   MerchantNotFound: {
-    title: "This key's merchant does not exist",
-    action: "Sign in with a merchant secret key, or create the merchant first."
+    title: "This merchant does not exist",
+    action: "Sign in with a merchant secret key."
   },
   Unauthorized: {
-    title: "The API key is missing or invalid",
+    title: "The key is missing or not valid",
     action: "Paste a valid merchant secret key on the sign-in screen, then reload."
   },
   Forbidden: {
-    title: "This key cannot perform that action",
-    action: "Use a merchant secret key. A publishable key only mints tokens."
+    title: "This key cannot do that",
+    action: "Use a merchant secret key."
   },
   ValidationFailed: {
-    title: "The request did not validate",
-    action: "Fix the named issues, then submit again."
+    title: "Some details are not valid",
+    action: "Fix the fields named in the message, then try again."
   },
   RateLimited: {
-    title: "This merchant is rate-limited",
-    action: "Wait a moment, then retry. The retry window is in the response headers."
+    title: "Too many requests for this merchant",
+    action: "Wait a moment, then try again."
   },
   InternalError: {
-    title: "The API failed on its own side",
-    action: "Retry. Quote the trace id if it repeats."
+    title: "Something on our side failed",
+    action: "Try again. If it keeps failing, quote the trace id."
   }
 }
 
 export const requestFailureCopy: Record<RequestFailureReason, FailureCopy> = {
   transport: {
-    title: "The request never reached the API",
-    action: "Check the network, then retry."
+    title: "We could not reach Zepay",
+    action: "Check the connection, then try again."
   },
   encode: {
-    title: "The request body could not be encoded",
-    action: "Report this. The typed client produced a value outside its own schema."
+    title: "The request could not be sent",
+    action: "Reload the page, then try again."
   },
   invalid_url: {
-    title: "The API base URL is invalid",
-    action: "Set VITE_ZEPAY_BASE_URL to an absolute URL."
+    title: "The console cannot reach Zepay",
+    action: "Tell the platform operator."
   },
   status: {
-    title: "The API answered with an unexpected status",
-    action: "Retry. If it repeats, check that the console and the API are on the same version."
+    title: "Zepay gave an unexpected answer",
+    action: "Try again. If it repeats, tell the platform operator."
   },
   decode: {
-    title: "The response body was empty or unreadable",
-    action: "Retry. If it repeats, the SDK and the API disagree on the response."
+    title: "Zepay's answer could not be read",
+    action: "Try again. If it repeats, tell the platform operator."
   },
   schema: {
-    title: "The response did not match the API schema",
-    action: "Reload the page. If it repeats, the SDK and the API are on different versions."
+    title: "Zepay's answer could not be read",
+    action: "Try again. If it repeats, tell the platform operator."
   }
 }
 

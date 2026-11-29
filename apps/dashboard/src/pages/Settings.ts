@@ -14,22 +14,19 @@ export const SettingsView = <M>(
 ) =>
   h.div.class("page").children(
     PageHead(h, {
-      title: "Settings",
-      subtitle: "The session this tab holds."
+      title: "Settings"
     }),
     Section(h, {
       title: "Session",
-      subtitle: "The secret key stays in this tab only",
+      subtitle: "Only kept in this tab",
       children: h.div.class("settings-session").children(
         Facts(h, [
           ["Merchant", options.merchant],
-          ["Mode", Badge(h, options.mode === "live" ? "Live keys" : "Test keys", options.mode === "live" ? "ok" : "accent")],
-          ["Data source", options.dataSource],
-          ["Storage", "sessionStorage · this browser tab"]
+          ["Mode", Badge(h, options.mode === "live" ? "Live keys" : "Test keys", options.mode === "live" ? "ok" : "accent")]
         ]),
         options.demo
           ? h.p.class("ds-inline-meta").children(
-              "Demo data. Remove ?mock=1 to sign in with a merchant secret key."
+              "Sample data. Sign out to use your own key."
             )
           : undefined
       )

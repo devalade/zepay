@@ -75,7 +75,7 @@ export const Badge = <M>(h: Html.H<M>, label: string, tone: Tone = "neutral") =>
 
 export interface SectionOptions<C, A> {
   readonly title: string
-  readonly subtitle?: string
+  readonly subtitle?: string | undefined
   readonly actions?: A
   readonly children: C
   readonly flush?: boolean
@@ -100,7 +100,7 @@ export const Section = <M, C extends View.Input<M>, A extends View.Input<M>>(
 
 export interface PageHeadOptions<A> {
   readonly title: string
-  readonly subtitle?: string
+  readonly subtitle?: string | undefined
   readonly actions?: A
 }
 

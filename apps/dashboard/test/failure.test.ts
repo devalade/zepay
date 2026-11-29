@@ -68,6 +68,7 @@ it.effect("every request failure reason renders its own copy", () =>
       s.expect(HtmlLocator.role("alert")).toHaveAttributes({ "data-failure": `request_${reason}` })
       s.expect(Locator.text(requestFailureCopy[reason].title)).toExist()
       s.expect(Locator.text(requestFailureCopy[reason].action)).toExist()
-      s.expect(Locator.text("The transport gave up.")).toExist()
+      // The raw message is not merchant copy: it never reaches the screen.
+      s.expect(Locator.text("The transport gave up.")).toBeAbsent()
     }
   }))

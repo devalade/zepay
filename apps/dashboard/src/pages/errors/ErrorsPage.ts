@@ -40,8 +40,7 @@ export const ErrorsPageNoDeps = Html.component({
   view: (h, model) =>
     h.div.class("page").children(
       PageHead(h, {
-        title: "Errors",
-        subtitle: "The closed error taxonomy and its console copy."
+        title: "Errors"
       }),
       h.div.class("ds-toolbar").attr("aria-label", "Error filters").children(
         SelectField(h, {
@@ -58,7 +57,7 @@ export const ErrorsPageNoDeps = Html.component({
             hideLabel: true,
             items: [
               { value: "all", label: "Every class" },
-              { value: "connector", label: "Connector" },
+              { value: "connector", label: "Provider" },
               { value: "payment", label: "Payment" }
             ]
           },
@@ -69,7 +68,7 @@ export const ErrorsPageNoDeps = Html.component({
           name: "error-search",
           label: "Search",
           value: model.query,
-          placeholder: "Tag or code",
+          placeholder: "Code or name",
           icon: "search",
           size: "sm",
           hideLabel: true,
@@ -78,7 +77,7 @@ export const ErrorsPageNoDeps = Html.component({
         })
       ),
       AsyncResult.matchWithError(h.queries.taxonomy, {
-        onInitial: () => LoadingBlock(h, "Loading the taxonomy…"),
+        onInitial: () => LoadingBlock(h, "Loading errors…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: taxonomy }) => {
@@ -91,13 +90,12 @@ export const ErrorsPageNoDeps = Html.component({
           })
           return Section(h, {
             title: `${formatCount(rows.length)} of ${formatCount(taxonomy.errors.length)} errors`,
-            subtitle: "Tag, code, HTTP status and retryability",
             flush: true,
             children:
               rows.length === 0
                 ? EmptyState(h, {
                     title: "No error matches",
-                    hint: "Clear the search or pick every class.",
+                    hint: "Clear the search, or pick every class.",
                     icon: "searchOff"
                   })
                 : h.table.class("ds-table ds-table-sm").children(
@@ -107,7 +105,7 @@ export const ErrorsPageNoDeps = Html.component({
                         h.th.children("Code"),
                         h.th.class("num").children("HTTP"),
                         h.th.children("Retryable"),
-                        h.th.children("The console says")
+                        h.th.children("What we tell you")
                       )
                     ),
                     h.tbody.children(
@@ -126,12 +124,12 @@ export const ErrorsPageNoDeps = Html.component({
                                 "data-tip",
                                 isApiErrorTag(entry.tag)
                                   ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
-                                  : "Not a tag the console models."
+                                  : "No wording yet."
                               )
                               .children(
                                 isApiErrorTag(entry.tag)
                                   ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
-                                  : "Not a tag the console models."
+                                  : "No wording yet."
                               )
                           )
                         )

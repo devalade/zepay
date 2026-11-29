@@ -34,7 +34,7 @@ it.effect("runs the simulator in slices and moves the split", () =>
     s.click(HtmlLocator.role("button", { name: "Run 1000 payments" }))
       .expectExact(RunRoutingSimulation)
       .resolve(RunRoutingSimulation, RoutingPageMessage.CompletedRoutingSlice({ result: slice() }))
-    s.expect(Locator.text("Running slice 2 of 10")).toExist()
+    s.expect(Locator.text("Running 2 of 10")).toExist()
 
     for (let completed = 1; completed < 10; completed += 1) {
       s.resolve(RunRoutingSimulation, RoutingPageMessage.CompletedRoutingSlice({ result: slice() }))
@@ -55,5 +55,5 @@ it.effect("saves a rule through the API schema", () =>
     s.click(HtmlLocator.role("button", { name: "Add rule" }))
       .expectExact(SaveRoutingConfig)
       .resolve(SaveRoutingConfig, RoutingPageMessage.CompletedSaveRouting({ config: seed.routing }))
-    s.expect(Locator.text("Saved. The simulator now runs against this configuration.")).toExist()
+    s.expect(Locator.text("Saved.", { exact: true })).toExist()
   }))

@@ -37,7 +37,7 @@ export const RefundPageNoDeps = Html.component({
           h.div.class("stack").children(
             PageHead(h, {
               title: "Refund",
-              subtitle: refund.reason ?? "No reason recorded",
+              subtitle: refund.reason ?? undefined,
               actions: [
                 Amount(h, {
                   code: refund.amount.currency,
@@ -49,7 +49,6 @@ export const RefundPageNoDeps = Html.component({
             }),
             Section(h, {
               title: "Refund record",
-              subtitle: "As the API returned it",
               children: Facts(h, [
                 ["Refund", IdChip(h, { key: "refund-id", props: { value: refund.id, href: "" } })],
                 [

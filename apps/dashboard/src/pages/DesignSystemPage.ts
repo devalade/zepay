@@ -122,7 +122,7 @@ export const DesignSystemPageNoDeps = Html.component({
     h.div.class("page").children(
       PageHead(h, {
         title: "Design system",
-        subtitle: "Every control, every state, one review surface.",
+        subtitle: "Every control, every state.",
         actions: h.a.class("ds-btn ds-btn-sm").attr("href", "/").children(
           Icon(h, { name: "overview", size: 16 }),
           "Back to overview"
@@ -216,7 +216,7 @@ export const DesignSystemPageNoDeps = Html.component({
             label: "Amount",
             currency: "NGN",
             value: model.money,
-            hint: "Minor units are applied on save.",
+            hint: "",
             onInput: (value) => DesignSystemMessage.UpdatedDemoMoney({ value })
           }),
           SecretField(h, {
@@ -460,7 +460,7 @@ export const DesignSystemPageNoDeps = Html.component({
               Skeleton(h, { width: "70%" }),
               Skeleton(h, { width: "45%" })
             ),
-            Notice(h, { children: "Saved. The simulator now runs against this configuration." }),
+            Notice(h, { children: "Saved." }),
             Toast(h, "Copied id", { inline: true })
           )
         })

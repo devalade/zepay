@@ -59,5 +59,5 @@ it.effect("renders the typed failure when the overview cannot load", () =>
           docUrl: "https://zepay.dev/docs/errors#unauthorized"
         })
       )
-    s.expect(Locator.text("The API key is missing or invalid")).toExist()
+    s.expect(Locator.text("The key is missing or not valid")).toExist()
   }))

@@ -16,7 +16,7 @@ it.effect("lists a page of payments and keeps its filters in the URL", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: AppRoute.Payments() })
     s.loaded("payments", seed.paymentPage).loaded("connectors", seed.accountPage)
-    s.expect(Locator.text("8 on this page")).toExist()
+    s.expect(Locator.text("8 payments")).toExist()
     s.expect(Locator.text("USD 420.00")).toExist()
     s.expect(Locator.text("Next page")).toExist()
 
@@ -57,5 +57,5 @@ it.effect("renders the typed failure for a refused list read", () =>
           docUrl: "https://zepay.dev/docs/errors#rate_limited"
         })
       )
-    s.expect(Locator.text("This merchant is rate-limited")).toExist()
+    s.expect(Locator.text("Too many requests for this merchant")).toExist()
   }))

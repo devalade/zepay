@@ -16,12 +16,10 @@ export const FailureBlock = <M>(h: Html.H<M>, failure: ZepayFailure) => {
       h.span.class("ds-failure-icon").children(Icon(h, { name: "alertDiamond", size: 16 })),
       h.div.class("ds-failure-copy").children(
         h.p.class("ds-failure-title").children(described.title),
-        h.p.class("ds-failure-detail").children(described.detail),
-        h.p.class("ds-failure-action").children(described.action),
+        h.p.class("ds-failure-detail").children(described.action),
         h.p.class("ds-failure-meta").children(
           h.code.children(described.code),
-          described.traceId === undefined ? undefined : h.span.children(` · trace ${described.traceId}`),
-          h.span.children(described.retryable ? " · retryable" : " · not retryable")
+          described.traceId === undefined ? undefined : h.span.children(` · trace ${described.traceId}`)
         )
       )
     )
@@ -35,17 +33,13 @@ export const LoadingBlock = <M>(h: Html.H<M>, label: string) =>
 
 // A defect is not a typed failure: the SDK's error union models the API and
 // the transport, so anything else escapes the model and gets its own state.
-export const DefectBlock = <M>(h: Html.H<M>, defect: unknown) =>
+export const DefectBlock = <M>(h: Html.H<M>, _defect: unknown) =>
   h.div.class("ds-failure").attr("role", "alert").attr("data-failure", "defect").children(
     h.span.class("ds-failure-icon").children(Icon(h, { name: "alertDiamond", size: 16 })),
     h.div.class("ds-failure-copy").children(
-      h.p.class("ds-failure-title").children("The console hit a defect"),
-      h.p.class("ds-failure-detail").children(
-        typeof defect === "object" && defect !== null && "message" in defect && typeof defect.message === "string"
-          ? defect.message
-          : "A non-typed defect escaped the SDK's error model."
-      ),
-      h.p.class("ds-failure-action").children("Reload the console and report this with the page you were on.")
+      h.p.class("ds-failure-title").children("Something on our side failed"),
+      h.p.class("ds-failure-detail").children("Try again."),
+      h.p.class("ds-failure-action").children("If it keeps failing, tell the platform operator.")
     )
   )
 

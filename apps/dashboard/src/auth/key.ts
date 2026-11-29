@@ -19,11 +19,11 @@ export const normalizeKey = (value: string): string => value.trim()
 export const keyProblem = (value: string): string | undefined => {
   const key = normalizeKey(value)
   if (key === "") {
-    return "Paste the secret key of the merchant you want to inspect."
+    return "Paste your secret key."
   }
   const prefix = secretKeyPrefixes.find((candidate) => key.startsWith(candidate))
   if (prefix === undefined) {
-    return "A Zepay secret key starts with sk_ followed by test_ or live_."
+    return "A secret key starts with sk_test_ or sk_live_."
   }
   if (!keyBody.test(key.slice(prefix.length))) {
     return "That does not look like a Zepay secret key."

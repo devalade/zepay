@@ -145,7 +145,7 @@ export const WebhooksPageNoDeps = Html.component({
         const selected = webhookEventNames.filter((name) => $.model.events[name] === true)
         const [first, ...rest] = selected
         if ($.model.url.trim() === "") {
-          return $.evolve({ notice: "An endpoint needs a URL." })
+          return $.evolve({ notice: "Add an endpoint address." })
         }
         if (first === undefined) {
           return $.evolve({ notice: "Pick at least one event to send." })
@@ -181,8 +181,7 @@ export const WebhooksPageNoDeps = Html.component({
   view: (h, model) =>
     h.div.class("page").children(
       PageHead(h, {
-        title: "Webhooks",
-        subtitle: "Endpoints, subscribed events, and a replay by delivery id."
+        title: "Webhooks"
       }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
@@ -194,7 +193,7 @@ export const WebhooksPageNoDeps = Html.component({
           h.div.class("stack").children(
             Section(h, {
               title: `${formatCount(page.data.length)} endpoints`,
-              subtitle: "A disabled endpoint records deliveries but stops sending",
+              subtitle: "Disabled endpoints stop receiving events",
               flush: true,
               children:
                 page.data.length === 0
@@ -206,7 +205,7 @@ export const WebhooksPageNoDeps = Html.component({
                   : h.table.class("ds-table").children(
                       h.thead.children(
                         h.tr.children(
-                          h.th.children("URL"),
+                          h.th.children("Endpoint"),
                           h.th.children("Events"),
                           h.th.children("Status"),
                           h.th.children("Created")
@@ -237,7 +236,7 @@ export const WebhooksPageNoDeps = Html.component({
               ? undefined
               : Section(h, {
                   title: "Signing secret",
-                  subtitle: "Returned once, at creation",
+                  subtitle: "Shown only now",
                   children: h.div.class("secret-row").children(
                     h.code.class("secret-value").children(model.secret),
                     Button(h, {
@@ -246,18 +245,17 @@ export const WebhooksPageNoDeps = Html.component({
                       icon: "copy"
                     }).on("click", WebhooksPageMessage.ClickedCopySecret({ value: model.secret })),
                     h.span.class("ds-inline-meta").children(
-                      "Store it in your own secret manager."
+                      "Store it safely. It will not be shown again."
                     )
                   )
                 }),
             Section(h, {
               title: "Add an endpoint",
-              subtitle: "Signed POST per subscribed event",
               children: h.div.class("ds-form").children(
                 h.div.class("ds-form-row").children(
                   TextField(h, {
                     name: "endpoint-url",
-                    label: "URL",
+                    label: "Endpoint address",
                     value: model.url,
                     placeholder: "https://merchant.example/webhooks/zepay",
                     type: "url",
@@ -298,7 +296,6 @@ export const WebhooksPageNoDeps = Html.component({
             h.div.attr("id", "replay").children(
               Section(h, {
                 title: "Replay a delivery",
-                subtitle: "Paste the id from your logs",
                 children: h.div.class("ds-form").children(
                   h.div.class("ds-form-row").children(
                     TextField(h, {
@@ -331,7 +328,6 @@ export const WebhooksPageNoDeps = Html.component({
               onSuccess: ({ value: page }) =>
                 Section(h, {
                   title: "Event feed",
-                  subtitle: "Newest first, fans out to subscribed endpoints",
                   flush: true,
                   children:
                     page.data.length === 0
