@@ -33,6 +33,7 @@ import type {
   CursorQuery,
   ErrorTaxonomyResponse,
   HealthResponse,
+  MerchantProfile,
   PaymentCancelRequest,
   PaymentCaptureRequest,
   PaymentCreateRequest,
@@ -108,6 +109,9 @@ export interface OperatorClient {
 export interface ZepayClient {
   readonly system: {
     readonly health: () => Effect.Effect<HealthResponse, ZepayFailure>
+  }
+  readonly merchant: {
+    readonly get: () => Effect.Effect<MerchantProfile, ZepayFailure>
   }
   readonly payments: {
     readonly create: (
@@ -249,6 +253,9 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
   return {
     system: {
       health: () => call(client.system.health())
+    },
+    merchant: {
+      get: () => call(client.merchant.get())
     },
     payments: {
       create: (payment, idempotencyKey) =>

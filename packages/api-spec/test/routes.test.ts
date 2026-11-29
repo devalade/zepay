@@ -9,6 +9,7 @@ const specRoutes = [
   "POST /admin/v1/merchants/:id/keys",
   "GET /admin/v1/merchants/:id/keys",
   "POST /admin/v1/keys/:id/revoke",
+  "GET /v1/merchant",
   "POST /v1/payments",
   "GET /v1/payments",
   "GET /v1/payments/:id",
@@ -60,6 +61,7 @@ it("declares the expected groups", () => {
       "checkoutSessions",
       "connectorAccounts",
       "errors",
+      "merchant",
       "payments",
       "pspWebhooks",
       "refunds",
@@ -70,6 +72,7 @@ it("declares the expected groups", () => {
     ].sort()
   )
   expect(byGroup.get("payments")).toHaveLength(6)
+  expect(byGroup.get("merchant")).toHaveLength(1)
   expect(byGroup.get("admin")).toHaveLength(6)
   expect(byGroup.get("checkoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)

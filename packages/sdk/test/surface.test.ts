@@ -29,6 +29,7 @@ type SameNames<Left extends string, Right extends string> = [Exclude<Left, Right
 // being assignable to the domain tags.
 const parity = {
   system: true,
+  merchant: true,
   payments: true,
   refunds: true,
   tokens: true,

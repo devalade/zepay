@@ -106,6 +106,20 @@ describe("requests", () => {
     expect(JSON.parse(request?.body ?? "")).toEqual({ name: "Acme", country: "NG" })
   })
 
+  it("reads the signed-in merchant with the secret key", async () => {
+    const merchantBody = { id: merchantId, name: "Acme", country: "NG", mode: "live" }
+    const { client, requests } = testClient(reply(200, merchantBody))
+    const zepay = await Effect.runPromise(client)
+
+    const profile = await Effect.runPromise(zepay.merchant.get())
+
+    expect(profile).toEqual(merchantBody)
+    const request = single(requests)
+    expect(request?.method).toBe("GET")
+    expect(request?.url).toBe("https://api.test/v1/merchant")
+    expect(request?.headers.authorization).toBe("Bearer sk_test_123")
+  })
+
   it("creates a payment with the injected idempotency key", async () => {
     const { client, requests } = testClient(reply(201, paymentBody), { idempotencyKey: "generated-key" })
     const zepay = await Effect.runPromise(client)

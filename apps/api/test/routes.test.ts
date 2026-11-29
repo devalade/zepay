@@ -4,6 +4,7 @@ import { DateTime, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   ConnectorAccount,
+  MerchantProfile,
   PspWebhookAcknowledgement,
   RoutingSimulation,
   WebhookDelivery,
@@ -18,12 +19,16 @@ import {
   authHeaders,
   cardPayment,
   expectErrorBody,
+  expectErrorCode,
   get,
+  merchantId,
+  otherMerchantId,
   post,
   postWithKey,
   put,
   resetData,
-  seed
+  seed,
+  seedMerchant
 } from "./fixtures.ts"
 
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S, value: unknown): S["Type"] =>
@@ -43,6 +48,20 @@ describe("routes", () => {
   beforeEach(async () => {
     await resetData()
     await seed()
+  })
+
+  it("reports the merchant behind the key and the key's mode", async () => {
+    const profile = decode(MerchantProfile, await (await get("/v1/merchant")).json())
+    expect(profile).toEqual({ id: merchantId, name: "Merchant 5FAV", country: "NG", mode: "test" })
+
+    const liveKey = "sk_live_0123456789abcdef0123456789abcdef0123456789abcdef"
+    await seedMerchant(otherMerchantId, liveKey, "live")
+    const live = decode(MerchantProfile, await (await get("/v1/merchant", liveKey)).json())
+    expect(live).toEqual({ id: otherMerchantId, name: "Merchant 5FBW", country: "NG", mode: "live" })
+  })
+
+  it("refuses the merchant read without a secret key", async () => {
+    await expectErrorCode(await SELF.fetch("https://api.zepay.test/v1/merchant"), 401, "unauthorized")
   })
 
   it("confirms a payment the caller created without confirming", async () => {

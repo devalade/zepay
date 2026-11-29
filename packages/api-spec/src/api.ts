@@ -9,6 +9,7 @@ import { RoutingGroup } from "./routing.ts"
 import { WebhooksGroup } from "./webhooks.ts"
 import { ErrorsGroup } from "./taxonomy.ts"
 import { AnalyticsGroup } from "./analytics.ts"
+import { MerchantGroup } from "./merchant.ts"
 import { PspWebhooksGroup } from "./psp-webhooks.ts"
 import { CheckoutSessionsGroup } from "./checkout-sessions.ts"
 
@@ -18,6 +19,7 @@ export const ZepayApi = HttpApi.make("Zepay")
   .add(
     SystemGroup,
     AdminGroup,
+    MerchantGroup,
     PaymentsGroup,
     RefundsGroup,
     TokensGroup,

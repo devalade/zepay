@@ -17,7 +17,7 @@ export const hexOf = (buffer: ArrayBuffer): string =>
 export const hashOf = async (plaintext: string): Promise<string> =>
   hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(plaintext)))
 
-export const seedMerchant = async (id: string, key: string): Promise<void> => {
+export const seedMerchant = async (id: string, key: string, mode: "test" | "live" = "test"): Promise<void> => {
   await env.DB.prepare(
     `INSERT OR IGNORE INTO merchants (id, name, email, country, status, created_at, updated_at)
      VALUES (?, ?, NULL, 'NG', 'active', ?, ?)`
@@ -25,10 +25,10 @@ export const seedMerchant = async (id: string, key: string): Promise<void> => {
     .bind(id, `Merchant ${id.slice(-4)}`, createdAt, createdAt)
     .run()
   await env.DB.prepare(
-    `INSERT OR IGNORE INTO api_keys (id, merchant_id, kind, key_hash, prefix, status, created_at)
-     VALUES (?, ?, 'secret', ?, ?, 'active', ?)`
+    `INSERT OR IGNORE INTO api_keys (id, merchant_id, kind, mode, key_hash, prefix, status, created_at)
+     VALUES (?, ?, 'secret', ?, ?, ?, 'active', ?)`
   )
-    .bind(`key_${id.slice(4)}`, id, await hashOf(key), key.slice(0, 12), createdAt)
+    .bind(`key_${id.slice(4)}`, id, mode, await hashOf(key), key.slice(0, 12), createdAt)
     .run()
 }
 

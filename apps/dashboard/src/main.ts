@@ -1,6 +1,7 @@
 import { BrowserHost, BrowserRouter } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { Router } from "@effect/ui"
+import { makeZepayClient } from "@zepay/sdk"
 import "@fontsource-variable/inter"
 import "@fontsource/instrument-serif/400.css"
 import { App } from "./App.ts"
@@ -11,6 +12,10 @@ import { readStoredKey } from "./auth/key.ts"
 import { baseUrlOf, demoRequested, demoSource, liveSource } from "./sdk/source.ts"
 import type { DataSource } from "./sdk/source.ts"
 import "./styles.css"
+
+const launch = (screen: Layer.Layer<never>): void => {
+  Layer.launch(screen).pipe(Effect.runFork)
+}
 
 const root = document.getElementById("app")
 
@@ -42,12 +47,23 @@ if (root !== null) {
     )
 
   const key = readStoredKey(window.sessionStorage)
-  const screen =
-    wantsDemo
-      ? consoleFor(demoSource())
-      : key === undefined
-        ? BrowserHost.mount(SignIn, {}, root).pipe(Layer.provide(session))
-        : consoleFor(liveSource(baseUrl, key))
+  const signInScreen = (): Layer.Layer<never> => BrowserHost.mount(SignIn, {}, root).pipe(Layer.provide(session))
 
-  Layer.launch(screen).pipe(Effect.runFork)
+  if (wantsDemo) {
+    launch(consoleFor(demoSource()))
+  } else if (key === undefined) {
+    launch(signInScreen())
+  } else {
+    // The console asks the API who the key belongs to before it paints, so the
+    // greeting, the avatar initials and the Test/Live badge are the merchant's
+    // own name and the key's real mode. A failed read falls back to sign-in
+    // instead of greeting a merchant the console cannot name.
+    const source = await Effect.runPromise(
+      Effect.gen(function* () {
+        const client = yield* makeZepayClient({ baseUrl, apiKey: key })
+        return liveSource(baseUrl, key, yield* client.merchant.get())
+      }).pipe(Effect.orElseSucceed(() => undefined))
+    )
+    launch(source === undefined ? signInScreen() : consoleFor(source))
+  }
 }

@@ -1,5 +1,5 @@
+import type { MerchantProfile } from "@zepay/api-spec"
 import type { Layer } from "effect"
-import { secretKeyPrefixes } from "#auth/key"
 import { layerHttp } from "./Zepay.ts"
 import type { Zepay } from "./Zepay.ts"
 import { layerMock } from "./Mock.ts"
@@ -30,11 +30,12 @@ export const demoSource = (): DataSource => ({
   layer: layerMock
 })
 
-const liveMerchant = (baseUrl: string): string => `Merchant · ${hostOf(baseUrl)}`
-
-export const liveSource = (baseUrl: string, apiKey: string): DataSource => ({
+// A live session takes its name and mode from the API's answer for the key, so
+// the greeting, the avatar initials and the Test/Live badge never come from the
+// host or the key's own prefix.
+export const liveSource = (baseUrl: string, apiKey: string, profile: MerchantProfile): DataSource => ({
   label: `Live · ${hostOf(baseUrl)}`,
-  merchant: liveMerchant(baseUrl),
-  mode: secretKeyPrefixes[1] !== undefined && apiKey.startsWith(secretKeyPrefixes[1]) ? "live" : "test",
+  merchant: profile.name,
+  mode: profile.mode,
   layer: layerHttp({ baseUrl, apiKey })
 })

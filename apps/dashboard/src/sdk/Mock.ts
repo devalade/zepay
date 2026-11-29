@@ -38,6 +38,7 @@ import type {
   ConnectorName,
   ErrorTaxonomyResponse,
   HealthResponse,
+  MerchantProfile,
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
@@ -839,6 +840,15 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
     return Zepay.of({
       system: {
         health: () => Effect.succeed<HealthResponse>({ ok: true, version: "mock" })
+      },
+      merchant: {
+        get: () =>
+          Effect.succeed<MerchantProfile>({
+            id: merchantId,
+            name: "Ogunlesi & Sons Trading Company",
+            country: "NG",
+            mode: "test"
+          })
       },
       payments: {
         create: () => Effect.fail(unsupported("payments.create")),
