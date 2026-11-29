@@ -163,8 +163,8 @@ export const DesignSystemPageNoDeps = Html.component({
             ),
             h.div.class("ds-demo-row").children(
               Tooltip(h, {
-                label: "Full identifier on hover or focus",
-                children: h.span.class("ds-inline-meta").children("Hover a tooltip")
+                label: "Shown on hover and keyboard focus",
+                children: h.span.class("ds-badge ds-badge-neutral").children("Hover me")
               }),
               Amount(h, { code: "NGN", value: "1,250.00" }),
               h.span.class("ds-inline-meta").children("Relative time"),

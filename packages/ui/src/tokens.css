@@ -2137,6 +2137,13 @@ button {
   .ds-check {
     min-height: 40px;
   }
+
+  .ds-control .ds-input,
+  .ds-money-input .ds-input {
+    height: calc(100% + 4px);
+    margin-block: -2px;
+  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

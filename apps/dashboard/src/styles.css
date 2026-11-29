@@ -1284,9 +1284,14 @@ body {
     display: none;
   }
 
-  .nav-link {
+  .nav-link,
+  .menu-button {
     position: relative;
     height: 38px;
+  }
+
+  .menu-button {
+    height: 40px;
   }
 
   .nav-link::before {
