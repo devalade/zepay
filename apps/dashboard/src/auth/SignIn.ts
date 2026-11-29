@@ -219,7 +219,7 @@ export const SignInNoDeps = Html.component({
               ? "Sign in with an email link. No password to remember."
               : "Paste your secret key to sign in."
           ),
-          h.props.linkInvalid === true
+          h.props.linkInvalid === true && model.mode === "email" && !model.sent
             ? h.p.class("signin-note").attr("role", "alert").children(
                 Icon(h, { name: "alertDiamond", size: 16 }),
                 "That link is no longer valid. Ask for a new one."
