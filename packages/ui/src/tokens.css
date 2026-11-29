@@ -1626,8 +1626,8 @@ button {
 
 .ds-table tbody tr:has(.ds-cell-stack) td {
   height: 56px;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .ds-table tbody tr:last-child td {
@@ -1688,7 +1688,7 @@ button {
 .ds-cell-stack {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   min-width: 0;
 }
 

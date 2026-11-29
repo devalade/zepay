@@ -101,6 +101,36 @@ const measureControls = (exempt) =>
     }]
   })
 
+const measureTableRows = () =>
+  Array.from(document.querySelectorAll(".ds-table tbody tr")).map((row) => {
+    const stack = row.querySelector(".ds-cell-stack")
+    const cell = stack === null ? null : stack.closest("td")
+    const rowBox = row.getBoundingClientRect()
+    const measured = {
+      stacked: stack !== null,
+      compact: row.closest(".ds-table-sm") !== null,
+      height: rowBox.height,
+      fits: true
+    }
+    if (stack === null || cell === null) {
+      return measured
+    }
+    const stackBox = stack.getBoundingClientRect()
+    const cellBox = cell.getBoundingClientRect()
+    const chip = stack.querySelector(".ds-id")
+    const chipBox = chip === null ? null : chip.getBoundingClientRect()
+    return {
+      ...measured,
+      fits:
+        stackBox.top >= cellBox.top - 0.5 &&
+        stackBox.bottom <= cellBox.bottom + 0.5 &&
+        (chipBox === null ||
+          (chipBox.top >= stackBox.top - 0.5 &&
+            chipBox.bottom <= stackBox.bottom + 0.5 &&
+            chipBox.height >= 23.5))
+    }
+  })
+
 await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 
@@ -166,6 +196,23 @@ try {
         problems.push(
           `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 40}px)`
         )
+      }
+
+      const rows = await page.evaluate(measureTableRows)
+      const twoLine = rows.filter((row) => row.stacked)
+      measurements.push(`${entry.name} ${viewport.suffix}: ${rows.length} table rows, ${twoLine.length} two-line`)
+      if (viewport.width > 400) {
+        for (const row of rows) {
+          const expected = row.stacked ? 56 : row.compact ? 36 : 44
+          if (Math.abs(row.height - expected) > 1) {
+            problems.push(
+              `${entry.name} at ${viewport.suffix}: ${row.stacked ? "two-line" : "single-line"} row is ${Math.round(row.height)}px (expected ${expected}px)`
+            )
+          }
+          if (!row.fits) {
+            problems.push(`${entry.name} at ${viewport.suffix}: stacked cell content is clipped or the IdChip overflows its row`)
+          }
+        }
       }
 
       await shoot(page, `${entry.name}-${viewport.suffix}`)
