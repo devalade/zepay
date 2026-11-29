@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { ConnectorError } from "./connector.ts"
+import { EmailError } from "./email.ts"
 import { PaymentError } from "./payment.ts"
 import { SellingError } from "./selling.ts"
 import { SubscriptionError } from "./subscription.ts"
@@ -8,7 +9,8 @@ export const DomainError = Schema.Union([
   ConnectorError,
   PaymentError,
   SellingError,
-  SubscriptionError
+  SubscriptionError,
+  EmailError
 ])
 
 export type DomainError = typeof DomainError.Type

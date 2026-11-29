@@ -1,6 +1,7 @@
 export * from "./connector.ts"
 export * from "./derive.ts"
 export * from "./docs.ts"
+export * from "./email.ts"
 export * from "./payment.ts"
 export * from "./samples.ts"
 export * from "./selling.ts"

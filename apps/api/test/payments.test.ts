@@ -378,7 +378,7 @@ describe("payments", () => {
 
     const taxonomy = await get("/v1/errors")
     expect(taxonomy.status).toBe(200)
-    expect(decode(Taxonomy, await taxonomy.json()).errors).toHaveLength(26)
+    expect(decode(Taxonomy, await taxonomy.json()).errors).toHaveLength(27)
 
     const analytics = await get("/v1/analytics/overview")
     expect(analytics.status).toBe(200)

@@ -13,6 +13,8 @@ import {
 import type { ConnectorError } from "./connector.ts"
 import { httpStatus, isRetryable, toPublicCode } from "./derive.ts"
 import type { HttpStatus, PublicCode } from "./derive.ts"
+import { EmailUnavailable } from "./email.ts"
+import type { EmailError } from "./email.ts"
 import {
   AllConnectorsFailed,
   AmountExceedsCapturable,
@@ -98,7 +100,11 @@ export const subscriptionErrorSamples = {
   SubscriptionLinkInvalid: new SubscriptionLinkInvalid({})
 } satisfies Record<SubscriptionError["_tag"], SubscriptionError>
 
-export type ErrorKind = "connector" | "payment" | "selling" | "subscription"
+export const emailErrorSamples = {
+  EmailUnavailable: new EmailUnavailable({})
+} satisfies Record<EmailError["_tag"], EmailError>
+
+export type ErrorKind = "connector" | "payment" | "selling" | "subscription" | "email"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -120,5 +126,6 @@ export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(connectorErrorSamples).map((error) => entry("connector", error)),
   ...Object.values(paymentErrorSamples).map((error) => entry("payment", error)),
   ...Object.values(sellingErrorSamples).map((error) => entry("selling", error)),
-  ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error))
+  ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error)),
+  ...Object.values(emailErrorSamples).map((error) => entry("email", error))
 ]

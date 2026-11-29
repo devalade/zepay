@@ -30,6 +30,7 @@ export const apiErrorTags = [
   "SubscriptionNotFound",
   "InvalidSubscriptionTransition",
   "SubscriptionLinkInvalid",
+  "EmailUnavailable",
   "InternalError"
 ] as const
 

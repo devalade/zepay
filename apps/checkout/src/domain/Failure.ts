@@ -289,6 +289,12 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     body: "The payment did not go through and your bank was not charged by this attempt.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
+  },
+  EmailUnavailable: {
+    title: "We couldn't send the email",
+    body: "The payment page could not send an email right now.",
+    advice: "Try again in a minute.",
+    next: "check_status"
   }
 }
 

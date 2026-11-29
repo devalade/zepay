@@ -28,6 +28,7 @@ export type PublicCode =
   | "subscription_not_found"
   | "invalid_subscription_transition"
   | "subscription_link_invalid"
+  | "email_unavailable"
 
 export type HttpStatus =
   | 400
@@ -57,6 +58,7 @@ export const isRetryable = (error: DomainError): boolean => {
     case "ConnectorUnexpectedResponse":
     case "RateLimited":
     case "RatesUnavailable":
+    case "EmailUnavailable":
       return true
     case "ConnectorAuthFailed":
     case "ConnectorInvalidRequest":
@@ -137,6 +139,8 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "invalid_subscription_transition"
     case "SubscriptionLinkInvalid":
       return "subscription_link_invalid"
+    case "EmailUnavailable":
+      return "email_unavailable"
     default:
       return assertNever(error)
   }
@@ -196,6 +200,8 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 409
     case "SubscriptionLinkInvalid":
       return 401
+    case "EmailUnavailable":
+      return 503
     default:
       return assertNever(error)
   }

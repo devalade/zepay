@@ -95,6 +95,10 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "The subscriber link is not valid",
     action: "Send the subscriber a fresh renewal link from the subscription."
   },
+  EmailUnavailable: {
+    title: "We couldn't send the email",
+    action: "Try again in a minute."
+  },
   RateLimited: {
     title: "Too many requests for this merchant",
     action: "Wait a moment, then try again."

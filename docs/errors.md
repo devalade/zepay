@@ -58,6 +58,14 @@ Subscription state, lookup and subscriber-link failures.
 | `InvalidSubscriptionTransition` | `invalid_subscription_transition` | 409 | no |
 | `SubscriptionLinkInvalid` | `subscription_link_invalid` | 401 | no |
 
+## Email errors
+
+Sign-in link and renewal mail failures.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `EmailUnavailable` | `email_unavailable` | 503 | yes |
+
 ## Decline codes
 
 `ConnectorDeclined` is retryable only for `processing_error`; every other decline is final for that connector.

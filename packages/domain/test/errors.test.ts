@@ -56,7 +56,8 @@ const expected = {
     status: 409,
     retryable: false
   },
-  SubscriptionLinkInvalid: { code: "subscription_link_invalid", status: 401, retryable: false }
+  SubscriptionLinkInvalid: { code: "subscription_link_invalid", status: 401, retryable: false },
+  EmailUnavailable: { code: "email_unavailable", status: 503, retryable: true }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>

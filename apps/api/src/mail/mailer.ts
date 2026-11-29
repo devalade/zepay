@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect"
+import { EmailUnavailable } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { insertOutboxMail } from "../db/mail.ts"
 import { nowIso } from "../time.ts"
@@ -14,12 +15,12 @@ export const Mail = Schema.Struct({
 
 export type Mail = typeof Mail.Type
 
-export class MailerFailure extends Error {
-  override readonly name = "MailerFailure"
-}
+export class MailerFailure extends Schema.TaggedError<MailerFailure>()("MailerFailure", {
+  reason: Schema.String
+}) {}
 
 export class Mailer extends Context.Service<Mailer, {
-  readonly send: (mail: Mail) => Effect.Effect<void>
+  readonly send: (mail: Mail) => Effect.Effect<void, MailerFailure>
 }>()("zepay/api/Mailer") {}
 
 /**
@@ -46,8 +47,8 @@ const cloudflareMailer = (email: SendEmail): Mailer["Service"] => ({
           text: mail.text,
           html: mail.html
         }),
-      catch: (cause) => new MailerFailure(cause instanceof Error ? cause.message : String(cause))
-    }).pipe(Effect.orDie)
+      catch: (cause) => new MailerFailure({ reason: cause instanceof Error ? cause.message : String(cause) })
+    })
 })
 
 const mailerFor = (env: Env): Mailer["Service"] =>
@@ -57,3 +58,20 @@ export const MailerLive = Layer.effect(
   Mailer,
   Effect.map(Bindings, (env) => mailerFor(env))
 )
+
+/**
+ * The one place a send refusal becomes a published error. The provider's own
+ * wording goes to the server log only, so it never reaches a shopper or a
+ * seller.
+ */
+export const deliverMail = (
+  mailer: Mailer["Service"],
+  mail: Mail
+): Effect.Effect<void, EmailUnavailable> =>
+  mailer.send(mail).pipe(
+    Effect.catchTag("MailerFailure", (failure) =>
+      Effect.logError(`mail to ${mail.to} failed: ${failure.reason}`).pipe(
+        Effect.andThen(Effect.fail(new EmailUnavailable()))
+      )
+    )
+  )

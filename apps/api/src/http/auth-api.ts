@@ -16,7 +16,7 @@ import {
   sessionLifetimeMs
 } from "../auth/sessions.ts"
 import { hashApiKey } from "../auth/keys.ts"
-import { Mailer } from "../mail/mailer.ts"
+import { Mailer, deliverMail } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
@@ -89,7 +89,7 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
             expiresAt: expiresAtOf(at, linkLifetimeMs)
           })
           const link = absoluteUrl(originOf(request), `/auth/callback?token=${token}`)
-          yield* mailer.send({ to: email, ...signInMail(link) })
+          yield* deliverMail(mailer, { to: email, ...signInMail(link) })
           return { sent: true } satisfies EmailLinkSent
         })
       )

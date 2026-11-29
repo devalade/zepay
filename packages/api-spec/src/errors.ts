@@ -10,6 +10,7 @@ import {
   paymentErrorSamples,
   sellingErrorSamples,
   subscriptionErrorSamples,
+  emailErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
@@ -99,6 +100,8 @@ const messageFor = (error: DomainError): string => {
       return `A subscription cannot move from ${error.from} to ${error.to}.`
     case "SubscriptionLinkInvalid":
       return "This subscription link is invalid or has expired."
+    case "EmailUnavailable":
+      return "The email could not be sent."
     default:
       return assertNever(error)
   }
@@ -196,6 +199,10 @@ export const SubscriptionLinkInvalidError = wireErrorCase(
   "SubscriptionLinkInvalid",
   subscriptionErrorSamples.SubscriptionLinkInvalid
 )
+export const EmailUnavailableError = wireErrorCase(
+  "EmailUnavailable",
+  emailErrorSamples.EmailUnavailable
+)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -223,7 +230,8 @@ export const apiErrorCases = {
   RatesUnavailable: RatesUnavailableError,
   SubscriptionNotFound: SubscriptionNotFoundError,
   InvalidSubscriptionTransition: InvalidSubscriptionTransitionError,
-  SubscriptionLinkInvalid: SubscriptionLinkInvalidError
+  SubscriptionLinkInvalid: SubscriptionLinkInvalidError,
+  EmailUnavailable: EmailUnavailableError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)

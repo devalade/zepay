@@ -88,7 +88,7 @@ it("requires a non-empty idempotency key header", () => {
 it("serves the domain taxonomy through the errors endpoint schema", () => {
   const response = Schema.decodeUnknownSync(ErrorTaxonomyResponse)(taxonomyResponse)
 
-  expect(response.errors).toHaveLength(26)
+  expect(response.errors).toHaveLength(27)
   expect(response.errors.map((entry) => entry.code)).toContain("payment_declined")
   expect(response.errors.map((entry) => entry.code)).toContain("currency_not_offered")
   expect(response.errors.map((entry) => entry.kind)).toContain("connector")

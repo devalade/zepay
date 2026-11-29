@@ -1,5 +1,5 @@
 import { Clock, DateTime, Effect } from "effect"
-import type { DomainError } from "@zepay/domain"
+import type { DomainError, RenewalReminderKind, SubscriptionRecord } from "@zepay/domain"
 import {
   dueCancelingRows,
   dueCardRenewalRows,
@@ -48,6 +48,26 @@ const startRenewal = (env: Env, row: SubscriptionRow): Effect.Effect<boolean> =>
 const recordOf = (env: Env, row: SubscriptionRow) => readSubscription(env, decodeSubscriptionId(row.id))
 
 /**
+ * A refused send leaves the reminder unmarked, so the next sweep tries again
+ * instead of dropping the link for that period.
+ */
+const sendReminder = (
+  env: Env,
+  record: SubscriptionRecord,
+  kind: RenewalReminderKind,
+  at: string
+): Effect.Effect<boolean, DomainError> =>
+  sendRenewalReminder(env, record, kind, at).pipe(
+    Effect.as(true),
+    Effect.catchTag("EmailUnavailable", () =>
+      Effect.as(
+        Effect.logWarning(`reminder for ${record.subscription.id} was not sent, retrying next sweep`),
+        false
+      )
+    )
+  )
+
+/**
  * The five-minute sweep: start one renewal workflow per due card subscription,
  * send the two renewal links a non-card shopper gets, and end whatever has
  * waited out its grace period.
@@ -70,12 +90,15 @@ export const runSubscriptionMaintenance = (
     let remindersSent = 0
     for (const row of yield* dueReminderRows(env.DB, at, atOf(now + 3 * 24 * 60 * 60 * 1000), "before_due", limit)) {
       const record = yield* recordOf(env, row)
-      yield* sendRenewalReminder(env, record, "before_due", at)
-      remindersSent += 1
+      if (yield* sendReminder(env, record, "before_due", at)) {
+        remindersSent += 1
+      }
     }
     for (const row of yield* dueReminderRows(env.DB, at, at, "due", limit)) {
       const record = yield* recordOf(env, row)
-      yield* sendRenewalReminder(env, record, "due", at)
+      if (!(yield* sendReminder(env, record, "due", at))) {
+        continue
+      }
       if (record.subscription.state === "active") {
         yield* missSubscription(env, record.subscription.id, {
           attempt: 0,

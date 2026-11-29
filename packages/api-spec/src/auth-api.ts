@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
+import { EmailUnavailableError, InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
 import { IdempotentHeaders } from "./wire.ts"
 
 // Surrounding spaces are tolerated so a pasted address is not refused before
@@ -37,7 +37,7 @@ export const AuthGroup = HttpApiGroup.make("auth").add(
     headers: IdempotentHeaders,
     payload: EmailLinkRequest.pipe(HttpApiSchema.asJson()),
     success: EmailLinkSent,
-    error: [ValidationFailedError, RateLimitedError, ...requestErrors]
+    error: [ValidationFailedError, RateLimitedError, EmailUnavailableError, ...requestErrors]
   }),
   HttpApiEndpoint.post("signOut", "/v1/auth/sign-out", {
     headers: IdempotentHeaders,
