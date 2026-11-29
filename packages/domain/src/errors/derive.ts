@@ -25,6 +25,9 @@ export type PublicCode =
   | "price_not_found"
   | "currency_not_offered"
   | "rates_unavailable"
+  | "subscription_not_found"
+  | "invalid_subscription_transition"
+  | "subscription_link_invalid"
 
 export type HttpStatus =
   | 400
@@ -71,6 +74,9 @@ export const isRetryable = (error: DomainError): boolean => {
     case "ProductNotFound":
     case "PriceNotFound":
     case "CurrencyNotOffered":
+    case "SubscriptionNotFound":
+    case "InvalidSubscriptionTransition":
+    case "SubscriptionLinkInvalid":
       return false
     default:
       return assertNever(error)
@@ -125,6 +131,12 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "currency_not_offered"
     case "RatesUnavailable":
       return "rates_unavailable"
+    case "SubscriptionNotFound":
+      return "subscription_not_found"
+    case "InvalidSubscriptionTransition":
+      return "invalid_subscription_transition"
+    case "SubscriptionLinkInvalid":
+      return "subscription_link_invalid"
     default:
       return assertNever(error)
   }
@@ -178,6 +190,12 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 422
     case "RatesUnavailable":
       return 503
+    case "SubscriptionNotFound":
+      return 404
+    case "InvalidSubscriptionTransition":
+      return 409
+    case "SubscriptionLinkInvalid":
+      return 401
     default:
       return assertNever(error)
   }

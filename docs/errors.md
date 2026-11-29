@@ -48,6 +48,16 @@ Product, price and currency failures on the seller and payment page surfaces.
 | `CurrencyNotOffered` | `currency_not_offered` | 422 | no |
 | `RatesUnavailable` | `rates_unavailable` | 503 | yes |
 
+## Subscription errors
+
+Subscription state, lookup and subscriber-link failures.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `SubscriptionNotFound` | `subscription_not_found` | 404 | no |
+| `InvalidSubscriptionTransition` | `invalid_subscription_transition` | 409 | no |
+| `SubscriptionLinkInvalid` | `subscription_link_invalid` | 401 | no |
+
 ## Decline codes
 
 `ConnectorDeclined` is retryable only for `processing_error`; every other decline is final for that connector.

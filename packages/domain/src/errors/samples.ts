@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ConnectorAccountId, PaymentId, PriceId, ProductId } from "../ids.ts"
+import { ConnectorAccountId, PaymentId, PriceId, ProductId, SubscriptionId } from "../ids.ts"
 import { makeMoney } from "../money.ts"
 import {
   ConnectorAuthFailed,
@@ -30,6 +30,12 @@ import {
 import type { PaymentError } from "./payment.ts"
 import { CurrencyNotOffered, PriceNotFound, ProductNotFound, RatesUnavailable } from "./selling.ts"
 import type { SellingError } from "./selling.ts"
+import {
+  InvalidSubscriptionTransition,
+  SubscriptionLinkInvalid,
+  SubscriptionNotFound
+} from "./subscription.ts"
+import type { SubscriptionError } from "./subscription.ts"
 import type { DomainError, DomainErrorTag } from "./union.ts"
 
 export const connectorErrorSamples = {
@@ -55,6 +61,7 @@ const sampleConnectorAccountId = Schema.decodeSync(ConnectorAccountId)(
 )
 const sampleProductId = Schema.decodeSync(ProductId)("prod_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 const samplePriceId = Schema.decodeSync(PriceId)("price_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+const sampleSubscriptionId = Schema.decodeSync(SubscriptionId)("sub_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 
 export const paymentErrorSamples = {
   InvalidTransition: new InvalidTransition({ from: "processing", to: "succeeded" }),
@@ -85,7 +92,13 @@ export const sellingErrorSamples = {
   RatesUnavailable: new RatesUnavailable({})
 } satisfies Record<SellingError["_tag"], SellingError>
 
-export type ErrorKind = "connector" | "payment" | "selling"
+export const subscriptionErrorSamples = {
+  SubscriptionNotFound: new SubscriptionNotFound({ subscriptionId: sampleSubscriptionId }),
+  InvalidSubscriptionTransition: new InvalidSubscriptionTransition({ from: "ended", to: "active" }),
+  SubscriptionLinkInvalid: new SubscriptionLinkInvalid({})
+} satisfies Record<SubscriptionError["_tag"], SubscriptionError>
+
+export type ErrorKind = "connector" | "payment" | "selling" | "subscription"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -106,5 +119,6 @@ const entry = (kind: ErrorKind, error: DomainError): ErrorTaxonomyEntry => ({
 export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(connectorErrorSamples).map((error) => entry("connector", error)),
   ...Object.values(paymentErrorSamples).map((error) => entry("payment", error)),
-  ...Object.values(sellingErrorSamples).map((error) => entry("selling", error))
+  ...Object.values(sellingErrorSamples).map((error) => entry("selling", error)),
+  ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error))
 ]

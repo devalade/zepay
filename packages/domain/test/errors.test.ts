@@ -11,6 +11,7 @@ import {
   isRetryable,
   isRetryableDecline,
   paymentErrorSamples,
+  subscriptionErrorSamples,
   toPublicCode
 } from "../src/errors/index.ts"
 import type { DomainErrorTag, HttpStatus, PublicCode } from "../src/errors/index.ts"
@@ -48,7 +49,14 @@ const expected = {
   ProductNotFound: { code: "product_not_found", status: 404, retryable: false },
   PriceNotFound: { code: "price_not_found", status: 404, retryable: false },
   CurrencyNotOffered: { code: "currency_not_offered", status: 422, retryable: false },
-  RatesUnavailable: { code: "rates_unavailable", status: 503, retryable: true }
+  RatesUnavailable: { code: "rates_unavailable", status: 503, retryable: true },
+  SubscriptionNotFound: { code: "subscription_not_found", status: 404, retryable: false },
+  InvalidSubscriptionTransition: {
+    code: "invalid_subscription_transition",
+    status: 409,
+    retryable: false
+  },
+  SubscriptionLinkInvalid: { code: "subscription_link_invalid", status: 401, retryable: false }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>
@@ -93,12 +101,18 @@ it("keeps the three derived functions in agreement with the samples", () => {
     expect(httpStatus(error)).toBe(expected[error._tag].status)
     expect(isRetryable(error)).toBe(expected[error._tag].retryable)
   }
+  for (const error of Object.values(subscriptionErrorSamples)) {
+    expect(toPublicCode(error)).toBe(expected[error._tag].code)
+    expect(httpStatus(error)).toBe(expected[error._tag].status)
+    expect(isRetryable(error)).toBe(expected[error._tag].retryable)
+  }
 })
 
 it("round trips every error through the closed DomainError schema", () => {
   const all = [
     ...Object.values(connectorErrorSamples),
-    ...Object.values(paymentErrorSamples)
+    ...Object.values(paymentErrorSamples),
+    ...Object.values(subscriptionErrorSamples)
   ]
   for (const error of all) {
     const encoded = Schema.encodeSync(DomainError)(error)

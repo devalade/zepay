@@ -42,7 +42,8 @@ export const idPrefixes = [
   "key_",
   "cs_",
   "prod_",
-  "price_"
+  "price_",
+  "sub_"
 ] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
@@ -129,6 +130,12 @@ export const PriceId = Schema.String.pipe(
 )
 export type PriceId = typeof PriceId.Type
 
+export const SubscriptionId = Schema.String.pipe(
+  Schema.check(prefixedUlid("sub_")),
+  Schema.brand("SubscriptionId")
+)
+export type SubscriptionId = typeof SubscriptionId.Type
+
 export type Id =
   | PaymentId
   | AttemptId
@@ -142,6 +149,7 @@ export type Id =
   | CheckoutSessionId
   | ProductId
   | PriceId
+  | SubscriptionId
 
 const mint = <S extends Schema.Constraint & { readonly "DecodingServices": never }>(
   prefix: string,
@@ -179,6 +187,7 @@ export interface IdGeneratorShape {
   readonly checkoutSessionId: () => Effect.Effect<CheckoutSessionId>
   readonly productId: () => Effect.Effect<ProductId>
   readonly priceId: () => Effect.Effect<PriceId>
+  readonly subscriptionId: () => Effect.Effect<SubscriptionId>
 }
 
 export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>()(
@@ -227,7 +236,12 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
         }),
         priceId: Effect.fn("IdGenerator.priceId")(function*(): Effect.fn.Return<PriceId> {
           return yield* mint("price_", PriceId)
-        })
+        }),
+        subscriptionId: Effect.fn("IdGenerator.subscriptionId")(
+          function*(): Effect.fn.Return<SubscriptionId> {
+            return yield* mint("sub_", SubscriptionId)
+          }
+        )
       })
     )
   )

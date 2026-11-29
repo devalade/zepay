@@ -3,7 +3,12 @@ import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { errorTaxonomy } from "@zepay/domain"
 import { requestErrors } from "./errors.ts"
 
-export const TaxonomyErrorKind = Schema.Literals(["connector", "payment", "selling"])
+export const TaxonomyErrorKind = Schema.Literals([
+  "connector",
+  "payment",
+  "selling",
+  "subscription"
+])
 
 export type TaxonomyErrorKind = typeof TaxonomyErrorKind.Type
 
