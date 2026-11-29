@@ -1,0 +1,367 @@
+import { Effect, Option, Schema } from "effect"
+import type { HttpClient } from "effect/http"
+import type { RefundRequest } from "@zepay/connectors"
+import {
+  AmountExceedsCapturable,
+  IdempotencyConflict,
+  Money,
+  PaymentNotFound,
+  ValidationFailed,
+  zero
+} from "@zepay/domain"
+import type { PaymentCommand } from "@zepay/core"
+import type { Mutable } from "../optional.ts"
+import type {
+  DomainError,
+  Money as MoneyType,
+  PaymentId,
+  PaymentIntent,
+  Refund,
+  Timestamp
+} from "@zepay/domain"
+import {
+  ConnectorAccountId as ConnectorAccountIdSchema,
+  PaymentIntent as PaymentIntentSchema,
+  PaymentId as PaymentIdSchema,
+  MerchantId as MerchantIdSchema,
+  Refund as RefundSchema,
+  RefundId as RefundIdSchema,
+  Timestamp as TimestampSchema
+} from "@zepay/domain"
+import { capturable, fold, refundable, transition } from "@zepay/core"
+import type { Payment } from "@zepay/core"
+import { connectorReference } from "@zepay/connectors"
+import { PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest } from "@zepay/api-spec"
+import { accountById } from "../db/connector-accounts.ts"
+import { toValidationFailed } from "../validation.ts"
+import { authorize } from "./authorize.ts"
+import { commit } from "./persist.ts"
+import type { PaymentDeps } from "./deps.ts"
+import { encodeError } from './protocol.ts';
+import type { DoCommand, DoResult } from './protocol.ts';
+import type { AttemptReference } from "./store.ts"
+import type { PaymentAttempt } from "@zepay/domain"
+
+const encodeIntent = (intent: PaymentIntent): string => JSON.stringify(Schema.encodeSync(PaymentIntentSchema)(intent))
+
+const encodeRefund = (refund: Refund): string => JSON.stringify(Schema.encodeSync(RefundSchema)(refund))
+
+const respond = (status: number, body: string): DoResult => ({ ok: true, status, body })
+
+const fail = (error: DomainError): DoResult => ({ ok: false, error: encodeError(error) })
+
+const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  schema: S,
+  input: unknown
+): Effect.Effect<S["Type"], ValidationFailed> =>
+  Schema.decodeUnknownEffect(schema)(input).pipe(Effect.mapError(toValidationFailed))
+
+const decodeJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  schema: S,
+  json: string
+): Effect.Effect<S["Type"], ValidationFailed> =>
+  Effect.flatMap(
+    Effect.try({
+      try: () => JSON.parse(json) as unknown,
+      catch: () =>
+        new ValidationFailed({ issues: [{ path: [], message: "request body is not valid JSON" }] })
+    }),
+    (parsed) => decode(schema, parsed)
+  )
+
+const stateOf = (deps: PaymentDeps): Option.Option<Payment> => fold(deps.store.events())
+
+const requirePayment = (
+  deps: PaymentDeps,
+  paymentId: PaymentId
+): Effect.Effect<Payment, PaymentNotFound> =>
+  Effect.flatMap(
+    Effect.sync(() => stateOf(deps)),
+    Option.match({
+      onNone: () => Effect.fail(new PaymentNotFound({ paymentId })),
+      onSome: (payment) => Effect.succeed(payment)
+    })
+  )
+
+const timestamp = (json: string): Effect.Effect<Timestamp, ValidationFailed> => decode(TimestampSchema, json)
+
+const mutate = (
+  deps: PaymentDeps,
+  stamp: { readonly idempotencyKey: string; readonly requestHash: string; readonly now: string },
+  run: Effect.Effect<{ readonly status: number; readonly body: string }, DomainError, HttpClient.HttpClient>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const existing = deps.store.idempotency(stamp.idempotencyKey)
+    if (existing !== undefined) {
+      if (existing.requestHash !== stamp.requestHash) {
+        return fail(new IdempotencyConflict({ key: stamp.idempotencyKey }))
+      }
+      return respond(existing.status, existing.body)
+    }
+    const outcome = yield* Effect.result(run)
+    if (outcome._tag === "Failure") {
+      return fail(outcome.failure)
+    }
+    deps.store.saveIdempotency(stamp.idempotencyKey, {
+      requestHash: stamp.requestHash,
+      status: outcome.success.status,
+      body: outcome.success.body,
+      createdAt: stamp.now
+    })
+    return respond(outcome.success.status, outcome.success.body)
+  })
+
+const envelope = (deps: PaymentDeps, at: Timestamp, intentId: PaymentId) =>
+  Effect.map(deps.ids.eventId(), (eventId) => ({ intentId, eventId, occurredAt: at }))
+
+const apply = (
+  deps: PaymentDeps,
+  current: Payment,
+  at: Timestamp,
+  build: (base: { readonly intentId: PaymentId; readonly eventId: PaymentCommand["eventId"]; readonly occurredAt: Timestamp }) => PaymentCommand
+): Effect.Effect<Payment, DomainError> =>
+  Effect.gen(function* () {
+    const base = yield* envelope(deps, at, current.intent.id)
+    const [next, events] = yield* transition(Option.some(current), build(base))
+    yield* commit(deps, Option.some(current), next, events)
+    return next
+  })
+
+const connectorFor = (deps: PaymentDeps, payment: Payment, connectorAccountId: string) =>
+  Effect.gen(function* () {
+    const id = yield* decode(ConnectorAccountIdSchema, connectorAccountId)
+    const row = yield* accountById(deps.db, payment.intent.merchantId, id)
+    if (row === undefined) {
+      return yield* Effect.die(new Error(`connector account ${connectorAccountId} is missing`))
+    }
+    return yield* deps.connectorFor(row)
+  })
+
+const referenceAttempt = (
+  deps: PaymentDeps,
+  payment: Payment
+): Option.Option<{ readonly attempt: PaymentAttempt; readonly reference: AttemptReference }> => {
+  const references = deps.store.references()
+  const candidates = payment.intent.attempts.filter(
+    (attempt) => attempt.result === "authorized" || attempt.result === "captured"
+  )
+  for (let index = candidates.length - 1; index >= 0; index -= 1) {
+    const attempt = candidates[index]
+    if (attempt === undefined) {
+      continue
+    }
+    const reference = references.find((entry) => entry.attemptId === attempt.id)
+    if (reference !== undefined) {
+      return Option.some({ attempt, reference })
+    }
+  }
+  return Option.none()
+}
+
+const create = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "create" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const request = yield* decodeJson(PaymentCreateRequest, command.request)
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const merchantId = yield* decode(MerchantIdSchema, command.merchantId)
+    const at = yield* timestamp(command.now)
+    const base = yield* envelope(deps, at, paymentId)
+    const createCommand: Mutable<Extract<PaymentCommand, { readonly _tag: "create_payment" }>> = {
+      _tag: "create_payment",
+      ...base,
+      merchantId,
+      amount: request.amount,
+      captureMode: request.captureMode ?? "automatic",
+      metadata: request.metadata ?? {}
+    }
+    if (request.paymentMethod !== undefined) {
+      createCommand.paymentMethod = request.paymentMethod
+    }
+    if (request.description !== undefined) {
+      createCommand.description = request.description
+    }
+    const created = yield* transition(Option.none(), createCommand)
+    const [payment, events] = created
+    yield* commit(deps, Option.none(), payment, events)
+    if (request.confirm !== true) {
+      return { status: 201, body: encodeIntent(payment.intent) }
+    }
+    const confirmed = yield* apply(deps, payment, at, (envelopeBase) => ({
+      _tag: "confirm_payment",
+      ...envelopeBase
+    }))
+    const authorized = yield* authorize(deps, confirmed, at, command.idempotencyKey)
+    return { status: 201, body: encodeIntent(authorized.intent) }
+  }))
+
+const confirm = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "confirm" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const at = yield* timestamp(command.now)
+    const payment = yield* requirePayment(deps, paymentId)
+    const confirmed = yield* apply(deps, payment, at, (base) => ({ _tag: "confirm_payment", ...base }))
+    const authorized = yield* authorize(deps, confirmed, at, command.idempotencyKey)
+    return { status: 200, body: encodeIntent(authorized.intent) }
+  }))
+
+const capture = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "capture" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const at = yield* timestamp(command.now)
+    const request = command.amount === undefined ? {} : yield* decodeJson(PaymentCaptureRequest, command.amount)
+    const payment = yield* requirePayment(deps, paymentId)
+    const available = Option.getOrElse(capturable(payment), () => zero(payment.intent.amount.currency))
+    const amount = request.amount ?? available
+    // A capture the domain would reject must not reach the PSP: the amount is
+    // checked against the authorized hold first.
+    if (amount.amount <= 0n || amount.currency !== payment.intent.amount.currency) {
+      return yield* Effect.fail(
+        new ValidationFailed({ issues: [{ path: ["amount"], message: "amount must be positive and match the payment currency" }] })
+      )
+    }
+    if (amount.amount > available.amount) {
+      return yield* Effect.fail(new AmountExceedsCapturable({ requested: amount, capturable: available }))
+    }
+    const captured = referenceAttempt(deps, payment)
+    if (Option.isNone(captured)) {
+      return yield* Effect.die(new Error("a capture needs an authorized attempt reference"))
+    }
+    const connector = yield* connectorFor(deps, payment, captured.value.attempt.connectorAccountId)
+    yield* connector.capture({
+      paymentId,
+      reference: connectorReference(captured.value.reference.reference),
+      amount,
+      idempotencyKey: command.idempotencyKey
+    })
+    const next = yield* apply(deps, payment, at, (base) => ({ _tag: "capture_payment", ...base, amount }))
+    return { status: 200, body: encodeIntent(next.intent) }
+  }))
+
+const cancel = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "cancel" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const at = yield* timestamp(command.now)
+    const request = command.reason === undefined ? {} : yield* decodeJson(PaymentCancelRequest, command.reason)
+    const payment = yield* requirePayment(deps, paymentId)
+    const held = payment.intent.state === "requires_capture" || payment.intent.state === "partially_captured"
+    if (held) {
+      const reference = referenceAttempt(deps, payment)
+      if (Option.isSome(reference)) {
+        const connector = yield* connectorFor(deps, payment, reference.value.attempt.connectorAccountId)
+        yield* connector.void({
+          paymentId,
+          reference: connectorReference(reference.value.reference.reference),
+          idempotencyKey: command.idempotencyKey
+        })
+      }
+    }
+    const reason = request.reason
+    const next = yield* apply(deps, payment, at, (base) =>
+      reason === undefined ? { _tag: "cancel_payment", ...base } : { _tag: "cancel_payment", ...base, reason }
+    )
+    return { status: 200, body: encodeIntent(next.intent) }
+  }))
+
+const refund = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "refund" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const refundId = yield* decode(RefundIdSchema, command.refundId)
+    const at = yield* timestamp(command.now)
+    const requested: MoneyType | undefined =
+      command.amount === undefined ? undefined : (yield* decodeJson(Money, command.amount))
+    const payment = yield* requirePayment(deps, paymentId)
+    const available = Option.getOrElse(refundable(payment), () => zero(payment.intent.amount.currency))
+    const amount = requested ?? available
+    const requestedRefund = yield* apply(deps, payment, at, (base) => {
+      const requestCommand: Mutable<Extract<PaymentCommand, { readonly _tag: "request_refund" }>> = {
+        _tag: "request_refund",
+        ...base,
+        refundId,
+        amount
+      }
+      if (command.reason !== undefined) {
+        requestCommand.reason = command.reason
+      }
+      return requestCommand
+    })
+    const pending = requestedRefund.refunds.find((entry) => entry.id === refundId)
+    if (pending === undefined) {
+      return yield* Effect.die(new Error("request_refund did not record the refund"))
+    }
+    const reference = referenceAttempt(deps, requestedRefund)
+    if (Option.isNone(reference)) {
+      return yield* Effect.die(new Error("a refund needs a captured attempt reference"))
+    }
+    const connector = yield* connectorFor(deps, requestedRefund, reference.value.attempt.connectorAccountId)
+    const refundRequest: Mutable<RefundRequest> = {
+      paymentId,
+      refundId,
+      reference: connectorReference(reference.value.reference.reference),
+      amount,
+      idempotencyKey: command.idempotencyKey
+    }
+    if (command.reason !== undefined) {
+      refundRequest.reason = command.reason
+    }
+    const settled = yield* Effect.result(connector.refund(refundRequest))
+    const state: "succeeded" | "failed" = settled._tag === "Success" ? "succeeded" : "failed"
+    const final = yield* apply(deps, requestedRefund, at, (base) => ({
+      _tag: "settle_refund",
+      ...base,
+      refundId,
+      state
+    }))
+    const stored = final.refunds.find((entry) => entry.id === refundId)
+    if (stored === undefined) {
+      return yield* Effect.die(new Error("settle_refund did not record the refund"))
+    }
+    if (settled._tag === "Failure") {
+      return yield* settled.failure
+    }
+    return { status: 201, body: encodeRefund(stored) }
+  }))
+
+export const execute = (
+  deps: PaymentDeps,
+  command: DoCommand
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> => {
+  switch (command._tag) {
+    case "create":
+      return create(deps, command)
+    case "get":
+      return Effect.gen(function* () {
+        const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+        const payment = yield* requirePayment(deps, paymentId)
+        return respond(200, encodeIntent(payment.intent))
+      }).pipe(
+        Effect.catchTag("ValidationFailed", (error) => Effect.succeed(fail(error))),
+        Effect.catchTag("PaymentNotFound", (error) => Effect.succeed(fail(error)))
+      )
+    case "confirm":
+      return confirm(deps, command)
+    case "capture":
+      return capture(deps, command)
+    case "cancel":
+      return cancel(deps, command)
+    case "refund":
+      return refund(deps, command)
+    default: {
+      const unreachable: never = command
+      return Effect.sync(() => fail(new ValidationFailed({ issues: [{ path: [], message: String(unreachable) }] })))
+    }
+  }
+}

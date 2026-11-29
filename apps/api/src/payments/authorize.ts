@@ -1,0 +1,422 @@
+import { Clock, Effect, Option, Schema } from "effect"
+import type { HttpClient } from "effect/http"
+import { AllConnectorsFailed, MerchantNotFound, NoEligibleConnector, ValidationFailed } from "@zepay/domain"
+import type {
+  AttemptFailure,
+  ConnectorAccountId,
+  ConnectorError,
+  DomainError,
+  EventId,
+  PaymentAttempt,
+  PaymentError,
+  PaymentId,
+  PaymentMethod,
+  Timestamp
+} from "@zepay/domain"
+import {
+  CountryCode as RoutingCountryCode,
+  RoutingCapabilities as RoutingCapabilitiesSchema,
+  admitBreakerProbe,
+  closedBreaker,
+  nextAttempt,
+  observeOutcome,
+  planRoute,
+  recordBreakerOutcome,
+  routingKeyId,
+  routingKeyOf,
+  statsFor,
+  transition
+} from "@zepay/core"
+import type {
+  BreakerState,
+  Payment,
+  PaymentCommand,
+  RoutingAccount,
+  RoutingConfig,
+  RoutingKey,
+  RoutingStat
+} from "@zepay/core"
+import { CountryCode as ConnectorCountryCode, connectorReference } from "@zepay/connectors"
+import type { Mutable } from "../optional.ts"
+import type { AuthorizeRequest, AuthorizeResult, ConnectorShape } from "@zepay/connectors"
+import { enabledAccounts } from "../db/connector-accounts.ts"
+import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
+import { findMerchant } from "../db/merchants.ts"
+import { routingConfigOf } from "../db/routing.ts"
+import { commit } from "./persist.ts"
+import type { PaymentDeps } from "./deps.ts"
+import { decodeSnapshot, encodeAccountIds, encodePatch } from "./protocol.ts"
+import type { RouterStatsStub } from "./protocol.ts"
+
+interface Envelope {
+  readonly intentId: PaymentId
+  readonly eventId: EventId
+  readonly occurredAt: Timestamp
+}
+
+const callStats = <A>(label: string, run: () => Promise<A>): Effect.Effect<A> =>
+  Effect.tryPromise({ try: run, catch: (cause) => new Error(`${label}: ${String(cause)}`) }).pipe(Effect.orDie)
+
+const readSnapshot = (stats: RouterStatsStub, accountIds: ReadonlyArray<string>) =>
+  Effect.flatMap(
+    callStats("router_stats.snapshot", () => stats.snapshot(encodeAccountIds(accountIds))),
+    (json) => Effect.sync(() => decodeSnapshot(json))
+  )
+
+const routingAccountOf = (row: ConnectorAccountRow): Effect.Effect<RoutingAccount> =>
+  Schema.decodeUnknownEffect(Schema.fromJsonString(RoutingCapabilitiesSchema))(row.capabilities_json).pipe(
+    Effect.map((capabilities) => ({
+      connectorAccountId: row.id,
+      enabled: row.status === "enabled",
+      capabilities,
+      breaker: closedBreaker
+    })),
+    Effect.orDie
+  )
+
+const recordAttempt = (
+  deps: PaymentDeps,
+  current: Payment,
+  attempt: PaymentAttempt,
+  at: Timestamp
+): Effect.Effect<Payment, PaymentError> =>
+  Effect.gen(function* () {
+    const [next, events] = yield* transition(Option.some(current), {
+      _tag: "record_attempt",
+      intentId: current.intent.id,
+      eventId: yield* deps.ids.eventId(),
+      occurredAt: at,
+      attempt
+    })
+    yield* commit(deps, Option.some(current), next, events)
+    return next
+  })
+
+const apply = (
+  deps: PaymentDeps,
+  current: Payment,
+  at: Timestamp,
+  build: (envelope: Envelope) => PaymentCommand
+): Effect.Effect<Payment, PaymentError> =>
+  Effect.gen(function* () {
+    const [next, events] = yield* transition(Option.some(current), build({
+      intentId: current.intent.id,
+      eventId: yield* deps.ids.eventId(),
+      occurredAt: at
+    }))
+    yield* commit(deps, Option.some(current), next, events)
+    return next
+  })
+
+const resultOf = (value: AuthorizeResult): PaymentAttempt["result"] => {
+  if (value._tag === "requires_action") {
+    return "pending"
+  }
+  if (value.captured === true) {
+    return "captured"
+  }
+  return value.pending === true ? "pending" : "authorized"
+}
+
+const resultForError = (error: ConnectorError): PaymentAttempt["result"] =>
+  error._tag === "ConnectorDeclined" ? "declined" : "failed"
+
+const commitStats = (
+  routerStats: RouterStatsStub,
+  stats: ReadonlyMap<string, RoutingStat>,
+  breakers: ReadonlyMap<string, BreakerState>
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (stats.size === 0 && breakers.size === 0) {
+      return
+    }
+    const breakerRecord: Record<string, BreakerState> = {}
+    for (const [key, value] of breakers) {
+      breakerRecord[key] = value
+    }
+    yield* callStats("router_stats.commit", () =>
+      routerStats.commit(encodePatch({ stats: [...stats.values()], breakers: breakerRecord }))
+    )
+  })
+
+const merchantCountry = (country: string | null): string =>
+  country === null || country.length === 0 ? "NG" : country
+
+const observe = (
+  stats: Map<string, RoutingStat>,
+  key: RoutingKey,
+  outcome: "success" | "failure",
+  config: RoutingConfig
+): void => {
+  const before = statsFor([...stats.values()], key, config.bandit)
+  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, config.bandit))
+}
+
+/**
+ * Plans a route and walks its candidates until one answers, a non-retryable
+ * error stops the cascade, or the attempt and time budgets run out. Every
+ * attempt is recorded with the routing decision that produced it, every
+ * admitted outcome feeds the bandit and the breaker, and the stats commit once
+ * per flow even when it fails.
+ */
+export const authorize = (
+  deps: PaymentDeps,
+  payment: Payment,
+  at: Timestamp,
+  idempotencyKey: string
+): Effect.Effect<Payment, DomainError, HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const merchantId = payment.intent.merchantId
+    const merchant = yield* findMerchant(deps.db, merchantId)
+    if (merchant === undefined) {
+      return yield* new MerchantNotFound()
+    }
+    const method: PaymentMethod | undefined = payment.intent.paymentMethod
+    if (method === undefined) {
+      return yield* new ValidationFailed({
+        issues: [{ path: ["paymentMethod"], message: "a payment method is required to confirm" }]
+      })
+    }
+    const rows = yield* enabledAccounts(deps.db, merchantId)
+    if (rows.length === 0) {
+      return yield* new NoEligibleConnector()
+    }
+    const config = yield* routingConfigOf(deps.db, merchantId)
+    const routerStats = deps.routerStats(merchantId)
+    const snapshot = yield* readSnapshot(routerStats, rows.map((row) => row.id))
+    const baseAccounts = yield* Effect.forEach(rows, routingAccountOf)
+    const accounts: ReadonlyArray<RoutingAccount> = baseAccounts.map((account) => ({
+      ...account,
+      breaker: snapshot.breakers[account.connectorAccountId] ?? closedBreaker
+    }))
+
+    const countryCode = merchantCountry(merchant.country)
+    const routingPayment = {
+      paymentId: payment.intent.id,
+      amount: payment.intent.amount,
+      method,
+      country: yield* Schema.decodeUnknownEffect(RoutingCountryCode)(countryCode).pipe(Effect.orDie),
+      captureMode: payment.intent.captureMode
+    }
+    const decision = yield* planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at })
+
+    const breakers = new Map<string, BreakerState>()
+    const stats = new Map<string, RoutingStat>(snapshot.stats.map((stat) => [routingKeyId(stat.key), stat]))
+    const failures: Array<AttemptFailure> = []
+    const attempted: Array<ConnectorAccountId> = []
+    const startedAt = yield* Clock.currentTimeMillis
+    let current = payment
+    let settled = false
+
+    for (const candidate of decision.candidates) {
+      if (attempted.length >= config.maxAttempts) {
+        break
+      }
+      const nowMillis = yield* Clock.currentTimeMillis
+      if (nowMillis - startedAt >= config.timeBudgetMs) {
+        break
+      }
+      const row = rows.find((entry) => entry.id === candidate.connectorAccountId)
+      if (row === undefined) {
+        continue
+      }
+      const breakerBefore = breakers.get(row.id) ?? snapshot.breakers[row.id] ?? closedBreaker
+      breakers.set(row.id, admitBreakerProbe(breakerBefore, at, config.breaker))
+      attempted.push(row.id)
+
+      const connector: ConnectorShape = yield* deps.connectorFor(row)
+      const attemptId = yield* deps.ids.attemptId()
+      const authorizeRequest: Mutable<AuthorizeRequest> = {
+        paymentId: current.intent.id,
+        connectorAccountId: row.id,
+        amount: current.intent.amount,
+        captureMode: current.intent.captureMode,
+        paymentMethod: method,
+        idempotencyKey: `${idempotencyKey}:${attemptId}`,
+        metadata: current.intent.metadata,
+        country: yield* Schema.decodeUnknownEffect(ConnectorCountryCode)(countryCode).pipe(Effect.orDie)
+      }
+      if (current.intent.description !== undefined) {
+        authorizeRequest.description = current.intent.description
+      }
+      const outcome = yield* Effect.result(connector.authorize(authorizeRequest))
+      const key = routingKeyOf(routingPayment, row.id)
+
+      if (outcome._tag === "Success") {
+        const value = outcome.success
+        const automaticCapture =
+          value._tag === "authorized" && value.captured !== true && value.pending !== true &&
+          current.intent.captureMode === "automatic"
+        const capture =
+          automaticCapture && value._tag === "authorized"
+            ? yield* Effect.result(
+                connector.capture({
+                  paymentId: current.intent.id,
+                  reference: connectorReference(value.reference),
+                  amount: value.amount,
+                  idempotencyKey: `${idempotencyKey}:${attemptId}:capture`
+                })
+              )
+            : undefined
+
+        if (capture !== undefined && capture._tag === "Failure") {
+          current = yield* recordAttempt(
+            deps,
+            current,
+            {
+              id: attemptId,
+              intentId: current.intent.id,
+              connectorAccountId: row.id,
+              result: resultForError(capture.failure),
+              routingDecision: decision,
+              error: capture.failure,
+              createdAt: at,
+              updatedAt: at
+            },
+            at
+          )
+          observe(stats, key, "failure", config)
+          breakers.set(
+            row.id,
+            recordBreakerOutcome(
+              breakers.get(row.id) ?? closedBreaker,
+              { _tag: "failed", error: capture.failure },
+              at,
+              config.breaker
+            )
+          )
+          yield* commitStats(routerStats, stats, breakers)
+          yield* apply(deps, current, at, (envelope) => ({
+            _tag: "fail_payment",
+            ...envelope,
+            error: capture.failure
+          }))
+          return yield* capture.failure
+        }
+
+        // The recorded result is the PSP's final answer for this attempt: a
+        // provider that captured in the same call is `captured`, not
+        // `authorized`.
+        const finalResult: PaymentAttempt["result"] =
+          capture !== undefined ? "captured" : resultOf(value)
+
+        const succeeded: Mutable<PaymentAttempt> = {
+          id: attemptId,
+          intentId: current.intent.id,
+          connectorAccountId: row.id,
+          result: finalResult,
+          routingDecision: decision,
+          createdAt: at,
+          updatedAt: at
+        }
+        if (value._tag === "requires_action") {
+          succeeded.nextAction = value.nextAction
+        }
+        current = yield* recordAttempt(deps, current, succeeded, at)
+        deps.store.putReference({
+          attemptId,
+          connectorAccountId: row.id,
+          reference: connectorReference(value.reference)
+        })
+        observe(stats, key, "success", config)
+        breakers.set(
+          row.id,
+          recordBreakerOutcome(breakers.get(row.id) ?? closedBreaker, { _tag: "succeeded" }, at, config.breaker)
+        )
+        settled = true
+
+        if (value._tag === "requires_action") {
+          current = yield* apply(deps, current, at, (envelope) => ({
+            _tag: "require_action",
+            ...envelope,
+            nextAction: value.nextAction
+          }))
+          break
+        }
+
+        current = yield* apply(deps, current, at, (envelope) => ({
+          _tag: "authorize_payment",
+          ...envelope,
+          amount: value.amount
+        }))
+        if (capture !== undefined) {
+          current = yield* apply(deps, current, at, (envelope) => ({
+            _tag: "capture_payment",
+            ...envelope,
+            amount: value.amount
+          }))
+        }
+        break
+      }
+
+      const error = outcome.failure
+      current = yield* recordAttempt(
+        deps,
+        current,
+        {
+          id: attemptId,
+          intentId: current.intent.id,
+          connectorAccountId: row.id,
+          result: resultForError(error),
+          routingDecision: decision,
+          error,
+          createdAt: at,
+          updatedAt: at
+        },
+        at
+      )
+      observe(stats, key, "failure", config)
+      breakers.set(
+        row.id,
+        recordBreakerOutcome(
+          breakers.get(row.id) ?? closedBreaker,
+          { _tag: "failed", error },
+          at,
+          config.breaker
+        )
+      )
+      failures.push({ connectorAccountId: row.id, error })
+
+      const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt
+      const [firstAttempted, ...restAttempted] = attempted
+      if (firstAttempted === undefined) {
+        break
+      }
+      const step = nextAttempt({
+        decision,
+        attempted: [firstAttempted, ...restAttempted],
+        error,
+        elapsedMs,
+        config
+      })
+      if (step._tag === "stop" && step.reason === "not_retryable") {
+        yield* apply(deps, current, at, (envelope) => ({
+          _tag: "fail_payment",
+          ...envelope,
+          error
+        }))
+        yield* commitStats(routerStats, stats, breakers)
+        return yield* error
+      }
+      if (step._tag === "stop") {
+        break
+      }
+    }
+
+    yield* commitStats(routerStats, stats, breakers)
+
+    if (settled) {
+      return current
+    }
+    const [firstFailure, ...rest] = failures
+    if (firstFailure === undefined) {
+      return yield* new NoEligibleConnector()
+    }
+    const allFailed = new AllConnectorsFailed({ attempts: [firstFailure, ...rest] })
+    yield* apply(deps, current, at, (envelope) => ({
+      _tag: "fail_payment",
+      ...envelope,
+      error: allFailed
+    }))
+    return yield* allFailed
+  })
