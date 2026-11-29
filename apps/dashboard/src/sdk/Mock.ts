@@ -1224,9 +1224,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
       },
       checkoutSessions: {
-        create: () => Effect.fail(unsupported("checkoutSessions.create")),
-        get: () => Effect.fail(unsupported("checkoutSessions.get")),
-        confirm: () => Effect.fail(unsupported("checkoutSessions.confirm"))
+        create: () => Effect.fail(unsupported("checkoutSessions.create"))
+      },
+      publicCheckoutSessions: {
+        get: () => Effect.fail(unsupported("publicCheckoutSessions.get")),
+        cardTokens: () => Effect.fail(unsupported("publicCheckoutSessions.cardTokens")),
+        confirm: () => Effect.fail(unsupported("publicCheckoutSessions.confirm"))
       },
       connectorAccounts: {
         list: () => Effect.succeed<ConnectorAccountPageBody>({ data: store.accounts, hasMore: false }),

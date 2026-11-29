@@ -121,11 +121,11 @@ key the seed printed. Nothing is built into the bundle: the key stays in that
 tab's session storage, the email link leaves a session cookie, and `?mock=1`
 opens labelled demo data without either.
 
-The live hosted checkout needs a publishable key and a session link the merchant
-mints with its secret key:
+The live hosted checkout needs no key at all. Start the dev server, then mint a
+session link with the merchant's secret key:
 
 ```sh
-VITE_ZEPAY_PUBLISHABLE_KEY=pk_test_seed_local_dev_key_0001 pnpm dev:checkout
+pnpm dev:checkout
 
 curl -sS -X POST http://127.0.0.1:8787/v1/checkout_sessions \
   -H "Authorization: Bearer sk_test_seed_local_dev_key_0001" \

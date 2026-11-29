@@ -25,10 +25,7 @@ const decodedProduct = Schema.decodeUnknownOption(ProductId)(productParam ?? "")
 const decodedCurrency = Schema.decodeUnknownOption(CurrencyCode)(params.get("currency") ?? "")
 
 const mountCheckout = async (): Promise<void> => {
-  const live = liveGatewayLayer({
-    baseUrl,
-    publishableKey: import.meta.env.VITE_ZEPAY_PUBLISHABLE_KEY ?? ""
-  })
+  const live = liveGatewayLayer({ baseUrl })
   const gateway: Layer.Layer<CheckoutGateway> =
     import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1"
       ? (await import("../test/fixture.ts")).fixtureGatewayLayer(params)

@@ -24,7 +24,7 @@ it.effect("pays with a card through the vault and nowhere else", () =>
     const gateway: CheckoutGatewayShape = {
       loadPayment: () => Effect.succeed(fixturePayments.card),
       refreshPayment: () => Effect.succeed(fixturePayments.paid),
-      tokenizeCard: (card) => {
+      tokenizeCard: (_session, card) => {
         numbers.push(card.number)
         codes.push(card.cvc)
         return Effect.succeed(tokenizedCard)

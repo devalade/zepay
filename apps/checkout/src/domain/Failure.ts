@@ -5,14 +5,9 @@ import { Option, Schema } from "effect"
 
 export class BadPaymentLink extends Schema.TaggedError<BadPaymentLink>()("BadPaymentLink", {}) {}
 
-export class CheckoutNotConfigured extends Schema.TaggedError<CheckoutNotConfigured>()(
-  "CheckoutNotConfigured",
-  { detail: Schema.String }
-) {}
+export const CheckoutFailure = Schema.Union([ApiError, RequestFailed, BadPaymentLink])
 
-export const CheckoutFailure = Schema.Union([ApiError, RequestFailed, BadPaymentLink, CheckoutNotConfigured])
-
-export type CheckoutFailure = ApiError | RequestFailed | BadPaymentLink | CheckoutNotConfigured
+export type CheckoutFailure = ApiError | RequestFailed | BadPaymentLink
 
 export type NextStep = "retry" | "check_status" | "new_link" | "none"
 
@@ -295,6 +290,18 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     body: "The payment page could not send an email right now.",
     advice: "Try again in a minute.",
     next: "check_status"
+  },
+  CheckoutSessionNotFound: {
+    title: "This payment link is not valid",
+    body: "No open checkout matches this link. It may have been used or replaced.",
+    advice: "Ask the merchant for a new payment link.",
+    next: "new_link"
+  },
+  CheckoutSessionExpired: {
+    title: "This payment link has expired",
+    body: "The link was only valid for a short time.",
+    advice: "Ask the merchant for a new payment link.",
+    next: "new_link"
   }
 }
 
@@ -370,13 +377,6 @@ export const failureGuidance = (
         body: "This link does not point to a payment.",
         advice: "Open the link the merchant sent you, or ask them to send it again.",
         next: "new_link"
-      }
-    case "CheckoutNotConfigured":
-      return {
-        title: "This checkout cannot take payments right now",
-        body: "The merchant has not finished setting up this payment link.",
-        advice: "Contact the merchant and give them the reference below. No card details were sent.",
-        next: "none"
       }
     default:
       return assertNever(failure)

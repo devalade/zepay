@@ -6,7 +6,7 @@ import type { CheckoutFailure } from "../domain/Failure.ts"
 
 export interface CheckoutGatewayShape {
   readonly loadPayment: (session: CheckoutSessionId) => Effect.Effect<PaymentIntent, CheckoutFailure>
-  readonly tokenizeCard: (card: CardPayload) => Effect.Effect<TokenId, CheckoutFailure>
+  readonly tokenizeCard: (session: CheckoutSessionId, card: CardPayload) => Effect.Effect<TokenId, CheckoutFailure>
   readonly confirmPayment: (
     session: CheckoutSessionId,
     method?: PaymentMethod

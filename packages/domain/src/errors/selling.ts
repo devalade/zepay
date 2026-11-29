@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { PriceId, ProductId } from "../ids.ts"
+import { CheckoutSessionId, PriceId, ProductId } from "../ids.ts"
 import { CurrencyCode } from "../money.ts"
 
 export class ProductNotFound extends Schema.TaggedError<ProductNotFound>()("ProductNotFound", {
@@ -24,6 +24,31 @@ export class CurrencyNotOffered extends Schema.TaggedError<CurrencyNotOffered>()
  */
 export class RatesUnavailable extends Schema.TaggedError<RatesUnavailable>()("RatesUnavailable", {}) {}
 
-export const SellingError = Schema.Union([ProductNotFound, PriceNotFound, CurrencyNotOffered, RatesUnavailable])
+/**
+ * The hosted checkout was opened with an id that names no session. The page
+ * treats it like a link that was never valid.
+ */
+export class CheckoutSessionNotFound extends Schema.TaggedError<CheckoutSessionNotFound>()(
+  "CheckoutSessionNotFound",
+  { sessionId: CheckoutSessionId }
+) {}
+
+/**
+ * The session was real, but its hour has passed. Its payment can no longer be
+ * read or paid from the page.
+ */
+export class CheckoutSessionExpired extends Schema.TaggedError<CheckoutSessionExpired>()(
+  "CheckoutSessionExpired",
+  { sessionId: CheckoutSessionId }
+) {}
+
+export const SellingError = Schema.Union([
+  ProductNotFound,
+  PriceNotFound,
+  CurrencyNotOffered,
+  RatesUnavailable,
+  CheckoutSessionNotFound,
+  CheckoutSessionExpired
+])
 
 export type SellingError = typeof SellingError.Type

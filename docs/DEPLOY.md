@@ -136,9 +136,8 @@ No secret key is built into either bundle:
   session cookie; the server deletes the session row on sign-out. Pasting a
   secret key still works and keeps that key in the tab's session storage. Add
   `?mock=1` to the console URL for labelled demo data with no key at all.
-- The hosted checkout holds a publishable key (`VITE_ZEPAY_PUBLISHABLE_KEY`,
-  `pk_…`) and a checkout session id. The key is public by design and only mints
-  card tokens; the session id names one payment.
+- The hosted checkout holds a checkout session id and nothing else. The id
+  names one payment, expires after an hour, and is the page's only credential.
 
 `pnpm build:site` guards both directions: it refuses to run when a `VITE_*`
 value looks like a secret key (`sk_test_…`, `sk_live_…`, and the other common

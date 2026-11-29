@@ -375,7 +375,7 @@ describe("the payment page", () => {
     const sessionId = new URL(checkout.checkoutUrl, "https://api.zepay.test").searchParams.get("session")
     expect(sessionId).not.toBeNull()
     const view = await SELF.fetch(
-      `https://api.zepay.test/v1/checkout_sessions/${sessionId ?? ""}`
+      `https://api.zepay.test/v1/public/checkout_sessions/${sessionId ?? ""}`
     )
     expect(view.status).toBe(200)
     const body = Schema.decodeUnknownSync(

@@ -19,7 +19,6 @@ import {
 } from "./fixtures.ts"
 
 const publishableKey = "pk_test_0123456789abcdef0123456789abcdef0123456789abcdef"
-const browseableKey = "pk_test_fedcba9876543210fedcba9876543210fedcba9876543210"
 const createdAt = "2026-01-01T00:00:00.000Z"
 
 const decodeView = Schema.decodeUnknownSync(CheckoutSessionView)
@@ -61,10 +60,17 @@ const confirmSession = (
   body: unknown,
   idempotencyKey: string = crypto.randomUUID()
 ): Promise<Response> =>
-  open(`/v1/checkout_sessions/${id}/confirm`, {
+  open(`/v1/public/checkout_sessions/${id}/confirm`, {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
     body: JSON.stringify(body)
+  })
+
+const tokenizeForSession = (id: string, card: unknown): Promise<Response> =>
+  open(`/v1/public/checkout_sessions/${id}/card_tokens`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify({ card })
   })
 
 const createPayment = async (): Promise<PaymentIntent> => {
@@ -80,7 +86,6 @@ beforeEach(async () => {
   await resetData()
   await seed()
   await seedKey("publishable", publishableKey)
-  await seedKey("publishable", browseableKey)
   await addSimulator()
 })
 
@@ -130,32 +135,27 @@ describe("hosted checkout sessions", () => {
     const payment = await createPayment()
     const view = await createSession(payment.id)
 
-    const response = await open(`/v1/checkout_sessions/${view.session.id}`)
+    const response = await open(`/v1/public/checkout_sessions/${view.session.id}`)
     expect(response.status).toBe(200)
     const read = decodeView(await response.json())
     expect(read.session.id).toBe(view.session.id)
     expect(read.payment.amount.amount).toBe(100_000n)
   })
 
-  it("answers an unknown session exactly like a bad key", async () => {
-    const response = await open("/v1/checkout_sessions/cs_01ARZ3NDEKTSV4RRFFQ69G5FAV")
-    await expectErrorCode(response, 401, "unauthorized")
+  it("names an unknown session as not found", async () => {
+    const response = await open("/v1/public/checkout_sessions/cs_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+    await expectErrorCode(response, 404, "checkout_session_not_found")
   })
 
   it("attaches the customer's card and confirms the payment once", async () => {
     const payment = await createPayment()
     const view = await createSession(payment.id)
 
-    const tokenized = await SELF.fetch("https://api.zepay.test/v1/tokens", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${browseableKey}`,
-        "content-type": "application/json",
-        "idempotency-key": crypto.randomUUID()
-      },
-      body: JSON.stringify({
-        card: { number: "4242424242424242", expMonth: 12, expYear: 2030, cvc: "864" }
-      })
+    const tokenized = await tokenizeForSession(view.session.id, {
+      number: "4242424242424242",
+      expMonth: 12,
+      expYear: 2030,
+      cvc: "864"
     })
     expect(tokenized.status).toBe(201)
     const token = decodeToken(await tokenized.json()).id

@@ -1,9 +1,11 @@
 import { expect, it } from "@effect/vitest"
-import { publishableKeyProblem } from "../src/api/live.ts"
+import type { Layer } from "effect"
+import { liveGatewayLayer } from "../src/api/live.ts"
+import type { CheckoutGateway } from "../src/api/Gateway.ts"
 
-it("only lets a publishable key reach the browser", () => {
-  expect(publishableKeyProblem("pk_test_0123456789abcdef0123456789abcdef")).toBeUndefined()
-  expect(publishableKeyProblem(" pk_live_0123456789abcdef ")).toBeUndefined()
-  expect(publishableKeyProblem("")).toContain("without a publishable key")
-  expect(publishableKeyProblem("sk_test_0123456789abcdef0123456789abcdef")).toContain("not publishable")
+// The page no longer checks a build-time key: every read and write goes through
+// the session, so a gateway can be built from a base URL alone.
+it("builds a gateway with no key at all", () => {
+  const layer: Layer.Layer<CheckoutGateway> = liveGatewayLayer({ baseUrl: "https://api.zepay.test" })
+  expect(layer).toBeDefined()
 })

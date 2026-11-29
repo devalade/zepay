@@ -10,7 +10,7 @@ import { BadPaymentLink } from "./domain/Failure.ts"
 import { pollInterval, pollLimit } from "./domain/Intent.ts"
 import { CheckoutMessage } from "./Messages.ts"
 import { CheckoutModel, emptyModel, withIntent } from "./Model.ts"
-import { CheckoutOrder, CheckoutPanel } from "./views/Panels.ts"
+import { CheckoutOrder, CheckoutPanel, CheckoutFailedOrder } from "./views/Panels.ts"
 
 const expiryOf = (value: string): string => {
   const digits = value.replaceAll(/\D/g, "").slice(0, 4)
@@ -40,6 +40,7 @@ export class LoadPayment extends Command.Service<LoadPayment>()("checkout/LoadPa
 // unwraps them.
 export class TokenizeCard extends Command.Service<TokenizeCard>()("checkout/TokenizeCard", {
   args: {
+    session: CheckoutSessionId,
     number: Schema.Redacted(Schema.String),
     expMonth: Schema.Int,
     expYear: Schema.Int,
@@ -59,7 +60,7 @@ export class TokenizeCard extends Command.Service<TokenizeCard>()("checkout/Toke
           cvc: Redacted.value(values.cvc),
           holderName: values.holder.trim()
         }
-        return gateway.tokenizeCard(card).pipe(
+        return gateway.tokenizeCard(values.session, card).pipe(
           Effect.match({
             onSuccess: (token) => CheckoutMessage.SucceededTokenizeCard({ token }),
             onFailure: (failure) => CheckoutMessage.FailedTokenizeCard({ failure })
@@ -123,6 +124,10 @@ const submitCard = CheckoutDef.update("SubmittedCardPayment", ($) => {
   if ($.model.phase !== "collect") {
     return $.model
   }
+  const session = sessionIdOf($.model)
+  if (session === undefined) {
+    return $.model
+  }
   const form = cardValidation($.model.today)
   const state = form.submit($.model.card)
   return Option.match(form.validate(state).value, {
@@ -133,6 +138,7 @@ const submitCard = CheckoutDef.update("SubmittedCardPayment", ($) => {
         onSome: (card) =>
           $.set({ ...$.model, card: state, phase: "submitting" }).run(
             TokenizeCard.make({
+              session,
               number: values.number,
               expMonth: card.expMonth,
               expYear: card.expYear,
@@ -292,11 +298,17 @@ export const CheckoutNoDeps = CheckoutDef.make({
           h.p.class("brand-note").children("Secure checkout")
         ),
         payment === undefined
-          ? h.section.class("order").children(
-            h.p.class("merchant").children("Payment"),
-            h.p.class("amount").children(""),
-            h.p.class("description").children("Reading the payment")
-          )
+          ? model.phase === "load_failed"
+            ? CheckoutFailedOrder(
+              h,
+              Option.getOrUndefined(model.session),
+              Option.getOrUndefined(model.failure)
+            )
+            : h.section.class("order").children(
+              h.p.class("merchant").children("Payment"),
+              h.p.class("amount").children(""),
+              h.p.class("description").children("Reading the payment")
+            )
           : CheckoutOrder(h, payment),
         h.div.class("pay").children(CheckoutPanel(h, model)),
         h.footer.class("sheet-foot").children(

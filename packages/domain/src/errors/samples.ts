@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ConnectorAccountId, PaymentId, PriceId, ProductId, SubscriptionId } from "../ids.ts"
+import { ConnectorAccountId, PaymentId, PriceId, ProductId, SubscriptionId, CheckoutSessionId } from "../ids.ts"
 import { makeMoney } from "../money.ts"
 import {
   ConnectorAuthFailed,
@@ -30,7 +30,7 @@ import {
   VaultTokenInvalid
 } from "./payment.ts"
 import type { PaymentError } from "./payment.ts"
-import { CurrencyNotOffered, PriceNotFound, ProductNotFound, RatesUnavailable } from "./selling.ts"
+import { CurrencyNotOffered, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired } from "./selling.ts"
 import type { SellingError } from "./selling.ts"
 import {
   InvalidSubscriptionTransition,
@@ -64,6 +64,7 @@ const sampleConnectorAccountId = Schema.decodeSync(ConnectorAccountId)(
 const sampleProductId = Schema.decodeSync(ProductId)("prod_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 const samplePriceId = Schema.decodeSync(PriceId)("price_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 const sampleSubscriptionId = Schema.decodeSync(SubscriptionId)("sub_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+const sampleCheckoutSessionId = Schema.decodeSync(CheckoutSessionId)("cs_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 
 export const paymentErrorSamples = {
   InvalidTransition: new InvalidTransition({ from: "processing", to: "succeeded" }),
@@ -91,7 +92,9 @@ export const sellingErrorSamples = {
   ProductNotFound: new ProductNotFound({ productId: sampleProductId }),
   PriceNotFound: new PriceNotFound({ priceId: samplePriceId }),
   CurrencyNotOffered: new CurrencyNotOffered({ currency: "NGN" }),
-  RatesUnavailable: new RatesUnavailable({})
+  RatesUnavailable: new RatesUnavailable({}),
+  CheckoutSessionNotFound: new CheckoutSessionNotFound({ sessionId: sampleCheckoutSessionId }),
+  CheckoutSessionExpired: new CheckoutSessionExpired({ sessionId: sampleCheckoutSessionId })
 } satisfies Record<SellingError["_tag"], SellingError>
 
 export const subscriptionErrorSamples = {

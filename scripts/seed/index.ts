@@ -86,8 +86,7 @@ const printKeys = (baseUrl: string): void =>
     `  VITE_ZEPAY_BASE_URL=${baseUrl}`,
     "  then open the console and paste this secret key on its sign-in screen:",
     `  ${devSecretKey}`,
-    "checkout: VITE_ZEPAY_PUBLISHABLE_KEY (publishable only) and a session link",
-    `  ${devPublishableKey}`,
+    "checkout: open the session link the API answers with; no key is needed",
     `merchant: ${devMerchant.id}`
   ])
 

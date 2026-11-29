@@ -23,14 +23,14 @@ await describe("site guard", async () => {
         "",
         "VITE_ZEPAY_BASE_URL=https://zepay.zecreator.com",
         "export VITE_ZEPAY_MOCK=1",
-        'VITE_ZEPAY_PUBLISHABLE_KEY="pk_test_0123456789abcdef"',
+        'VITE_EXAMPLE_PUBLISHABLE_KEY="pk_test_0123456789abcdef"',
         "VAULT_KEY='not-a-vite-name'"
       ].join("\n")
     )
     assert.deepEqual(entries, [
       { name: "VITE_ZEPAY_BASE_URL", value: "https://zepay.zecreator.com" },
       { name: "VITE_ZEPAY_MOCK", value: "1" },
-      { name: "VITE_ZEPAY_PUBLISHABLE_KEY", value: "pk_test_0123456789abcdef" },
+      { name: "VITE_EXAMPLE_PUBLISHABLE_KEY", value: "pk_test_0123456789abcdef" },
       { name: "VAULT_KEY", value: "not-a-vite-name" }
     ])
   })
@@ -49,7 +49,7 @@ await describe("site guard", async () => {
   await it("leaves the publishable key and the API host alone", () => {
     assert.deepEqual(
       viteSecretsInEnv({
-        VITE_ZEPAY_PUBLISHABLE_KEY: "pk_test_0123456789abcdef0123456789abcdef",
+        VITE_EXAMPLE_PUBLISHABLE_KEY: "pk_test_0123456789abcdef0123456789abcdef",
         VITE_ZEPAY_BASE_URL: "https://zepay.zecreator.com",
         VAULT_KEY: secretKey
       }),

@@ -3,15 +3,18 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CheckoutSessionId, PaymentId, PaymentIntent, PaymentMethod, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
+  CheckoutSessionExpiredError,
+  CheckoutSessionNotFoundError,
   IdempotencyConflictError,
   InternalError,
   PaymentNotFoundError,
   RateLimitedError,
-  UnauthorizedError,
   ValidationFailedError,
+  VaultTokenInvalidError,
   paymentMutationErrors,
   requestErrors
 } from "./errors.ts"
+import { TokenCreateRequest, TokenCreateResponse } from "./tokens.ts"
 import { IdempotentHeaders } from "./wire.ts"
 
 export const CheckoutSession = Schema.Struct({
@@ -37,8 +40,8 @@ export const CheckoutSessionCreateRequest = Schema.Struct({
 
 export type CheckoutSessionCreateRequest = typeof CheckoutSessionCreateRequest.Type
 
-// The customer's method: a card token minted with the publishable key, or a
-// mobile money number. Omitted when the payment already carries its method.
+// The customer's method: a card token minted for this session, or a mobile
+// money number. Omitted when the payment already carries its method.
 export const CheckoutSessionConfirmRequest = Schema.Struct({
   paymentMethod: Schema.optionalKey(PaymentMethod)
 })
@@ -49,9 +52,9 @@ export const CheckoutSessionParams = Schema.Struct({ id: CheckoutSessionId })
 
 /**
  * A merchant mints a session with its secret key and sends the customer to
- * `checkoutUrl`. That page holds the session id and a publishable key, never a
- * secret key: it reads the single payment, tokenizes the card with the
- * publishable key, and confirms through the session.
+ * `checkoutUrl`. That page holds only the session id: it is the capability that
+ * names one payment, so the page reads, tokenizes and confirms without a
+ * merchant key or a publishable key.
  */
 export const CheckoutSessionsGroup = HttpApiGroup.make("checkoutSessions")
   .add(
@@ -60,18 +63,50 @@ export const CheckoutSessionsGroup = HttpApiGroup.make("checkoutSessions")
       payload: CheckoutSessionCreateRequest.pipe(HttpApiSchema.asJson()),
       success: CheckoutSessionView.pipe(HttpApiSchema.status(201)),
       error: [ValidationFailedError, PaymentNotFoundError, IdempotencyConflictError, ...requestErrors]
-    }).middleware(MerchantAuth),
-    HttpApiEndpoint.get("get", "/checkout_sessions/:id", {
+    }).middleware(MerchantAuth)
+  )
+  .prefix("/v1")
+
+export const publicCheckoutSessionErrors = [
+  CheckoutSessionNotFoundError,
+  CheckoutSessionExpiredError,
+  ...paymentMutationErrors
+]
+
+export const publicCheckoutTokenErrors = [
+  ValidationFailedError,
+  VaultTokenInvalidError,
+  CheckoutSessionNotFoundError,
+  CheckoutSessionExpiredError,
+  RateLimitedError,
+  InternalError
+]
+
+/**
+ * The hosted checkout's own surface. The session id names one payment, expires
+ * after an hour, and carries no merchant credential. Rate limiting is per
+ * session, so a stranger cannot use a guessed id to burn the merchant's API.
+ */
+export const PublicCheckoutSessionsGroup = HttpApiGroup.make("publicCheckoutSessions")
+  .add(
+    HttpApiEndpoint.get("get", "/public/checkout_sessions/:id", {
       params: CheckoutSessionParams,
       success: CheckoutSessionView,
-      error: [UnauthorizedError, RateLimitedError, InternalError]
+      error: [CheckoutSessionNotFoundError, CheckoutSessionExpiredError, RateLimitedError, InternalError]
     }),
-    HttpApiEndpoint.post("confirm", "/checkout_sessions/:id/confirm", {
+    HttpApiEndpoint.post("cardTokens", "/public/checkout_sessions/:id/card_tokens", {
+      params: CheckoutSessionParams,
+      headers: IdempotentHeaders,
+      payload: TokenCreateRequest.pipe(HttpApiSchema.asJson()),
+      success: TokenCreateResponse.pipe(HttpApiSchema.status(201)),
+      error: publicCheckoutTokenErrors
+    }),
+    HttpApiEndpoint.post("confirm", "/public/checkout_sessions/:id/confirm", {
       params: CheckoutSessionParams,
       headers: IdempotentHeaders,
       payload: CheckoutSessionConfirmRequest.pipe(HttpApiSchema.asJson()),
       success: PaymentIntent,
-      error: paymentMutationErrors
+      error: publicCheckoutSessionErrors
     })
   )
   .prefix("/v1")

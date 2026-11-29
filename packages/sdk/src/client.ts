@@ -196,7 +196,14 @@ export interface ZepayClient {
       request: CheckoutSessionCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<CheckoutSessionView, ZepayFailure>
+  }
+  readonly publicCheckoutSessions: {
     readonly get: (id: CheckoutSessionId) => Effect.Effect<CheckoutSessionView, ZepayFailure>
+    readonly cardTokens: (
+      id: CheckoutSessionId,
+      request: TokenCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<TokenCreateResponse, ZepayFailure>
     readonly confirm: (
       id: CheckoutSessionId,
       request?: CheckoutSessionConfirmRequest,
@@ -405,11 +412,21 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     checkoutSessions: {
       create: (request, idempotencyKey) =>
-        call(client.checkoutSessions.create({ payload: request, headers: keyOf(idempotencyKey) })),
-      get: (id) => call(client.checkoutSessions.get({ params: { id } })),
+        call(client.checkoutSessions.create({ payload: request, headers: keyOf(idempotencyKey) }))
+    },
+    publicCheckoutSessions: {
+      get: (id) => call(client.publicCheckoutSessions.get({ params: { id } })),
+      cardTokens: (id, request, idempotencyKey) =>
+        call(
+          client.publicCheckoutSessions.cardTokens({
+            params: { id },
+            payload: request,
+            headers: keyOf(idempotencyKey)
+          })
+        ),
       confirm: (id, request, idempotencyKey) =>
         call(
-          client.checkoutSessions.confirm({
+          client.publicCheckoutSessions.confirm({
             params: { id },
             payload: request ?? {},
             headers: keyOf(idempotencyKey)

@@ -168,7 +168,7 @@ export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<Checko
   const gateway: CheckoutGatewayShape = {
     loadPayment: () => Effect.succeed(loaded),
     refreshPayment: () => Effect.succeed(fixturePayments.paid),
-    tokenizeCard: () => Effect.succeed(tokenizedCard),
+    tokenizeCard: (_session, _card) => Effect.succeed(tokenizedCard),
     confirmPayment: () => (scenario === "decline" ? Effect.fail(decline) : Effect.succeed(fixturePayments.paid))
   }
   return Layer.succeed(CheckoutGateway, gateway)

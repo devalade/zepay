@@ -29,6 +29,8 @@ export type PublicCode =
   | "invalid_subscription_transition"
   | "subscription_link_invalid"
   | "email_unavailable"
+  | "checkout_session_not_found"
+  | "checkout_session_expired"
 
 export type HttpStatus =
   | 400
@@ -37,6 +39,7 @@ export type HttpStatus =
   | 403
   | 404
   | 409
+  | 410
   | 422
   | 429
   | 500
@@ -79,6 +82,8 @@ export const isRetryable = (error: DomainError): boolean => {
     case "SubscriptionNotFound":
     case "InvalidSubscriptionTransition":
     case "SubscriptionLinkInvalid":
+    case "CheckoutSessionNotFound":
+    case "CheckoutSessionExpired":
       return false
     default:
       return assertNever(error)
@@ -141,6 +146,10 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "subscription_link_invalid"
     case "EmailUnavailable":
       return "email_unavailable"
+    case "CheckoutSessionNotFound":
+      return "checkout_session_not_found"
+    case "CheckoutSessionExpired":
+      return "checkout_session_expired"
     default:
       return assertNever(error)
   }
@@ -202,6 +211,10 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 401
     case "EmailUnavailable":
       return 503
+    case "CheckoutSessionNotFound":
+      return 404
+    case "CheckoutSessionExpired":
+      return 410
     default:
       return assertNever(error)
   }

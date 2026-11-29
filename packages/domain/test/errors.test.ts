@@ -57,7 +57,9 @@ const expected = {
     retryable: false
   },
   SubscriptionLinkInvalid: { code: "subscription_link_invalid", status: 401, retryable: false },
-  EmailUnavailable: { code: "email_unavailable", status: 503, retryable: true }
+  EmailUnavailable: { code: "email_unavailable", status: 503, retryable: true },
+  CheckoutSessionNotFound: { code: "checkout_session_not_found", status: 404, retryable: false },
+  CheckoutSessionExpired: { code: "checkout_session_expired", status: 410, retryable: false }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>

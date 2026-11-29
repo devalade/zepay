@@ -176,6 +176,27 @@ it.effect("confirms a payment that already carries its method", () =>
       .expect(Locator.text("Payment complete")).toExist()
   }))
 
+it.effect("shows the link's reference when the payment cannot be loaded", () =>
+  Effect.gen(function* () {
+    const missing = new ApiError({
+      type: "CheckoutSessionNotFound",
+      code: "checkout_session_not_found",
+      message: "The checkout session was not found.",
+      retryable: false,
+      declineCode: Option.none(),
+      attemptId: Option.none(),
+      traceId: "trc_01J8Z3K4M5N6P7Q8R9S0T1V2W",
+      docUrl: "https://zepay.dev/docs/errors#checkout_session_not_found"
+    })
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
+    s.expectExact(LoadPayment)
+      .resolve(LoadPayment, CheckoutMessage.FailedLoadPayment({ failure: missing }))
+      .expect(Locator.text("Reading the payment")).toBeAbsent()
+      .expect(Locator.text("This payment could not be loaded")).toExist()
+      .expect(Locator.text("Reference")).toExist()
+      .expect(Locator.text("This payment link is not valid")).toExist()
+  }))
+
 it.effect("reports an unreadable payment link without calling the API", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props("not-a-session"))

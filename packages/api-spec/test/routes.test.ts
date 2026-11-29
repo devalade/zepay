@@ -29,8 +29,9 @@ const specRoutes = [
   "GET /v1/refunds/counts",
   "POST /v1/tokens",
   "POST /v1/checkout_sessions",
-  "GET /v1/checkout_sessions/:id",
-  "POST /v1/checkout_sessions/:id/confirm",
+  "GET /v1/public/checkout_sessions/:id",
+  "POST /v1/public/checkout_sessions/:id/card_tokens",
+  "POST /v1/public/checkout_sessions/:id/confirm",
   "GET /v1/products",
   "POST /v1/products",
   "GET /v1/products/:id",
@@ -97,6 +98,7 @@ it("declares the expected groups", () => {
       "prices",
       "products",
       "pspWebhooks",
+      "publicCheckoutSessions",
       "publicProducts",
       "publicSubscriptions",
       "refunds",
@@ -113,7 +115,8 @@ it("declares the expected groups", () => {
   expect(byGroup.get("apiKeys")).toHaveLength(3)
   expect(byGroup.get("authCallback")).toHaveLength(1)
   expect(byGroup.get("admin")).toHaveLength(7)
-  expect(byGroup.get("checkoutSessions")).toHaveLength(3)
+  expect(byGroup.get("checkoutSessions")).toHaveLength(1)
+  expect(byGroup.get("publicCheckoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)
   expect(byGroup.get("products")).toHaveLength(7)
   expect(byGroup.get("prices")).toHaveLength(3)
@@ -156,6 +159,7 @@ const creationRoutes = [
   "products.create",
   "products.createPrice",
   "publicProducts.pay",
+  "publicCheckoutSessions.cardTokens",
   "publicSubscriptions.renewal"
 ] as const
 

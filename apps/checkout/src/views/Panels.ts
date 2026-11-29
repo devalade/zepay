@@ -71,6 +71,22 @@ export const CheckoutOrder = (h: H, payment: PaymentIntent) =>
     Reference(h, payment.id, "order-reference")
   )
 
+// A checkout that cannot be read still knows which link was opened. The left
+// panel names that reference instead of pretending the payment is still
+// loading, so the shopper can give the merchant something to look up.
+export const CheckoutFailedOrder = (
+  h: H,
+  session: string | undefined,
+  failure: CheckoutFailure | undefined
+) => {
+  const reference = session ?? (failure?._tag === "ApiError" ? failure.traceId : undefined)
+  return h.section.class("order").children(
+    h.p.class("merchant").children("Payment"),
+    h.p.class("description").children("This payment could not be loaded"),
+    reference === undefined ? null : Reference(h, reference, "order-reference")
+  )
+}
+
 const MethodTabs = (h: H, selected: MethodKind) =>
   Segmented(h, {
     label: "Payment method",

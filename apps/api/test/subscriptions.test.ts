@@ -75,7 +75,7 @@ const publicPay = (productId: string, body: unknown) =>
   })
 
 const confirmSession = (sessionId: string, method: unknown) =>
-  SELF.fetch(`https://api.zepay.test/v1/checkout_sessions/${sessionId}/confirm`, {
+  SELF.fetch(`https://api.zepay.test/v1/public/checkout_sessions/${sessionId}/confirm`, {
     method: "POST",
     headers: {
       "content-type": "application/json",

@@ -119,6 +119,14 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "No live exchange rate is available",
     action: "Try again in a few minutes. A seller-set currency price does not need a rate."
   },
+  CheckoutSessionNotFound: {
+    title: "That checkout link is not valid",
+    action: "Ask the shopper to open the link again, or send a new one."
+  },
+  CheckoutSessionExpired: {
+    title: "That checkout link has expired",
+    action: "Send the shopper a new payment link."
+  },
   InternalError: {
     title: "Something on our side failed",
     action: "Try again. If it keeps failing, quote the trace id."

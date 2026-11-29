@@ -33,8 +33,9 @@ it("declares the merchant, publishable and operator bearer schemes", () => {
 // hosted checkout holds a session id that names one payment instead of a key.
 const publicRoutes = [
   { path: "/v1/errors", method: "GET" },
-  { path: "/v1/checkout_sessions/:id", method: "GET" },
-  { path: "/v1/checkout_sessions/:id/confirm", method: "POST" },
+  { path: "/v1/public/checkout_sessions/:id", method: "GET" },
+  { path: "/v1/public/checkout_sessions/:id/card_tokens", method: "POST" },
+  { path: "/v1/public/checkout_sessions/:id/confirm", method: "POST" },
   { path: "/v1/public/products/:id/quote", method: "GET" },
   { path: "/v1/public/products/:id/pay", method: "POST" },
   { path: "/v1/public/subscriptions/:token", method: "GET" },

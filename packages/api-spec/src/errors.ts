@@ -102,6 +102,10 @@ const messageFor = (error: DomainError): string => {
       return "This subscription link is invalid or has expired."
     case "EmailUnavailable":
       return "The email could not be sent."
+    case "CheckoutSessionNotFound":
+      return `The checkout session ${error.sessionId} was not found.`
+    case "CheckoutSessionExpired":
+      return `The checkout session ${error.sessionId} has expired.`
     default:
       return assertNever(error)
   }
@@ -203,6 +207,14 @@ export const EmailUnavailableError = wireErrorCase(
   "EmailUnavailable",
   emailErrorSamples.EmailUnavailable
 )
+export const CheckoutSessionNotFoundError = wireErrorCase(
+  "CheckoutSessionNotFound",
+  sellingErrorSamples.CheckoutSessionNotFound
+)
+export const CheckoutSessionExpiredError = wireErrorCase(
+  "CheckoutSessionExpired",
+  sellingErrorSamples.CheckoutSessionExpired
+)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -231,7 +243,9 @@ export const apiErrorCases = {
   SubscriptionNotFound: SubscriptionNotFoundError,
   InvalidSubscriptionTransition: InvalidSubscriptionTransitionError,
   SubscriptionLinkInvalid: SubscriptionLinkInvalidError,
-  EmailUnavailable: EmailUnavailableError
+  EmailUnavailable: EmailUnavailableError,
+  CheckoutSessionNotFound: CheckoutSessionNotFoundError,
+  CheckoutSessionExpired: CheckoutSessionExpiredError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)
