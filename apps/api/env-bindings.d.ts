@@ -7,6 +7,8 @@ declare global {
 	interface __BaseEnv_Env {
 		TEST_MIGRATIONS: Array<D1Migration>
 		VAULT_KEY?: string
+		VAULT_KEK?: string
 		OPERATOR_TOKEN?: string
+		MAIL_CAPTURE?: string
 	}
 }

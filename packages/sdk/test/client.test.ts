@@ -69,7 +69,9 @@ describe("surface", () => {
     const { client } = testClient(reply(200, { ok: true, version: "0.0.0" }))
     const zepay = await Effect.runPromise(client)
 
-    expect(Object.keys(zepay).sort()).toEqual(groupIdentifiers.filter((group) => group !== "admin").sort())
+    expect(Object.keys(zepay).sort()).toEqual(
+      groupIdentifiers.filter((group) => group !== "admin" && group !== "authCallback").sort()
+    )
   })
 
   it("exposes the operator group on the operator client", async () => {

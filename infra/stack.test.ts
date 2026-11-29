@@ -39,6 +39,7 @@ const WranglerConfig = Schema.Struct({
     consumers: Schema.Array(Consumer)
   }),
   r2_buckets: Schema.Array(Schema.Struct({ binding: Schema.String, bucket_name: Schema.String })),
+  send_email: Schema.Array(Schema.Struct({ name: Schema.String })),
   analytics_engine_datasets: Schema.Array(
     Schema.Struct({ binding: Schema.String, dataset: Schema.String })
   ),
@@ -145,6 +146,11 @@ await describe("the prod Alchemy stack matches the vitest-pool-workers wrangler 
     assert.deepEqual(wrangler.r2_buckets, [
       { binding: spec.r2.binding, bucket_name: spec.r2.name }
     ])
+    assert.deepEqual(
+      wrangler.send_email.map((entry) => entry.name),
+      [spec.email.binding]
+    )
+    assert.equal(spec.email.sender, "no-reply@zepay.zecreator.com")
     assert.deepEqual(wrangler.analytics_engine_datasets, [
       { binding: spec.analytics.binding, dataset: spec.analytics.dataset }
     ])

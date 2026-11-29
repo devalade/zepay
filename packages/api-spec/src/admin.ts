@@ -71,6 +71,14 @@ export const AdminApiKeyCreated = Schema.Struct({
 
 export type AdminApiKeyCreated = typeof AdminApiKeyCreated.Type
 
+export const AdminLiveKeys = Schema.Struct({
+  merchantId: MerchantId,
+  secretKey: Schema.String,
+  publishableKey: Schema.String
+})
+
+export type AdminLiveKeys = typeof AdminLiveKeys.Type
+
 export const AdminMerchantParams = Schema.Struct({ id: MerchantId })
 
 export const AdminKeyParams = Schema.Struct({ id: ApiKeyId })
@@ -107,6 +115,12 @@ export const AdminGroup = HttpApiGroup.make("admin")
       payload: AdminApiKeyCreateRequest.pipe(HttpApiSchema.asJson()),
       success: AdminApiKeyCreated.pipe(HttpApiSchema.status(201)),
       error: [ValidationFailedError, MerchantNotFoundError, ...requestErrors]
+    }),
+    HttpApiEndpoint.post("enableLive", "/merchants/:id/live-keys", {
+      params: AdminMerchantParams,
+      headers: IdempotentHeaders,
+      success: AdminLiveKeys.pipe(HttpApiSchema.status(201)),
+      error: [MerchantNotFoundError, ...requestErrors]
     }),
     HttpApiEndpoint.get("listKeys", "/merchants/:id/keys", {
       params: AdminMerchantParams,

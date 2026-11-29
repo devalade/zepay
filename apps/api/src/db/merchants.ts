@@ -33,6 +33,11 @@ export const findMerchant = (db: D1Database, id: MerchantId): Effect.Effect<Merc
     statement(db, "SELECT * FROM merchants WHERE id = ?", id).all<MerchantRow>()
   )
 
+export const findMerchantByEmail = (db: D1Database, email: string): Effect.Effect<MerchantRow | undefined> =>
+  first<MerchantRow>("merchants.byEmail", () =>
+    statement(db, "SELECT * FROM merchants WHERE email = ? ORDER BY created_at ASC LIMIT 1", email).all<MerchantRow>()
+  )
+
 export const listMerchants = (
   db: D1Database,
   limit: number,

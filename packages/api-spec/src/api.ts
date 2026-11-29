@@ -1,5 +1,6 @@
 import { HttpApi, OpenApi } from "effect/http-api"
 import { AdminGroup } from "./admin.ts"
+import { AuthCallbackGroup, AuthGroup } from "./auth-api.ts"
 import { SystemGroup } from "./system.ts"
 import { PaymentsGroup } from "./payments.ts"
 import { RefundsGroup } from "./refunds.ts"
@@ -20,6 +21,8 @@ export const ZepayApi = HttpApi.make("Zepay")
   .add(
     SystemGroup,
     AdminGroup,
+    AuthGroup,
+    AuthCallbackGroup,
     MerchantGroup,
     PaymentsGroup,
     RefundsGroup,

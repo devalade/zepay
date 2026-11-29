@@ -26,6 +26,7 @@ it("declares the merchant, publishable and operator bearer schemes", () => {
   expect(schemes.merchantKey).toEqual({ type: "http", scheme: "Bearer" })
   expect(schemes.publishableKey).toEqual({ type: "http", scheme: "Bearer" })
   expect(schemes.operatorToken).toEqual({ type: "http", scheme: "Bearer" })
+  expect(schemes.sessionCookie).toEqual({ type: "apiKey", in: "cookie", name: "zepay_session" })
 })
 
 // Two routes answer without a bearer key. The taxonomy is published, and the
@@ -34,7 +35,9 @@ const publicRoutes = [
   { path: "/v1/errors", method: "GET" },
   { path: "/v1/checkout_sessions/:id", method: "GET" },
   { path: "/v1/checkout_sessions/:id/confirm", method: "POST" },
-  { path: "/v1/public/products/:id/quote", method: "GET" }
+  { path: "/v1/public/products/:id/quote", method: "GET" },
+  { path: "/v1/auth/email-link", method: "POST" },
+  { path: "/v1/auth/sign-out", method: "POST" }
 ] as const
 
 const isPublic = (path: string, method: string): boolean =>

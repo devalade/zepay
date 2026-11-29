@@ -4,7 +4,10 @@ import type { DomainErrorTag } from "@zepay/domain"
 import type { ApiErrorTag, OperatorClient, ZepayClient } from "../src/index.ts"
 import type { DefinitionClient } from "./support.ts"
 
-type MerchantGroup = Exclude<keyof DefinitionClient, "admin">
+// Compile-time only: the browser-only callback group is left out of the SDK.
+type BrowserOnlyGroup = "authCallback"
+
+type MerchantGroup = Exclude<keyof DefinitionClient, "admin" | BrowserOnlyGroup>
 
 type Methods<Group extends MerchantGroup> = keyof DefinitionClient[Group]
 
@@ -29,6 +32,7 @@ type SameNames<Left extends string, Right extends string> = [Exclude<Left, Right
 // being assignable to the domain tags.
 const parity = {
   system: true,
+  auth: true,
   merchant: true,
   payments: true,
   refunds: true,
@@ -82,7 +86,8 @@ type SameTags<Left extends string, Right extends string> = [Left] extends [Right
 const tagsMatch: SameTags<ApiErrorTag, DomainErrorTag | "InternalError"> = true
 
 it("covers every group of the definition", () => {
-  expect([...Object.keys(parity), "admin"].sort()).toEqual(Object.keys(ZepayApi.groups).sort())
+  // The sign-in callback is a browser redirect, so the SDK leaves it out.
+  expect([...Object.keys(parity), "admin", "authCallback"].sort()).toEqual(Object.keys(ZepayApi.groups).sort())
 })
 
 it("covers every admin endpoint in the operator client", () => {

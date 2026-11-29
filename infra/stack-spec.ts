@@ -64,6 +64,7 @@ export interface StackSpec {
     readonly consumers: ReadonlyArray<QueueConsumerSpec>
   }
   readonly r2: { readonly binding: string; readonly name: string }
+  readonly email: { readonly binding: string; readonly sender: string }
   readonly analytics: { readonly binding: string; readonly dataset: string }
   readonly workflow: {
     readonly binding: string
@@ -90,6 +91,7 @@ const durableObjects: ReadonlyArray<DurableObjectSpec> = [
 const runWorkerFirst: ReadonlyArray<string> = [
   "/v1/*",
   "/admin/v1/*",
+  "/auth/*",
   "/webhooks/*",
   "/openapi.json",
   "/health",
@@ -156,6 +158,7 @@ export const stackSpecFor = (stage: DeploymentStage): StackSpec => {
       ]
     },
     r2: { binding: "EVENTS", name: physicalName("zepay-events", stage) },
+    email: { binding: "EMAIL", sender: "no-reply@zepay.zecreator.com" },
     analytics: { binding: "METRICS", dataset: "zepay_metrics" },
     workflow: {
       binding: "FLOWS",

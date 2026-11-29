@@ -11,7 +11,10 @@ export default defineConfig({
           VAULT_KEY: "zepay-test-vault-key",
           // A fixed 32-byte test key. Production reads the real KEK from Secrets.
           VAULT_KEK: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-          OPERATOR_TOKEN: "operator-test-token"
+          OPERATOR_TOKEN: "operator-test-token",
+          // The suite reads sign-in links from the log mailer instead of a
+          // mailbox, and never sends real email.
+          MAIL_CAPTURE: "1"
         }
       }
     }))

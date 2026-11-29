@@ -66,6 +66,46 @@ anything is uploaded. There is no webhook signing key or PSP key in the
 environment: outbound webhook secrets are per endpoint in D1, and PSP
 credentials are stored per connector account, sealed with `VAULT_KEY`.
 
+## 2b. Onboard the email sending domain
+
+Seller sign-in links are sent through Cloudflare Email Service from
+`no-reply@zepay.zecreator.com`, using the `EMAIL` binding the stack declares. The
+`zecreator.com` zone must be onboarded for **Email Sending** first, or every send
+fails with `E_SENDER_NOT_VERIFIED`.
+
+Dashboard:
+
+1. Open **Compute & AI > Email Service > Email Sending**.
+2. **Onboard Domain**, choose `zecreator.com`, then **Add records and onboard**.
+3. The dashboard adds the SPF TXT record and the DKIM records for the zone. Wait
+   for the domain status to read **Ready** (DNS usually settles in 5 to 15
+   minutes).
+
+CLI, same result:
+
+```sh
+# Turn sending on for the domain.
+npx wrangler email sending enable zecreator.com
+
+# Print the exact records this account must publish. The DKIM selector is
+# per account, so copy the values this command prints, not values from a blog.
+npx wrangler email sending dns get zecreator.com
+```
+
+Publish every record `dns get` lists (SPF `TXT` on the zone apex, DKIM `CNAME`
+or `TXT` under `_domainkey`, and any return-path record it names), then check
+the domain reads Ready in the dashboard.
+
+Local and test runs never send mail: with `MAIL_CAPTURE=1` the worker keeps each
+message in the `mail_outbox` table and logs it, so the API suite reads the
+sign-in link from there. `pnpm dev:api` writes to
+`apps/api/.wrangler/state`; read the newest row with:
+
+```sh
+pnpm exec wrangler d1 execute zepay --local \
+  --command "SELECT recipient, body FROM mail_outbox ORDER BY id DESC LIMIT 1"
+```
+
 ## 3. Build the dashboard and checkout
 
 The deploy script does this for you (`predeploy`), but the assembly is worth
@@ -82,7 +122,7 @@ Vite base `/checkout/`, then assembles both into `dist/site`:
 - checkout at `/checkout/`
 
 Alchemy hashes `dist/site` and uploads it as the Worker's static assets. The
-Worker runs first for API paths (`/v1/*`, `/admin/v1/*`, `/webhooks/*`,
+Worker runs first for API paths (`/v1/*`, `/admin/v1/*`, `/auth/*`, `/webhooks/*`,
 `/openapi.json`, `/health`, `/docs/*`); everything else is served from the asset layer, with a
 `single-page-application` fallback for dashboard deep links.
 
@@ -92,9 +132,10 @@ only for a dev server on another port (for example `http://127.0.0.1:8787`).
 
 No secret key is built into either bundle:
 
-- The console asks the operator to paste a secret key on its sign-in screen and
-  keeps it in that tab's session storage. Add `?mock=1` to the console URL for
-  labelled demo data with no key at all.
+- A seller signs in with an email link. The console keeps only an HttpOnly
+  session cookie; the server deletes the session row on sign-out. Pasting a
+  secret key still works and keeps that key in the tab's session storage. Add
+  `?mock=1` to the console URL for labelled demo data with no key at all.
 - The hosted checkout holds a publishable key (`VITE_ZEPAY_PUBLISHABLE_KEY`,
   `pk_…`) and a checkout session id. The key is public by design and only mints
   card tokens; the session id names one payment.
@@ -160,6 +201,19 @@ curl -sS "$API/" | head -5
 
 curl -sS "$API/checkout/" | head -5
 # the checkout HTML
+
+curl -sS -X POST "$API/v1/auth/email-link" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: smoke-signin-1" \
+  -d '{"email":"you@example.com"}'
+# {"sent":true}; the link arrives from no-reply@zepay.zecreator.com and works once
+```
+
+A seller who opens the link lands back on the console with a 30-day session; no
+operator step is needed for test keys. Live keys are turned on by the operator:
+
+```sh
+pnpm admin enable-live --merchant mer_…
+# prints sk_live_… and pk_live_… once
 ```
 
 A first end-to-end payment needs a merchant and a secret key. Create both with
@@ -248,3 +302,8 @@ These are product calls, not deploy steps:
 5. Payment country comes from the merchant row.
 6. The card vault is sandbox-only until the CVC retention decision is made.
 7. Outbound webhook delivery has no request timeout.
+8. A seller's test keys are minted at sign-up, but the console does not display
+   them yet: it lists prefixes only. Until key management lands, an operator
+   reads a merchant's keys with `pnpm admin list-keys`, which cannot show the
+   plaintext either, so a seller who needs to call the API from a server needs a
+   new key minted.

@@ -34,6 +34,28 @@ const decodeStatus = Schema.decodeUnknownSync(ApiKeyStatus)
 const decodeKind = Schema.decodeUnknownSync(AdminApiKeyKind)
 const decodeMode = Schema.decodeUnknownSync(ApiKeyMode)
 
+const mintKey = (
+  db: D1Database,
+  merchantId: MerchantId,
+  kind: "secret" | "publishable",
+  mode: "test" | "live",
+  at: string
+) =>
+  Effect.gen(function* () {
+    const ids = yield* IdGenerator
+    const minted = apiKeyOf(kind, mode, decodeTimestamp(at), yield* ids.apiKeyId())
+    yield* insertApiKey(db, {
+      id: minted.id,
+      merchantId,
+      kind: minted.kind,
+      mode: minted.mode,
+      keyHash: yield* hashApiKey(minted.plaintext),
+      prefix: minted.prefix,
+      at
+    })
+    return minted
+  })
+
 const merchantOf = (row: MerchantRow): AdminMerchantType => {
   const base: AdminMerchantType = {
     id: decodeMerchantId(row.id),
@@ -133,19 +155,9 @@ export const AdminLive = HttpApiBuilder.group(ZepayApi, "admin", (handlers) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const ids = yield* IdGenerator
           yield* requireMerchant(env.DB, params.id)
           const at = yield* nowIso
-          const minted = apiKeyOf(payload.kind, payload.mode, decodeTimestamp(at), yield* ids.apiKeyId())
-          yield* insertApiKey(env.DB, {
-            id: minted.id,
-            merchantId: params.id,
-            kind: minted.kind,
-            mode: minted.mode,
-            keyHash: yield* hashApiKey(minted.plaintext),
-            prefix: minted.prefix,
-            at
-          })
+          const minted = yield* mintKey(env.DB, params.id, payload.kind, payload.mode, at)
           return {
             id: minted.id,
             kind: minted.kind,
@@ -154,6 +166,22 @@ export const AdminLive = HttpApiBuilder.group(ZepayApi, "admin", (handlers) =>
             status: "active" as const,
             createdAt: minted.at,
             plaintext: minted.plaintext
+          }
+        })
+      )
+    )
+    .handle("enableLive", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          yield* requireMerchant(env.DB, params.id)
+          const at = yield* nowIso
+          const secret = yield* mintKey(env.DB, params.id, "secret", "live", at)
+          const publishable = yield* mintKey(env.DB, params.id, "publishable", "live", at)
+          return {
+            merchantId: params.id,
+            secretKey: secret.plaintext,
+            publishableKey: publishable.plaintext
           }
         })
       )

@@ -7,7 +7,13 @@ import { ApiKeyId, MerchantId } from "@zepay/domain"
 import { makeOperatorClient } from "@zepay/sdk"
 import type { OperatorClient, ZepayFailure } from "@zepay/sdk"
 
-type Command = "create-merchant" | "list-merchants" | "create-key" | "list-keys" | "revoke-key"
+type Command =
+  | "create-merchant"
+  | "list-merchants"
+  | "create-key"
+  | "list-keys"
+  | "revoke-key"
+  | "enable-live"
 
 type MerchantQuery = { -readonly [Key in keyof AdminMerchantListQuery]: AdminMerchantListQuery[Key] }
 
@@ -18,7 +24,8 @@ const commands: ReadonlyArray<Command> = [
   "list-merchants",
   "create-key",
   "list-keys",
-  "revoke-key"
+  "revoke-key",
+  "enable-live"
 ]
 
 const write = (line: string): void => {
@@ -41,6 +48,7 @@ const usage = (): void => {
       "  create-key --merchant <id> --kind <secret|publishable> --mode <test|live>",
       "  list-keys --merchant <id> [--limit <n>] [--cursor <key id>]",
       "  revoke-key --id <key id>",
+      "  enable-live --merchant <id>",
       "",
       "reads ZEPAY_BASE_URL and OPERATOR_TOKEN from the environment or a .env file."
     ].join("\n")
@@ -241,6 +249,22 @@ const revokeKey = async (client: OperatorClient, args: ReadonlyArray<string>): P
   }
 }
 
+// Turning live on mints the merchant's live secret and publishable keys. The
+// operator passes the secret key to the merchant out of band; the server keeps
+// only hashes, so it is shown here once.
+const enableLive = async (client: OperatorClient, args: ReadonlyArray<string>): Promise<void> => {
+  const parsed = parseArgs({ args, options: { merchant: { type: "string" } } })
+  const live = await run(client.admin.enableLive(merchantIdOf(parsed.values.merchant)))
+  if (live === undefined) {
+    return
+  }
+  write(`enabled live for ${live.merchantId}`)
+  write(`  secret      ${live.secretKey}`)
+  write(`  publishable ${live.publishableKey}`)
+  write("")
+  write("These keys are shown once and will not be shown again. Store them now.")
+}
+
 const main = async (): Promise<void> => {
   const [command, ...args] = process.argv.slice(2)
   if (command === undefined || command === "--help" || command === "-h") {
@@ -263,6 +287,8 @@ const main = async (): Promise<void> => {
       return listKeys(client, args)
     case "revoke-key":
       return revokeKey(client, args)
+    case "enable-live":
+      return enableLive(client, args)
     default:
       return fail(`unknown command ${command}; run pnpm admin --help`)
   }

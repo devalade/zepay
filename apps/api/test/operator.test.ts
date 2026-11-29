@@ -6,8 +6,10 @@ import {
   AdminApiKey,
   AdminApiKeyCreated,
   AdminApiKeyPage,
+  AdminLiveKeys,
   AdminMerchant,
-  AdminMerchantPage
+  AdminMerchantPage,
+  MerchantProfile
 } from "@zepay/api-spec"
 import { cardPayment, expectErrorCode, get, post, resetData } from "./fixtures.ts"
 
@@ -142,5 +144,36 @@ describe("operator surface", () => {
 
     const payment = await post("/v1/payments", cardPayment(), test.plaintext)
     expect(payment.status).toBe(201)
+  })
+
+  it("turns live on by minting a live secret and publishable key", async () => {
+    const merchant = await createMerchant("Live Seller")
+
+    const response = await adminPost(`/admin/v1/merchants/${merchant.id}/live-keys`, {})
+    expect(response.status).toBe(201)
+    const live = decode(AdminLiveKeys, await response.json())
+    expect(live.merchantId).toBe(merchant.id)
+    expect(live.secretKey.startsWith("sk_live_")).toBe(true)
+    expect(live.publishableKey.startsWith("pk_live_")).toBe(true)
+
+    const stored = await env.DB.prepare(
+      "SELECT kind, mode FROM api_keys WHERE merchant_id = ? ORDER BY kind"
+    )
+      .bind(merchant.id)
+      .all<{ kind: string; mode: string }>()
+    expect(stored.results).toEqual([
+      { kind: "publishable", mode: "live" },
+      { kind: "secret", mode: "live" }
+    ])
+
+    const profile = await get("/v1/merchant", live.secretKey)
+    expect(profile.status).toBe(200)
+    expect(decode(MerchantProfile, await profile.json()).mode).toBe("live")
+
+    await expectErrorCode(
+      await adminPost("/admin/v1/merchants/mer_01ARZ3NDEKTSV4RRFFQ69G5FAV/live-keys", {}),
+      404,
+      "merchant_not_found"
+    )
   })
 })

@@ -21,6 +21,8 @@ const isAnalyticsDataset = (value: unknown): value is AnalyticsEngineDataset =>
 
 const isWorkflow = (value: unknown): value is Env["FLOWS"] => hasFunction(value, "create")
 
+const isSender = (value: unknown): value is Env["EMAIL"] => hasFunction(value, "send")
+
 const namespace = (name: string) => binding(name, (value): value is DurableObjectNamespace => hasFunction(value, "idFromName"))
 
 // Every binding is read once at the edge, so a missing or wrong binding fails
@@ -34,7 +36,8 @@ export const AppBindings = Schema.Struct({
   PSP_EVENTS: binding("PSP_EVENTS", isQueue),
   PAYMENT: namespace("PAYMENT"),
   ROUTER_STATS: namespace("ROUTER_STATS"),
-  FLOWS: binding("FLOWS", isWorkflow)
+  FLOWS: binding("FLOWS", isWorkflow),
+  EMAIL: binding("EMAIL", isSender)
 })
 
 export type AppBindings = typeof AppBindings.Type

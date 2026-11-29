@@ -7,8 +7,12 @@ const specRoutes = [
   "GET /admin/v1/merchants",
   "GET /admin/v1/merchants/:id",
   "POST /admin/v1/merchants/:id/keys",
+  "POST /admin/v1/merchants/:id/live-keys",
   "GET /admin/v1/merchants/:id/keys",
   "POST /admin/v1/keys/:id/revoke",
+  "POST /v1/auth/email-link",
+  "POST /v1/auth/sign-out",
+  "GET /auth/callback",
   "GET /v1/merchant",
   "POST /v1/payments",
   "GET /v1/payments",
@@ -71,6 +75,8 @@ it("declares the expected groups", () => {
     [
       "admin",
       "analytics",
+      "auth",
+      "authCallback",
       "checkoutSessions",
       "connectorAccounts",
       "errors",
@@ -89,7 +95,9 @@ it("declares the expected groups", () => {
   )
   expect(byGroup.get("payments")).toHaveLength(7)
   expect(byGroup.get("merchant")).toHaveLength(1)
-  expect(byGroup.get("admin")).toHaveLength(6)
+  expect(byGroup.get("auth")).toHaveLength(2)
+  expect(byGroup.get("authCallback")).toHaveLength(1)
+  expect(byGroup.get("admin")).toHaveLength(7)
   expect(byGroup.get("checkoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)
   expect(byGroup.get("products")).toHaveLength(7)
@@ -98,7 +106,8 @@ it("declares the expected groups", () => {
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
 })
 
-const unversioned = (path: string): boolean => path === "/health" || path.startsWith("/webhooks/")
+const unversioned = (path: string): boolean =>
+  path === "/health" || path.startsWith("/webhooks/") || path.startsWith("/auth/")
 
 it("keeps every route either versioned or on the operator and unversioned paths", () => {
   for (const { endpoint } of declaredEndpoints()) {
@@ -119,6 +128,7 @@ it("gives every endpoint a success and at least one typed error", () => {
 const creationRoutes = [
   "admin.createMerchant",
   "admin.createKey",
+  "admin.enableLive",
   "payments.create",
   "checkoutSessions.create",
   "refunds.create",

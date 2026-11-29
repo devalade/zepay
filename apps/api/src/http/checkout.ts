@@ -20,6 +20,7 @@ import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import { nowIso } from "../time.ts"
 import { failWire } from "./auth.ts"
+import { originOf } from "./origin.ts"
 
 // An hour is long enough for a customer to finish a payment and short enough
 // that a link left in an inbox stops working.
@@ -39,15 +40,6 @@ const expiresAtOf = (createdAt: string): string =>
 // `HttpServerRequest.url` is the path without the host, so the public origin
 // comes from the request's own host header. Without one, the merchant gets the
 // path and prepends its site origin.
-const originOf = (request: HttpServerRequest.HttpServerRequest): string | undefined => {
-  const host = request.headers.host
-  if (host === undefined || host === "") {
-    return undefined
-  }
-  const protocol = request.headers["x-forwarded-proto"] ?? "https"
-  return `${protocol}://${host}`
-}
-
 const checkoutUrlOf = (origin: string | undefined, id: string): string =>
   origin === undefined ? `/checkout/?session=${id}` : `${origin}/checkout/?session=${id}`
 

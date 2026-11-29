@@ -22,6 +22,7 @@ interface VaultNamespace {
 interface __BaseEnv_Env {
 	CACHE: KVNamespace;
 	EVENTS: R2Bucket;
+	EMAIL: SendEmail;
 	DB: D1Database;
 	METRICS: AnalyticsEngineDataset;
 	WEBHOOKS_OUT: Queue;

@@ -15,6 +15,7 @@ import type {
   AdminApiKeyCreated,
   AdminApiKeyPage,
   AdminKeyListQuery,
+  AdminLiveKeys,
   AdminMerchant,
   AdminMerchantCreateRequest,
   AdminMerchantListQuery,
@@ -31,10 +32,13 @@ import type {
   CheckoutSessionCreateRequest,
   CheckoutSessionView,
   CursorQuery,
+  EmailAddress,
+  EmailLinkSent,
   ErrorTaxonomyResponse,
   EventListQuery,
   HealthResponse,
   MerchantProfile,
+  SignedOut,
   PaymentCancelRequest,
   PaymentCaptureRequest,
   PaymentCounts,
@@ -93,6 +97,7 @@ type PricePageBody = typeof PricePage.Type
 export interface ZepayClientOptions {
   readonly baseUrl: string | URL
   readonly apiKey?: string
+  readonly credentials?: RequestCredentials
   readonly idempotencyKey?: () => IdempotencyKey
   readonly httpClient?: HttpClient.HttpClient
 }
@@ -109,6 +114,7 @@ export interface AdminClient {
     request: AdminApiKeyCreateRequest,
     idempotencyKey?: string
   ) => Effect.Effect<AdminApiKeyCreated, ZepayFailure>
+  readonly enableLive: (merchantId: MerchantId, idempotencyKey?: string) => Effect.Effect<AdminLiveKeys, ZepayFailure>
   readonly listKeys: (
     merchantId: MerchantId,
     query?: AdminKeyListQuery
@@ -130,6 +136,10 @@ export interface OperatorClient {
 export interface ZepayClient {
   readonly system: {
     readonly health: () => Effect.Effect<HealthResponse, ZepayFailure>
+  }
+  readonly auth: {
+    readonly requestEmailLink: (email: EmailAddress) => Effect.Effect<EmailLinkSent, ZepayFailure>
+    readonly signOut: () => Effect.Effect<SignedOut, ZepayFailure>
   }
   readonly merchant: {
     readonly get: () => Effect.Effect<MerchantProfile, ZepayFailure>
@@ -279,8 +289,19 @@ interface BearerMiddlewareOptions {
 const bearer = (apiKey: string) => (options: BearerMiddlewareOptions) =>
   options.next(HttpClientRequest.setHeader(options.request, "authorization", `Bearer ${apiKey}`))
 
-const transport = (client: HttpClient.HttpClient | undefined): Layer.Layer<HttpClient.HttpClient> =>
-  client === undefined ? FetchHttpClient.layer : Layer.succeed(HttpClient.HttpClient)(client)
+const transport = (
+  client: HttpClient.HttpClient | undefined,
+  credentials: RequestCredentials | undefined
+): Layer.Layer<HttpClient.HttpClient> => {
+  if (client !== undefined) {
+    return Layer.succeed(HttpClient.HttpClient)(client)
+  }
+  return credentials === undefined
+    ? FetchHttpClient.layer
+    : FetchHttpClient.layer.pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials }))
+      )
+}
 
 // `@zepay/api-spec` declares `error: ReadonlyArray<Schema.Top>`, so the generated client inherits
 // `unknown` as its error and requirement channel. No schema in the definition needs a service.
@@ -306,12 +327,16 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         HttpApiMiddleware.layerClient(OperatorAuth, bearer(""))
       )
     ),
-    Effect.provide(transport(options.httpClient))
+    Effect.provide(transport(options.httpClient, options.credentials))
   )
 
   return {
     system: {
       health: () => call(client.system.health())
+    },
+    auth: {
+      requestEmailLink: (email) => call(client.auth.requestEmailLink({ payload: { email }, headers: keyOf(undefined) })),
+      signOut: () => call(client.auth.signOut({ headers: keyOf(undefined) }))
     },
     merchant: {
       get: () => call(client.merchant.get())
@@ -429,7 +454,7 @@ export const makeOperatorClient = Effect.fn("makeOperatorClient")(function*(
         HttpApiMiddleware.layerClient(OperatorAuth, bearer(options.operatorToken))
       )
     ),
-    Effect.provide(transport(options.httpClient))
+    Effect.provide(transport(options.httpClient, undefined))
   )
 
   return {
@@ -448,6 +473,8 @@ export const makeOperatorClient = Effect.fn("makeOperatorClient")(function*(
         ),
       listKeys: (merchantId, query) =>
         call(client.admin.listKeys({ params: { id: merchantId }, query: query ?? {} })),
+      enableLive: (merchantId, idempotencyKey) =>
+        call(client.admin.enableLive({ params: { id: merchantId }, headers: keyOf(idempotencyKey) })),
       revokeKey: (id, idempotencyKey) =>
         call(client.admin.revokeKey({ params: { id }, headers: keyOf(idempotencyKey) }))
     }

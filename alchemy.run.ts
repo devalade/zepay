@@ -3,6 +3,7 @@ import {
   AnalyticsEngine,
   D1,
   DurableObject,
+  Email,
   KV,
   Queues,
   R2,
@@ -94,6 +95,7 @@ export default Stack(
           className: "RouterStatsDO",
           storage: "sqlite"
         }),
+        EMAIL: Email.SendEmail("EMAIL"),
         VAULT: DurableObject("VAULT", {
           className: "VaultDO",
           storage: "sqlite"

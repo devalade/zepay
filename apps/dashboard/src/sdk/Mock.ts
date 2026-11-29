@@ -958,6 +958,10 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       system: {
         health: () => Effect.succeed<HealthResponse>({ ok: true, version: "mock" })
       },
+      auth: {
+        requestEmailLink: () => Effect.fail(unsupported("auth.requestEmailLink")),
+        signOut: () => Effect.fail(unsupported("auth.signOut"))
+      },
       merchant: {
         get: () =>
           Effect.succeed<MerchantProfile>({

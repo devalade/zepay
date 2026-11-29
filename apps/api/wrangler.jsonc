@@ -71,6 +71,11 @@
       "bucket_name": "zepay-events"
     }
   ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   "analytics_engine_datasets": [
     {
       "binding": "METRICS",

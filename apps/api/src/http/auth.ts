@@ -14,6 +14,8 @@ import { Bindings } from "../env.ts"
 import { merchantForKey } from "../auth/keys.ts"
 import type { MerchantKey } from "../auth/keys.ts"
 import { operatorTokenMatches } from "../auth/operator.ts"
+import { sessionMerchant } from "../auth/sessions.ts"
+import { nowIso } from "../time.ts"
 import { traceId } from "./trace.ts"
 
 export const failWire = Effect.fnUntraced(function* (error: DomainError) {
@@ -51,12 +53,23 @@ const withMerchantKey = <A, E, R>(httpEffect: Effect.Effect<A, E, R>, key: Merch
     key.mode
   )
 
+const authenticateSession = (db: D1Database, credential: Redacted.Redacted<string>) =>
+  Effect.gen(function* () {
+    const key = yield* sessionMerchant(db, Redacted.value(credential), yield* nowIso)
+    if (key === undefined) {
+      return yield* unauthorized()
+    }
+    return key
+  })
+
 export const MerchantAuthLive = Layer.effect(
   MerchantAuth,
   Effect.map(Bindings, (env) => {
     const service: MerchantAuth["Service"] = {
       merchantKey: (httpEffect, { credential }) =>
-        Effect.flatMap(authenticate(env.DB, "secret", credential), (key) => withMerchantKey(httpEffect, key))
+        Effect.flatMap(authenticate(env.DB, "secret", credential), (key) => withMerchantKey(httpEffect, key)),
+      sessionCookie: (httpEffect, { credential }) =>
+        Effect.flatMap(authenticateSession(env.DB, credential), (key) => withMerchantKey(httpEffect, key))
     }
     return MerchantAuth.of(service)
   })

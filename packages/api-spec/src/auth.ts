@@ -8,12 +8,21 @@ export class CurrentMerchant extends Context.Service<CurrentMerchant, MerchantId
 
 export class CurrentKeyMode extends Context.Service<CurrentKeyMode, ApiKeyMode>()("zepay/api/CurrentKeyMode") {}
 
+export const sessionCookieName = "zepay_session"
+
+/**
+ * The portal's session, sent as an HttpOnly cookie. A merchant route accepts
+ * this cookie or a bearer key: the cookie is for the console, the key is for a
+ * server or a script.
+ */
+export const sessionCookie = HttpApiSecurity.apiKey({ in: "cookie", key: sessionCookieName })
+
 export class MerchantAuth extends HttpApiMiddleware.Service<
   MerchantAuth,
   { provides: CurrentMerchant | CurrentKeyMode }
 >()("ZepayMerchantAuth", {
   error: UnauthorizedError,
-  security: { merchantKey: HttpApiSecurity.bearer }
+  security: { merchantKey: HttpApiSecurity.bearer, sessionCookie }
 }) {}
 
 export class PublishableKeyAuth extends HttpApiMiddleware.Service<
