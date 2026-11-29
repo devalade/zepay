@@ -23,10 +23,10 @@ const run = (command, args) =>
     child.on("error", reject)
   })
 
-const waitForServer = async () => {
+const waitForServer = async (target = base) => {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     try {
-      const response = await fetch(base)
+      const response = await fetch(target)
       if (response.ok) {
         return
       }
@@ -37,71 +37,69 @@ const waitForServer = async () => {
       setTimeout(resolve, 250)
     })
   }
-  throw new Error(`The preview server did not answer on ${base}`)
+  throw new Error(`The preview server did not answer on ${target}`)
 }
 
 const pages = [
-  {
-    name: "signin",
-    path: "/",
-    ready: "Welcome back."
-  },
-  {
-    name: "overview",
-    path: "/?mock=1",
-    ready: "Captured volume"
-  },
-  {
-    name: "payments",
-    path: "/payments?mock=1",
-    ready: "on this page"
-  },
-  {
-    name: "payment-detail",
-    path: `/payments/${paymentId}?mock=1`,
-    ready: "Attempt timeline"
-  },
-  {
-    name: "routing",
-    path: "/routing?mock=1",
-    ready: "Rules ("
-  },
-  {
-    name: "providers",
-    path: "/connectors?mock=1",
-    ready: "4 accounts"
-  },
-  {
-    name: "refunds",
-    path: "/refunds?mock=1",
-    ready: "2 refunds"
-  },
-  {
-    name: "webhooks",
-    path: "/webhooks?mock=1",
-    ready: "2 endpoints"
-  },
-  {
-    name: "errors",
-    path: "/errors?mock=1",
-    ready: "HTTP"
-  },
-  {
-    name: "keys",
-    path: "/keys?mock=1",
-    ready: "Connection"
-  },
-  {
-    name: "settings",
-    path: "/settings?mock=1",
-    ready: "Session"
-  }
+  { name: "signin", path: "/", ready: "Welcome back." },
+  { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
+  { name: "payments", path: "/payments?mock=1", ready: "on this page" },
+  { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
+  { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
+  { name: "providers", path: "/connectors?mock=1", ready: "4 accounts" },
+  { name: "refunds", path: "/refunds?mock=1", ready: "2 refunds" },
+  { name: "webhooks", path: "/webhooks?mock=1", ready: "2 endpoints" },
+  { name: "errors", path: "/errors?mock=1", ready: "Every class" },
+  { name: "keys", path: "/keys?mock=1", ready: "Connection" },
+  { name: "settings", path: "/settings?mock=1", ready: "Session" },
+  { name: "design-system", path: "/design-system?mock=1", ready: "Every control, every state" }
 ]
 
 const viewports = [
   { suffix: "1440x900", width: 1440, height: 900 },
   { suffix: "390x844", width: 390, height: 844 }
 ]
+
+// Controls that are deliberately not form controls: navigation, calendar cells
+// and micro buttons inside another control keep their own smaller geometry.
+const heightExempt = [
+  ".ds-tab",
+  ".ds-calendar-day",
+  ".ds-input-action",
+  ".ds-id-copy",
+  ".ds-stepper button",
+  ".drawer-backdrop",
+  "[role='checkbox']",
+  "[role='switch']"
+]
+
+const measureControls = (exempt) =>
+  Array.from(document.querySelectorAll("input, select, button")).flatMap((element) => {
+    if (exempt.some((selector) => element.matches(selector) || element.closest(selector))) {
+      return []
+    }
+    if (element.tagName === "INPUT" && (element.type === "hidden" || element.type === "checkbox" || element.type === "radio")) {
+      return []
+    }
+    const control =
+      element.closest(".ds-control") ??
+      element.closest(".ds-money-input") ??
+      element.closest(".ds-seg")
+    const box = (control ?? element).getBoundingClientRect()
+    if (box.width < 4 || box.height < 4) {
+      return []
+    }
+    const isButton = element.tagName === "BUTTON"
+    const compact =
+      element.classList.contains("ds-btn-sm") ||
+      (control !== null && (control.getAttribute("data-compact") === "true" || control.classList.contains("ds-control-sm")))
+    return [{
+      kind: isButton ? "button" : element.tagName.toLowerCase(),
+      height: control === null ? box.height : (isButton ? box.height : box.height),
+      compact,
+      label: element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 40) ?? element.getAttribute("name") ?? element.tagName.toLowerCase()
+    }]
+  })
 
 await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
@@ -127,15 +125,24 @@ process.on("SIGINT", () => {
   process.exit(1)
 })
 
+const shoot = async (page, name) => {
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(180)
+  await page.screenshot({ path: join(outDir, `${name}.png`) })
+  process.stdout.write(`saved ${name}.png\n`)
+}
+
 try {
   await waitForServer()
   const browser = await chromium.launch()
   const problems = []
+  const measurements = []
 
   for (const viewport of viewports) {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 1
+      deviceScaleFactor: 1,
+      permissions: ["clipboard-read", "clipboard-write"]
     })
     const page = await context.newPage()
 
@@ -143,7 +150,7 @@ try {
       await page.goto(`${base}${entry.path}`, { waitUntil: "networkidle" })
       await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
       await page.evaluate(() => document.fonts.ready)
-      await page.waitForTimeout(250)
+      await page.waitForTimeout(180)
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
@@ -152,66 +159,162 @@ try {
         problems.push(`${entry.name} at ${viewport.suffix}: page scrolls horizontally by ${overflow}px`)
       }
 
-      const smallTargets = await page.evaluate(() => {
-        const controls = Array.from(document.querySelectorAll("a, button, input, select"))
-        return controls
-          .filter((element) => {
-            const box = element.getBoundingClientRect()
-            const style = window.getComputedStyle(element)
-            const inputType = element.getAttribute("type")
-            if (
-              element.tagName === "INPUT" &&
-              (inputType === "checkbox" || inputType === "radio")
-            ) {
-              const label = element.closest("label")
-              if (label !== null && label.getBoundingClientRect().height >= 44) {
-                return false
-              }
-            }
-            return (
-              box.width > 0 &&
-              box.height > 0 &&
-              box.right > 0 &&
-              box.left < window.innerWidth &&
-              style.visibility !== "hidden" &&
-              style.display !== "none" &&
-              (box.width < 44 || box.height < 44)
-            )
-          })
-          .slice(0, 8)
-          .map((element) => {
-            const box = element.getBoundingClientRect()
-            const label =
-              element.getAttribute("aria-label") ??
-              element.textContent?.trim().slice(0, 32) ??
-              element.tagName
-            return `${label} (${Math.round(box.width)}x${Math.round(box.height)})`
-          })
-      })
+      const controls = await page.evaluate(measureControls, heightExempt)
+      const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 40))
+      measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
+      for (const control of wrong) {
+        problems.push(
+          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 40}px)`
+        )
+      }
 
-      const file = join(outDir, `${entry.name}-${viewport.suffix}.png`)
-      await page.screenshot({ path: file })
+      await shoot(page, `${entry.name}-${viewport.suffix}`)
       await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
-      process.stdout.write(`saved ${file}\n`)
 
       if (entry.name === "overview" && viewport.width <= 400) {
         await page.getByRole("button", { name: "Open menu" }).click()
-        await page.waitForTimeout(250)
-        await page.screenshot({ path: join(outDir, `menu-${viewport.suffix}.png`) })
+        await page.waitForTimeout(220)
+        await shoot(page, `menu-${viewport.suffix}`)
         await page.locator(".drawer-backdrop").click({ force: true })
-        await page.waitForTimeout(250)
+        await page.waitForTimeout(220)
       }
-      if (smallTargets.length > 0 && viewport.width <= 400) {
-        process.stdout.write(`  small targets at ${viewport.suffix}: ${smallTargets.join(", ")}\n`)
+
+      if (entry.name === "payments" && viewport.width <= 400) {
+        await page.getByRole("button", { name: "Filters" }).click()
+        await page.waitForTimeout(220)
+        await shoot(page, `payments-filters-${viewport.suffix}`)
       }
+    }
+
+    if (viewport.width > 400) {
+      await page.goto(`${base}/design-system?mock=1`, { waitUntil: "networkidle" })
+      await page.getByText("Every control, every state", { exact: false }).first().waitFor()
+
+      const selectTrigger = page.locator("button.ds-trigger").first()
+      await selectTrigger.scrollIntoViewIfNeeded()
+      await selectTrigger.click()
+      await page.waitForTimeout(220)
+      await shoot(page, "state-select-open-1440x900")
+      await page.keyboard.press("Escape")
+
+      const focused = page.locator("input[name='demo-name']").first()
+      await focused.scrollIntoViewIfNeeded()
+      await focused.focus()
+      await shoot(page, "state-input-focus-1440x900")
+
+      const invalid = page.locator(".ds-error").first()
+      await invalid.scrollIntoViewIfNeeded()
+      await shoot(page, "state-invalid-1440x900")
+
+      const range = page.locator(".ds-date-field button.ds-trigger").first()
+      const rangeTrigger = (await range.count()) > 0 ? range : page.locator("button.ds-trigger").nth(1)
+      await rangeTrigger.scrollIntoViewIfNeeded()
+      await rangeTrigger.click()
+      await page.waitForTimeout(240)
+      await shoot(page, "state-datepicker-open-1440x900")
+      await page.keyboard.press("Escape")
+
+      const chip = page.locator(".ds-id").first()
+      await chip.scrollIntoViewIfNeeded()
+      await chip.hover()
+      await page.waitForTimeout(220)
+      await shoot(page, "state-idchip-tooltip-1440x900")
+
+      await page.locator(".ds-id-copy").first().click()
+      await page.waitForTimeout(160)
+      await shoot(page, "state-idcopied-1440x900")
     }
 
     await context.close()
   }
 
   await browser.close()
+
+  // The hosted checkout runs on its fixture gateway in the dev server.
+  stopServer()
+  const checkoutPort = 4197
+  const checkoutBase = `http://127.0.0.1:${checkoutPort}`
+  const checkout = spawn(
+    "pnpm",
+    ["--filter", "@zepay/checkout", "exec", "vite", "--port", String(checkoutPort), "--strictPort", "--host", "127.0.0.1"],
+    { cwd: root, stdio: "pipe", env: { ...process.env, VITE_CHECKOUT_FIXTURE: "1" } }
+  )
+  const stopCheckout = () => {
+    if (!checkout.killed) {
+      checkout.kill("SIGTERM")
+    }
+  }
+  process.on("exit", stopCheckout)
+
+  try {
+    await waitForServer(checkoutBase)
+    const checkoutBrowser = await chromium.launch()
+    const checkoutPages = [
+      { name: "checkout-card", scenario: "card", ready: "How do you want to pay?" },
+      { name: "checkout-mobile", scenario: "mobile", ready: "Confirm the payment on your phone" },
+      { name: "checkout-paid", scenario: "paid", ready: "Payment complete" },
+      { name: "checkout-otp", scenario: "otp", ready: "Confirm the payment with your bank" }
+    ]
+
+    for (const viewport of viewports) {
+      const context = await checkoutBrowser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1
+      })
+      const page = await context.newPage()
+      for (const entry of checkoutPages) {
+        await page.goto(
+          `${checkoutBase}/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK&scenario=${entry.scenario}`,
+          { waitUntil: "networkidle" }
+        )
+        await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(180)
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+        if (overflow > 1) {
+          problems.push(`${entry.name} at ${viewport.suffix}: page scrolls horizontally by ${overflow}px`)
+        }
+
+        const controls = await page.evaluate(measureControls, heightExempt)
+        const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 40))
+        measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
+        for (const control of wrong) {
+          problems.push(
+            `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 40}px)`
+          )
+        }
+
+        await shoot(page, `${entry.name}-${viewport.suffix}`)
+        await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
+
+        if (entry.name === "checkout-card" && viewport.width <= 400) {
+          await page.getByRole("button", { name: "Mobile money" }).click()
+          await page.waitForTimeout(220)
+          await shoot(page, "state-checkout-mobile-form-390x844")
+        }
+
+        if (entry.name === "checkout-card" && viewport.width > 400) {
+          await page.getByLabel("Card number").fill("4242 4242 4242 4241")
+          await page.getByLabel("Expiry (MM/YY)").fill("12/29")
+          await page.getByLabel("Security code").fill("123")
+          await page.getByRole("button", { name: /^Pay / }).click()
+          await page.waitForTimeout(220)
+          await shoot(page, "state-checkout-invalid-1440x900")
+        }
+      }
+      await context.close()
+    }
+    await checkoutBrowser.close()
+  } finally {
+    stopCheckout()
+  }
+
+  process.stdout.write(`\nControl measurements\n${measurements.join("\n")}\n`)
   if (problems.length > 0) {
-    process.stderr.write(`${problems.join("\n")}\n`)
+    process.stderr.write(`\n${problems.join("\n")}\n`)
     process.exitCode = 1
   }
 } finally {
