@@ -47,5 +47,6 @@
     "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "license": "MIT"
 }
