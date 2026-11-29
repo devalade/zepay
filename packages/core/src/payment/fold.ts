@@ -20,8 +20,12 @@ const applyEvent = (payment: Payment, event: NonCreationEvent): Payment => {
   const base: Payment = { ...payment, lastSequence: event.sequence }
   switch (event._tag) {
     case "payment_method_attached":
+      // The command is only legal while the payment waits for a method, and
+      // the event carries no state of its own: replaying it has to move the
+      // payment on, or a payment read back from its log waits forever.
       return withIntent(base, {
         ...payment.intent,
+        state: "requires_confirmation",
         paymentMethod: event.paymentMethod,
         updatedAt: event.occurredAt
       })

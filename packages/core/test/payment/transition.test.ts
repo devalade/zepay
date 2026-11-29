@@ -7,7 +7,7 @@ import { PaymentCommand } from "../../src/payment/commands.ts"
 import type { PaymentCommand as PaymentCommandType, PaymentCommandTag } from "../../src/payment/commands.ts"
 import type { Payment } from "../../src/payment/state.ts"
 import { transition } from "../../src/payment/transition.ts"
-import type { fold } from "../../src/payment/fold.ts"
+import { fold } from "../../src/payment/fold.ts"
 import type { post } from "../../src/ledger/ledger.ts"
 import type { LedgerEntry } from "../../src/ledger/ledger.ts"
 import { card, decline, eventIdAt, harness, intentId, paymentIdAt, refundIdAt, runCommands, timestampAt, usd } from "../support.ts"
@@ -181,6 +181,22 @@ it.effect.each(pairs)("$tag from $state", ({ tag, state }) =>
     }
   })
 )
+
+it.effect("folds an attached method into requires_confirmation", () =>
+  Effect.gen(function* () {
+    const h = harness()
+    const [created, createdEvents] = yield* transition(Option.none(), h.createWithoutMethod())
+    expect(created.intent.state).toBe("requires_payment_method")
+    const [next, attachEvents] = yield* transition(Option.some(created), h.attach(card))
+    expect(next.intent.state).toBe("requires_confirmation")
+
+    // The log is the record of record: a payment read back from it must be
+    // confirmable, not stuck waiting for a method it already has.
+    const folded = Option.getOrThrow(fold([...createdEvents, ...attachEvents]))
+    expect(folded.intent.state).toBe("requires_confirmation")
+    expect(folded.intent.paymentMethod).toEqual(card)
+    expect(folded.lastSequence).toBe(2)
+  }))
 
 it.effect("creates the first payment from an empty aggregate", () =>
   Effect.gen(function* () {
