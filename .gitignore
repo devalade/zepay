@@ -1,7 +1,11 @@
 node_modules
 .wrangler
+.alchemy
 dist
 .runs
 .dev.vars
+.env
+.env.*
+!.env.example
 *.log
 *.tsbuildinfo

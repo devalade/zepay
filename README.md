@@ -147,8 +147,8 @@ Three passes, and each one is a gate:
 - `pnpm lint` runs Oxlint with `@cloudflare/oxlint-config`, type-aware.
 - `pnpm typecheck` runs `tsc -b --force` over every package, the apps and the seed.
 - `pnpm test` runs each package's Vitest suite (the Worker suite runs inside
-  workerd through `@cloudflare/vitest-plugin`) and then the seed generator's
-  Node test file.
+  workerd through `@cloudflare/vitest-plugin`), the seed generator's Node test
+  file, and the Alchemy stack drift test.
 
 `pnpm --filter @zepay/api build` bundles the Worker with `wrangler deploy
 --dry-run` and writes `apps/api/dist`. It needs no account and deploys nothing.
@@ -205,4 +205,4 @@ disagreement.
 - [`docs/adr`](docs/adr): stack, predictable errors, routing, execution, deploy gates.
 - [`docs/errors.md`](docs/errors.md): the generated taxonomy (`pnpm errors:docs`).
 - [`apps/api/NOTES.md`](apps/api/NOTES.md): per-unit decisions, deviations and open product calls.
-- [`docs/DEPLOY.md`](docs/DEPLOY.md): the human-gated Cloudflare steps.
+- [`docs/DEPLOY.md`](docs/DEPLOY.md): the human-gated Alchemy deploy, smoke test, rollback and destroy.

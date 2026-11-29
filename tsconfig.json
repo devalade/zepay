@@ -9,6 +9,7 @@
     { "path": "packages/sdk" },
     { "path": "apps/api" },
     { "path": "apps/dashboard" },
-    { "path": "apps/checkout" }
+    { "path": "apps/checkout" },
+    { "path": "infra" }
   ]
 }

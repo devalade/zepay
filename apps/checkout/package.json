@@ -5,7 +5,7 @@
   "name": "@zepay/checkout",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --base=/checkout/",
     "preview": "vite preview",
     "test": "vitest run"
   },
