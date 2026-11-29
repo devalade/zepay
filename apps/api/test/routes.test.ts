@@ -1,0 +1,209 @@
+import { env } from "cloudflare:workers"
+import { SELF } from "cloudflare:test"
+import { Schema } from "effect"
+import { beforeEach, describe, expect, it } from "vitest"
+import {
+  ConnectorAccount,
+  PspWebhookAcknowledgement,
+  RoutingSimulation,
+  WebhookDelivery,
+  WebhookEndpointCreated,
+  WebhookEndpointPage
+} from "@zepay/api-spec"
+import { PaymentEvent, PaymentIntent } from "@zepay/domain"
+import {
+  addSimulator,
+  authHeaders,
+  cardPayment,
+  expectErrorBody,
+  get,
+  post,
+  put,
+  resetData,
+  seed
+} from "./fixtures.ts"
+
+const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S, value: unknown): S["Type"] =>
+  Schema.decodeUnknownSync(schema)(value)
+
+const patch = (path: string, body: unknown): Promise<Response> =>
+  SELF.fetch(`https://api.zepay.test${path}`, { method: "PATCH", headers: authHeaders(), body: JSON.stringify(body) })
+
+const EventPage = Schema.Struct({ data: Schema.Array(PaymentEvent), hasMore: Schema.Boolean })
+const ConnectorTestResult = Schema.Struct({
+  ok: Schema.Boolean,
+  connector: Schema.String,
+  latencyMs: Schema.Int
+})
+
+describe("routes", () => {
+  beforeEach(async () => {
+    await resetData()
+    await seed()
+  })
+
+  it("confirms a payment the caller created without confirming", async () => {
+    await addSimulator()
+    const created = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("2000"), captureMode: "manual", confirm: false })).json()
+    )
+    expect(created.state).toBe("requires_confirmation")
+
+    const confirmed = await post(`/v1/payments/${created.id}/confirm`, {})
+    expect(confirmed.status).toBe(200)
+    expect(decode(PaymentIntent, await confirmed.json()).state).toBe("requires_capture")
+  })
+
+  it("cancels a held authorization", async () => {
+    await addSimulator()
+    const created = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("2000"), captureMode: "manual" })).json()
+    )
+    const canceled = await post(`/v1/payments/${created.id}/cancel`, { reason: "customer asked" })
+    expect(canceled.status).toBe(200)
+    const payment = decode(PaymentIntent, await canceled.json())
+    expect(payment.state).toBe("canceled")
+    expect(payment.attempts).toHaveLength(1)
+  })
+
+  it("updates a connector account and reports that its credentials build", async () => {
+    const account = await addSimulator()
+    const updated = await patch(`/v1/connector_accounts/${account.id}`, { label: "primary", status: "disabled" })
+    expect(updated.status).toBe(200)
+    const body = decode(ConnectorAccount, await updated.json())
+    expect(body).toMatchObject({ id: account.id, label: "primary", status: "disabled" })
+
+    const tested = await post(`/v1/connector_accounts/${account.id}/test`, {})
+    expect(tested.status).toBe(200)
+    expect(decode(ConnectorTestResult, await tested.json())).toMatchObject({
+      ok: true,
+      connector: "simulator",
+      latencyMs: 0
+    })
+  })
+
+  it("answers an unknown connector account with the fixed validation body", async () => {
+    await expectErrorBody(await patch("/v1/connector_accounts/ca_01ARZ3NDEKTSV4RRFFQ69G5FAV", { label: "x" }), {
+      status: 422,
+      type: "ValidationFailed",
+      code: "validation_failed",
+      message: "Validation failed: id connector account was not found.",
+      retryable: false
+    })
+  })
+
+  it("simulates routing over the enabled accounts", async () => {
+    const account = await addSimulator()
+    const simulated = await post("/v1/routing/simulate", {
+      amount: { currency: "NGN", amount: "5000" },
+      currency: "NGN",
+      method: "card",
+      sampleSize: 8
+    })
+    expect(simulated.status).toBe(200)
+    const body = decode(RoutingSimulation, await simulated.json())
+    expect(body.sampleSize).toBe(8)
+    expect(body.results).toEqual([{ connectorAccountId: account.id, selections: 8, share: 1 }])
+  })
+
+  it("creates and lists webhook endpoints", async () => {
+    const created = await post("/v1/webhook_endpoints", {
+      url: "https://merchant.test/hooks",
+      events: ["payment.succeeded"]
+    })
+    expect(created.status).toBe(201)
+    const body = decode(WebhookEndpointCreated, await created.json())
+    expect(body.endpoint).toMatchObject({ url: "https://merchant.test/hooks", status: "enabled" })
+    expect(body.secret.startsWith("whsec_")).toBe(true)
+
+    const listed = await get("/v1/webhook_endpoints")
+    expect(listed.status).toBe(200)
+    const page = decode(WebhookEndpointPage, await listed.json())
+    expect(page.data.map((entry) => entry.id)).toEqual([body.endpoint.id])
+    expect(page.hasMore).toBe(false)
+  })
+
+  it("lists the merchant's events", async () => {
+    await addSimulator()
+    const created = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("1500"))).json())
+    const listed = await get("/v1/events?limit=2")
+    expect(listed.status).toBe(200)
+    const page = decode(EventPage, await listed.json())
+    expect(page.data).toHaveLength(2)
+    expect(page.hasMore).toBe(true)
+    expect(page.data.every((event) => event.intentId === created.id)).toBe(true)
+  })
+
+  it("replays a failed webhook delivery", async () => {
+    await env.DB.prepare(
+      `INSERT INTO webhook_endpoints (id, merchant_id, url, description, events_json, status, secret, created_at)
+       VALUES ('whk_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'mer_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'https://merchant.test/hooks', NULL, '["payment.succeeded"]', 'enabled', 'whsec_x', '2026-01-01T00:00:00.000Z')`
+    ).run()
+    await env.DB.prepare(
+      `INSERT INTO webhook_deliveries (id, merchant_id, endpoint_id, event_id, status, attempts, last_error, created_at, updated_at)
+       VALUES ('whd_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'mer_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'whk_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'evt_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'failed', 2, 'timeout', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+    ).run()
+
+    const replayed = await post("/v1/webhook_deliveries/whd_01ARZ3NDEKTSV4RRFFQ69G5FAV/replay", {})
+    expect(replayed.status).toBe(200)
+    expect(decode(WebhookDelivery, await replayed.json())).toMatchObject({
+      id: "whd_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      status: "pending",
+      attempts: 2,
+      lastError: "timeout"
+    })
+  })
+
+  it("answers an unknown delivery with the fixed validation body", async () => {
+    await expectErrorBody(await post("/v1/webhook_deliveries/whd_missing/replay", {}), {
+      status: 422,
+      type: "ValidationFailed",
+      code: "validation_failed",
+      message: "Validation failed: id webhook delivery was not found.",
+      retryable: false
+    })
+  })
+
+  it("refuses to tokenize until the vault route exists", async () => {
+    await expectErrorBody(
+      await post("/v1/tokens", { card: { number: "4242424242424242", expMonth: 1, expYear: 2030, cvc: "123" } }),
+      {
+        status: 401,
+        type: "Unauthorized",
+        code: "unauthorized",
+        message: "The API key is missing or invalid.",
+        retryable: false
+      }
+    )
+  })
+
+  it("answers an inbound PSP webhook with a retryable 500 until the route lands", async () => {
+    const response = await SELF.fetch(
+      "https://api.zepay.test/webhooks/simulator/ca_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }
+    )
+    await expectErrorBody(response, {
+      status: 500,
+      type: "InternalError",
+      code: "internal_error",
+      message: "An unexpected error occurred.",
+      retryable: false
+    })
+    expect(decode(PspWebhookAcknowledgement, { received: true }).received).toBe(true)
+  })
+
+  it("rejects unknown fields on the routing document", async () => {
+    await expectErrorBody(
+      await put("/v1/routing", { rules: [], bandit: { explorationFloor: 0.1, decay: 0.99 }, maxAttempts: 3, extra: true }),
+      {
+        status: 422,
+        type: "ValidationFailed",
+        code: "validation_failed",
+        message: "Validation failed: payload request did not decode.",
+        retryable: false
+      }
+    )
+  })
+})

@@ -7,7 +7,7 @@ import {
   addSimulator,
   apiKey,
   cardPayment,
-  expectErrorCode,
+  expectErrorBody,
   get,
   post,
   postWithKey,
@@ -183,17 +183,35 @@ describe("payments", () => {
     expect(await replay.text()).toBe(firstBody)
 
     const conflict = await postWithKey("/v1/payments", cardPayment("2500"), key)
-    await expectErrorCode(conflict, 409, "idempotency_conflict")
+    await expectErrorBody(conflict, {
+      status: 409,
+      type: "IdempotencyConflict",
+      code: "idempotency_conflict",
+      message: `The idempotency key ${key} was already used with a different request.`,
+      retryable: false
+    })
   })
 
   it("answers a missing key with the fixed unauthorized body", async () => {
     const response = await get("/v1/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV", "")
-    await expectErrorCode(response, 401, "unauthorized")
+    await expectErrorBody(response, {
+      status: 401,
+      type: "Unauthorized",
+      code: "unauthorized",
+      message: "The API key is missing or invalid.",
+      retryable: false
+    })
   })
 
   it("answers an unknown payment with the fixed not-found body", async () => {
     const response = await get("/v1/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV")
-    await expectErrorCode(response, 404, "payment_not_found")
+    await expectErrorBody(response, {
+      status: 404,
+      type: "PaymentNotFound",
+      code: "payment_not_found",
+      message: "The payment pay_01ARZ3NDEKTSV4RRFFQ69G5FAV was not found.",
+      retryable: false
+    })
   })
 
   it("answers a capture that exceeds the authorized amount with 422", async () => {
@@ -203,7 +221,13 @@ describe("payments", () => {
     const response = await post(`/v1/payments/${payment.id}/capture`, {
       amount: { currency: "NGN", amount: "9000" }
     })
-    await expectErrorCode(response, 422, "amount_exceeds_capturable")
+    await expectErrorBody(response, {
+      status: 422,
+      type: "AmountExceedsCapturable",
+      code: "amount_exceeds_capturable",
+      message: "The requested capture of 90.00 NGN exceeds the capturable 50.00 NGN.",
+      retryable: false
+    })
   })
 
   it("lists the merchant's payments behind a cursor", async () => {
@@ -256,7 +280,13 @@ describe("payments", () => {
 
   it("refuses an unknown key", async () => {
     const response = await get("/v1/payments", "sk_test_deadbeef")
-    await expectErrorCode(response, 401, "unauthorized")
+    await expectErrorBody(response, {
+      status: 401,
+      type: "Unauthorized",
+      code: "unauthorized",
+      message: "The API key is missing or invalid.",
+      retryable: false
+    })
     expect(apiKey.startsWith("sk_test_")).toBe(true)
   })
 })

@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { expect } from "vitest"
-import { WireErrorBody } from "@zepay/api-spec"
+import { ERRORS_DOC_URL, WireErrorBody } from "@zepay/api-spec"
 
 export const merchantId = "mer_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 export const otherMerchantId = "mer_01ARZ3NDEKTSV4RRFFQ69G5FBW"
@@ -96,11 +96,48 @@ export const cardPayment = (amount: string = "5000") => ({
   confirm: true
 })
 
-export const expectErrorCode = async (response: Response, status: number, code: string): Promise<void> => {
-  expect(response.status).toBe(status)
+const baseErrorKeys = ["code", "doc_url", "message", "retryable", "trace_id", "type"] as const
+
+export interface ExpectedErrorBody {
+  readonly status: number
+  readonly type: string
+  readonly code: string
+  readonly message: string
+  readonly retryable: boolean
+  readonly extraKeys?: ReadonlyArray<string>
+}
+
+/** Pins the whole fixed body, so a field that appears or vanishes fails here. */
+export const expectErrorBody = async (response: Response, expected: ExpectedErrorBody): Promise<WireErrorBody> => {
+  expect(response.status).toBe(expected.status)
   const body = Schema.decodeUnknownSync(WireErrorBody)(await response.json())
-  expect(body.error.code).toBe(code)
+  expect(body.error).toMatchObject({
+    type: expected.type,
+    code: expected.code,
+    message: expected.message,
+    retryable: expected.retryable,
+    doc_url: `${ERRORS_DOC_URL}#${expected.code}`
+  })
   expect(body.error.trace_id).toEqual(expect.any(String))
-  expect(body.error.doc_url).toContain(code)
-  expect(typeof body.error.retryable).toBe("boolean")
+  expect(Object.keys(body.error).sort()).toEqual([...baseErrorKeys, ...(expected.extraKeys ?? [])].sort())
+  return body
+}
+
+export const eventsOf = async (intentId: string): Promise<ReadonlyArray<string>> => {
+  const rows = await env.DB.prepare(
+    "SELECT tag FROM payment_events WHERE intent_id = ? ORDER BY sequence ASC"
+  )
+    .bind(intentId)
+    .all<{ tag: string }>()
+  return rows.results.map((row) => row.tag)
+}
+
+export const ledgerNet = async (account: string): Promise<bigint> => {
+  const row = await env.DB.prepare(
+    `SELECT CAST(COALESCE(SUM(CASE WHEN direction = 'credit' THEN CAST(amount_minor AS INTEGER) ELSE -CAST(amount_minor AS INTEGER) END), 0) AS TEXT) AS net
+     FROM ledger_entries WHERE account = ?`
+  )
+    .bind(account)
+    .first<{ net: string }>()
+  return BigInt(row?.net ?? "0")
 }
