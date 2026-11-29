@@ -107,3 +107,94 @@ cd /Users/macuser/Works/personal/zepay-wt/U08 && pnpm install && pnpm check
   the stats DO if the bandit ever matters for money.
 - Export `toValidationFailed` from `@zepay/core` instead of the copies in
   `src/validation.ts` and the connectors registry.
+
+# U12 status, analytics
+
+`pnpm check` is green on `unit/U12`. Adds `src/analytics/**`,
+`test/analytics/**`, the `scheduled` entry in `src/index.ts` and one cron
+trigger in `wrangler.jsonc`. Every slice below is done.
+
+## Slice status
+
+1. Analytics Engine writes, **done**. One datapoint per payment attempt
+   outcome, from `payments/authorize.ts`. The write swallows every failure with
+   a log, so analytics can never fail or delay a payment.
+2. Overview, **done**. `GET /v1/analytics/overview` aggregates real numbers over
+   the requested window, scoped to the calling merchant.
+3. R2 archive, **done**. The cron archives the day that just ended to
+   `events/YYYY-MM-DD.ndjson`, idempotent by overwrite.
+4. Tests, **done**. `test/analytics/datapoint.test.ts` (layout, bands, the
+   authorized flag, one write, a throwing dataset), `overview.test.ts` (rates,
+   volume, connector split, error class, window, merchant scoping, inverted
+   window), `archive.test.ts` (line per event, re-run, empty day, scheduled
+   day).
+
+## Where the overview numbers come from
+
+**D1, not Analytics Engine.** The reader is `payment_events` (its
+`attempt_recorded` rows) joined to `payments`. Analytics Engine's only read path
+is the SQL HTTP API, which needs an account id and an API token this worker does
+not hold, so the dataset is write-only from here.
+
+Definitions, so the dashboard and the API cannot disagree:
+
+- `payments`: intents created in the window (`payments.created_at`).
+- `authorized`: those intents with at least one attempt whose result is
+  `authorized` or `captured`. `authorizationRate` is `authorized / payments`.
+- `volume`: the intent amounts of the authorized intents, per currency. A
+  declined payment is never volume; a manual capture counts at its intent
+  amount.
+- `byConnector[x].payments`: attempts on that connector account in the window,
+  and `authorizationRate` is its authorized-or-captured share of them.
+- `byErrorClass`: attempts carrying a `ConnectorError`, counted by
+  `toPublicCode` (`payment_declined`, `connector_timeout`, …). An error payload
+  the domain schema no longer decodes is counted as `unknown_error` instead of
+  disappearing from the totals.
+
+Both bounds are inclusive. A window whose `from` is after its `to` answers
+zeroes rather than an error: the endpoint's declared error set has no validation
+error, and an empty interval is the honest answer.
+
+## Analytics Engine layout
+
+`src/analytics/datapoint.ts` documents the positional schema: index 1 =
+merchant; blobs = connectorAccountId, connector, method, currency, country,
+amount band, outcome, error code, error tag, decline code; doubles = amount
+minor, latency ms, authorized (0 or 1). Amount bands are minor units; currency
+is its own blob, so a band is only meaningful next to it. Append to the layout,
+never reorder: a reader queries `blob6`, `double2` and history rewrites itself.
+
+## R2 archive
+
+The `scheduled` handler computes the UTC day before the scheduled time and
+writes `events/YYYY-MM-DD.ndjson`, one line per event as
+`{"merchantId":…,"event":<PaymentEvent>}`, ordered by `occurred_at` then
+`event_id`. **Idempotence is by overwrite**: the body is derived from D1 on
+every run and written to the day's key, so a re-run converges on the same bytes
+and never duplicates an event. A day with no events is archived as an empty
+object, which records that the day was processed. Nothing is pruned.
+
+## Deviations, with the reason
+
+- **The datapoint is written in the DO, not also in the handlers.** The brief
+  says "handlers and the DO"; only the attempt path holds an outcome, its error
+  and its latency, and every handler command runs through the DO anyway, so a
+  handler write would duplicate volume without adding a field.
+- **`PaymentDeps` gained `metrics`**, wired in `src/durable-objects.ts`. Three
+  lines in `payments/` are the smallest way for the DO to reach the dataset.
+- **Writes and the archive share one file boundary**: `record.ts` owns the
+  non-fatal write, `archive.ts` owns the bucket, `overview.ts` owns the reads.
+- **`worker-configuration.d.ts` is untouched**: `METRICS`, `EVENTS` and `Env`
+  were already declared, and `scheduled` types through `ExportedHandler<Env>`.
+
+## Follow-ups
+
+- `payment_events` has no index on `occurred_at` alone, so a day's archive scans
+  the table. Add one when a day stops fitting in one query.
+- Percentiles (p95 latency, decline distribution by band) need the Analytics
+  Engine SQL API; the doubles and bands are already written for it.
+- U08's note "replace the empty `AnalyticsGroup` payload with a query over
+  `ledger_entries` and `payment_events`" is served: the overview reads
+  `payment_events`, not `ledger_entries`, because ledger accounts answer
+  balances and attempts answer rates.
+
