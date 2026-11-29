@@ -1,16 +1,41 @@
 {
   "files": [],
   "references": [
-    { "path": "scripts/seed" },
-    { "path": "scripts/admin" },
-    { "path": "packages/domain" },
-    { "path": "packages/connectors" },
-    { "path": "packages/core" },
-    { "path": "packages/api-spec" },
-    { "path": "packages/sdk" },
-    { "path": "apps/api" },
-    { "path": "apps/dashboard" },
-    { "path": "apps/checkout" },
-    { "path": "infra" }
+    {
+      "path": "scripts/seed"
+    },
+    {
+      "path": "scripts/admin"
+    },
+    {
+      "path": "packages/domain"
+    },
+    {
+      "path": "packages/connectors"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/api-spec"
+    },
+    {
+      "path": "packages/sdk"
+    },
+    {
+      "path": "apps/api"
+    },
+    {
+      "path": "apps/dashboard"
+    },
+    {
+      "path": "apps/checkout"
+    },
+    {
+      "path": "infra"
+    }
   ]
 }

@@ -96,6 +96,9 @@ importers:
       '@zepay/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@zepay/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -118,12 +121,18 @@ importers:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7))(effect@4.1.7)
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
       '@fontsource/instrument-serif':
         specifier: ^5.3.0
         version: 5.3.0
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
       '@zepay/api-spec':
         specifier: workspace:*
         version: link:../../packages/api-spec
@@ -133,6 +142,9 @@ importers:
       '@zepay/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@zepay/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -229,6 +241,31 @@ importers:
       '@effect/vitest':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1)))
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1))
+
+  packages/ui:
+    dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7))(effect@4.1.7)
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1)))
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1))
@@ -504,6 +541,13 @@ packages:
     peerDependencies:
       effect: ^4.1.7
 
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79':
+    resolution: {integrity: sha512-6L1z6jbPVEyDGwDFUgOF1cnFzz/6xgfOg0jFZvEmsx/qbi2FTJGuMIm8NcGpZg/3HZK/QWQtW4jPPUsIgjSooA==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79}
+    version: 0.0.0
+    peerDependencies:
+      '@effect/ui': ^0.0.0
+      effect: ^4.1.6
+
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79':
     resolution: {integrity: sha512-I2bORC0NxOJmWhRhqWgkxJRlOlkDKbw5ikhTq+x6Jtl3xM+WJy7N43/Xx65z31gw+5VFzTjrFdNxFGXEwi1tOQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79}
     version: 0.0.0
@@ -680,6 +724,9 @@ packages:
 
   '@fontsource/instrument-serif@5.3.0':
     resolution: {integrity: sha512-mDiaIg0u67sYV59fie92Wz4sM8UiVlbL7fLxnFPCKkX15DMASEnQTREbaP5S5/3DCcsoAOcQ0sV9E4AeY4QqYQ==}
+
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2437,6 +2484,11 @@ snapshots:
     dependencies:
       effect: 4.1.7
 
+  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7))(effect@4.1.7)':
+    dependencies:
+      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
+      effect: 4.1.7
+
   '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)':
     dependencies:
       effect: 4.1.7
@@ -2532,6 +2584,8 @@ snapshots:
   '@fontsource-variable/inter@5.3.0': {}
 
   '@fontsource/instrument-serif@5.3.0': {}
+
+  '@hugeicons/core-free-icons@4.4.0': {}
 
   '@img/colour@1.1.0': {}
 

@@ -13,6 +13,7 @@
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79",
     "@zepay/domain": "workspace:*",
     "@zepay/sdk": "workspace:*",
+    "@zepay/ui": "workspace:*",
     "effect": "4.1.7"
   },
   "devDependencies": {

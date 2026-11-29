@@ -1,0 +1,24 @@
+{
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "name": "@zepay/ui",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.7",
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2"
+  }
+}
