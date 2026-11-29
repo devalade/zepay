@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
+import { SelectField, SelectFieldEvents } from "@zepay/ui"
 import { Effect } from "effect"
 import { ErrorsPageNoDeps } from "../src/pages/errors/ErrorsPage.ts"
 import { mockSeed } from "../src/sdk/Mock.ts"
@@ -19,11 +20,11 @@ it.effect("browses the taxonomy and filters by class", () =>
       Locator.text("The provider declined the payment. Read the decline code before retrying. Another provider may authorize the same payment.")
     ).toExist()
 
-    s.change(HtmlLocator.role("combobox", { name: "Error kind filter" }), "connector")
+    s.childEmit(SelectField, "error-kind", SelectFieldEvents.Picked({ value: "connector" }))
     s.expect(Locator.text(`${connectorErrors} of ${seed.taxonomy.errors.length} errors`)).toExist()
     s.expect(Locator.text("PaymentNotFound")).toBeAbsent()
 
-    s.type(HtmlLocator.role("searchbox", { name: "Search errors" }), "timeout")
+    s.type(HtmlLocator.label("Search"), "timeout")
     s.expect(Locator.text("ConnectorTimeout")).toExist()
     s.expect(Locator.text("ConnectorDeclined")).toBeAbsent()
   }))

@@ -77,7 +77,7 @@ const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_
 const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
 
-const demoNow = Date.UTC(2026, 10, 29, 18, 0, 0)
+const demoNow = Date.UTC(2026, 10, 28, 18, 0, 0)
 
 const momentAt = (hours: number): DateTime.Utc =>
   Schema.decodeSync(Timestamp)(new Date(demoNow - hours * 3_600_000).toISOString())

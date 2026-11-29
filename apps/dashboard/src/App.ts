@@ -2,25 +2,12 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html, HtmlHead } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { AuthSession } from "#auth/Session"
-import {
-  ArrowUpRightIcon,
-  CloseIcon,
-  ErrorsIcon,
-  KeysIcon,
-  LogoMark,
-  MenuIcon,
-  OverviewIcon,
-  PaymentsIcon,
-  ProvidersIcon,
-  RefundsIcon,
-  RoutingIcon,
-  SearchIcon,
-  SettingsIcon,
-  WebhooksIcon
-} from "#components/Icons"
-import { KeyValue } from "#components/Sheet"
-import { navItems, AppRoute } from "./routes.ts"
+import { Button, Icon, TextField } from "@zepay/ui"
+import type { IconName } from "@zepay/ui"
+import { KeyValue } from "@zepay/ui"
+import { navItems, AppRoute, designSystemRoute } from "./routes.ts"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
+import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
 import { KeysPage } from "./pages/keys/KeysPage.ts"
 import { Overview } from "./pages/Overview.ts"
@@ -54,26 +41,26 @@ export class SignOut extends Command.Service<SignOut>()("dashboard/SignOut") {
 
 type NavMatch = (typeof navItems)[number]["match"]
 
-const navIcon = <M>(h: Html.H<M>, match: NavMatch) => {
+const navIcon = (match: NavMatch): IconName => {
   switch (match) {
     case "Overview":
-      return OverviewIcon(h)
+      return "overview"
     case "Payments":
-      return PaymentsIcon(h)
+      return "payments"
     case "Refunds":
-      return RefundsIcon(h)
+      return "refunds"
     case "Connectors":
-      return ProvidersIcon(h)
+      return "providers"
     case "Routing":
-      return RoutingIcon(h)
+      return "routing"
     case "Webhooks":
-      return WebhooksIcon(h)
+      return "webhooks"
     case "Errors":
-      return ErrorsIcon(h)
+      return "errors"
     case "Keys":
-      return KeysIcon(h)
+      return "keys"
     case "Settings":
-      return SettingsIcon(h)
+      return "settings"
   }
 }
 
@@ -89,7 +76,7 @@ const initialsOf = (name: string): string => {
 
 const Brand = <M>(h: Html.H<M>, options: { readonly compact?: boolean }) =>
   h.a.class("brand").attr("href", AppRoute.print(AppRoute.Overview())).children(
-    h.span.class("brand-mark").children(LogoMark(h)),
+    h.span.class("brand-mark").children(Icon(h, { name: "routing", size: 18 })),
     options.compact === true ? undefined : h.span.class("brand-name").children("Zepay")
   )
 
@@ -130,14 +117,14 @@ export const AppNoDeps = Html.component({
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Zepay`), HtmlHead.lang("en")],
   view: (h, model) => {
-    const headerMode = h.props.mode === "live" ? "Live mode" : "Test mode"
+    const modeLabel = h.props.demo ? "Test mode · demo" : h.props.mode === "live" ? "Live mode" : "Test mode"
     const initials = initialsOf(h.props.merchant)
 
     return h.div.class("app-shell").children(
       h.a.class("skip").attr("href", "#main").children("Skip to content"),
       h.aside.class("sidebar", model.menuOpen && "open").attr("aria-label", "Console").children(
         Brand(h, {}),
-        h.div.class("sidebar-label").children("Workspace"),
+        h.p.class("sidebar-label").children("Workspace"),
         h.ul.class("nav").children(
           navItems.map((item) =>
             h.li.key(item.label).children(
@@ -145,31 +132,33 @@ export const AppNoDeps = Html.component({
                 .class("nav-link", item.match === model.route._tag && "nav-current")
                 .attr("href", item.href)
                 .attr("aria-current", item.match === model.route._tag ? "page" : undefined)
-                .children(navIcon(h, item.match), h.span.children(item.label))
+                .children(Icon(h, { name: navIcon(item.match), size: 18 }), h.span.children(item.label))
             )
           )
         ),
         h.div.class("sidebar-spacer"),
         h.div.class("sidebar-card").children(
-          RoutingIcon(h),
+          Icon(h, { name: "routing", size: 18 }),
           h.p.class("sidebar-card-title").children("Run a routing simulation"),
-          h.p.class("sidebar-card-hint").children(
-            "Replay a payment across your provider accounts before you change a rule."
-          ),
+          h.p.class("sidebar-card-hint").children("Replay a payment across your provider accounts."),
           h.a
             .class("sidebar-card-link")
             .attr("href", AppRoute.print(AppRoute.Routing()))
-            .children("Open simulator", ArrowUpRightIcon(h))
+            .children("Open simulator", Icon(h, { name: "arrowUpRight", size: 16 }))
+        ),
+        h.a.class("sidebar-foot-link").attr("href", AppRoute.print(designSystemRoute)).children(
+          Icon(h, { name: "settingsSliders", size: 16 }),
+          "Design system"
         ),
         h.p.class("sidebar-foot").children(
-          h.props.mode === "live" ? "Live keys · this tab" : "Test keys · this tab"
+          h.props.demo ? "Demo data · this tab" : h.props.mode === "live" ? "Live keys · this tab" : "Test keys · this tab"
         ),
         h.button
           .class("menu-button sidebar-close")
           .attr("type", "button")
           .attr("aria-label", "Close menu")
           .on("click", AppMessage.ClosedMenu())
-          .children(CloseIcon(h))
+          .children(Icon(h, { name: "close", size: 18 }))
       ),
       h.button
         .class("drawer-backdrop", model.menuOpen && "open")
@@ -185,7 +174,7 @@ export const AppNoDeps = Html.component({
               .attr("aria-label", "Open menu")
               .attr("aria-expanded", String(model.menuOpen))
               .on("click", AppMessage.ToggledMenu())
-              .children(MenuIcon(h)),
+              .children(Icon(h, { name: "menu", size: 18 })),
             h.div.class("topbar-brand").children(Brand(h, {}))
           ),
           h.form
@@ -193,30 +182,30 @@ export const AppNoDeps = Html.component({
             .attr("role", "search")
             .on("submit", AppMessage.SubmittedSearch())
             .children(
-              h.label.class("search-field").children(
-                SearchIcon(h),
-                h.input
-                  .attr("type", "search")
-                  .attr("name", "q")
-                  .attr("aria-label", "Search payments")
-                  .attr("placeholder", "Search payments by id, email, amount…")
-                  .value(model.search)
-                  .on("input", ({ value }) => AppMessage.UpdatedSearch({ value }))
-              )
+              TextField(h, {
+                name: "search",
+                label: "Search payments",
+                value: model.search,
+                placeholder: "Search by id, email, amount…",
+                icon: "search",
+                hideLabel: true,
+                size: "sm",
+                onInput: (value) => AppMessage.UpdatedSearch({ value })
+              })
             ),
           h.div.class("topbar-right").children(
             h.span
               .class("mode-badge", h.props.demo && "demo", !h.props.demo && h.props.mode === "live" && "live")
-              .attr("title", h.props.demo ? "Demo data" : headerMode)
-              .children(h.span.class("dot"), h.props.demo ? "Test mode · demo" : headerMode),
+              .attr("title", modeLabel)
+              .children(h.span.class("dot"), modeLabel),
             h.div.class("merchant-menu").children(
               h.span.class("avatar").attr("aria-hidden", "true").children(initials),
               h.span.class("merchant-name").children(h.props.merchant),
-              h.button
-                .class("signout")
-                .attr("type", "button")
-                .on("click", AppMessage.ClickedSignOut())
-                .children("Sign out")
+              Button(h, {
+                label: "Sign out",
+                variant: "ghost",
+                size: "sm"
+              }).on("click", AppMessage.ClickedSignOut())
             )
           )
         ),
@@ -242,19 +231,17 @@ export const AppNoDeps = Html.component({
                 mode: h.props.mode,
                 demo: h.props.demo,
                 dataSource: h.props.dataSource,
-                actions: h.button
-                  .class("btn btn-primary")
-                  .attr("type", "button")
-                  .on("click", AppMessage.ClickedSignOut())
-                  .children("Sign out")
+                actions: Button(h, { label: "Sign out", variant: "danger" }).on(
+                  "click",
+                  AppMessage.ClickedSignOut()
+                )
               }),
+            DesignSystem: () => DesignSystemPage(h, { key: "DesignSystem" }),
             NotFound: () =>
               h.section.class("page").children(
-                h.div.class("page-head").children(
-                  h.div.class("page-head-copy").children(
-                    h.h1.class("page-title").children("Page not found"),
-                    h.p.class("page-hint").children("That URL is not a console page.")
-                  )
+                h.div.class("ds-page-head").children(
+                  h.h1.class("ds-page-title").children("Page not found"),
+                  h.span.class("ds-page-subtitle").children("That URL is not a console page.")
                 ),
                 KeyValue(h, [["Try", AppRoute.print(AppRoute.Overview())]])
               )

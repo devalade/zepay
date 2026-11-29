@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
+import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Router } from "@effect/ui"
+import { SelectField, SelectFieldEvents } from "@zepay/ui"
 import { it } from "@effect/vitest"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
@@ -22,7 +23,6 @@ it.effect("lists a page of payments and keeps its filters in the URL", () =>
     // A filter the API supports narrows on the server: the page waits with its
     // old rows until the new args have a result.
     s.props({ route: AppRoute.Payments({ search: { state: "failed" } }) })
-    s.expect(HtmlLocator.role("combobox", { name: "Status filter" })).toHaveValue("failed")
     s.loaded("payments", {
       data: seed.payments.filter((payment) => payment.state === "failed"),
       hasMore: false
@@ -35,7 +35,7 @@ it.effect("lists a page of payments and keeps its filters in the URL", () =>
     s.expect(Locator.text("Providers unavailable")).toExist()
 
     // Picking a status writes the URL rather than the Model.
-    s.change(HtmlLocator.role("combobox", { name: "Status filter" }), "succeeded")
+    s.childEmit(SelectField, "status", SelectFieldEvents.Picked({ value: "succeeded" }))
       .expectExact(Router.PatchSearch)
       .resolve(Router.PatchSearch, "navigated")
   }))

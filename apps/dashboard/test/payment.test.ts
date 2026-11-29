@@ -29,7 +29,7 @@ it.effect("shows the stored routing decision and switches to the event log", () 
     s.expect(Locator.text("best recent success rate for this payment")).toExist()
 
     // The attempt timeline carries the decision; the event log is the default tab.
-    s.expect(Locator.text("Attempt timeline · why this provider")).toExist()
+    s.expect(Locator.text("Attempt timeline")).toExist()
     s.expect(eventLog).toHaveAttributes({ "aria-selected": "true" })
     s.expect(Locator.text("refund recorded")).toExist()
     s.expect(Locator.text("payment captured")).toExist()

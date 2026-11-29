@@ -11,6 +11,7 @@ import { authSessionLayer } from "./auth/Session.ts"
 import { readStoredKey } from "./auth/key.ts"
 import { baseUrlOf, demoRequested, demoSource, liveSource } from "./sdk/source.ts"
 import type { DataSource } from "./sdk/source.ts"
+import "@zepay/ui/tokens.css"
 import "./styles.css"
 
 const launch = (screen: Layer.Layer<never>): void => {

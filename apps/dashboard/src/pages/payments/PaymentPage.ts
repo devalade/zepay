@@ -3,12 +3,23 @@ import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { PaymentId } from "@zepay/domain"
-import { Badge } from "#components/Badge"
-import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { AlertIcon, ClockIcon, RoutingIcon } from "#components/Icons"
+import {
+  AbsoluteTime,
+  Amount,
+  Badge,
+  EmptyState,
+  Facts,
+  Icon,
+  IdChip,
+  KeyValue,
+  PageHead,
+  RelativeTime,
+  Section,
+  Tabs
+} from "@zepay/ui"
+import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { PaymentStatus } from "#components/PaymentStatus"
-import { KeyValue, Sheet } from "#components/Sheet"
-import { formatAmount, formatMoney, formatMoment, formatScore, shortId } from "#domain/money"
+import { formatAmount, formatScore, shortId, shortRef } from "#domain/money"
 import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
@@ -37,23 +48,6 @@ export const PaymentPageMessage = UiSchema.TaggedEnum({
   PickedPaymentTab: { tab: Tab }
 })
 
-const tabButton = <M>(
-  h: Html.H<M>,
-  options: {
-    readonly tab: Tab
-    readonly current: Tab
-    readonly label: string
-    readonly message: M
-  }
-) =>
-  h.button
-    .class("tab", options.tab === options.current && "tab-current")
-    .attr("type", "button")
-    .attr("role", "tab")
-    .attr("aria-selected", String(options.tab === options.current))
-    .on("click", options.message)
-    .children(options.label)
-
 export const PaymentPageNoDeps = Html.component({
   name: "PaymentPage",
   props: Schema.Struct({ id: PaymentId }),
@@ -71,7 +65,7 @@ export const PaymentPageNoDeps = Html.component({
   view: (h, model) => {
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
     const labelOf = (id: string): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortId(id)}`
+      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
 
     return h.div.class("page").children(
       AsyncResult.matchWithError(h.queries.payment, {
@@ -88,86 +82,76 @@ export const PaymentPageNoDeps = Html.component({
           const finalAttempt = payment.attempts.at(-1)
 
           return h.div.class("stack").children(
-            h.div.class("detail-top").children(
-              h.div.class("detail-title").children(
-                h.p.class("crumbs").children(
-                  h.a.attr("href", AppRoute.print(AppRoute.Payments())).children("Payments"),
-                  h.span.children(" / "),
-                  h.span.children(shortId(payment.id))
-                ),
-                h.div.class("detail-heading").children(
-                  h.div.class("detail-amount").children(
-                    h.span.class("currency").children(payment.amount.currency),
-                    h.span.class("amount").children(formatAmount(payment.amount.amount, payment.amount.currency))
-                  ),
-                  PaymentStatus(h, payment)
-                ),
-                h.p.class("page-hint").children(
-                  `${payment.description ?? "No description"} · ${payment.captureMode} capture`
-                )
-              )
+            h.p.class("crumbs").children(
+              h.a.attr("href", AppRoute.print(AppRoute.Payments())).children("Payments"),
+              h.span.children("/"),
+              IdChip(h, { key: "crumb-id", props: { value: payment.id, href: "" } })
             ),
-            h.section.class("card").children(
-              h.div.class("card-body card-body-top").children(
-                h.div.class("detail-id-row").children(
-                  h.span.children("Payment id"),
-                  h.code.class("detail-fact-id").children(payment.id)
-                ),
-                h.div.class("facts-grid").children(
-                  h.div.class("detail-fact").children(
-                    h.span.children("Provider"),
-                    h.span.children(
-                      finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)
-                    )
-                  ),
-                  h.div.class("detail-fact").children(
-                    h.span.children("Method"),
-                    h.span.children(payment.paymentMethod?._tag.replaceAll("_", " ") ?? "none")
-                  ),
-                  h.div.class("detail-fact").children(
-                    h.span.children("Capture mode"),
-                    h.span.children(payment.captureMode)
-                  ),
-                  h.div.class("detail-fact").children(
-                    h.span.children("Created"),
-                    h.span.children(formatMoment(payment.createdAt))
-                  ),
-                  h.div.class("detail-fact").children(
-                    h.span.children("Merchant"),
-                    h.span.children(shortId(payment.merchantId))
-                  )
-                )
+            PageHead(h, {
+              title: payment.description ?? "Payment",
+              subtitle: `${payment.captureMode} capture · ${payment.paymentMethod?._tag.replaceAll("_", " ") ?? "no method"}`,
+              actions: [
+                Amount(h, {
+                  code: payment.amount.currency,
+                  value: formatAmount(payment.amount.amount, payment.amount.currency),
+                  className: "ds-page-amount"
+                }),
+                PaymentStatus(h, payment)
+              ]
+            }),
+            Section(h, {
+              title: "Payment record",
+              subtitle: "As the API returned it",
+              children: h.div.children(
+                Facts(h, [
+                  ["Payment", IdChip(h, { key: "payment-id", props: { value: payment.id, href: "" } })],
+                  ["Merchant", IdChip(h, { key: "merchant-id", props: { value: payment.merchantId, href: "" } })],
+                  ["Provider", finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)],
+                  ["Created", RelativeTime(h, payment.createdAt)],
+                  ["Updated", AbsoluteTime(h, payment.updatedAt)],
+                  ["Capture mode", payment.captureMode]
+                ]),
+                h.div.class("ds-card-divider"),
+                KeyValue(h, [
+                  ["Metadata", h.code.children(JSON.stringify(payment.metadata))]
+                ])
               )
-            ),
-            h.div.class("columns").children(
-              Sheet(h, {
-                title: "Attempt timeline · why this provider",
-                hint: "One entry per attempt, oldest first, with the routing reason stored with it.",
+            }),
+            h.div.class("detail-grid").children(
+              Section(h, {
+                title: "Attempt timeline",
+                subtitle: "Why this provider",
                 children:
                   payment.attempts.length === 0
-                    ? EmptyBlock(h, "Not routed yet", "This payment has no attempt, so no routing reason was stored.")
+                    ? EmptyState(h, {
+                        title: "Not routed yet",
+                        hint: "This payment has no attempt, so no routing reason was stored.",
+                        icon: "routing"
+                      })
                     : h.div.class("attempts").children(
                         payment.attempts.map((attempt) => (
                           h.article.key(attempt.id).class("attempt").children(
                             h.header.class("attempt-head").children(
                               h.span.class("attempt-connector").children(labelOf(attempt.connectorAccountId)),
                               Badge(h, attempt.result, attemptTone[attempt.result]),
-                              h.span.class("hint").children(formatMoment(attempt.createdAt))
+                              h.span.class("ds-inline-meta").children(
+                                RelativeTime(h, attempt.createdAt)
+                              )
                             ),
                             attempt.routingDecision === undefined
-                              ? h.p.class("hint").children("No routing reason was stored for this attempt.")
+                              ? h.p.class("ds-hint").children("No routing reason was stored for this attempt.")
                               : h.div.class("decision").children(
                                   h.p.class("decision-reason").children(
-                                    h.span.class("decision-icon").children(RoutingIcon(h)),
+                                    Icon(h, { name: "routing", size: 16 }),
                                     attempt.routingDecision.reason
                                   ),
-                                  h.p.class("hint").children(
+                                  h.p.class("ds-inline-meta").children(
                                     `Strategy ${strategyLabel(attempt.routingDecision.strategy)}`,
                                     attempt.routingDecision.ruleId === undefined
                                       ? ""
                                       : ` · ${attempt.routingDecision.ruleId}`
                                   ),
-                                  h.table.class("table table-records").children(
+                                  h.table.class("ds-table ds-table-sm attempt-table").children(
                                     h.thead.children(
                                       h.tr.children(
                                         h.th.children("Ranked candidate"),
@@ -178,13 +162,11 @@ export const PaymentPageNoDeps = Html.component({
                                     h.tbody.children(
                                       attempt.routingDecision.candidates.map((candidate) =>
                                         h.tr.key(candidate.connectorAccountId).children(
-                                          h.td.attr("data-label", "Candidate").children(
-                                            labelOf(candidate.connectorAccountId)
-                                          ),
-                                          h.td.class("num").attr("data-label", "Score").children(
-                                            formatScore(candidate.score)
-                                          ),
-                                          h.td.attr("data-label", "Reason").children(candidate.reason)
+                                          h.td.children(labelOf(candidate.connectorAccountId)),
+                                          h.td.class("num").children(formatScore(candidate.score)),
+                                          h.td.children(
+                                            h.span.class("ds-inline-meta").children(candidate.reason)
+                                          )
                                         )
                                       )
                                     )
@@ -193,7 +175,7 @@ export const PaymentPageNoDeps = Html.component({
                             attempt.error === undefined
                               ? undefined
                               : h.p.class("failure-inline").attr("role", "alert").children(
-                                  h.span.children(AlertIcon(h)),
+                                  Icon(h, { name: "alertDiamond", size: 16 }),
                                   `Provider error ${attempt.error._tag}`,
                                   attempt.error._tag === "ConnectorDeclined"
                                     ? ` · decline ${attempt.error.declineCode} · ${attempt.error.rawMessage}`
@@ -203,51 +185,43 @@ export const PaymentPageNoDeps = Html.component({
                         ))
                       )
               }),
-              h.div.class("stack").children(
-                Sheet(h, {
-                  title: "Payment record",
-                  hint: "As the API returned it.",
-                  children: KeyValue(h, [
-                    ["Capture mode", payment.captureMode],
-                    ["Updated", formatMoment(payment.updatedAt)],
-                    ["Metadata", JSON.stringify(payment.metadata)]
-                  ])
-                }),
-                h.section.class("rail-card").children(
-                  ClockIcon(h),
-                  h.p.class("card-title").children("Attempts"),
-                  h.p.class("card-hint").children(
-                    `${payment.attempts.length} ${payment.attempts.length === 1 ? "attempt" : "attempts"} recorded. Failover only happens after a retryable provider failure.`
+              Section(h, {
+                title: "Attempts",
+                subtitle: "Failover only after a retryable provider failure",
+                children: h.div.class("ds-metrics").children(
+                  h.div.class("ds-metric").children(
+                    h.span.class("ds-metric-label").children("Recorded"),
+                    h.span.class("ds-metric-value").children(String(payment.attempts.length))
+                  ),
+                  h.div.class("ds-metric").children(
+                    h.span.class("ds-metric-label").children("Final outcome"),
+                    h.span.class("ds-metric-value").children(finalAttempt?.result ?? "none")
                   )
                 )
-              )
-            ),
-            h.div.class("tabs").attr("role", "tablist").attr("aria-label", "Payment detail").children(
-              tabButton(h, {
-                tab: "events",
-                current: model.tab,
-                label: `Event log (${events.length})`,
-                message: PaymentPageMessage.PickedPaymentTab({ tab: "events" })
-              }),
-              tabButton(h, {
-                tab: "ledger",
-                current: model.tab,
-                label: "Money movement",
-                message: PaymentPageMessage.PickedPaymentTab({ tab: "ledger" })
               })
             ),
+            Tabs(h, {
+              label: "Payment detail",
+              value: model.tab,
+              items: [
+                { value: "events" as const, label: `Event log (${events.length})`, icon: "activity" },
+                { value: "ledger" as const, label: "Money movement", icon: "receipt" }
+              ],
+              onPick: (tab) => PaymentPageMessage.PickedPaymentTab({ tab })
+            }),
             model.tab === "events"
-              ? Sheet(h, {
+              ? Section(h, {
                   title: "Event log",
-                  hint: "Every change to this payment, in order.",
+                  subtitle: "Every change, in order",
+                  flush: true,
                   children:
                     events.length === 0
-                      ? EmptyBlock(
-                          h,
-                          "No events in the loaded feed",
-                          "The feed is cursor-paged: this payment's events may sit past the first page."
-                        )
-                      : h.table.class("table table-records").children(
+                      ? EmptyState(h, {
+                          title: "No events in the loaded feed",
+                          hint: "The feed is cursor-paged: this payment's events may sit past the first page.",
+                          icon: "activity"
+                        })
+                      : h.table.class("ds-table ds-table-sm attempt-table").children(
                           h.thead.children(
                             h.tr.children(
                               h.th.class("num").children("#"),
@@ -258,41 +232,38 @@ export const PaymentPageNoDeps = Html.component({
                           h.tbody.children(
                             events.map((event) =>
                               h.tr.key(event.eventId).children(
-                                h.td.class("num").attr("data-label", "#").children(String(event.sequence)),
-                                h.td.attr("data-label", "Event").children(event._tag.replaceAll("_", " ")),
-                                h.td.attr("data-label", "Occurred").children(formatMoment(event.occurredAt))
+                                h.td.class("num").children(String(event.sequence)),
+                                h.td.children(event._tag.replaceAll("_", " ")),
+                                h.td.children(AbsoluteTime(h, event.occurredAt))
                               )
                             )
                           )
                         )
                 })
-              : undefined,
-            model.tab === "ledger"
-              ? Sheet(h, {
+              : Section(h, {
                   title: "Money movement",
-                  hint: "Derived from this payment's events: the v1 SDK exposes no ledger endpoint, so amounts are the event amounts.",
+                  subtitle: "Derived from this payment's events",
+                  flush: true,
                   children: (() => {
                     const movements = events.flatMap((event) => {
                       switch (event._tag) {
                         case "payment_authorized":
-                          return [{ key: event.eventId, label: "authorized", amount: formatMoney(event.amount) }]
+                          return [{ key: event.eventId, label: "authorized", amount: event.amount }]
                         case "payment_captured":
-                          return [{ key: event.eventId, label: "captured", amount: formatMoney(event.amount) }]
+                          return [{ key: event.eventId, label: "captured", amount: event.amount }]
                         case "refund_recorded":
-                          return [
-                            {
-                              key: event.eventId,
-                              label: "refunded",
-                              amount: `-${formatMoney(event.refund.amount)}`
-                            }
-                          ]
+                          return [{ key: event.eventId, label: "refunded", amount: event.refund.amount }]
                         default:
                           return []
                       }
                     })
                     return movements.length === 0
-                      ? EmptyBlock(h, "No money movement", "This payment has not authorized, captured or refunded.")
-                      : h.table.class("table").children(
+                      ? EmptyState(h, {
+                          title: "No money movement",
+                          hint: "This payment has not authorized, captured or refunded.",
+                          icon: "money"
+                        })
+                      : h.table.class("ds-table ds-table-sm attempt-table").children(
                           h.thead.children(
                             h.tr.children(h.th.children("Movement"), h.th.class("num").children("Amount"))
                           ),
@@ -300,14 +271,18 @@ export const PaymentPageNoDeps = Html.component({
                             movements.map((movement) =>
                               h.tr.key(movement.key).children(
                                 h.td.children(movement.label),
-                                h.td.class("num").children(movement.amount)
+                                h.td.class("num").children(
+                                  Amount(h, {
+                                    code: movement.amount.currency,
+                                    value: formatAmount(movement.amount.amount, movement.amount.currency)
+                                  })
+                                )
                               )
                             )
                           )
                         )
                   })()
                 })
-              : undefined
           )
         }
       })

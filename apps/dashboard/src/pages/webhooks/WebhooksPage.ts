@@ -5,10 +5,19 @@ import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge } from "#components/Badge"
-import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { KeyValue, PageHead, Sheet } from "#components/Sheet"
-import { formatCount, formatMoment, shortId } from "#domain/money"
+import {
+  Badge,
+  Button,
+  Checkbox,
+  EmptyState,
+  IdChip,
+  PageHead,
+  RelativeTime,
+  Section,
+  TextField
+} from "@zepay/ui"
+import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { formatCount } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { WebhooksTag } from "#domain/tags"
 import { ListEvents } from "#queries/payments"
@@ -24,6 +33,9 @@ export const WebhooksPageMessage = UiSchema.TaggedEnum({
   CompletedCreateEndpoint: { secret: Schema.String },
   FailedCreateEndpoint: { failure: ZepayFailure },
   UpdatedDeliveryId: { value: Schema.String },
+  ClickedCopySecret: { value: Schema.String },
+  CopiedSecret: {},
+  FailedCopySecret: {},
   ClickedReplayDelivery: {},
   CompletedReplayDelivery: { deliveries: Schema.NullOr(Schema.Struct({ attempts: Schema.Int, status: Schema.String })) },
   FailedReplayDelivery: { failure: ZepayFailure }
@@ -48,6 +60,25 @@ export class CreateWebhookEndpoint extends Command.Service<CreateWebhookEndpoint
           })
         )
     })
+  )
+}
+
+export class CopyWebhookSecret extends Command.Service<CopyWebhookSecret>()(
+  "dashboard/CopyWebhookSecret",
+  { args: { text: Schema.String }, success: WebhooksPageMessage }
+) {
+  static readonly layer = this.toLayer(
+    Effect.sync(() => ({ text }: { readonly text: string }) =>
+      Effect.tryPromise({
+        try: () => navigator.clipboard.writeText(text),
+        catch: () => "clipboard_unavailable" as const
+      }).pipe(
+        Effect.match({
+          onSuccess: () => WebhooksPageMessage.CopiedSecret(),
+          onFailure: () => WebhooksPageMessage.FailedCopySecret()
+        })
+      )
+    )
   )
 }
 
@@ -134,6 +165,9 @@ export const WebhooksPageNoDeps = Html.component({
         $.evolve({ notice: "Endpoint created. Copy the signing secret now.", secret, url: "", description: "" }),
       FailedCreateEndpoint: ({ failure }) => $.evolve({ failure }),
       UpdatedDeliveryId: ({ value }) => $.evolve({ deliveryId: value }),
+      ClickedCopySecret: ({ value }) => $.run(CopyWebhookSecret.make({ text: value })),
+      CopiedSecret: () => $.evolve({ notice: "Signing secret copied." }),
+      FailedCopySecret: () => $.evolve({ notice: "The clipboard is not available in this browser." }),
       ClickedReplayDelivery: () =>
         $.model.deliveryId.trim() === ""
           ? $.evolve({ notice: "Paste a delivery id to replay it." })
@@ -148,9 +182,9 @@ export const WebhooksPageNoDeps = Html.component({
     h.div.class("page").children(
       PageHead(h, {
         title: "Webhooks",
-        hint: "Endpoints, the events that produce deliveries, and a replay by delivery id."
+        subtitle: "Endpoints, subscribed events, and a replay by delivery id."
       }),
-      model.notice === null ? undefined : h.p.class("notice").attr("role", "status").children(model.notice),
+      model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.endpoints, {
         onInitial: () => LoadingBlock(h, "Loading webhook endpoints…"),
@@ -158,13 +192,18 @@ export const WebhooksPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: page }) =>
           h.div.class("stack").children(
-            Sheet(h, {
+            Section(h, {
               title: `${formatCount(page.data.length)} endpoints`,
-              hint: "A disabled endpoint still records deliveries; it just stops sending them.",
+              subtitle: "A disabled endpoint records deliveries but stops sending",
+              flush: true,
               children:
                 page.data.length === 0
-                  ? EmptyBlock(h, "No endpoints", "Add one below so events reach your server.")
-                  : h.table.class("table table-records").children(
+                  ? EmptyState(h, {
+                      title: "No endpoints",
+                      hint: "Add one below so events reach your server.",
+                      icon: "webhooks"
+                    })
+                  : h.table.class("ds-table").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("URL"),
@@ -176,17 +215,19 @@ export const WebhooksPageNoDeps = Html.component({
                       h.tbody.children(
                         page.data.map((endpoint) =>
                           h.tr.key(endpoint.id).children(
-                            h.td.attr("data-label", "URL").children(
-                              h.div.children(
-                                h.span.class("account-label").children(endpoint.url),
-                                h.span.class("hint").children(endpoint.description ?? endpoint.id)
+                            h.td.children(
+                              h.div.class("ds-cell-stack").children(
+                                h.span.class("ds-cell-title").children(endpoint.url),
+                                h.span.class("ds-cell-meta").children(
+                                  IdChip(h, { key: endpoint.id, props: { value: endpoint.id, href: "" } })
+                                )
                               )
                             ),
-                            h.td.attr("data-label", "Events").children(endpoint.events.join(", ")),
-                            h.td
-                              .attr("data-label", "Status")
-                              .children(Badge(h, endpoint.status, connectorTone[endpoint.status])),
-                            h.td.attr("data-label", "Created").children(formatMoment(endpoint.createdAt))
+                            h.td.children(
+                              h.span.class("ds-inline-meta").children(endpoint.events.join(", "))
+                            ),
+                            h.td.children(Badge(h, endpoint.status, connectorTone[endpoint.status])),
+                            h.td.children(RelativeTime(h, endpoint.createdAt))
                           )
                         )
                       )
@@ -194,90 +235,112 @@ export const WebhooksPageNoDeps = Html.component({
             }),
             model.secret === null
               ? undefined
-              : Sheet(h, {
+              : Section(h, {
                   title: "Signing secret",
-                  hint: "The API returns it once, at creation. Store it in your own secret manager.",
-                  children: KeyValue(h, [["secret", model.secret]])
-                }),
-            Sheet(h, {
-              title: "Add an endpoint",
-              hint: "The endpoint receives a signed POST per event it subscribes to.",
-              children: h.div.class("stack").children(
-                h.div.class("form-row").children(
-                  h.label.class("field field-wide").children(
-                    h.span.children("URL"),
-                    h.input
-                      .attr("aria-label", "Endpoint URL")
-                      .attr("type", "url")
-                      .attr("placeholder", "https://merchant.example/webhooks/zepay")
-                      .value(model.url)
-                      .on("input", ({ value }) => WebhooksPageMessage.UpdatedUrl({ value }))
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Description"),
-                    h.input
-                      .attr("aria-label", "Endpoint description")
-                      .attr("type", "text")
-                      .value(model.description)
-                      .on("input", ({ value }) => WebhooksPageMessage.UpdatedDescription({ value }))
-                  )
-                ),
-                h.div.class("checks").children(
-                  webhookEventNames.map((name) =>
-                    h.label.key(name).class("checkbox").children(
-                      h.input
-                        .attr("type", "checkbox")
-                        .attr("aria-label", name)
-                        .prop("checked", model.events[name] === true)
-                        .on("change", ({ checked }) => WebhooksPageMessage.ToggledEvent({ name, checked })),
-                      h.span.children(name)
+                  subtitle: "Returned once, at creation",
+                  children: h.div.class("secret-row").children(
+                    h.code.class("secret-value").children(model.secret),
+                    Button(h, {
+                      label: "Copy secret",
+                      size: "sm",
+                      icon: "copy"
+                    }).on("click", WebhooksPageMessage.ClickedCopySecret({ value: model.secret })),
+                    h.span.class("ds-inline-meta").children(
+                      "Store it in your own secret manager."
                     )
                   )
+                }),
+            Section(h, {
+              title: "Add an endpoint",
+              subtitle: "Signed POST per subscribed event",
+              children: h.div.class("ds-form").children(
+                h.div.class("ds-form-row").children(
+                  TextField(h, {
+                    name: "endpoint-url",
+                    label: "URL",
+                    value: model.url,
+                    placeholder: "https://merchant.example/webhooks/zepay",
+                    type: "url",
+                    onInput: (value) => WebhooksPageMessage.UpdatedUrl({ value })
+                  }),
+                  TextField(h, {
+                    name: "endpoint-description",
+                    label: "Description",
+                    value: model.description,
+                    placeholder: "Production endpoint",
+                    optional: true,
+                    onInput: (value) => WebhooksPageMessage.UpdatedDescription({ value })
+                  })
                 ),
-                h.button
-                  .class("btn btn-primary")
-                  .attr("type", "button")
-                  .on("click", WebhooksPageMessage.ClickedCreateEndpoint())
-                  .children("Create endpoint")
+                h.div.class("ds-checks").children(
+                  webhookEventNames.map((name) =>
+                    Checkbox(h, {
+                      key: name,
+                      props: {
+                        label: name,
+                        checked: model.events[name] === true,
+                        name,
+                        disabled: false
+                      },
+                      onEmit: ({ checked }) => WebhooksPageMessage.ToggledEvent({ name, checked })
+                    })
+                  )
+                ),
+                h.div.class("ds-form-actions").children(
+                  Button(h, {
+                    label: "Create endpoint",
+                    variant: "primary",
+                    icon: "plus"
+                  }).on("click", WebhooksPageMessage.ClickedCreateEndpoint())
+                )
               )
             }),
-            h.div.attr("id", "replay").children(Sheet(h, {
-              title: "Replay a delivery",
-              hint: "The API replays by delivery id and does not list deliveries, so paste the id from your logs.",
-              children: h.div.class("form-row").children(
-                h.label.class("field").children(
-                  h.span.children("Delivery id"),
-                  h.input
-                    .attr("aria-label", "Delivery id")
-                    .attr("type", "text")
-                    .attr("placeholder", "whd_…")
-                    .value(model.deliveryId)
-                    .on("input", ({ value }) => WebhooksPageMessage.UpdatedDeliveryId({ value }))
-                ),
-                h.button
-                  .class("btn")
-                  .attr("type", "button")
-                  .on("click", WebhooksPageMessage.ClickedReplayDelivery())
-                  .children("Replay"),
-                model.replay === null
-                  ? undefined
-                  : h.p.class("notice").children(
-                      `Replayed · ${model.replay.status} · ${formatCount(model.replay.attempts)} attempts`
-                    )
-              )
-            })),
+            h.div.attr("id", "replay").children(
+              Section(h, {
+                title: "Replay a delivery",
+                subtitle: "Paste the id from your logs",
+                children: h.div.class("ds-form").children(
+                  h.div.class("ds-form-row").children(
+                    TextField(h, {
+                      name: "delivery-id",
+                      label: "Delivery id",
+                      value: model.deliveryId,
+                      placeholder: "whd_…",
+                      mono: true,
+                      onInput: (value) => WebhooksPageMessage.UpdatedDeliveryId({ value })
+                    })
+                  ),
+                  h.div.class("ds-form-actions").children(
+                    Button(h, { label: "Replay", icon: "reload" }).on(
+                      "click",
+                      WebhooksPageMessage.ClickedReplayDelivery()
+                    ),
+                    model.replay === null
+                      ? undefined
+                      : h.span.class("ds-inline-meta").children(
+                          `Replayed · ${model.replay.status} · ${formatCount(model.replay.attempts)} attempts`
+                        )
+                  )
+                )
+              })
+            ),
             AsyncResult.matchWithError(h.queries.events, {
               onInitial: () => LoadingBlock(h, "Loading the event feed…"),
               onError: (error) => FailureBlock(h, error),
               onDefect: (defect) => DefectBlock(h, defect),
               onSuccess: ({ value: page }) =>
-                Sheet(h, {
+                Section(h, {
                   title: "Event feed",
-                  hint: "Every payment event, newest first. Each one fans out to the endpoints subscribed to it.",
+                  subtitle: "Newest first, fans out to subscribed endpoints",
+                  flush: true,
                   children:
                     page.data.length === 0
-                      ? EmptyBlock(h, "No events yet", "Events appear as payments move.")
-                      : h.table.class("table table-records").children(
+                      ? EmptyState(h, {
+                          title: "No events yet",
+                          hint: "Events appear as payments move.",
+                          icon: "activity"
+                        })
+                      : h.table.class("ds-table ds-table-sm").children(
                           h.thead.children(
                             h.tr.children(
                               h.th.children("Event"),
@@ -288,16 +351,20 @@ export const WebhooksPageNoDeps = Html.component({
                           h.tbody.children(
                             page.data.slice(0, 12).map((event) =>
                               h.tr.key(event.eventId).children(
-                                h.td.attr("data-label", "Event").children(
+                                h.td.children(
                                   h.code.children(event._tag),
-                                  h.span.class("hint").children(` #${event.sequence}`)
+                                  h.span.class("ds-inline-meta").children(` #${event.sequence}`)
                                 ),
-                                h.td.attr("data-label", "Payment").children(
-                                  h.a
-                                    .attr("href", AppRoute.print(AppRoute.Payment({ params: { id: event.intentId } })))
-                                    .children(shortId(event.intentId))
+                                h.td.children(
+                                  IdChip(h, {
+                                    key: event.eventId,
+                                    props: {
+                                      value: event.intentId,
+                                      href: AppRoute.print(AppRoute.Payment({ params: { id: event.intentId } }))
+                                    }
+                                  })
                                 ),
-                                h.td.attr("data-label", "Occurred").children(formatMoment(event.occurredAt))
+                                h.td.children(RelativeTime(h, event.occurredAt))
                               )
                             )
                           )
@@ -314,6 +381,7 @@ export const WebhooksPage = WebhooksPageNoDeps.pipe(
     ListWebhookEndpoints.layer,
     ListEvents.layer,
     CreateWebhookEndpoint.layer,
+    CopyWebhookSecret.layer,
     ReplayWebhookDelivery.layer
   ])
 )

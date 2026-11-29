@@ -5,11 +5,22 @@ import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { BarList } from "#components/BarList"
-import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { ArrowDownIcon, ArrowUpIcon, CloseIcon } from "#components/Icons"
-import { PageHead, Sheet } from "#components/Sheet"
-import { formatCount, formatMoney, formatRate, formatShare, shortId } from "#domain/money"
+import {
+  BarList,
+  Button,
+  Checkbox,
+  EmptyState,
+  Icon,
+  MoneyField,
+  NumberField,
+  OrderedMultiSelect,
+  PageHead,
+  Section,
+  SelectField,
+  TextField
+} from "@zepay/ui"
+import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { formatCount, formatMoney, formatRate, formatShare, shortRef } from "#domain/money"
 import { ConnectorsTag, RoutingTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
 import { ListConnectors } from "#queries/connectors"
@@ -43,10 +54,9 @@ export const RoutingPageMessage = UiSchema.TaggedEnum({
   UpdatedRuleId: { value: Schema.String },
   UpdatedRuleCurrency: { value: Schema.String },
   UpdatedRuleMethod: { value: Schema.String },
-  UpdatedRuleAccountPick: { value: Schema.String },
-  ClickedAddRuleAccount: {},
-  ClickedRemoveRuleAccount: { id: Schema.String },
-  MovedRuleAccount: { id: Schema.String, direction: Schema.Literals(["up", "down"]) },
+  AddedRuleAccount: { value: Schema.String },
+  RemovedRuleAccount: { value: Schema.String },
+  MovedRuleAccount: { value: Schema.String, direction: Schema.Literals(["up", "down"]) },
   ClickedAddRule: {},
   ClickedRemoveRule: { id: Schema.String },
   UpdatedWeight: { id: Schema.String, value: Schema.String },
@@ -59,7 +69,7 @@ export const RoutingPageMessage = UiSchema.TaggedEnum({
   UpdatedMethod: { value: Schema.String },
   UpdatedCountry: { value: Schema.String },
   UpdatedSampleSize: { value: Schema.String },
-  ToggledChaos: {},
+  ToggledChaos: { checked: Schema.Boolean },
   ClickedRunSimulation: {},
   CompletedRoutingSlice: { result: RoutingSimulation },
   FailedRoutingSlice: { failure: ZepayFailure },
@@ -145,7 +155,6 @@ const RoutingPageModel = Schema.Struct({
   ruleCurrency: Schema.String,
   ruleMethod: Schema.String,
   ruleAccounts: Schema.Array(Schema.String),
-  ruleAccountPick: Schema.String,
   weights: Schema.Record(Schema.String, Schema.String),
   explorationFloor: Schema.String,
   banditDecay: Schema.String,
@@ -218,9 +227,7 @@ const entriesOf = (selections: Record<string, number>, total: number): ReadonlyA
     .sort((left, right) => right.selections - left.selections)
 
 // The v1 simulate request has no outage or chaos field, so chaos is a
-// projection over the server's own split: the least-selected provider account's
-// share is redistributed across the survivors in proportion to their share.
-// The view labels it, so nobody reads it as a server simulation.
+// projection over the server's own split.
 const chaosProjection = (entries: ReadonlyArray<Share>) => {
   const down = entries.at(-1)
   if (down === undefined || entries.length < 2) {
@@ -279,6 +286,29 @@ const ruleOf = (model: RoutingPageModel): RoutingRule | undefined => {
   }
 }
 
+const currencyItems = currencyCodes.map((currency) => ({ value: currency, label: currency }))
+const methodItems = paymentMethodKinds.map((method) => ({
+  value: method,
+  label: method.replaceAll("_", " ")
+}))
+
+const shareBar = <M>(
+  h: Html.H<M>,
+  entries: ReadonlyArray<{ readonly key: string; readonly share: number; readonly label: string }>
+) =>
+  h.div
+    .class("ds-share-bar")
+    .attr("role", "img")
+    .attr("aria-label", entries.map((entry) => `${entry.label} ${formatShare(entry.share)}`).join(", "))
+    .children(
+      entries.slice(0, 3).map((entry) =>
+        h.span
+          .key(entry.key)
+          .style({ width: `${Math.max(2, entry.share * 100)}%` })
+          .attr("title", `${entry.label} ${formatShare(entry.share)}`)
+      )
+    )
+
 export const RoutingPageNoDeps = Html.component({
   name: "RoutingPage",
   model: RoutingPageModel,
@@ -294,7 +324,6 @@ export const RoutingPageNoDeps = Html.component({
     ruleCurrency: "NGN",
     ruleMethod: "card",
     ruleAccounts: [],
-    ruleAccountPick: "",
     weights: {},
     explorationFloor: "0.05",
     banditDecay: "0.98",
@@ -315,23 +344,15 @@ export const RoutingPageNoDeps = Html.component({
       UpdatedRuleId: ({ value }) => $.evolve({ ruleId: value }),
       UpdatedRuleCurrency: ({ value }) => $.evolve({ ruleCurrency: value }),
       UpdatedRuleMethod: ({ value }) => $.evolve({ ruleMethod: value }),
-      UpdatedRuleAccountPick: ({ value }) => $.evolve({ ruleAccountPick: value }),
-      ClickedAddRuleAccount: () => {
-        const id = $.model.ruleAccountPick
-        if (id === "" || $.model.ruleAccounts.includes(id)) {
-          return $.evolve({ notice: "Choose a provider account that is not already in the rule." })
-        }
-        return $.evolve({
-          ruleAccounts: (accounts) => [...accounts, id],
-          ruleAccountPick: "",
-          notice: null
-        })
-      },
-      ClickedRemoveRuleAccount: ({ id }) =>
-        $.evolve({ ruleAccounts: (accounts) => accounts.filter((account) => account !== id) }),
-      MovedRuleAccount: ({ id, direction }) => {
+      AddedRuleAccount: ({ value }) =>
+        $.model.ruleAccounts.includes(value)
+          ? $.evolve({ notice: "That provider account is already in the rule." })
+          : $.evolve({ ruleAccounts: (accounts) => [...accounts, value], notice: null }),
+      RemovedRuleAccount: ({ value }) =>
+        $.evolve({ ruleAccounts: (accounts) => accounts.filter((account) => account !== value) }),
+      MovedRuleAccount: ({ value, direction }) => {
         const accounts = [...$.model.ruleAccounts]
-        const index = accounts.indexOf(id)
+        const index = accounts.indexOf(value)
         const target = direction === "up" ? index - 1 : index + 1
         if (index === -1 || target < 0 || target >= accounts.length) {
           return $.model
@@ -426,7 +447,7 @@ export const RoutingPageNoDeps = Html.component({
         }),
       UpdatedCountry: ({ value }) => $.evolve({ run: (run) => ({ ...run, country: value }) }),
       UpdatedSampleSize: ({ value }) => $.evolve({ run: (run) => ({ ...run, sampleSize: value }) }),
-      ToggledChaos: () => $.evolve({ run: (run) => ({ ...run, chaos: !run.chaos }) }),
+      ToggledChaos: ({ checked }) => $.evolve({ run: (run) => ({ ...run, chaos: checked }) }),
       ClickedRunSimulation: () => {
         const request = requestOf($.model.run)
         return request === undefined
@@ -455,7 +476,7 @@ export const RoutingPageNoDeps = Html.component({
   view: (h, model) => {
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
     const labelOf = (id: string): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortId(id)}`
+      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
     const rates = new Map<string, number>()
     if (AsyncResult.isSuccess(h.queries.overview)) {
       for (const row of h.queries.overview.value.byConnector) {
@@ -484,381 +505,405 @@ export const RoutingPageNoDeps = Html.component({
           label: labelOf(entry.id),
           value: `${formatCount(entry.selections)} · ${formatShare(entry.share)}`,
           share: entry.share,
-          note: rates.has(entry.id) ? `auth ${formatRate(rates.get(entry.id) ?? 0)}` : undefined
+          ...(rates.has(entry.id) ? { note: `auth ${formatRate(rates.get(entry.id) ?? 0)}` } : undefined)
         })),
-        empty: EmptyBlock(h, "No run yet", "Run the simulator to see how this configuration splits traffic.")
+        empty: EmptyState(h, {
+          title: "No run yet",
+          hint: "Run the simulator to see how this configuration splits traffic.",
+          icon: "chart"
+        })
       })
 
     return h.div.class("page").children(
       PageHead(h, {
         title: "Routing",
-        hint: "Rules first, then the weighted split, then success-rate learning. Every save is validated against the API's own schema."
+        subtitle: "Rules first, then the weighted split, then success-rate learning. Every save is validated."
       }),
-      model.notice === null ? undefined : h.p.class("notice").attr("role", "status").children(model.notice),
+      model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.saveFailure === null ? undefined : FailureBlock(h, model.saveFailure),
       AsyncResult.matchWithError(h.queries.routing, {
         onInitial: () => LoadingBlock(h, "Loading the routing configuration…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
-        onSuccess: ({ value: config }) =>
-          h.div.class("stack").children(
-            Sheet(h, {
+        onSuccess: ({ value: config }) => {
+          const splitWeights = config.split?.weights ?? []
+          const weightEntries = splitWeights.map((entry) => {
+            const text = model.weights[entry.connectorAccountId] ?? String(entry.weight)
+            const parsed = Number.parseInt(text, 10)
+            return {
+              key: entry.connectorAccountId,
+              label: labelOf(entry.connectorAccountId),
+              share: Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+            }
+          })
+          const weightTotal = sum(weightEntries.map((entry) => entry.share))
+          const shares = weightEntries.map((entry) => ({
+            ...entry,
+            share: weightTotal === 0 ? 0 : entry.share / weightTotal
+          }))
+
+          return h.div.class("stack").children(
+            Section(h, {
               title: `Rules (${config.rules.length})`,
-              hint: "A rule matches on currency, method, country, capture mode and an amount band, and sends the payment to its accounts in order.",
-              children: [
+              subtitle: "Currency, method and provider accounts, in order",
+              flush: true,
+              children:
                 config.rules.length === 0
-                  ? EmptyBlock(h, "No rules", "Every payment falls through to the split.")
-                  : h.table.class("table table-records").children(
+                  ? EmptyState(h, {
+                      title: "No rules",
+                      hint: "Every payment falls through to the split.",
+                      icon: "routing"
+                    })
+                  : h.table.class("ds-table", "rules-table").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Rule"),
                           h.th.children("When"),
                           h.th.children("Accounts"),
-                          h.th.children("Actions")
+                          h.th.children("")
                         )
                       ),
                       h.tbody.children(
                         config.rules.map((rule) =>
                           h.tr.key(rule.id).children(
-                            h.td.attr("data-label", "Rule").children(h.code.children(rule.id)),
-                            h.td.attr("data-label", "When").children(conditionLabel(rule.when)),
-                            h.td.attr("data-label", "Accounts").children(rule.accounts.map(labelOf).join(", ")),
-                            h.td.attr("data-label", "Actions").children(
-                              h.button
-                                .attr("type", "button")
-                                .attr("aria-label", `Remove rule ${rule.id}`)
-                                .on("click", RoutingPageMessage.ClickedRemoveRule({ id: rule.id }))
-                                .children("Remove")
-                            )
-                          )
-                        )
-                      )
-                    ),
-                h.div.class("rule-form").children(
-                  h.div.class("form-row").children(
-                    h.label.class("field").children(
-                      h.span.children("Rule id"),
-                      h.input
-                        .attr("aria-label", "Rule id")
-                        .attr("type", "text")
-                        .attr("placeholder", "rule_ngn_cards")
-                        .value(model.ruleId)
-                        .on("input", ({ value }) => RoutingPageMessage.UpdatedRuleId({ value }))
-                    ),
-                    h.label.class("field").children(
-                      h.span.children("Currency"),
-                      h.select
-                        .attr("aria-label", "Rule currency")
-                        .value(model.ruleCurrency)
-                        .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleCurrency({ value }))
-                        .children(
-                          h.option.attr("value", "").children("Any currency"),
-                          currencyCodes.map((currency) =>
-                            h.option.key(currency).attr("value", currency).children(currency)
-                          )
-                        )
-                    ),
-                    h.label.class("field").children(
-                      h.span.children("Method"),
-                      h.select
-                        .attr("aria-label", "Rule method")
-                        .value(model.ruleMethod)
-                        .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleMethod({ value }))
-                        .children(
-                          h.option.attr("value", "").children("Any method"),
-                          paymentMethodKinds.map((method) =>
-                            h.option
-                              .key(method)
-                              .attr("value", method)
-                              .children(method.replaceAll("_", " "))
-                          )
-                        )
-                    )
-                  ),
-                  h.div.class("account-builder").children(
-                    h.div.class("account-builder-head").children(
-                      h.span.class("field-label").children("Accounts, in order"),
-                      h.p.class("field-hint").children(
-                        "The payment tries these provider accounts from top to bottom."
-                      )
-                    ),
-                    model.ruleAccounts.length === 0
-                      ? h.p.class("account-empty").children("No provider accounts selected yet.")
-                      : h.ol.class("rule-order").children(
-                          model.ruleAccounts.map((id, index) =>
-                            h.li.key(id).class("rule-order-item").children(
-                              h.span.class("rule-order-index").children(String(index + 1)),
-                              h.span.class("rule-order-name").children(labelOf(id)),
-                              h.div.class("rule-order-actions").children(
-                                h.button
-                                  .class("icon-action")
-                                  .attr("type", "button")
-                                  .attr("aria-label", `Move ${labelOf(id)} up`)
-                                  .disabled(index === 0)
-                                  .on("click", RoutingPageMessage.MovedRuleAccount({ id, direction: "up" }))
-                                  .children(ArrowUpIcon(h)),
-                                h.button
-                                  .class("icon-action")
-                                  .attr("type", "button")
-                                  .attr("aria-label", `Move ${labelOf(id)} down`)
-                                  .disabled(index === model.ruleAccounts.length - 1)
-                                  .on("click", RoutingPageMessage.MovedRuleAccount({ id, direction: "down" }))
-                                  .children(ArrowDownIcon(h)),
-                                h.button
-                                  .class("icon-action")
-                                  .attr("type", "button")
-                                  .attr("aria-label", `Remove ${labelOf(id)} from the rule`)
-                                  .on("click", RoutingPageMessage.ClickedRemoveRuleAccount({ id }))
-                                  .children(CloseIcon(h))
+                            h.td.children(h.code.children(rule.id)),
+                            h.td.children(conditionLabel(rule.when)),
+                            h.td.children(rule.accounts.map(labelOf).join(" → ")),
+                            h.td.children(
+                              h.div.class("ds-row-actions").children(
+                                Button(h, {
+                                  label: "Remove",
+                                  size: "sm",
+                                  variant: "ghost"
+                                }).on("click", RoutingPageMessage.ClickedRemoveRule({ id: rule.id }))
                               )
                             )
                           )
-                        ),
-                    h.div.class("account-add").children(
-                      h.label.class("field").children(
-                        h.span.children("Provider account"),
-                        h.select
-                          .attr("aria-label", "Provider account to add")
-                          .value(model.ruleAccountPick)
-                          .on("change", ({ value }) =>
-                            RoutingPageMessage.UpdatedRuleAccountPick({ value })
-                          )
-                          .children(
-                            h.option.attr("value", "").children("Choose a provider account"),
-                            accounts
-                              .filter((account) => !model.ruleAccounts.includes(account.id))
-                              .map((account) =>
-                                h.option
-                                  .key(account.id)
-                                  .attr("value", account.id)
-                                  .children(account.label ?? `Account ${shortId(account.id)}`)
-                              )
-                          )
-                      ),
-                      h.button
-                        .attr("type", "button")
-                        .disabled(model.ruleAccountPick === "")
-                        .on("click", RoutingPageMessage.ClickedAddRuleAccount())
-                        .children("Add to rule")
-                    )
-                  ),
-                  h.div.class("form-actions").children(
-                    h.button
-                      .attr("type", "button")
-                      .on("click", RoutingPageMessage.ClickedAddRule())
-                      .children("Add rule")
-                  ),
-                  accounts.length === 0
-                    ? h.p.class("hint").children("No provider accounts to route to yet.")
-                    : undefined
-                )
-              ]
-            }),
-            Sheet(h, {
-              title: "Weighted split",
-              hint: "Shares for traffic no rule matches. The simulator uses the same weights.",
-              children: [
-                config.split === undefined
-                  ? EmptyBlock(h, "No split configured", "Without a split, routing divides traffic evenly across enabled accounts.")
-                  : h.div.class("form-row").children(
-                      config.split.weights.map((entry) =>
-                        h.label.key(entry.connectorAccountId).class("field").children(
-                          h.span.children(labelOf(entry.connectorAccountId)),
-                          h.input
-                            .attr("aria-label", `Weight for ${labelOf(entry.connectorAccountId)}`)
-                            .attr("type", "number")
-                            .attr("min", "1")
-                            .value(model.weights[entry.connectorAccountId] ?? String(entry.weight))
-                            .on("input", ({ value }) =>
-                              RoutingPageMessage.UpdatedWeight({ id: entry.connectorAccountId, value })
-                            )
-                        )
-                      ),
-                      h.button
-                        .attr("type", "button")
-                        .on("click", RoutingPageMessage.ClickedSaveSplit())
-                        .children("Save weights")
-                    ),
-                config.split === undefined
-                  ? undefined
-                  : h.p.class("hint").children(
-                      `Current weights: ${config.split.weights
-                        .map((entry) => `${labelOf(entry.connectorAccountId)} ${entry.weight}`)
-                        .join(" · ")}`
-                    )
-              ]
-            }),
-            Sheet(h, {
-              title: "Success-rate learning",
-              hint: "Most payments go to the provider account that has recently approved the most similar payments. Zepay keeps testing the others so that choice does not go stale.",
-              children: [
-                h.div.class("form-row").children(
-                  h.label.class("field").children(
-                    h.span.children("Exploration floor"),
-                    h.input
-                      .attr("aria-label", "Exploration floor")
-                      .attr("type", "number")
-                      .attr("step", "0.01")
-                      .attr("min", "0")
-                      .attr("max", "1")
-                      .value(model.explorationFloor)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedExplorationFloor({ value })),
-                    h.span.class("field-hint").children(
-                      "Share of traffic kept for provider accounts that are not leading. 0.05 sends 5% elsewhere."
-                    )
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Decay"),
-                    h.input
-                      .attr("aria-label", "Learning decay")
-                      .attr("type", "number")
-                      .attr("step", "0.01")
-                      .attr("min", "0.01")
-                      .attr("max", "1")
-                      .value(model.banditDecay)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedBanditDecay({ value })),
-                    h.span.class("field-hint").children(
-                      "How fast older evidence fades. 0.98 keeps a long memory; lower values follow recent results more closely."
-                    )
-                  )
-                ),
-                h.div.class("form-actions").children(
-                  h.button
-                    .attr("type", "button")
-                    .on("click", RoutingPageMessage.ClickedSaveBandit())
-                    .children("Save learning settings")
-                ),
-                h.p.class("hint").children(
-                  `Saved: exploration floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · up to ${config.maxAttempts} attempts per payment.`
-                )
-              ]
-            }),
-            h.div.attr("id", "simulator").children(Sheet(h, {
-              title: "Simulator",
-              hint: "Runs the sample in ten slices so the chart moves while the run progresses. Every slice is a real /v1/routing/simulate call.",
-              children: [
-                h.div.class("form-row").children(
-                  h.label.class("field").children(
-                    h.span.children("Amount"),
-                    h.input
-                      .attr("aria-label", "Simulated amount")
-                      .attr("type", "text")
-                      .attr("inputmode", "decimal")
-                      .value(model.run.amount)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedAmount({ value }))
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Currency"),
-                    h.select
-                      .attr("aria-label", "Simulated currency")
-                      .value(model.run.currency)
-                      .on("change", ({ value }) => RoutingPageMessage.UpdatedCurrency({ value }))
-                      .children(
-                        currencyCodes.map((currency) =>
-                          h.option.key(currency).attr("value", currency).children(currency)
                         )
                       )
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Method"),
-                    h.select
-                      .attr("aria-label", "Simulated method")
-                      .value(model.run.method)
-                      .on("change", ({ value }) => RoutingPageMessage.UpdatedMethod({ value }))
-                      .children(
-                        paymentMethodKinds.map((method) =>
-                          h.option.key(method).attr("value", method).children(method.replaceAll("_", " "))
-                        )
-                      )
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Country"),
-                    h.input
-                      .attr("aria-label", "Simulated country")
-                      .attr("type", "text")
-                      .attr("maxlength", "2")
-                      .value(model.run.country)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedCountry({ value }))
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Payments"),
-                    h.input
-                      .attr("aria-label", "Sample size")
-                      .attr("type", "number")
-                      .attr("min", "10")
-                      .attr("step", "10")
-                      .value(model.run.sampleSize)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedSampleSize({ value }))
-                  ),
-                  h.label.class("checkbox").children(
-                    h.input
-                      .attr("type", "checkbox")
-                      .attr("aria-label", "Chaos")
-                      .prop("checked", model.run.chaos)
-                      .on("change", RoutingPageMessage.ToggledChaos()),
-                    h.span.children("Chaos: take the least-selected provider account out")
-                  ),
-                  h.button
-                    .attr("type", "button")
-                    .disabled(model.runState.phase === "running")
-                    .on("click", RoutingPageMessage.ClickedRunSimulation())
-                    .children(
-                      model.runState.phase === "running"
-                        ? `Running slice ${model.runState.index + 1} of ${slices}`
-                        : `Run ${model.run.sampleSize} payments`
                     )
-                ),
-                model.run.chaos
-                  ? h.p.class("hint").children(
-                      "Chaos is a projection: the least-selected provider account's share moves to the survivors in proportion to theirs. /v1/routing/simulate has no outage input."
-                    )
-                  : undefined,
-                model.runState.failure === null ? undefined : FailureBlock(h, model.runState.failure),
-                h.progress
-                  .attr("aria-label", "Simulation progress")
-                  .attr("max", String(slices))
-                  .attr("value", String(model.runState.index)),
-                h.div.class("columns").children(
-                  Sheet(h, {
-                    title: `After (${formatCount(model.runState.total)} payments)`,
-                    hint:
-                      shown.down === undefined
-                        ? "Selected per provider account in this run."
-                        : `${labelOf(shown.down)} is out: its share moved to the survivors.`,
-                    children: barsOf(shown.entries, "Share after")
+            }),
+            Section(h, {
+              title: "Rule builder",
+              subtitle: "The payment tries these accounts from top to bottom",
+              children: h.div.class("ds-form").children(
+                h.div.class("ds-form-row").children(
+                  TextField(h, {
+                    name: "rule-id",
+                    label: "Rule id",
+                    value: model.ruleId,
+                    placeholder: "rule_ngn_cards",
+                    mono: true,
+                    onInput: (value) => RoutingPageMessage.UpdatedRuleId({ value })
                   }),
-                  Sheet(h, {
-                    title: `Before (${formatCount(model.runState.previousTotal)} payments)`,
-                    hint: "The previous run under its configuration.",
-                    children: barsOf(shownPrevious.entries, "Share before")
+                  SelectField(h, {
+                    key: "rule-currency",
+                    props: {
+                      name: "rule-currency",
+                      label: "Rule currency",
+                      value: model.ruleCurrency,
+                      placeholder: "Any currency",
+                      hint: "",
+                      invalid: "",
+                      compact: false,
+                      disabled: false,
+                      hideLabel: false,
+                      items: [{ value: "", label: "Any currency" }, ...currencyItems]
+                    },
+                    onEmit: ({ value }) => RoutingPageMessage.UpdatedRuleCurrency({ value })
+                  }),
+                  SelectField(h, {
+                    key: "rule-method",
+                    props: {
+                      name: "rule-method",
+                      label: "Rule method",
+                      value: model.ruleMethod,
+                      placeholder: "Any method",
+                      hint: "",
+                      invalid: "",
+                      compact: false,
+                      disabled: false,
+                      hideLabel: false,
+                      items: [{ value: "", label: "Any method" }, ...methodItems]
+                    },
+                    onEmit: ({ value }) => RoutingPageMessage.UpdatedRuleMethod({ value })
                   })
                 ),
-                h.div.class("metrics").children(
-                  h.div.class("metric").children(
-                    h.p.class("metric-label").children("Projected authorization rate"),
-                    h.p.class("metric-value").children(now === undefined ? "unknown" : formatRate(now)),
-                    h.p.class("metric-hint").children("Simulated share × measured per-provider rate.")
-                  ),
-                  h.div.class("metric").children(
-                    h.p.class("metric-label").children("Before"),
-                    h.p.class("metric-value").children(before === undefined ? "unknown" : formatRate(before)),
-                    h.p.class("metric-hint").children(
-                      now === undefined || before === undefined
-                        ? "Run twice to compare."
-                        : `${now - before >= 0 ? "+" : ""}${((now - before) * 100).toFixed(1)} points`
+                OrderedMultiSelect(h, {
+                  key: "rule-accounts",
+                  props: {
+                    label: "Accounts, in order",
+                    hint: "Failover walks this list after a retryable failure.",
+                    empty: "No provider accounts selected yet.",
+                    placeholder: "Choose a provider account",
+                    options: accounts.map((account) => ({
+                      value: account.id,
+                      label: account.label ?? `Account ${shortRef(account.id)}`
+                    })),
+                    selected: model.ruleAccounts
+                  },
+                  onEmit: (event) => {
+                    switch (event._tag) {
+                      case "Added":
+                        return RoutingPageMessage.AddedRuleAccount({ value: event.value })
+                      case "Removed":
+                        return RoutingPageMessage.RemovedRuleAccount({ value: event.value })
+                      case "Moved":
+                        return RoutingPageMessage.MovedRuleAccount({
+                          value: event.value,
+                          direction: event.direction
+                        })
+                    }
+                  }
+                }),
+                h.div.class("ds-form-actions").children(
+                  Button(h, {
+                    label: "Add rule",
+                    variant: "primary",
+                    icon: "plus",
+                    disabled: accounts.length === 0
+                  }).on("click", RoutingPageMessage.ClickedAddRule()),
+                  accounts.length === 0
+                    ? h.span.class("ds-inline-meta").children("No provider accounts to route to yet.")
+                    : undefined
+                )
+              )
+            }),
+            Section(h, {
+              title: "Weighted split",
+              subtitle: "Traffic no rule matches",
+              children:
+                config.split === undefined
+                  ? EmptyState(h, {
+                      title: "No split configured",
+                      hint: "Without a split, routing divides traffic evenly across enabled accounts.",
+                      icon: "routing"
+                    })
+                  : h.div.class("ds-form").children(
+                      shareBar(h, shares),
+                      h.div.class("ds-form-row").children(
+                        splitWeights.map((entry) =>
+                          NumberField(h, {
+                            key: `weight-${entry.connectorAccountId}`,
+                            props: {
+                              name: `weight-${entry.connectorAccountId}`,
+                              label: labelOf(entry.connectorAccountId),
+                              value: model.weights[entry.connectorAccountId] ?? String(entry.weight),
+                              hint: "",
+                              min: 1,
+                              max: 1000,
+                              step: 1,
+                              suffix: ""
+                            },
+                            onEmit: ({ value }) =>
+                              RoutingPageMessage.UpdatedWeight({ id: entry.connectorAccountId, value })
+                          })
+                        )
+                      ),
+                      h.div.class("ds-form-actions").children(
+                        Button(h, { label: "Save weights", icon: "check" }).on(
+                          "click",
+                          RoutingPageMessage.ClickedSaveSplit()
+                        ),
+                        h.span.class("ds-inline-meta").children(
+                          splitWeights
+                            .map((entry) => `${labelOf(entry.connectorAccountId)} ${entry.weight}`)
+                            .join(" · ")
+                        )
+                      )
                     )
+            }),
+            Section(h, {
+              title: "Success-rate learning",
+              subtitle: "Prefer the account that approves similar payments",
+              children: h.div.class("ds-form").children(
+                h.div.class("ds-form-row").children(
+                  NumberField(h, {
+                    key: "exploration",
+                    props: {
+                      name: "exploration-floor",
+                      label: "Exploration floor",
+                      value: model.explorationFloor,
+                      hint: "0.05 keeps 5% of traffic for the others.",
+                      min: 0,
+                      max: 1,
+                      step: 0.01,
+                      suffix: ""
+                    },
+                    onEmit: ({ value }) => RoutingPageMessage.UpdatedExplorationFloor({ value })
+                  }),
+                  NumberField(h, {
+                    key: "decay",
+                    props: {
+                      name: "learning-decay",
+                      label: "Decay",
+                      value: model.banditDecay,
+                      hint: "0.98 keeps a long memory.",
+                      min: 0.01,
+                      max: 1,
+                      step: 0.01,
+                      suffix: ""
+                    },
+                    onEmit: ({ value }) => RoutingPageMessage.UpdatedBanditDecay({ value })
+                  })
+                ),
+                h.div.class("ds-form-actions").children(
+                  Button(h, { label: "Save learning settings", icon: "check" }).on(
+                    "click",
+                    RoutingPageMessage.ClickedSaveBandit()
                   ),
-                  h.div.class("metric").children(
-                    h.p.class("metric-label").children("Sample"),
-                    h.p.class("metric-value").children(formatMoney(sampleMoney)),
-                    h.p.class("metric-hint").children(
-                      `${model.run.method.replaceAll("_", " ")} · ${model.run.country === "" ? "any country" : model.run.country}`
+                  h.span.class("ds-inline-meta").children(
+                    `Saved: floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · up to ${config.maxAttempts} attempts`
+                  )
+                )
+              )
+            }),
+            h.div.attr("id", "simulator").children(
+              Section(h, {
+                title: "Simulator",
+                subtitle: "Runs the sample in ten real /v1/routing/simulate slices",
+                children: h.div.class("ds-form").children(
+                  h.div.class("ds-form-row").children(
+                    MoneyField(h, {
+                      name: "sim-amount",
+                      label: "Amount",
+                      currency: model.run.currency,
+                      value: model.run.amount,
+                      onInput: (value) => RoutingPageMessage.UpdatedAmount({ value })
+                    }),
+                    SelectField(h, {
+                      key: "sim-currency",
+                      props: {
+                        name: "sim-currency",
+                        label: "Simulated currency",
+                        value: model.run.currency,
+                        placeholder: "NGN",
+                        hint: "",
+                        invalid: "",
+                        compact: false,
+                        disabled: false,
+                        hideLabel: false,
+                        items: currencyItems
+                      },
+                      onEmit: ({ value }) => RoutingPageMessage.UpdatedCurrency({ value })
+                    }),
+                    SelectField(h, {
+                      key: "sim-method",
+                      props: {
+                        name: "sim-method",
+                        label: "Simulated method",
+                        value: model.run.method,
+                        placeholder: "card",
+                        hint: "",
+                        invalid: "",
+                        compact: false,
+                        disabled: false,
+                        hideLabel: false,
+                        items: methodItems
+                      },
+                      onEmit: ({ value }) => RoutingPageMessage.UpdatedMethod({ value })
+                    }),
+                    TextField(h, {
+                      name: "sim-country",
+                      label: "Country",
+                      value: model.run.country,
+                      placeholder: "NG",
+                      maxLength: 2,
+                      onInput: (value) => RoutingPageMessage.UpdatedCountry({ value })
+                    }),
+                    NumberField(h, {
+                      key: "sim-sample",
+                      props: {
+                        name: "sim-sample",
+                        label: "Payments",
+                        value: model.run.sampleSize,
+                        hint: "",
+                        min: 10,
+                        max: 100_000,
+                        step: 10,
+                        suffix: ""
+                      },
+                      onEmit: ({ value }) => RoutingPageMessage.UpdatedSampleSize({ value })
+                    })
+                  ),
+                  h.div.class("ds-form-actions").children(
+                    Checkbox(h, {
+                      key: "sim-chaos",
+                      props: {
+                        label: "Chaos: take the least-selected account out",
+                        checked: model.run.chaos,
+                        name: "chaos",
+                        disabled: false
+                      },
+                      onEmit: ({ checked }) => RoutingPageMessage.ToggledChaos({ checked })
+                    }),
+                    h.span.class("ds-toolbar-spacer"),
+                    Button(h, {
+                      label:
+                        model.runState.phase === "running"
+                          ? `Running slice ${model.runState.index + 1} of ${slices}`
+                          : `Run ${model.run.sampleSize} payments`,
+                      variant: "primary",
+                      icon: "chart",
+                      loading: model.runState.phase === "running",
+                      disabled: model.runState.phase === "running"
+                    }).on("click", RoutingPageMessage.ClickedRunSimulation())
+                  ),
+                  model.run.chaos
+                    ? h.p.class("ds-inline-meta").children(
+                        Icon(h, { name: "info", size: 16 }),
+                        "Chaos is a projection: the least-selected account's share moves to the survivors in proportion."
+                      )
+                    : undefined,
+                  model.runState.failure === null ? undefined : FailureBlock(h, model.runState.failure),
+                  h.progress
+                    .class("ds-progress")
+                    .attr("aria-label", "Simulation progress")
+                    .attr("max", String(slices))
+                    .attr("value", String(model.runState.index)),
+                  h.div.class("ds-grid-2").children(
+                    Section(h, {
+                      title: `After (${formatCount(model.runState.total)} payments)`,
+                      subtitle:
+                        shown.down === undefined
+                          ? "Selected per account in this run"
+                          : `${labelOf(shown.down)} is out: its share moved to the survivors`,
+                      children: barsOf(shown.entries, "Share after")
+                    }),
+                    Section(h, {
+                      title: `Before (${formatCount(model.runState.previousTotal)} payments)`,
+                      subtitle: "The previous run under its configuration",
+                      children: barsOf(shownPrevious.entries, "Share before")
+                    })
+                  ),
+                  h.div.class("ds-metrics").children(
+                    h.div.class("ds-metric").children(
+                      h.span.class("ds-metric-label").children("Projected authorization rate"),
+                      h.span.class("ds-metric-value").children(now === undefined ? "unknown" : formatRate(now)),
+                      h.span.class("ds-metric-hint").children("Simulated share × measured provider rate.")
+                    ),
+                    h.div.class("ds-metric").children(
+                      h.span.class("ds-metric-label").children("Before"),
+                      h.span.class("ds-metric-value").children(before === undefined ? "unknown" : formatRate(before)),
+                      h.span.class("ds-metric-hint").children(
+                        now === undefined || before === undefined
+                          ? "Run twice to compare."
+                          : `${now - before >= 0 ? "+" : ""}${((now - before) * 100).toFixed(1)} points`
+                      )
+                    ),
+                    h.div.class("ds-metric").children(
+                      h.span.class("ds-metric-label").children("Sample"),
+                      h.span.class("ds-metric-value").children(formatMoney(sampleMoney)),
+                      h.span.class("ds-metric-hint").children(
+                        `${model.run.method.replaceAll("_", " ")} · ${model.run.country === "" ? "any country" : model.run.country}`
+                      )
                     )
                   )
                 )
-              ]
-            }))
+              })
+            )
           )
+        }
       })
     )
   }

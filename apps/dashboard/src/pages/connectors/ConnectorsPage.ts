@@ -4,10 +4,20 @@ import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge } from "#components/Badge"
-import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { PageHead, Sheet } from "#components/Sheet"
-import { formatCount, formatMoment, formatRate, shortId } from "#domain/money"
+import {
+  Badge,
+  Button,
+  EmptyState,
+  IconButton,
+  IdChip,
+  PageHead,
+  SecretField,
+  Section,
+  SelectField,
+  TextField
+} from "@zepay/ui"
+import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { formatCount, formatRate } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { ConnectorsTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
@@ -119,6 +129,8 @@ const credentialsOf = (model: {
 const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
 
+const connectorItems = connectorNames.map((name) => ({ value: name, label: name }))
+
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
   model: Schema.Struct({
@@ -215,9 +227,9 @@ export const ConnectorsPageNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: "Providers",
-        hint: "One provider account per credential set. Test an account before enabling it, and disable it to take it out of routing."
+        subtitle: "One provider account per credential set. Test before enabling."
       }),
-      model.notice === null ? undefined : h.p.class("notice").attr("role", "status").children(model.notice),
+      model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.connectors, {
         onInitial: () => LoadingBlock(h, "Loading provider accounts…"),
@@ -225,13 +237,18 @@ export const ConnectorsPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: page }) =>
           h.div.class("stack").children(
-            Sheet(h, {
+            Section(h, {
               title: `${formatCount(page.data.length)} accounts`,
-              hint: "Status, routing volume and the last test result per account.",
+              subtitle: "Status, routing volume and last test",
+              flush: true,
               children:
                 page.data.length === 0
-                  ? EmptyBlock(h, "No connector accounts", "Add one below to route a payment.")
-                  : h.table.class("table table-records").children(
+                  ? EmptyState(h, {
+                      title: "No connector accounts",
+                      hint: "Add one below to route a payment.",
+                      icon: "providers"
+                    })
+                  : h.table.class("ds-table").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Account"),
@@ -240,45 +257,51 @@ export const ConnectorsPageNoDeps = Html.component({
                           h.th.class("num").children("Payments"),
                           h.th.class("num").children("Auth rate"),
                           h.th.children("Last test"),
-                          h.th.children("Actions")
+                          h.th.children("")
                         )
                       ),
                       h.tbody.children(
                         page.data.map((account) =>
                           h.tr.key(account.id).children(
-                            h.td.attr("data-label", "Account").children(
-                              h.div.children(
-                                h.span.class("account-label").children(account.label ?? "unlabelled"),
-                                h.span.class("hint").attr("title", account.id).children(shortId(account.id))
+                            h.td.children(
+                              h.div.class("ds-cell-stack").children(
+                                h.span.class("ds-cell-title").children(account.label ?? "Unlabelled"),
+                                h.span.class("ds-cell-meta").children(
+                                  IdChip(h, { key: account.id, props: { value: account.id, href: "" } })
+                                )
                               )
                             ),
-                            h.td.attr("data-label", "Provider").children(account.connector),
-                            h.td.attr("data-label", "Status").children(Badge(h, account.status, connectorTone[account.status])),
-                            h.td.class("num").attr("data-label", "Payments").children(formatCount(volumes.get(account.id) ?? 0)),
-                            h.td.class("num").attr("data-label", "Auth rate").children(
+                            h.td.children(h.span.class("ds-inline-meta").children(account.connector)),
+                            h.td.children(Badge(h, account.status, connectorTone[account.status])),
+                            h.td.class("num").children(formatCount(volumes.get(account.id) ?? 0)),
+                            h.td.class("num").children(
                               rates.has(account.id) ? formatRate(rates.get(account.id) ?? 0) : "—"
                             ),
-                            h.td.attr("data-label", "Last test").children(
-                              model.tests[account.id] ?? `never · created ${formatMoment(account.createdAt)}`
+                            h.td.children(
+                              h.span.class("ds-inline-meta").children(
+                                model.tests[account.id] ?? "Never tested"
+                              )
                             ),
-                            h.td.attr("data-label", "Actions").children(
-                              h.div.class("row-actions").children(
-                                h.button
-                                  .attr("type", "button")
-                                  .attr("aria-label", `Test ${account.label ?? account.id}`)
-                                  .on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id }))
-                                  .children("Test"),
-                                h.button
-                                  .attr("type", "button")
-                                  .attr("aria-label", `Set ${account.label ?? account.id} ${account.status === "enabled" ? "disabled" : "enabled"}`)
-                                  .on(
-                                    "click",
-                                    ConnectorsPageMessage.ClickedSetAccountStatus({
-                                      id: account.id,
-                                      status: account.status === "enabled" ? "disabled" : "enabled"
-                                    })
-                                  )
-                                  .children(account.status === "enabled" ? "Disable" : "Enable")
+                            h.td.children(
+                              h.div.class("ds-row-actions").children(
+                                IconButton(h, {
+                                  icon: "activity",
+                                  label: `Test ${account.label ?? account.id}`,
+                                  size: "sm",
+                                  variant: "ghost",
+                                  tooltip: "Test reachability"
+                                }).on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id })),
+                                Button(h, {
+                                  label: account.status === "enabled" ? "Disable" : "Enable",
+                                  size: "sm",
+                                  variant: account.status === "enabled" ? "ghost" : "soft"
+                                }).on(
+                                  "click",
+                                  ConnectorsPageMessage.ClickedSetAccountStatus({
+                                    id: account.id,
+                                    status: account.status === "enabled" ? "disabled" : "enabled"
+                                  })
+                                )
                               )
                             )
                           )
@@ -286,92 +309,75 @@ export const ConnectorsPageNoDeps = Html.component({
                       )
                     )
             }),
-            Sheet(h, {
-              title: "What this page can prove",
-              hint: "Methods, currencies and capture modes live with each provider integration. Until the API exposes them, these are the facts it can prove per account.",
-              children: h.div.class("columns").children(
-                h.div.class("stack").children(
-                  h.p.class("hint").children(
-                    "This console shows what the API knows today. Routing rules are the only place an account's reach is stated."
+            h.div.attr("id", "add-provider").children(
+              Section(h, {
+                title: "Add a provider account",
+                subtitle: "Credentials go to the API only",
+                children: h.div.class("ds-form").children(
+                  h.div.class("ds-form-row").children(
+                    SelectField(h, {
+                      key: "connector",
+                      props: {
+                        name: "connector",
+                        label: "Provider",
+                        value: model.connector,
+                        placeholder: "Pick a provider",
+                        hint: "",
+                        invalid: "",
+                        compact: false,
+                        disabled: false,
+                        hideLabel: false,
+                        items: connectorItems
+                      },
+                      onEmit: ({ value }) => ConnectorsPageMessage.PickedConnector({ value })
+                    }),
+                    TextField(h, {
+                      name: "label",
+                      label: "Label",
+                      value: model.label,
+                      placeholder: "Stripe · Main account",
+                      optional: true,
+                      onInput: (value) => ConnectorsPageMessage.UpdatedLabel({ value })
+                    })
                   ),
-                  h.p.class("hint").children(
-                    "A provider test proves reachability without moving money. Disable an account to take it out of routing."
-                  )
-                ),
-                h.div.children(
-                  h.table.class("table table-records").children(
-                    h.thead.children(h.tr.children(h.th.children("Fact"), h.th.children("Comes from"))),
-                    h.tbody.children(
-                      h.tr.children(
-                        h.td.attr("data-label", "Fact").children("Account status"),
-                        h.td.attr("data-label", "Comes from").children("Provider accounts")
-                      ),
-                      h.tr.children(
-                        h.td.attr("data-label", "Fact").children("Payments routed"),
-                        h.td.attr("data-label", "Comes from").children("Analytics")
-                      ),
-                      h.tr.children(
-                        h.td.attr("data-label", "Fact").children("Authorization rate"),
-                        h.td.attr("data-label", "Comes from").children("Analytics")
-                      ),
-                      h.tr.children(
-                        h.td.attr("data-label", "Fact").children("Reachability"),
-                        h.td.attr("data-label", "Comes from").children("Account test")
-                      )
-                    )
+                  h.div.class("ds-form-row").children(
+                    SecretField(h, {
+                      key: "api-key",
+                      props: {
+                        name: "api-key",
+                        label: "API key",
+                        value: model.apiKey,
+                        hint: "",
+                        invalid: "",
+                        placeholder: "Paste the provider API key",
+                        autoComplete: "off"
+                      },
+                      onEmit: ({ value }) => ConnectorsPageMessage.UpdatedApiKey({ value })
+                    }),
+                    SecretField(h, {
+                      key: "webhook-secret",
+                      props: {
+                        name: "webhook-secret",
+                        label: "Webhook secret",
+                        value: model.webhookSecret,
+                        hint: "",
+                        invalid: "",
+                        placeholder: "Paste the webhook secret",
+                        autoComplete: "off"
+                      },
+                      onEmit: ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value })
+                    })
+                  ),
+                  h.div.class("ds-form-actions").children(
+                    Button(h, {
+                      label: "Add account",
+                      variant: "primary",
+                      icon: "plus"
+                    }).on("click", ConnectorsPageMessage.ClickedAddAccount())
                   )
                 )
-              )
-            }),
-            h.div.attr("id", "add-provider").children(Sheet(h, {
-              title: "Add a provider account",
-              hint: "Credentials go to the API only. The console keeps them in this form until it sends them.",
-              children: h.div.class("form-row").children(
-                h.label.class("field").children(
-                  h.span.children("Provider"),
-                  h.select
-                    .attr("aria-label", "Provider")
-                    .value(model.connector)
-                    .on("change", ({ value }) => ConnectorsPageMessage.PickedConnector({ value }))
-                    .children(
-                      connectorNames.map((name) =>
-                        h.option.key(name).attr("value", name).children(name)
-                      )
-                    )
-                ),
-                h.label.class("field").children(
-                  h.span.children("Label"),
-                  h.input
-                    .attr("aria-label", "Account label")
-                    .attr("type", "text")
-                    .value(model.label)
-                    .on("input", ({ value }) => ConnectorsPageMessage.UpdatedLabel({ value }))
-                ),
-                h.label.class("field").children(
-                  h.span.children("API key"),
-                  h.input
-                    .attr("aria-label", "API key")
-                    .attr("type", "password")
-                    .attr("autocomplete", "off")
-                    .value(model.apiKey)
-                    .on("input", ({ value }) => ConnectorsPageMessage.UpdatedApiKey({ value }))
-                ),
-                h.label.class("field").children(
-                  h.span.children("Webhook secret"),
-                  h.input
-                    .attr("aria-label", "Webhook secret")
-                    .attr("type", "password")
-                    .attr("autocomplete", "off")
-                    .value(model.webhookSecret)
-                    .on("input", ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value }))
-                ),
-                h.button
-                  .class("btn btn-primary")
-                  .attr("type", "button")
-                  .on("click", ConnectorsPageMessage.ClickedAddAccount())
-                  .children("Add account")
-              )
-            }))
+              })
+            )
           )
       })
     )

@@ -29,6 +29,11 @@ export const shortId = (id: string): string => {
   return body.length > 8 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body
 }
 
+export const shortRef = (id: string): string => {
+  const underscore = id.indexOf("_")
+  return underscore === -1 ? shortId(id) : `${id.slice(0, underscore + 1)}…${id.slice(-4)}`
+}
+
 export const formatMoment = (moment: DateTime.Utc): string => DateTime.formatIso(moment).slice(0, 16).replace("T", " ") + " UTC"
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

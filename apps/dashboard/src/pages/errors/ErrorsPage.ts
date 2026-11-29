@@ -2,8 +2,8 @@ import { Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { PageHead, Sheet } from "#components/Sheet"
+import { Badge, EmptyState, PageHead, Section, SelectField, TextField } from "@zepay/ui"
+import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { formatCount } from "#domain/money"
 import { GetTaxonomy } from "#queries/errors"
 import { apiFailureCopy } from "#domain/failure"
@@ -41,31 +41,41 @@ export const ErrorsPageNoDeps = Html.component({
     h.div.class("page").children(
       PageHead(h, {
         title: "Errors",
-        hint: "The API's closed error taxonomy. Each row is the copy the console renders when that error comes back."
+        subtitle: "The API's closed error taxonomy, with the copy the console renders."
       }),
-      h.div.class("filters").attr("aria-label", "Error filters").children(
-        h.label.class("filter").children(
-          h.span.children("Kind"),
-          h.select
-            .attr("aria-label", "Error kind filter")
-            .value(model.kind)
-            .on("change", ({ value }) =>
-              ErrorsPageMessage.PickedErrorKind({ kind: value === "connector" ? "connector" : value === "payment" ? "payment" : "all" })
-            )
-            .children(
-              h.option.attr("value", "all").children("Every class"),
-              h.option.attr("value", "connector").children("Connector"),
-              h.option.attr("value", "payment").children("Payment")
-            )
-        ),
-        h.label.class("filter").children(
-          h.span.children("Search"),
-          h.input
-            .attr("aria-label", "Search errors")
-            .attr("type", "search")
-            .value(model.query)
-            .on("input", ({ value }) => ErrorsPageMessage.UpdatedErrorQuery({ value }))
-        )
+      h.div.class("ds-toolbar").attr("aria-label", "Error filters").children(
+        SelectField(h, {
+          key: "error-kind",
+          props: {
+            name: "error-kind",
+            label: "Error class",
+            value: model.kind,
+            placeholder: "Every class",
+            hint: "",
+            invalid: "",
+            compact: true,
+            disabled: false,
+            hideLabel: true,
+            items: [
+              { value: "all", label: "Every class" },
+              { value: "connector", label: "Connector" },
+              { value: "payment", label: "Payment" }
+            ]
+          },
+          onEmit: ({ value }) =>
+            ErrorsPageMessage.PickedErrorKind({ kind: value === "connector" ? "connector" : value === "payment" ? "payment" : "all" })
+        }),
+        TextField(h, {
+          name: "error-search",
+          label: "Search",
+          value: model.query,
+          placeholder: "Tag or code",
+          icon: "search",
+          size: "sm",
+          hideLabel: true,
+          onInput: (value) => ErrorsPageMessage.UpdatedErrorQuery({ value }),
+          onClear: () => ErrorsPageMessage.UpdatedErrorQuery({ value: "" })
+        })
       ),
       AsyncResult.matchWithError(h.queries.taxonomy, {
         onInitial: () => LoadingBlock(h, "Loading the taxonomy…"),
@@ -79,13 +89,18 @@ export const ErrorsPageNoDeps = Html.component({
             }
             return needle === "" || entry.tag.toLowerCase().includes(needle) || entry.code.includes(needle)
           })
-          return Sheet(h, {
+          return Section(h, {
             title: `${formatCount(rows.length)} of ${formatCount(taxonomy.errors.length)} errors`,
-            hint: "Tag, public code, HTTP status, retryability, and the console's own copy.",
+            subtitle: "Tag, code, HTTP status and retryability",
+            flush: true,
             children:
               rows.length === 0
-                ? EmptyBlock(h, "No error matches", "Clear the search or pick every class.")
-                : h.table.class("table table-records").children(
+                ? EmptyState(h, {
+                    title: "No error matches",
+                    hint: "Clear the search or pick every class.",
+                    icon: "searchOff"
+                  })
+                : h.table.class("ds-table ds-table-sm").children(
                     h.thead.children(
                       h.tr.children(
                         h.th.children("Tag"),
@@ -98,14 +113,26 @@ export const ErrorsPageNoDeps = Html.component({
                     h.tbody.children(
                       rows.map((entry) =>
                         h.tr.key(entry.tag).attr("id", entry.code).children(
-                          h.td.attr("data-label", "Tag").children(h.code.children(entry.tag)),
-                          h.td.attr("data-label", "Code").children(entry.code),
-                          h.td.class("num").attr("data-label", "HTTP").children(String(entry.httpStatus)),
-                          h.td.attr("data-label", "Retryable").children(entry.retryable ? "yes" : "no"),
-                          h.td.attr("data-label", "The console says").children(
-                            isApiErrorTag(entry.tag)
-                              ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
-                              : "Not a tag the console models."
+                          h.td.children(h.code.children(entry.tag)),
+                          h.td.children(h.span.class("ds-inline-meta").children(entry.code)),
+                          h.td.class("num").children(String(entry.httpStatus)),
+                          h.td.children(
+                            Badge(h, entry.retryable ? "yes" : "no", entry.retryable ? "ok" : "neutral")
+                          ),
+                          h.td.children(
+                            h.span
+                              .class("ds-inline-meta ds-clamp")
+                              .attr(
+                                "data-tip",
+                                isApiErrorTag(entry.tag)
+                                  ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
+                                  : "Not a tag the console models."
+                              )
+                              .children(
+                                isApiErrorTag(entry.tag)
+                                  ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
+                                  : "Not a tag the console models."
+                              )
                           )
                         )
                       )

@@ -3,6 +3,7 @@ import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
+import { Checkbox, CheckboxEvents } from "@zepay/ui"
 import {
   CreateWebhookEndpoint,
   WebhooksPageMessage,
@@ -21,8 +22,8 @@ it.effect("lists endpoints, then creates one and shows its signing secret", () =
     s.expect(Locator.text("payment.succeeded")).toExist()
 
     // Unchecking refunds leaves two events, so the request carries them both.
-    s.click(HtmlLocator.role("checkbox", { name: "payment.refunded" }))
-      .type(HtmlLocator.role("textbox", { name: "Endpoint URL" }), "https://new.example/hooks")
+    s.childEmit(Checkbox, "payment.refunded", CheckboxEvents.Toggled({ checked: true }))
+    s.type(HtmlLocator.label("URL"), "https://new.example/hooks")
       .click(HtmlLocator.role("button", { name: "Create endpoint" }))
       .expectExact(CreateWebhookEndpoint)
       .resolve(

@@ -3,8 +3,9 @@ import { Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Badge, Facts, PageHead, Section, SecretField } from "@zepay/ui"
+import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { KeyValue, PageHead, Sheet } from "#components/Sheet"
 import { GetHealth } from "#queries/system"
 
 const decodeKey = Schema.decodeUnknownOption(ApiKeyId)
@@ -13,14 +14,19 @@ export const KeysPageMessage = UiSchema.TaggedEnum({
   UpdatedKeyCandidate: { value: Schema.String }
 })
 
-const verdict = (candidate: string): string => {
+interface Verdict {
+  readonly label: string
+  readonly tone: Tone
+}
+
+const verdict = (candidate: string): Verdict => {
   if (candidate.trim() === "") {
-    return "Paste a key to check its format. Nothing leaves this page."
+    return { label: "Paste a key to check its format", tone: "neutral" }
   }
   const decoded = decodeKey(candidate.trim())
   return Option.isSome(decoded)
-    ? "Valid shape: key_ followed by a 26-character Crockford ULID."
-    : "Not a Zepay key id. A key id is key_ and a 26-character Crockford ULID."
+    ? { label: "Valid shape: key_ plus a 26-character Crockford ULID", tone: "ok" }
+    : { label: "Not a Zepay key id", tone: "danger" }
 }
 
 export const KeysPageNoDeps = Html.component({
@@ -35,11 +41,12 @@ export const KeysPageNoDeps = Html.component({
   update: ($, message) =>
     KeysPageMessage.match(message, { UpdatedKeyCandidate: ({ value }) => $.evolve({ candidate: value }) }),
   head: () => [Head.title("API keys")],
-  view: (h, model) =>
-    h.div.class("page").children(
+  view: (h, model) => {
+    const result = verdict(model.candidate)
+    return h.div.class("page").children(
       PageHead(h, {
         title: "API keys",
-        hint: "What this session can prove about your keys, and what the console cannot do yet."
+        subtitle: "What this session can prove about your keys."
       }),
       AsyncResult.matchWithError(h.queries.health, {
         onInitial: () => LoadingBlock(h, "Checking the API connection…"),
@@ -47,47 +54,47 @@ export const KeysPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: health }) =>
           h.div.class("stack").children(
-            Sheet(h, {
+            Section(h, {
               title: "Connection",
-              hint: "The console proves its key works with the cheapest authenticated read.",
-              children: KeyValue(h, [
-                ["API", health.ok ? "reachable" : "unreachable"],
+              subtitle: "Proven with the cheapest authenticated read",
+              children: Facts(h, [
+                ["API", Badge(h, health.ok ? "reachable" : "unreachable", health.ok ? "ok" : "danger")],
                 ["Version", health.version]
               ])
             }),
-            Sheet(h, {
-              title: "Key management",
-              hint: "The API does not expose a key list yet.",
-              children: [
-                h.p.children(
-                  "You can prove the key works and check the shape of a key id. ",
-                  "You cannot list keys, see a prefix or a last-used time, or revoke a key from this console yet."
-                ),
-                h.p.class("hint").children(
-                  "The secret key stays in this browser tab. It is never written to a page, a URL, or a log."
-                )
-              ]
-            }),
-            Sheet(h, {
+            Section(h, {
               title: "Check a key's shape",
-              hint: "Format only. It does not test whether the key is live.",
-              children: [
-                h.label.class("field").children(
-                  h.span.children("Key"),
-                  h.input
-                    .attr("aria-label", "API key to check")
-                    .attr("type", "password")
-                    .attr("autocomplete", "off")
-                    .attr("spellcheck", "false")
-                    .value(model.candidate)
-                    .on("input", ({ value }) => KeysPageMessage.UpdatedKeyCandidate({ value }))
-                ),
-                h.p.class("notice").attr("role", "status").children(verdict(model.candidate))
-              ]
+              subtitle: "Format only. It does not test whether the key is live.",
+              children: h.div.class("key-check").children(
+                SecretField(h, {
+                  key: "candidate",
+                  props: {
+                    name: "candidate-key",
+                    label: "Key",
+                    value: model.candidate,
+                    hint: "Nothing leaves this page.",
+                    invalid: "",
+                    placeholder: "key_…",
+                    autoComplete: "off"
+                  },
+                  onEmit: ({ value }) => KeysPageMessage.UpdatedKeyCandidate({ value })
+                }),
+                h.p.class("key-verdict").children(
+                  Badge(h, result.label, result.tone)
+                )
+              )
+            }),
+            Section(h, {
+              title: "Key management",
+              subtitle: "Not exposed by the API yet",
+              children: h.p.class("ds-inline-meta").children(
+                "You can prove the key works and check the shape of a key id. Listing keys, seeing prefixes or revoking a key is not available from this console yet."
+              )
             })
           )
       })
     )
+  }
 })
 
 export const KeysPage = KeysPageNoDeps.pipe(Component.provide([GetHealth.layer]))

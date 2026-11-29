@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
+import { SelectField, SelectFieldEvents } from "@zepay/ui"
 import { Effect } from "effect"
 import { RefundsPageNoDeps } from "../src/pages/refunds/RefundsPage.ts"
 import { RefundPageNoDeps } from "../src/pages/refunds/RefundPage.ts"
@@ -17,7 +18,7 @@ it.effect("lists refunds from the event feed and filters by state", () =>
     s.expect(Locator.text("NGN 6,125.00")).toExist()
     s.expect(Locator.text("Customer returned one item")).toExist()
 
-    s.change(HtmlLocator.role("combobox", { name: "Refund state filter" }), "pending")
+    s.childEmit(SelectField, "refund-state", SelectFieldEvents.Picked({ value: "pending" }))
     s.expect(Locator.text("1 refund")).toExist()
     s.expect(Locator.text("Customer returned one item")).toBeAbsent()
     s.expect(Locator.text("Partial goodwill refund")).toExist()

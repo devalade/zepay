@@ -4,6 +4,7 @@ import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import type { RoutingSimulation } from "@zepay/api-spec"
 import { Effect } from "effect"
+import { OrderedMultiSelect, OrderedMultiSelectEvents, SelectField, SelectFieldEvents } from "@zepay/ui"
 import {
   RoutingPageMessage,
   RoutingPageNoDeps,
@@ -47,13 +48,11 @@ it.effect("saves a rule through the API schema", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
     s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
-    s.type(HtmlLocator.role("textbox", { name: "Rule id" }), "rule_eur")
-      .change(HtmlLocator.role("combobox", { name: "Rule currency" }), "EUR")
-      .change(HtmlLocator.role("combobox", { name: "Provider account to add" }), mockAccountIds.simulator)
-      .click(HtmlLocator.role("button", { name: "Add to rule" }))
-      .change(HtmlLocator.role("combobox", { name: "Provider account to add" }), mockAccountIds.stripe)
-      .click(HtmlLocator.role("button", { name: "Add to rule" }))
-      .click(HtmlLocator.role("button", { name: "Add rule" }))
+    s.type(HtmlLocator.label("Rule id"), "rule_eur")
+    s.childEmit(SelectField, "rule-currency", SelectFieldEvents.Picked({ value: "EUR" }))
+    s.childEmit(OrderedMultiSelect, "rule-accounts", OrderedMultiSelectEvents.Added({ value: mockAccountIds.simulator }))
+    s.childEmit(OrderedMultiSelect, "rule-accounts", OrderedMultiSelectEvents.Added({ value: mockAccountIds.stripe }))
+    s.click(HtmlLocator.role("button", { name: "Add rule" }))
       .expectExact(SaveRoutingConfig)
       .resolve(SaveRoutingConfig, RoutingPageMessage.CompletedSaveRouting({ config: seed.routing }))
     s.expect(Locator.text("Saved. The simulator now runs against this configuration.")).toExist()

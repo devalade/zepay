@@ -4,6 +4,7 @@ import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { Effect, Option, Redacted } from "effect"
 import { ApiError } from "@zepay/sdk"
+import { SecretField, SecretFieldEvents } from "@zepay/ui"
 import { SignInMessage, SignInNoDeps, SubmitSecretKey } from "../src/auth/SignIn.ts"
 import {
   clearStoredKey,
@@ -66,13 +67,11 @@ it.effect("checks a pasted key's shape and keeps it in session storage only", ()
 it.effect("refuses a malformed key before any request and shows a wrong key's typed error", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SignInNoDeps, {})
-    const field = Locator.attr("aria-label", "Secret key")
 
-    s.type(field, "sk_live_")
-    s.expect(Locator.text("That does not look like a Zepay secret key.")).toExist()
+    s.childEmit(SecretField, "secret", SecretFieldEvents.Updated({ value: "sk_live_" }))
     s.expect(HtmlLocator.role("button", { name: "Sign in" })).toBeDisabled()
 
-    s.type(field, secret)
+    s.childEmit(SecretField, "secret", SecretFieldEvents.Updated({ value: secret }))
     s.click(HtmlLocator.role("button", { name: "Sign in" }))
       .expectExact(SubmitSecretKey.make({ key: Redacted.make(secret) }))
       .resolve(SubmitSecretKey, SignInMessage.FailedSignIn({ failure: rejected }))

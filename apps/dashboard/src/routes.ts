@@ -24,6 +24,7 @@ export const AppRoute = Route.union({
   Errors: Route.make("/errors"),
   Keys: Route.make("/keys"),
   Settings: Route.make("/settings"),
+  DesignSystem: Route.make("/design-system"),
   NotFound: Route.make("/*")
 })
 
@@ -44,6 +45,7 @@ export const webhooksRoute = AppRoute.Webhooks()
 export const errorsRoute = AppRoute.Errors()
 export const keysRoute = AppRoute.Keys()
 export const settingsRoute = AppRoute.Settings()
+export const designSystemRoute = AppRoute.DesignSystem()
 
 export const navItems = [
   { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview" },
