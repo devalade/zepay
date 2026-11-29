@@ -1732,6 +1732,31 @@ button {
   height: 16px;
 }
 
+.ds-method-icon-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ds-method-icon-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.ds-method-icon-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ds-method-icon-neutral {
+  background: var(--neutral-bg);
+  color: var(--neutral);
+}
+
+.ds-method-icon-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .ds-row-actions {
   display: flex;
   justify-content: flex-end;

@@ -73,6 +73,17 @@ export const Badge = <M>(h: Html.H<M>, label: string, tone: Tone = "neutral") =>
     h.span.class("ds-badge-label").children(label)
   )
 
+export interface MethodIconOptions {
+  readonly icon: IconName
+  readonly tone: Tone
+}
+
+export const MethodIcon = <M>(h: Html.H<M>, options: MethodIconOptions) =>
+  h.span
+    .class("ds-method-icon", `ds-method-icon-${options.tone}`)
+    .attr("data-tone", options.tone)
+    .children(Icon(h, { name: options.icon, size: 16 }))
+
 export interface SectionOptions<C, A> {
   readonly title: string
   readonly subtitle?: string | undefined
