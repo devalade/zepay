@@ -33,7 +33,7 @@ export class CopyToClipboard extends Command.Service<CopyToClipboard>()("ui/Copy
 
 export const IdChipNoDeps = Html.component({
   name: "IdChip",
-  props: Schema.Struct({ value: Schema.String, href: Schema.String }),
+  props: Schema.Struct({ value: Schema.String, href: Schema.String, full: Schema.optional(Schema.Boolean) }),
   model: Schema.Struct({ copies: Schema.Int }),
   message: IdChipMessage
 }).make({
@@ -45,7 +45,7 @@ export const IdChipNoDeps = Html.component({
       FailedCopyId: () => $.model
     }),
   view: (h, model) => {
-    const { prefix, tail } = splitId(h.props.value)
+    const { prefix, tail } = h.props.full === true ? { prefix: "", tail: h.props.value } : splitId(h.props.value)
     const body = h.span.class("ds-id-text").children(
       prefix === "" ? undefined : h.span.class("ds-id-prefix").children(prefix),
       tail

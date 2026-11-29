@@ -4,6 +4,11 @@ import { Html } from "@effect/ui/html"
 import { DateTime, Schema } from "effect"
 import { Icon } from "./Icon.ts"
 
+export interface DateRangeValue {
+  readonly start: DateTime.Utc
+  readonly end: DateTime.Utc
+}
+
 export const datePresets = ["today", "7d", "30d", "this-month"] as const
 
 export type DatePreset = (typeof datePresets)[number]
@@ -22,7 +27,7 @@ export const startOfToday = (): DateTime.Utc => dayOf(DateTime.nowUnsafe())
 export const presetRange = (
   preset: DatePreset,
   today: DateTime.Utc
-): { readonly start: DateTime.Utc; readonly end: DateTime.Utc } => {
+): DateRangeValue => {
   const end = dayOf(today)
   switch (preset) {
     case "today":
@@ -86,7 +91,8 @@ export const DateRangePicker = Html.component({
     from: Schema.String,
     to: Schema.String,
     hint: Schema.String,
-    compact: Schema.Boolean
+    compact: Schema.Boolean,
+    hideLabel: Schema.Boolean
   }),
   model: Schema.Struct({
     open: Schema.Boolean,
@@ -138,10 +144,11 @@ export const DateRangePicker = Html.component({
         Settled: () => DateRangePickerMessage.SettledRange()
       },
       view: (popover) =>
-        h.div.class("ds-field").children(
-          h.span.class("ds-label").children(h.props.label),
+        h.div.class("ds-field", "ds-date-field").children(
+          h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
           popover
             .trigger({ element: h.button.class("ds-control", "ds-trigger") })
+            .attr("aria-label", h.props.label)
             .attr("data-compact", h.props.compact ? "true" : undefined)
             .children(
               Icon(h, { name: "calendar", size: 16 }),

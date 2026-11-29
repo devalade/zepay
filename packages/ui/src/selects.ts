@@ -31,6 +31,7 @@ export const SelectField = Html.component({
     invalid: Schema.String,
     compact: Schema.Boolean,
     disabled: Schema.Boolean,
+    hideLabel: Schema.Boolean,
     items: Schema.Array(SelectItem)
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
@@ -74,22 +75,24 @@ export const SelectField = Html.component({
           },
           view: (field) =>
             field.root(h.div.class("ds-field")).children(
-              select.label(h.div.class("ds-label")).children(h.props.label),
+              select.label(h.div.class(h.props.hideLabel ? "ds-sr" : "ds-label")).children(h.props.label),
               field.focusWithin(h.div).children(
                 select
                   .trigger(field.member(h.button.class("ds-control", "ds-trigger")))
                   .attr("aria-describedby", describedBy)
                   .attr("data-compact", h.props.compact ? "true" : undefined)
                   .children(
-                    select.value(h.span.class("ds-trigger-value").attr("data-placeholder", h.props.value === "" ? "true" : undefined)),
+                    select.value(h.span.class("ds-trigger-value").attr("data-placeholder", h.props.value === "" ? "true" : undefined)).children(
+                      h.props.value === "" ? h.props.placeholder : undefined
+                    ),
                     h.span.class("ds-trigger-icon").children(Icon(h, { name: "chevronDown", size: 16 }))
                   ),
                 select.positioner(h.div.class("ds-popover")).children(
                   select.popup(h.div.class("ds-popup")).children(
                     h.props.items.map((item) =>
-                      select.item({ element: h.div, value: item.value }).children(
+                      select.item({ element: h.div.class("ds-option"), value: item.value }).children(
                         select.itemText(h.div.class("ds-option-text")).children(item.label),
-                        select.itemIndicator({ element: h.span, value: item.value })?.children(
+                        select.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
                           Icon(h, { name: "check", size: 16 })
                         )
                       )
@@ -202,9 +205,9 @@ export const ComboboxField = Html.component({
                   combobox.empty(h.div.class("ds-empty-options")).children("No match"),
                   combobox.list(h.div).children(
                     combobox.items.map((item) =>
-                      combobox.item({ element: h.div, value: item.value }).children(
+                      combobox.item({ element: h.div.class("ds-option"), value: item.value }).children(
                         item.label,
-                        combobox.itemIndicator({ element: h.span, value: item.value })?.children(
+                        combobox.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
                           Icon(h, { name: "check", size: 16 })
                         )
                       )

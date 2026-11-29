@@ -1,5 +1,6 @@
 import { Dialog as KitDialog } from "@effect/ui-kit"
-import { UiSchema, type View } from "@effect/ui"
+import { UiSchema } from "@effect/ui"
+import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { Icon } from "./Icon.ts"

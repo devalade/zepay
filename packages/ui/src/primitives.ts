@@ -70,7 +70,7 @@ export const IconButton = <M>(h: Html.H<M>, options: IconButtonOptions) =>
 export const Badge = <M>(h: Html.H<M>, label: string, tone: Tone = "neutral") =>
   h.span.class("ds-badge", `ds-badge-${tone}`).children(
     tone === "neutral" ? undefined : h.span.class("ds-live-dot").attr("aria-hidden", "true"),
-    label
+    h.span.class("ds-badge-label").children(label)
   )
 
 export interface SectionOptions<C, A> {
@@ -94,7 +94,7 @@ export const Section = <M, C extends View.Input<M>, A extends View.Input<M>>(
       options.actions === undefined ? undefined : h.div.class("ds-section-actions").children(options.actions)
     ),
     options.flush === true
-      ? options.children
+      ? h.div.class("ds-table-scroll").children(options.children)
       : h.div.class("ds-card-body").children(options.children)
   )
 
@@ -143,6 +143,7 @@ export const Amount = <M>(
 ) =>
   h.span.class("ds-amount", options.className).children(
     h.span.class("ds-amount-code").children(options.code),
+    " ",
     options.value
   )
 
@@ -151,7 +152,12 @@ export interface IdValue {
   readonly href?: string
 }
 
-export const splitId = (value: string): { readonly prefix: string; readonly tail: string } => {
+export interface IdParts {
+  readonly prefix: string
+  readonly tail: string
+}
+
+export const splitId = (value: string): IdParts => {
   const underscore = value.indexOf("_")
   if (underscore === -1) {
     return { prefix: "", tail: value.length > 10 ? `…${value.slice(-6)}` : value }
@@ -176,10 +182,10 @@ export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string =
       ? "just now"
       : magnitude < 3600
         ? plural(Math.round(magnitude / 60), "min")
-        : magnitude < 86400
+        : magnitude < 86_400
           ? plural(Math.round(magnitude / 3600), "hour")
-          : magnitude < 2592000
-            ? plural(Math.round(magnitude / 86400), "day")
+          : magnitude < 2_592_000
+            ? plural(Math.round(magnitude / 86_400), "day")
             : formatAbsolute(moment).slice(0, 11)
   if (text === "just now") {
     return text
@@ -203,17 +209,17 @@ export const AbsoluteTime = <M>(h: Html.H<M>, moment: DateTime.Utc) =>
     .attr("tabindex", "0")
     .children(formatAbsolute(moment).slice(0, 16))
 
-export const KeyValue = <M, C extends View.Input<M>>(
+export const KeyValue = <M>(
   h: Html.H<M>,
-  rows: ReadonlyArray<readonly [string, C]>
+  rows: ReadonlyArray<readonly [string, View.Children<M, never>[number]]>
 ) =>
   h.dl.class("ds-kv").children(
     rows.flatMap(([key, value]) => [h.dt.children(key), h.dd.children(value)])
   )
 
-export const Facts = <M, C extends View.Input<M>>(
+export const Facts = <M>(
   h: Html.H<M>,
-  rows: ReadonlyArray<readonly [string, C]>
+  rows: ReadonlyArray<readonly [string, View.Children<M, never>[number]]>
 ) =>
   h.div.class("ds-facts").children(
     rows.map(([label, value]) =>
@@ -321,8 +327,16 @@ export const Notice = <M, C extends View.Input<M>>(
       options.children
     )
 
-export const Toast = <M>(h: Html.H<M>, message: string) =>
-  h.div.class("ds-toast").attr("role", "status").children(
+export const Tooltip = <M, C extends View.Input<M>>(
+  h: Html.H<M>,
+  options: { readonly label: string; readonly children: C }
+) =>
+  h.span.class("ds-tip").attr("data-tip", options.label).attr("tabindex", "0").children(options.children)
+
+export const StatusPill = Badge
+
+export const Toast = <M>(h: Html.H<M>, message: string, options?: { readonly inline?: boolean }) =>
+  h.div.class("ds-toast", options?.inline === true && "ds-toast-static").attr("role", "status").children(
     Icon(h, { name: "checkCircle", size: 16 }),
     message
   )
