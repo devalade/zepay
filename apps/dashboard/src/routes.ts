@@ -4,7 +4,6 @@ import {
   ConnectorAccountId,
   CurrencyCode,
   PaymentId,
-  PaymentState,
   RefundId,
   RefundState
 } from "@zepay/domain"
@@ -12,7 +11,6 @@ import { Schema } from "effect"
 
 const PaymentFilter = {
   group: Schema.optional(PaymentStatusGroup),
-  state: Schema.optional(PaymentState),
   currency: Schema.optional(CurrencyCode),
   connectorAccountId: Schema.optional(ConnectorAccountId),
   from: Schema.optional(Schema.String),
