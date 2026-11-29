@@ -587,31 +587,37 @@ button {
 }
 
 .ds-stepper {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
   flex: 0 0 auto;
-  gap: 1px;
-}
-
-.ds-stepper button:hover:not(:disabled) {
-  background: var(--accent-tint);
+  align-self: stretch;
+  width: 30px;
+  margin-right: -1px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 7px 7px 0;
+  background: var(--surface-soft);
+  overflow: hidden;
 }
 
 .ds-stepper button {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 14px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface-soft);
+  border: 0;
+  background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
 }
 
+.ds-stepper button + button {
+  border-top: 1px solid var(--line);
+}
+
 .ds-stepper button:hover:not(:disabled) {
-  border-color: var(--accent-mid);
+  background: var(--accent-tint);
   color: var(--accent);
 }
 
@@ -621,8 +627,14 @@ button {
 }
 
 .ds-stepper .icon {
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
+}
+
+.ds-control[data-compact="true"] .ds-stepper .icon,
+.ds-control-sm .ds-stepper .icon {
+  width: 14px;
+  height: 14px;
 }
 
 /* Select and popups */
@@ -1437,7 +1449,7 @@ button {
 }
 
 .ds-number-group {
-  padding-right: 8px;
+  padding-right: 0;
   padding-left: 10px;
 }
 
