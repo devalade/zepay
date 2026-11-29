@@ -22,7 +22,8 @@ slice below is done unless it says otherwise.
 7. Handlers, **done** for payments, refunds, connector accounts, routing
    (get/put/simulate), webhooks (endpoints, events, replay), errors taxonomy,
    analytics (empty but typed), health, `/openapi.json`. `tokens` answers
-   `Unauthorized` until U09. `pspWebhooks.receive` answers 500 until U10 so a
+   `Unauthorized` until U09 lands, which it now has (see the U09 section).
+   `pspWebhooks.receive` answers 500 until U10 so a
    provider retries instead of trusting a false ack.
 8. Edge error handler, **done**. `src/http/trace.ts` stamps `x-request-id`,
    provides it to handlers, turns a defect into the fixed `internal_error` body
@@ -88,10 +89,8 @@ cd /Users/macuser/Works/personal/zepay-wt/U08 && pnpm install && pnpm check
 
 ## Follow-ups for U09 to U13
 
-- **U09 vault**: own `sealCredentials`/`openCredentials` (`src/sealing.ts`) with
-  `VaultDO`; the key currently comes from the `VAULT_KEY` secret and a run
-  without it refuses to store credentials. Implement `POST /v1/tokens` and point
-  `provider`/`bankCode` fields at it.
+- **U09 vault**: landed. `POST /v1/tokens` seals a card in `VaultDO`; see the
+  U09 section below for the shape and the two follow-ups it leaves.
 - **U10 webhooks**: replace `PspWebhooksLive` (500) with the real inbound route;
   it must verify with the account's connector, then advance `requires_action` /
   `pending` payments through the engine. `attempt_references` already holds the
@@ -198,3 +197,81 @@ object, which records that the day was processed. Nothing is pruned.
   `payment_events`, not `ledger_entries`, because ledger accounts answer
   balances and attempts answer rates.
 
+# U09 status, vault and tokens
+
+`pnpm check` is green on `unit/U09` at the commit that adds this file.
+`POST /v1/tokens` is live on a publishable key and the card never leaves the
+sealed envelope.
+
+## Slice status
+
+1. `VaultDO`, **done**. One instance per merchant (`idFromName(merchantId)`).
+   SQLite table `tokens(token, merchant_id, ciphertext, iv, wrapped_dek,
+   key_version, created_at)`, created in the constructor.
+2. Key handling, **done**. `src/vault/keys.ts` reads `VAULT_KEK` as base64,
+   requires 32 bytes, and fails with a typed `VaultKeyMisconfigured`. The boot
+   check in `src/index.ts` turns that into a refused start, not a silent
+   default.
+3. Tokenization, **done**. `src/vault/http.ts` parses the card at the edge
+   (`src/vault/card.ts`), mints a `tok_` id, and calls the DO through
+   `src/vault/client.ts`. The response is `{ id }` only.
+4. Internal detokenize, **done**. `detokenizeCard(env, merchantId, token)`
+   returns the sealed `Card` for the merchant that minted it; anything else is
+   `VaultTokenInvalid`.
+5. Tests, **done**. `test/vault/tokens.test.ts` (7 cases) and
+   `test/vault/keys.test.ts` (2 cases).
+
+## Where the sealing code lives
+
+`src/vault/envelope.ts` is the only AES-GCM implementation: `seal`, `open`,
+`envelopeKey`, the `{v, iv, data}` codec and the base64 helpers, one fresh
+96-bit IV per seal. `src/sealing.ts` (connector credentials) now calls it, so
+there is a single cipher to review. The card path adds one layer on top: a
+random 32-byte DEK seals the card JSON, and the KEK seals the DEK.
+
+## What is green end to end
+
+`POST /v1/tokens` with a `pk_` key, under `/health` and `/openapi.json` which
+still pass, plus the existing payments e2e suite.
+
+## Next command
+
+```
+cd /Users/macuser/Works/personal/zepay-wt/U09 && pnpm install && pnpm check
+```
+
+## Deviations, with the reason
+
+- **Two secrets, `VAULT_KEY` and `VAULT_KEK`.** `VAULT_KEY` is the U08
+  passphrase for connector credentials (SHA-256 then AES-GCM). `VAULT_KEK` is
+  the card vault's base64 32-byte key with a `key_version` column. Unifying
+  them would change the connector credential format and erase the version field
+  the brief asks for; the merge is a follow-up once both rotations are decided.
+- **The DO is per merchant, not per token.** The merchant is the isolation
+  boundary everywhere else (D1 keys, routing, ledger), it makes "a token from
+  another merchant is rejected" hold without a lookup, and rotation or erasure
+  per merchant is one instance. The row also carries `merchant_id`, so a row
+  copied into the wrong instance is still refused.
+- **The response carries only `{ id }`.** `TokenCreateResponse` in
+  `packages/api-spec` declares `id` alone. Brand and last4 are derived, stored
+  and returned by the internal detokenize, and the wire contract stays as
+  declared rather than changing another package from this unit.
+- **The CVC is sealed with the rest of the card.** A later adapter request
+  needs it. The vault is sandbox-only per SPEC §1; before any PCI scope, drop
+  the CVC after the first authorization or mint single-use attempts.
+- **`Idempotency-Key` is decoded and not replayed.** A retried tokenize mints a
+  second valid handle for the same card, which costs nothing and leaks nothing.
+  A replay record would have to live in `idempotency_keys`, whose `payment_id`
+  column is not a token.
+- **The payment engine still forwards the token.** `detokenizeCard` is the
+  method the payment path calls; wiring it into an adapter request changes
+  `src/payments/**`, which this unit does not own.
+
+## Follow-ups
+
+- Add `brand` and `last4` to `TokenCreateResponse` if the checkout renders
+  them, so the client needs no detokenize.
+- Rewrap on `key_version` change: read `wrapped_dek`, open with the retiring
+  KEK, seal with the new one, bump the column.
+- Decide the CVC retention rule before any PCI scope.
+- `VaultDO` has no erasure RPC; a merchant delete must reach it.
