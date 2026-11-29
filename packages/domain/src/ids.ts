@@ -110,8 +110,8 @@ export const ApiKeyId = Schema.String.pipe(
 export type ApiKeyId = typeof ApiKeyId.Type
 
 // A hosted checkout's capability id. It names one payment, it is handed to the
-// customer in the checkout URL, and it is the only credential that page holds
-// besides a publishable key. The ULID's 80 random bits make it unguessable.
+// customer in the checkout URL, and it is the only credential that page holds.
+// The ULID's 80 random bits make it unguessable.
 export const CheckoutSessionId = Schema.String.pipe(
   Schema.check(prefixedUlid("cs_")),
   Schema.brand("CheckoutSessionId")
