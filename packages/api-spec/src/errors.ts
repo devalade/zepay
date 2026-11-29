@@ -12,7 +12,7 @@ import {
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
 
-export const ERRORS_DOC_URL = "https://zepay.dev/docs/errors"
+export const ERRORS_DOC_URL = "https://zepay.zecreator.com/docs/errors"
 
 export const docUrl = (code: string): string => `${ERRORS_DOC_URL}#${code}`
 
