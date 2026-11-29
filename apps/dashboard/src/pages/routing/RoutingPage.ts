@@ -463,7 +463,7 @@ export const RoutingPageNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: "Routing",
-        hint: "Rules first, then the weighted split, then the bandit. Every save is validated against the API's own schema."
+        hint: "Rules first, then the weighted split, then success-rate learning. Every save is validated against the API's own schema."
       }),
       model.notice === null ? undefined : h.p.class("notice").attr("role", "status").children(model.notice),
       model.saveFailure === null ? undefined : FailureBlock(h, model.saveFailure),
@@ -599,39 +599,49 @@ export const RoutingPageNoDeps = Html.component({
               ]
             }),
             Sheet(h, {
-              title: "Bandit",
-              hint: "Thompson sampling explores below the floor and decays old evidence between draws.",
-              children: h.div.class("form-row").children(
-                h.label.class("field").children(
-                  h.span.children("Exploration floor"),
-                  h.input
-                    .attr("aria-label", "Exploration floor")
-                    .attr("type", "number")
-                    .attr("step", "0.01")
-                    .attr("min", "0")
-                    .attr("max", "1")
-                    .value(model.explorationFloor)
-                    .on("input", ({ value }) => RoutingPageMessage.UpdatedExplorationFloor({ value }))
+              title: "Success-rate learning",
+              hint: "Most payments go to the provider account that has recently approved the most similar payments. Zepay keeps testing the others so that choice does not go stale.",
+              children: [
+                h.div.class("form-row").children(
+                  h.label.class("field").children(
+                    h.span.children("Exploration floor"),
+                    h.input
+                      .attr("aria-label", "Exploration floor")
+                      .attr("type", "number")
+                      .attr("step", "0.01")
+                      .attr("min", "0")
+                      .attr("max", "1")
+                      .value(model.explorationFloor)
+                      .on("input", ({ value }) => RoutingPageMessage.UpdatedExplorationFloor({ value })),
+                    h.span.class("field-hint").children(
+                      "Share of traffic kept for provider accounts that are not leading. 0.05 sends 5% elsewhere."
+                    )
+                  ),
+                  h.label.class("field").children(
+                    h.span.children("Decay"),
+                    h.input
+                      .attr("aria-label", "Learning decay")
+                      .attr("type", "number")
+                      .attr("step", "0.01")
+                      .attr("min", "0.01")
+                      .attr("max", "1")
+                      .value(model.banditDecay)
+                      .on("input", ({ value }) => RoutingPageMessage.UpdatedBanditDecay({ value })),
+                    h.span.class("field-hint").children(
+                      "How fast older evidence fades. 0.98 keeps a long memory; lower values follow recent results more closely."
+                    )
+                  )
                 ),
-                h.label.class("field").children(
-                  h.span.children("Decay"),
-                  h.input
-                    .attr("aria-label", "Bandit decay")
-                    .attr("type", "number")
-                    .attr("step", "0.01")
-                    .attr("min", "0.01")
-                    .attr("max", "1")
-                    .value(model.banditDecay)
-                    .on("input", ({ value }) => RoutingPageMessage.UpdatedBanditDecay({ value }))
+                h.div.class("form-actions").children(
+                  h.button
+                    .attr("type", "button")
+                    .on("click", RoutingPageMessage.ClickedSaveBandit())
+                    .children("Save learning settings")
                 ),
-                h.button
-                  .attr("type", "button")
-                  .on("click", RoutingPageMessage.ClickedSaveBandit())
-                  .children("Save bandit"),
-                h.span.class("hint").children(
-                  `Saved: floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · ${config.maxAttempts} attempts`
+                h.p.class("hint").children(
+                  `Saved: exploration floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · up to ${config.maxAttempts} attempts per payment.`
                 )
-              )
+              ]
             }),
             h.div.attr("id", "simulator").children(Sheet(h, {
               title: "Simulator",

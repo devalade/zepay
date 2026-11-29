@@ -291,7 +291,7 @@ const candidatesOf = (
   const winnerCandidate: RoutingCandidate = {
     connectorAccountId: winner,
     score: 0.92,
-    reason: "highest posterior success rate for this key"
+    reason: "best recent success rate for this payment"
   }
   const rest = accounts.flatMap((account, index): ReadonlyArray<RoutingCandidate> => {
     if (account === winner) {
@@ -300,7 +300,7 @@ const candidatesOf = (
     const candidate: RoutingCandidate = {
       connectorAccountId: account,
       score: index === 0 ? 0.81 : 0.7,
-      reason: index === 0 ? "next in the cascade on a retryable failure" : "eligible, below the cascade budget"
+      reason: index === 0 ? "next in line for failover on a retryable failure" : "eligible if earlier accounts keep failing"
     }
     return [candidate]
   })
@@ -317,7 +317,7 @@ const decisionOf = (winner: ConnectorAccountId, index: number): RoutingDecision 
         ? "matched rule rule_ngn_cards on currency NGN and card"
         : strategy === "volume_split"
           ? "weighted split, 60/30/10 across enabled accounts"
-          : "bandit draw from the posterior for card · NGN · NG",
+          : "success-rate learning picked the provider with the best recent approvals for card · NGN · NG",
     candidates: candidatesOf(winner, [accountIdOf(1), accountIdOf(2), accountIdOf(3)])
   }
 }

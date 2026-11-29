@@ -13,6 +13,19 @@ import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
 import { AppRoute } from "../../routes.ts"
 
+const strategyLabel = (strategy: string): string => {
+  switch (strategy) {
+    case "rule":
+      return "rule"
+    case "volume_split":
+      return "weighted split"
+    case "bandit":
+      return "success-rate learning"
+    default:
+      return strategy.replaceAll("_", " ")
+  }
+}
+
 const tabs = ["events", "ledger"] as const
 
 const Tab = Schema.Literals(tabs)
@@ -148,7 +161,7 @@ export const PaymentPageNoDeps = Html.component({
                                     attempt.routingDecision.reason
                                   ),
                                   h.p.class("hint").children(
-                                    `Strategy ${attempt.routingDecision.strategy}`,
+                                    `Strategy ${strategyLabel(attempt.routingDecision.strategy)}`,
                                     attempt.routingDecision.ruleId === undefined
                                       ? ""
                                       : ` · ${attempt.routingDecision.ruleId}`
