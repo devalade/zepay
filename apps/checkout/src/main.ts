@@ -47,7 +47,7 @@ const mountCheckout = async (): Promise<void> => {
 
 let fixturePageGateway: Layer.Layer<PaymentPageGateway> | undefined
 if (import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1") {
-  fixturePageGateway = (await import("../test/fixture.ts")).fixturePageGatewayLayer()
+  fixturePageGateway = (await import("../test/fixture.ts")).fixturePageGatewayLayer(params)
 }
 
 const mountPaymentPage = (): void => {
@@ -69,7 +69,7 @@ const mountPaymentPage = (): void => {
   Layer.launch(
     BrowserHost.mount(
       paymentPageComponent(gateway),
-      { productId: decodedProduct.value, currency: decodedCurrency },
+      { productId: decodedProduct.value, currency: decodedCurrency, today: { year: now.getFullYear(), month: now.getMonth() + 1 } },
       root
     )
   ).pipe(Effect.runFork)

@@ -246,44 +246,49 @@ const pageProductId = Schema.decodeSync(ProductId)("prod_01J00000000000000000000
 const pagePriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000001")
 const pageYearlyPriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000002")
 
-const pageQuote = Schema.decodeSync(PublicQuote)({
-  sellerName: "Ogunlesi & Sons Trading Company",
-  product: {
-    id: pageProductId,
-    name: "Ledger for small shops",
-    description: "A double-entry ledger that closes the month in minutes.",
-    imageUrl: fixturePictures[0] ?? ""
-  },
-  currency: "USD",
-  ratesAsOf: "2026-11-29T09:12:00.000Z",
-  currencies: [
-    { currency: "NGN", source: "set" },
-    { currency: "USD", source: "converted" },
-    { currency: "EUR", source: "converted" }
-  ],
-  prices: [
-    {
-      id: pagePriceId,
-      type: "recurring",
-      interval: "month",
-      amount: { currency: "USD", amount: "499" },
-      source: "converted",
-      from: { currency: "NGN", amount: "800000" },
-      rate: "0.000625",
-      rateAsOf: "2026-11-29T09:12:00.000Z"
+const pageQuoteOf = (pictures: number | undefined): PublicQuote => {
+  const images = fixturePictures.slice(0, pictures ?? fixturePictures.length)
+  return Schema.decodeSync(PublicQuote)({
+    sellerName: "Ogunlesi & Sons Trading Company",
+    product: {
+      id: pageProductId,
+      name: "Ledger for small shops",
+      description:
+        "A double-entry ledger that closes the month in minutes. Every sale, refund and payout lands in one place, so your books are ready before your accountant asks.",
+      ...(images[0] === undefined ? undefined : { imageUrl: images[0] }),
+      images
     },
-    {
-      id: pageYearlyPriceId,
-      type: "recurring",
-      interval: "year",
-      amount: { currency: "USD", amount: "4900" },
-      source: "converted",
-      from: { currency: "NGN", amount: "8000000" },
-      rate: "0.000625",
-      rateAsOf: "2026-11-29T09:12:00.000Z"
-    }
-  ]
-})
+    currency: "USD",
+    ratesAsOf: "2026-11-29T09:12:00.000Z",
+    currencies: [
+      { currency: "NGN", source: "set" },
+      { currency: "USD", source: "converted" },
+      { currency: "EUR", source: "converted" }
+    ],
+    prices: [
+      {
+        id: pagePriceId,
+        type: "recurring",
+        interval: "month",
+        amount: { currency: "USD", amount: "499" },
+        source: "converted",
+        from: { currency: "NGN", amount: "800000" },
+        rate: "0.000625",
+        rateAsOf: "2026-11-29T09:12:00.000Z"
+      },
+      {
+        id: pageYearlyPriceId,
+        type: "recurring",
+        interval: "year",
+        amount: { currency: "USD", amount: "4900" },
+        source: "converted",
+        from: { currency: "NGN", amount: "8000000" },
+        rate: "0.000625",
+        rateAsOf: "2026-11-29T09:12:00.000Z"
+      }
+    ]
+  })
+}
 
 const fixtureSubscriber: SubscriberView = {
   subscription: {
@@ -309,31 +314,41 @@ const fixtureSubscriber: SubscriberView = {
   canPayRenewal: true
 }
 
-export const fixturePageGatewayLayer = (): Layer.Layer<PaymentPageGateway> =>
-  Layer.succeed(
-    PaymentPageGateway,
-    {
-      loadQuote: (_id, _currency) => Effect.succeed(pageQuote),
-      pay: () =>
-        Effect.succeed({
-          checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
-          paymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")
-        }),
-      loadSubscription: () => Effect.succeed(fixtureSubscriber),
-      cancelSubscription: () =>
-        Effect.succeed({
-          ...fixtureSubscriber,
-          subscription: {
-            ...fixtureSubscriber.subscription,
-            state: "canceling",
-            cancelAtPeriodEnd: true
-          },
-          canPayRenewal: false
-        }),
-      startRenewal: () =>
-        Effect.succeed({
-          checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
-          paymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")
-        })
-    }
-  )
+export const fixturePageGatewayLayer = (
+  params: URLSearchParams = new URLSearchParams()
+): Layer.Layer<PaymentPageGateway> => {
+  const pictures = pictureCountOf(params)
+  const quote = pageQuoteOf(pictures)
+  const summary = summaryWith({
+    ...(pictures === undefined ? undefined : { pictures })
+  })
+  const checkout = checkoutOf(fixturePayments.card, summary)
+  const pagePaid: PaymentIntent = {
+    ...fixturePayments.paid,
+    amount: { currency: "USD", amount: 499n }
+  }
+  const opened = {
+    checkoutUrl: checkout.session.checkoutUrl,
+    paymentId: checkout.payment.id,
+    sessionId: checkout.session.id
+  }
+  return Layer.succeed(PaymentPageGateway, {
+    loadQuote: () => Effect.succeed(quote),
+    openSession: () => Effect.succeed(opened),
+    loadSession: () => Effect.succeed(checkoutOf(pagePaid, summary)),
+    tokenizeCard: () => Effect.succeed(tokenizedCard),
+    confirmPayment: () => Effect.succeed(pagePaid),
+    loadSubscription: () => Effect.succeed(fixtureSubscriber),
+    cancelSubscription: () =>
+      Effect.succeed({
+        ...fixtureSubscriber,
+        subscription: {
+          ...fixtureSubscriber.subscription,
+          state: "canceling",
+          cancelAtPeriodEnd: true
+        },
+        canPayRenewal: false
+      }),
+    startRenewal: () => Effect.succeed(opened)
+  })
+}

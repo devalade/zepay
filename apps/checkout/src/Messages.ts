@@ -14,6 +14,8 @@ export const CheckoutMessage = UiSchema.TaggedEnum({
   ToggledSummary: {},
   ClickedBack: {},
   PickedPicture: { index: Schema.Int },
+  PressedPicture: { x: Schema.Int },
+  ReleasedPicture: { x: Schema.Int },
   PickedMethod: { method: MethodKind },
   UpdatedCardNumber: { value: Schema.Redacted(Schema.String) },
   UpdatedCardExpiry: { value: Schema.String },

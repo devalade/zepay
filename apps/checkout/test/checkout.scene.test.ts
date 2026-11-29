@@ -62,11 +62,11 @@ it.effect("shows every uploaded picture with thumbnails to switch", () =>
         })
       )
       .expect(HtmlLocator.role("img", { name: "Ledger for small shops" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Picture 3" })).toExist()
-      .click(HtmlLocator.role("button", { name: "Picture 2" }))
-      .expect(HtmlLocator.role("button", { name: "Picture 2" })).toHaveAttribute("aria-pressed", "true")
-      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toHaveAttribute("aria-pressed", "false")
+      .expect(HtmlLocator.role("button", { name: "Show picture 1 of 3" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Show picture 3 of 3" })).toExist()
+      .click(HtmlLocator.role("button", { name: "Show picture 2 of 3" }))
+      .expect(HtmlLocator.role("button", { name: "Show picture 2 of 3" })).toHaveAttribute("aria-pressed", "true")
+      .expect(HtmlLocator.role("button", { name: "Show picture 1 of 3" })).toHaveAttribute("aria-pressed", "false")
   }))
 
 it.effect("draws no thumbnail row for a single picture and no frame at all without one", () =>
@@ -81,7 +81,7 @@ it.effect("draws no thumbnail row for a single picture and no frame at all witho
         })
       )
       .expect(HtmlLocator.role("img", { name: "Ledger for small shops" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: "Show picture 1 of 1" })).toBeAbsent()
 
     const none = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     none.expectExact(LoadCheckout)

@@ -456,6 +456,32 @@ try {
         await shoot(page, `${entry.name}-${viewport.suffix}`)
         await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
 
+        if (entry.name === "payment-page") {
+          if (viewport.width <= 400) {
+            const toggle = page.getByRole("button", { name: /^(Details|Hide details)$/ })
+            if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+              await toggle.click()
+            }
+            await page.waitForTimeout(220)
+            await shoot(page, "payment-details-390x844")
+          }
+          await page.getByLabel("Email").fill("ada@example.test")
+          const consent = page.getByRole("checkbox", { name: /I agree to be charged/ })
+          if ((await consent.count()) > 0) {
+            await consent.click()
+          }
+          await page.getByLabel("Card number").fill("4242 4242 4242 4242")
+          await page.getByLabel("Expiry (MM/YY)").fill("12/29")
+          await page.getByLabel("Security code").fill("123")
+          await page.getByLabel("Name on card").fill("Ada Lovelace")
+          await page.waitForTimeout(260)
+          await shoot(page, `payment-filled-${viewport.suffix}`)
+          await page.getByRole("button", { name: /^(Pay|Subscribe)/ }).click()
+          await page.getByText("Payment received", { exact: false }).first().waitFor({ state: "visible" })
+          await page.waitForTimeout(260)
+          await shoot(page, `payment-success-${viewport.suffix}`)
+        }
+
         if (entry.name === "checkout-card") {
           await page.getByLabel("Card number").fill("4242 4242 4242 4242")
           await page.getByLabel("Expiry (MM/YY)").fill("12/29")

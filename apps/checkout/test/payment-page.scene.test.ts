@@ -2,16 +2,32 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
-import { PublicCheckoutRequest, PublicQuote } from "@zepay/api-spec"
+import { PublicQuote } from "@zepay/api-spec"
 import { Checkbox, CheckboxEvents } from "@zepay/ui"
-import { ProductId } from "@zepay/domain"
+import { CheckoutSessionId, ProductId } from "@zepay/domain"
 import { Effect, Option, Schema } from "effect"
-import { LoadQuote, PaymentPageMessage, PaymentPageNoDeps, StartPayment } from "../src/PaymentPage.ts"
+import {
+  ConfirmPayment,
+  LoadQuote,
+  LoadSession,
+  OpenSession,
+  PaymentPageMessage,
+  PaymentPageNoDeps,
+  TokenizeCard
+} from "../src/PaymentPage.ts"
+import { summaryWith, tokenizedCard, fixturePayments } from "./fixture.ts"
 
 const productId = Schema.decodeSync(ProductId)("prod_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+const sessionId = Schema.decodeSync(CheckoutSessionId)("cs_0BJS07ENW3AHRZ6DMV29GQY5CK")
 const at = "2026-11-29T09:12:00.000Z"
 
 const decodeQuote = Schema.decodeSync(PublicQuote)
+
+const pictures = [
+  "https://example.test/ledger-1.png",
+  "https://example.test/ledger-2.png",
+  "https://example.test/ledger-3.png"
+]
 
 interface PriceEntry {
   readonly id: string
@@ -47,14 +63,19 @@ const priceEntry = (overrides: {
   return entry
 }
 
-const quote = (overrides: { readonly source?: "set" | "converted"; readonly recurring?: boolean } = {}) =>
+const quote = (overrides: {
+  readonly source?: "set" | "converted"
+  readonly recurring?: boolean
+  readonly imageCount?: number
+} = {}) =>
   decodeQuote({
     sellerName: "Ogunlesi & Sons",
     product: {
       id: productId,
       name: "Ledger",
       description: "A double-entry ledger for small shops",
-      imageUrl: "https://example.test/ledger.png"
+      ...(pictures[0] === undefined ? undefined : { imageUrl: pictures[0] }),
+      images: pictures.slice(0, overrides.imageCount ?? pictures.length)
     },
     currency: "NGN",
     currencies: [
@@ -64,62 +85,180 @@ const quote = (overrides: { readonly source?: "set" | "converted"; readonly recu
     prices: [priceEntry(overrides)]
   })
 
-const props = { productId, currency: Option.none() }
+const props = {
+  productId,
+  currency: Option.none(),
+  today: { year: 2026, month: 11 }
+}
 
-it.effect("shows the product, the price in the shopper's currency and no converted hint on a set price", () =>
+const payButton = (label: string) => HtmlLocator.role("button", { name: label })
+const cardLabel = (name: string) => HtmlLocator.label(name)
+
+const fillCard = (s: HtmlScene.Steps<typeof PaymentPageNoDeps, never>) =>
+  s
+    .type(cardLabel("Card number"), "4242424242424242")
+    .type(cardLabel("Expiry (MM/YY)"), "12/29")
+    .type(cardLabel("Security code"), "123")
+    .type(cardLabel("Name on card"), "Ada Lovelace")
+
+it.effect("shows the product, the price and the card fields in one step", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
     s.expectExact(LoadQuote)
-      .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote() }))
+      .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
       .expect(Locator.text("Ledger")).toExist()
       .expect(Locator.text("Ogunlesi & Sons")).toExist()
       .expect(Locator.text("₦80,000.00")).toExist()
-      .expect(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" })).toExist()
+      .expect(cardLabel("Card number")).toExist()
+      .expect(cardLabel("Security code")).toExist()
+      .expect(Locator.text("Mobile money")).toExist()
+      .expect(payButton("Subscribe · ₦80,000.00 / month")).toExist()
       // One price is a summary row, not a choice.
-      .expect(HtmlLocator.role("button", { name: "One-time" })).toBeAbsent()
+      .expect(payButton("One-time")).toBeAbsent()
+    assert.strictEqual(s.pending.length, 0)
     assert.strictEqual(Locator.textOf(s.root).includes("Converted"), false)
+  }))
+
+it.effect("renders every picture with thumbnails and draws no frame without one", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    s.expectExact(LoadQuote)
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true, imageCount: 3 }) })
+      )
+      .expect(HtmlLocator.role("img", { name: "Ledger" })).toExist()
+      .expect(payButton("Show picture 1 of 3")).toExist()
+      .expect(payButton("Show picture 3 of 3")).toExist()
+      .click(payButton("Show picture 2 of 3"))
+      .expect(payButton("Show picture 2 of 3")).toHaveAttribute("aria-pressed", "true")
+      .expect(payButton("Show picture 1 of 3")).toHaveAttribute("aria-pressed", "false")
+
+    const none = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    none
+      .expectExact(LoadQuote)
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true, imageCount: 0 }) })
+      )
+      .expect(HtmlLocator.role("img", { name: "Ledger" })).toBeAbsent()
   }))
 
 it.effect("labels a converted amount with the rate it came from", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
     s.expectExact(LoadQuote)
-      .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ source: "converted" }) }))
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ source: "converted", recurring: true }) })
+      )
       .expect(Locator.text("Converted")).toExist()
       .expect(Locator.text("Converted from $5.00 at 0.000625")).toExist()
       .expect(Locator.text("₦99,000.00")).toExist()
   }))
 
-it.effect("asks for an email before starting a recurring payment", () =>
+it.effect("opens the session when the page loads for a one-time price", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    s.expectExact(LoadQuote)
+      .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote() }))
+      .expectExact(OpenSession)
+      .resolve(
+        OpenSession,
+        PaymentPageMessage.StartedSession({ session: sessionId, email: "" })
+      )
+      .expect(cardLabel("Card number")).toExist()
+      .expect(cardLabel("Email")).toExist()
+    fillCard(s)
+      .click(payButton("Pay ₦80,000.00"))
+      .expectExact(TokenizeCard)
+      .resolve(TokenizeCard, PaymentPageMessage.TokenizedCard({ token: tokenizedCard }))
+      .expectExact(ConfirmPayment)
+      .resolve(
+        ConfirmPayment,
+        PaymentPageMessage.ConfirmedPayment({ payment: fixturePayments.paid })
+      )
+      .expectExact(LoadSession)
+      .resolve(
+        LoadSession,
+        PaymentPageMessage.LoadedSession({
+          payment: fixturePayments.paid,
+          summary: summaryWith()
+        })
+      )
+      .expect(Locator.text("Payment received")).toExist()
+  }))
+
+it.effect("asks for an email and the consent before a recurring payment", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
-      .expect(HtmlLocator.label("Email")).toExist()
-      .click(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" }))
+      .expect(cardLabel("Email")).toExist()
+      .click(payButton("Subscribe · ₦80,000.00 / month"))
       .expect(Locator.text("Add an email so the merchant can send each renewal.")).toExist()
     assert.strictEqual(s.pending.length, 0)
   }))
 
-it.effect("starts one payment for the picked price and currency", () =>
+it.effect("opens the session once the email and the consent are in", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
-      .type(HtmlLocator.label("Email"), "ada@example.test")
+      .type(cardLabel("Email"), "ada@example.test")
       .childEmit(Checkbox, "consent", CheckboxEvents.Toggled({ checked: true }))
-      .click(HtmlLocator.role("button", { name: "Continue · ₦80,000.00" }))
-      .expectExact(StartPayment)
-    const pending = s.pending[0]?.command
-    assert.strictEqual(pending?.name, "paymentPage/StartPayment")
-    const args = Schema.decodeUnknownOption(
-      Schema.Struct({ productId: ProductId, request: PublicCheckoutRequest })
-    )(pending?.args)
-    assert.ok(Option.isSome(args))
-    assert.strictEqual(args.value.productId, productId)
-    assert.strictEqual(args.value.request.priceId, "price_01ARZ3NDEKTSV4RRFFQ69G5FAV")
-    assert.strictEqual(args.value.request.currency, "NGN")
-    assert.strictEqual(args.value.request.email, "ada@example.test")
-    assert.ok(args.value.request.requestKey.length > 0)
-    s.resolve(StartPayment, PaymentPageMessage.StartedPayment({ checkoutUrl: "/checkout/?session=test" }))
+      .expectExact(OpenSession)
+      .resolve(
+        OpenSession,
+        PaymentPageMessage.StartedSession({ session: sessionId, email: "ada@example.test" })
+      )
+    fillCard(s)
+      .click(payButton("Subscribe · ₦80,000.00 / month"))
+      .expectExact(TokenizeCard)
+      .resolve(TokenizeCard, PaymentPageMessage.TokenizedCard({ token: tokenizedCard }))
+      .expectExact(ConfirmPayment)
+      .resolve(
+        ConfirmPayment,
+        PaymentPageMessage.ConfirmedPayment({ payment: fixturePayments.paid })
+      )
+      .expectExact(LoadSession)
+      .resolve(
+        LoadSession,
+        PaymentPageMessage.LoadedSession({
+          payment: fixturePayments.paid,
+          summary: summaryWith()
+        })
+      )
+      .expect(Locator.text("Payment received")).toExist()
+  }))
+
+it.effect("shows the payment received without leaving the page", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    s.expectExact(LoadQuote)
+      .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote() }))
+      .expectExact(OpenSession)
+      .resolve(
+        OpenSession,
+        PaymentPageMessage.StartedSession({ session: sessionId, email: "" })
+      )
+    fillCard(s)
+      .click(payButton("Pay ₦80,000.00"))
+      .expectExact(TokenizeCard)
+      .resolve(TokenizeCard, PaymentPageMessage.TokenizedCard({ token: tokenizedCard }))
+      .expectExact(ConfirmPayment)
+      .resolve(
+        ConfirmPayment,
+        PaymentPageMessage.ConfirmedPayment({ payment: fixturePayments.paid })
+      )
+      .expectExact(LoadSession)
+      .resolve(
+        LoadSession,
+        PaymentPageMessage.LoadedSession({
+          payment: fixturePayments.paid,
+          summary: summaryWith()
+        })
+      )
+      .expect(Locator.text("Payment received")).toExist()
+      .expect(Locator.text("Reference")).toExist()
   }))

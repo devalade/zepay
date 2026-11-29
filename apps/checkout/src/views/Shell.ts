@@ -57,25 +57,31 @@ const Gallery = <M>(
     readonly alt: string
     readonly index: number
     readonly onPick: (index: number) => M
+    readonly onPress: (x: number) => M
+    readonly onRelease: (x: number) => M
   }
 ) => {
   const index = Math.min(Math.max(options.index, 0), Math.max(options.images.length - 1, 0))
   const current = options.images[index]
   return h.div.class("gallery").children(
-    h.div.class("gallery-frame").children(
-      h.span.class("gallery-plate").attr("aria-hidden", "true"),
-      current === undefined
-        ? undefined
-        : h.img
-            .key(current)
-            .class("gallery-image")
-            .attrs({
-              src: current,
-              alt: options.alt,
-              loading: "lazy",
-              decoding: "async"
-            })
-    ),
+    h.div
+      .class("gallery-frame")
+      .on("pointerdown", ({ x }) => options.onPress(x), { capturePointer: true })
+      .on("pointerup", ({ x }) => options.onRelease(x))
+      .children(
+        h.span.class("gallery-plate").attr("aria-hidden", "true"),
+        current === undefined
+          ? undefined
+          : h.img
+              .key(current)
+              .class("gallery-image")
+              .attrs({
+                src: current,
+                alt: options.alt,
+                loading: "lazy",
+                decoding: "async"
+              })
+      ),
     options.images.length > 1
       ? h.div
           .class("gallery-thumbs")
@@ -88,7 +94,7 @@ const Gallery = <M>(
                 .class("gallery-thumb", at === index && "is-current")
                 .attr("type", "button")
                 .attr("aria-pressed", String(at === index))
-                .attr("aria-label", `Picture ${at + 1}`)
+                .attr("aria-label", `Show picture ${at + 1} of ${options.images.length}`)
                 .on("click", options.onPick(at))
                 .children(
                   h.img.attrs({ src: url, alt: "", loading: "lazy", decoding: "async" })
@@ -108,6 +114,9 @@ export interface ShellOptions<M, C, E, P> {
   /** The picture on show, and what picking another one sends. */
   readonly picture: number
   readonly onPickPicture: (index: number) => M
+  /** Where a press on the frame started and ended, so a phone can swipe. */
+  readonly onPicturePress: (x: number) => M
+  readonly onPictureRelease: (x: number) => M
   readonly currency?: E
   readonly extras?: P
   readonly children: C
@@ -189,7 +198,9 @@ export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M
                 images: pictures,
                 alt: order.productName,
                 index: options.picture,
-                onPick: options.onPickPicture
+                onPick: options.onPickPicture,
+                onPress: options.onPicturePress,
+                onRelease: options.onPictureRelease
               }),
           order.lines.length <= 1
             ? undefined

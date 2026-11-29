@@ -241,6 +241,8 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--canvas-deep);
+  touch-action: pan-y;
+  user-select: none;
 }
 
 .gallery-plate {

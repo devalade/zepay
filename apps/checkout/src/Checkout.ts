@@ -113,6 +113,19 @@ export class RefreshPayment extends Command.Service<RefreshPayment>()("checkout/
 
 const sessionIdOf = (model: CheckoutModel): CheckoutSessionId | undefined => Option.getOrUndefined(model.session)
 
+// A phone swipes the frame: a press and a release far enough apart step one
+// picture, and a tap leaves the picture where it is.
+const swipeDistance = 40
+
+const swiped = (model: CheckoutModel, x: number): CheckoutModel => {
+  const from = Option.getOrUndefined(model.pictureFrom)
+  if (from === undefined || Math.abs(x - from) < swipeDistance) {
+    return { ...model, pictureFrom: Option.none() }
+  }
+  const next = x < from ? model.picture + 1 : model.picture - 1
+  return { ...model, picture: Math.max(next, 0), pictureFrom: Option.none() }
+}
+
 const CheckoutDef = Html.component({
   name: "Checkout",
   props: Schema.Struct({
@@ -270,6 +283,8 @@ export const CheckoutNoDeps = CheckoutDef.make({
       return $.model
     },
     PickedPicture: ($, { index }) => $.set({ ...$.model, picture: index }),
+    PressedPicture: ($, { x }) => $.set({ ...$.model, pictureFrom: Option.some(x) }),
+    ReleasedPicture: ($, { x }) => $.set(swiped($.model, x)),
     PickedMethod: ($, { method }) => $.set({ ...$.model, method }),
     UpdatedCardNumber: ($, { value }) =>
       $.set({
@@ -350,6 +365,8 @@ export const CheckoutNoDeps = CheckoutDef.make({
       onBack: () => CheckoutMessage.ClickedBack(),
       picture: model.picture,
       onPickPicture: (index) => CheckoutMessage.PickedPicture({ index }),
+      onPicturePress: (x) => CheckoutMessage.PressedPicture({ x }),
+      onPictureRelease: (x) => CheckoutMessage.ReleasedPicture({ x }),
       children: CheckoutPanel(h, model, summary)
     })
   }

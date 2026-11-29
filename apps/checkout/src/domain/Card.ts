@@ -124,6 +124,8 @@ export const cardValidation = (today: Today): CardValidation => {
 // of them; each instance only differs in the month its expiry rule compares to.
 export const CardState = cardValidation({ year: 2000, month: 1 }).State
 
+export type CardStateValue = typeof CardState.Type
+
 export const emptyCard = (): typeof CardState.Type =>
   cardValidation({ year: 2000, month: 1 }).init({
     number: Redacted.make(""),
