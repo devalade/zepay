@@ -1,0 +1,222 @@
+import { Effect, Schema } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+import { CurrentMerchant, PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest, RefundCreateRequest, ZepayApi } from "@zepay/api-spec"
+import type { PaymentPage } from "@zepay/api-spec"
+import {
+  IdempotencyConflict,
+  IdGenerator,
+  Money as MoneySchema,
+  PaymentId as PaymentIdSchema,
+  PaymentIntent as PaymentIntentSchema,
+  RefundId as RefundIdSchema,
+  Refund as RefundSchema,
+  Timestamp as TimestampSchema,
+  ValidationFailed
+} from "@zepay/domain"
+import type { DomainError, PaymentIntent } from "@zepay/domain"
+import { Bindings } from "../env.ts"
+import { failWire } from "./auth.ts"
+import { nowIso } from "../time.ts"
+import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
+import { listPayments, refundRow } from "../db/payments.ts"
+import { findIdempotency, saveIdempotency } from "../db/idempotency.ts"
+import type { DoCommand } from "../payments/protocol.ts"
+import type { Mutable } from "../optional.ts"
+
+const encodeTimestamp = Schema.encodeSync(TimestampSchema)
+const decodePaymentId = Schema.decodeUnknownSync(PaymentIdSchema)
+const decodeRefundId = Schema.decodeUnknownSync(RefundIdSchema)
+
+export const run = <A, R>(effect: Effect.Effect<A, DomainError, R>) =>
+  effect.pipe(Effect.catch((error) => failWire(error)))
+
+const page = (rows: ReadonlyArray<{ readonly id: string; readonly intent_json: string }>, limit: number): PaymentPage => {
+  const visible = rows.slice(0, limit)
+  const data: ReadonlyArray<PaymentIntent> = visible.map((row) =>
+    Schema.decodeUnknownSync(PaymentIntentSchema)(JSON.parse(row.intent_json))
+  )
+  const last = visible.at(-1)
+  return rows.length > limit && last !== undefined
+    ? { data, hasMore: true, nextCursor: last.id }
+    : { data, hasMore: false }
+}
+
+export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers) =>
+  handlers
+    .handle("create", ({ headers, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const ids = yield* IdGenerator
+          const body = JSON.stringify(Schema.encodeSync(PaymentCreateRequest)(payload))
+          const key = headers["Idempotency-Key"]
+          const hash = yield* requestHash(`create:${body}`)
+
+          // `create` is the one command whose target payment does not exist
+          // yet, so its replay record lives in D1 rather than in a DO.
+          const seen = yield* findIdempotency(env.DB, merchantId, key)
+          if (seen !== undefined) {
+            if (seen.request_hash !== hash) {
+              return yield* Effect.fail(new IdempotencyConflict({ key }))
+            }
+            return yield* Schema.decodeUnknownEffect(PaymentIntentSchema)(
+              JSON.parse(seen.response_json)
+            ).pipe(Effect.orDie)
+          }
+
+          const paymentId = yield* ids.paymentId()
+          const result = yield* send(env, paymentId, {
+            _tag: "create",
+            paymentId,
+            merchantId,
+            request: body,
+            idempotencyKey: key,
+            requestHash: hash,
+            now: yield* nowIso
+          })
+          const intent = yield* intentOf(result)
+          yield* saveIdempotency(env.DB, {
+            merchant_id: merchantId,
+            key,
+            request_hash: hash,
+            payment_id: paymentId,
+            status_code: result.status,
+            response_json: result.body,
+            created_at: Schema.encodeSync(TimestampSchema)(intent.createdAt)
+          })
+          return intent
+        })
+      )
+    )
+    .handle("get", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const intent = yield* intentOf(
+            yield* send(env, decodePaymentId(params.id), { _tag: "get", paymentId: params.id })
+          )
+          return intent.merchantId === merchantId ? intent : yield* Effect.fail(new ValidationFailed({
+            issues: [{ path: ["id"], message: "payment belongs to another merchant" }]
+          }))
+        })
+      )
+    )
+    .handle("list", ({ query }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const limit = query.limit ?? 20
+          const rows = yield* listPayments(env.DB, merchantId, {
+            limit,
+            cursor: query.cursor,
+            state: query.state,
+            connectorAccountId: query.connectorAccountId,
+            createdAfter:
+              query.createdAfter === undefined ? undefined : encodeTimestamp(query.createdAfter),
+            createdBefore:
+              query.createdBefore === undefined ? undefined : encodeTimestamp(query.createdBefore)
+          })
+          return page(rows, limit)
+        })
+      )
+    )
+    .handle("confirm", ({ headers, params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const result = yield* send(env, decodePaymentId(params.id), {
+            _tag: "confirm",
+            paymentId: params.id,
+            idempotencyKey: headers["Idempotency-Key"],
+            requestHash: yield* requestHash(`confirm:${params.id}`),
+            now: yield* nowIso
+          })
+          return yield* intentOf(result)
+        })
+      )
+    )
+    .handle("capture", ({ headers, params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const body = JSON.stringify(Schema.encodeSync(PaymentCaptureRequest)(payload))
+          const result = yield* send(env, decodePaymentId(params.id), {
+            _tag: "capture",
+            paymentId: params.id,
+            amount: body,
+            idempotencyKey: headers["Idempotency-Key"],
+            requestHash: yield* requestHash(`capture:${params.id}:${body}`),
+            now: yield* nowIso
+          })
+          return yield* intentOf(result)
+        })
+      )
+    )
+    .handle("cancel", ({ headers, params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const body = JSON.stringify(Schema.encodeSync(PaymentCancelRequest)(payload))
+          const result = yield* send(env, decodePaymentId(params.id), {
+            _tag: "cancel",
+            paymentId: params.id,
+            reason: body,
+            idempotencyKey: headers["Idempotency-Key"],
+            requestHash: yield* requestHash(`cancel:${params.id}:${body}`),
+            now: yield* nowIso
+          })
+          return yield* intentOf(result)
+        })
+      )
+    )
+)
+
+export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) =>
+  handlers
+    .handle("create", ({ headers, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const ids = yield* IdGenerator
+          const refundId = yield* ids.refundId()
+          const body = JSON.stringify(Schema.encodeSync(RefundCreateRequest)(payload))
+          const refundCommand: Mutable<Extract<DoCommand, { readonly _tag: "refund" }>> = {
+            _tag: "refund",
+            paymentId: payload.paymentId,
+            refundId,
+            idempotencyKey: headers["Idempotency-Key"],
+            requestHash: yield* requestHash(`refund:${refundId}:${body}`),
+            now: yield* nowIso
+          }
+          if (payload.amount !== undefined) {
+            refundCommand.amount = JSON.stringify(Schema.encodeSync(MoneySchema)(payload.amount))
+          }
+          if (payload.reason !== undefined) {
+            refundCommand.reason = payload.reason
+          }
+          const result = yield* send(env, decodePaymentId(payload.paymentId), refundCommand)
+          return yield* refundOf(result)
+        })
+      )
+    )
+    .handle("get", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* refundRow(env.DB, decodeRefundId(params.id))
+          if (row === undefined || row.merchant_id !== merchantId) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "refund was not found" }] })
+            )
+          }
+          return yield* Schema.decodeUnknownEffect(RefundSchema)(JSON.parse(row.refund_json)).pipe(
+            Effect.orDie
+          )
+        })
+      )
+    )
+)

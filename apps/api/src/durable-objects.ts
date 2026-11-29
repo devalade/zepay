@@ -12,19 +12,41 @@ import { makeStore } from "./payments/store.ts"
 import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from './payments/protocol.ts';
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
+import type { ConnectorAccountRow } from "./db/connector-accounts.ts"
+
+// Built connectors keep per-process state: the simulator holds its PSP world in
+// memory and the refund sync adapters keep their status maps. One cache per
+// isolate, keyed by account and its update stamp, so a DO eviction cannot lose
+// the PSP side of a payment that is still in flight.
+const connectors = new Map<string, ConnectorShape>()
+
+const connectorForOf = (row: ConnectorAccountRow, vaultKey: string) => {
+  const cacheKey = `${row.id}:${row.updated_at}`
+  const cached = connectors.get(cacheKey)
+  if (cached !== undefined) {
+    return Effect.succeed(cached)
+  }
+  return Effect.map(
+    Effect.flatMap(openCredentials(vaultKey, row.credentials_sealed), (credentials) =>
+      connectorOf(row.connector, credentials)
+    ),
+    (connector) => {
+      connectors.set(cacheKey, connector)
+      return connector
+    }
+  )
+}
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
 
 export class PaymentDO extends DurableObject<Env> {
   readonly #store = makeStore(this.ctx.storage)
-  readonly #connectors = new Map<string, ConnectorShape>()
 
   async execute(commandJson: string): Promise<string> {
     const command: DoCommand = Schema.decodeUnknownSync(DoCommandSchema)(JSON.parse(commandJson))
     const env = this.env
     const store = this.#store
-    const cache = this.#connectors
     const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
     const program = Effect.gen(function* () {
       const ids = yield* IdGenerator
@@ -35,21 +57,7 @@ export class PaymentDO extends DurableObject<Env> {
           routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
           ids,
           vaultKey,
-          connectorFor: (row) => {
-            const cached = cache.get(row.id)
-            if (cached !== undefined) {
-              return Effect.succeed(cached)
-            }
-            return Effect.map(
-              Effect.flatMap(openCredentials(vaultKey, row.credentials_sealed), (credentials) =>
-                connectorOf(row.connector, credentials)
-              ),
-              (connector) => {
-                cache.set(row.id, connector)
-                return connector
-              }
-            )
-          }
+          connectorFor: (row) => connectorForOf(row, vaultKey)
         },
         command
       )

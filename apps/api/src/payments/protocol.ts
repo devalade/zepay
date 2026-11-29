@@ -12,12 +12,6 @@ export const encodeError = (error: DomainErrorType): string =>
 export const decodeError = (json: string): DomainErrorType =>
   Schema.decodeUnknownSync(codecError)(JSON.parse(json))
 
-export interface DoRequestStamp {
-  readonly idempotencyKey: string
-  readonly requestHash: string
-  readonly now: string
-}
-
 const stamp = {
   idempotencyKey: Schema.String,
   requestHash: Schema.String,

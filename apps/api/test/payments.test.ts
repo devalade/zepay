@@ -1,0 +1,262 @@
+import { env } from "cloudflare:workers"
+import { SELF } from "cloudflare:test"
+import { Schema } from "effect"
+import { beforeEach, describe, expect, it } from "vitest"
+import { PaymentIntent, Refund } from "@zepay/domain"
+import {
+  addSimulator,
+  apiKey,
+  cardPayment,
+  expectErrorCode,
+  get,
+  post,
+  postWithKey,
+  put,
+  resetData,
+  seed
+} from "./fixtures.ts"
+
+const Page = Schema.Struct({
+  data: Schema.Array(PaymentIntent),
+  hasMore: Schema.Boolean,
+  nextCursor: Schema.optionalKey(Schema.String)
+})
+
+const ConnectorAccountPage = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ id: Schema.String, connector: Schema.String })),
+  hasMore: Schema.Boolean
+})
+
+const RoutingDocument = Schema.Struct({
+  maxAttempts: Schema.Int,
+  rules: Schema.Array(Schema.Unknown)
+})
+
+const Taxonomy = Schema.Struct({
+  errors: Schema.Array(Schema.Struct({ tag: Schema.String, code: Schema.String }))
+})
+
+const Analytics = Schema.Struct({ payments: Schema.Int })
+
+const OpenApi = Schema.Struct({
+  info: Schema.Struct({ title: Schema.String }),
+  paths: Schema.Record(Schema.String, Schema.Unknown)
+})
+
+const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  schema: S,
+  value: unknown
+): S["Type"] => Schema.decodeUnknownSync(schema)(value)
+
+const eventsOf = async (intentId: string): Promise<ReadonlyArray<string>> => {
+  const rows = await env.DB.prepare(
+    "SELECT tag FROM payment_events WHERE intent_id = ? ORDER BY sequence ASC"
+  )
+    .bind(intentId)
+    .all<{ tag: string }>()
+  return rows.results.map((row) => row.tag)
+}
+
+const ledgerNet = async (account: string): Promise<bigint> => {
+  const row = await env.DB.prepare(
+    `SELECT CAST(COALESCE(SUM(CASE WHEN direction = 'credit' THEN CAST(amount_minor AS INTEGER) ELSE -CAST(amount_minor AS INTEGER) END), 0) AS TEXT) AS net
+     FROM ledger_entries WHERE account = ?`
+  )
+    .bind(account)
+    .first<{ net: string }>()
+  return BigInt(row?.net ?? "0")
+}
+
+describe("payments", () => {
+  beforeEach(async () => {
+    await resetData()
+    await seed()
+  })
+
+  it("takes a payment from create through capture to refund", async () => {
+    await addSimulator()
+    const created = await post("/v1/payments", cardPayment())
+    expect(created.status).toBe(201)
+    const payment = decode(PaymentIntent, await created.json())
+
+    expect(payment.state).toBe("succeeded")
+    expect(payment.amount).toEqual({ amount: 5000n, currency: "NGN" })
+    expect(payment.attempts).toHaveLength(1)
+    expect(payment.attempts[0]?.result).toBe("captured")
+    expect(payment.attempts[0]?.routingDecision?.strategy).toBe("only_eligible")
+
+    expect(await eventsOf(payment.id)).toEqual([
+      "payment_created",
+      "payment_confirmed",
+      "attempt_recorded",
+      "payment_authorized",
+      "payment_captured"
+    ])
+    // The authorize hold nets to zero once the capture posts, and the capture
+    // moves the full amount into the captured account.
+    expect(await ledgerNet("authorized")).toBe(0n)
+    expect(await ledgerNet("captured")).toBe(-5000n)
+    expect(await ledgerNet("merchant_receivable")).toBe(5000n)
+
+    const refunded = await post("/v1/refunds", {
+      paymentId: payment.id,
+      amount: { currency: "NGN", amount: "2000" }
+    })
+    expect(refunded.status).toBe(201)
+    const refund = decode(Refund, await refunded.json())
+    expect(refund.state).toBe("succeeded")
+    expect(refund.amount.amount).toBe(2000n)
+    expect(await ledgerNet("refunded")).toBe(-2000n)
+
+    const fetched = await get(`/v1/refunds/${refund.id}`)
+    expect(fetched.status).toBe(200)
+    expect(decode(Refund, await fetched.json()).id).toBe(refund.id)
+  })
+
+  it("captures a manual payment in two parts", async () => {
+    await addSimulator()
+    const created = await post("/v1/payments", { ...cardPayment(), captureMode: "manual" })
+    expect(created.status).toBe(201)
+    const payment = decode(PaymentIntent, await created.json())
+    expect(payment.state).toBe("requires_capture")
+
+    const partial = await post(`/v1/payments/${payment.id}/capture`, {
+      amount: { currency: "NGN", amount: "1000" }
+    })
+    expect(partial.status).toBe(200)
+    expect(decode(PaymentIntent, await partial.json()).state).toBe("partially_captured")
+    expect(await ledgerNet("captured")).toBe(-1000n)
+
+    const rest = await post(`/v1/payments/${payment.id}/capture`, {
+      amount: { currency: "NGN", amount: "4000" }
+    })
+    expect(rest.status).toBe(200)
+    expect(decode(PaymentIntent, await rest.json()).state).toBe("succeeded")
+    expect(await ledgerNet("captured")).toBe(-5000n)
+  })
+
+  it("cascades to the second connector when the first is down", async () => {
+    const down = await addSimulator({ failureRate: "1" })
+    const up = await addSimulator()
+    // A rule puts the broken account first, so the cascade is deterministic
+    // instead of depending on a Thompson draw.
+    const routing = await put("/v1/routing", {
+      rules: [{ id: "prefer-down", when: {}, accounts: [down.id] }],
+      bandit: { explorationFloor: 0, decay: 0.99 },
+      maxAttempts: 3
+    })
+    expect(routing.status).toBe(200)
+    const created = await post("/v1/payments", cardPayment())
+    expect(created.status).toBe(201)
+    const payment = decode(PaymentIntent, await created.json())
+
+    expect(payment.state).toBe("succeeded")
+    expect(payment.attempts).toHaveLength(2)
+    const [first, second] = payment.attempts
+    expect(first?.connectorAccountId).toBe(down.id)
+    expect(first?.result).toBe("failed")
+    expect(first?.error?._tag).toBe("ConnectorUnavailable")
+    expect(first?.routingDecision?.candidates.length).toBe(2)
+    expect(second?.connectorAccountId).toBe(up.id)
+    expect(second?.result).toBe("captured")
+    expect(second?.routingDecision?.candidates.length).toBe(2)
+
+    expect(await eventsOf(payment.id)).toEqual([
+      "payment_created",
+      "payment_confirmed",
+      "attempt_recorded",
+      "attempt_recorded",
+      "payment_authorized",
+      "payment_captured"
+    ])
+  })
+
+  it("replays an idempotency key and rejects a different body on the same key", async () => {
+    await addSimulator()
+    const key = crypto.randomUUID()
+    const first = await postWithKey("/v1/payments", cardPayment("1500"), key)
+    expect(first.status).toBe(201)
+    const firstBody = await first.text()
+
+    const replay = await postWithKey("/v1/payments", cardPayment("1500"), key)
+    expect(replay.status).toBe(201)
+    expect(await replay.text()).toBe(firstBody)
+
+    const conflict = await postWithKey("/v1/payments", cardPayment("2500"), key)
+    await expectErrorCode(conflict, 409, "idempotency_conflict")
+  })
+
+  it("answers a missing key with the fixed unauthorized body", async () => {
+    const response = await get("/v1/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV", "")
+    await expectErrorCode(response, 401, "unauthorized")
+  })
+
+  it("answers an unknown payment with the fixed not-found body", async () => {
+    const response = await get("/v1/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+    await expectErrorCode(response, 404, "payment_not_found")
+  })
+
+  it("answers a capture that exceeds the authorized amount with 422", async () => {
+    await addSimulator()
+    const created = await post("/v1/payments", { ...cardPayment(), captureMode: "manual" })
+    const payment = decode(PaymentIntent, await created.json())
+    const response = await post(`/v1/payments/${payment.id}/capture`, {
+      amount: { currency: "NGN", amount: "9000" }
+    })
+    await expectErrorCode(response, 422, "amount_exceeds_capturable")
+  })
+
+  it("lists the merchant's payments behind a cursor", async () => {
+    await addSimulator()
+    const first = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("100"))).json())
+    const second = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("200"))).json())
+    const page = await get("/v1/payments?limit=1")
+    expect(page.status).toBe(200)
+    const body = decode(Page, await page.json())
+    expect(body.data).toHaveLength(1)
+    expect(body.data[0]?.id).toBe(second.id)
+    expect(body.hasMore).toBe(true)
+    expect(body.nextCursor).toBe(second.id)
+
+    const next = await get(`/v1/payments?limit=5&cursor=${second.id}`)
+    const nextBody = decode(Page, await next.json())
+    expect(nextBody.data.map((entry) => entry.id)).toEqual([first.id])
+  })
+
+  it("serves the connected accounts, the routing document and the error taxonomy", async () => {
+    const account = await addSimulator()
+    const accounts = await get("/v1/connector_accounts")
+    expect(accounts.status).toBe(200)
+    expect(decode(ConnectorAccountPage, await accounts.json()).data).toEqual([
+      { id: account.id, connector: "simulator" }
+    ])
+
+    const routing = await get("/v1/routing")
+    expect(routing.status).toBe(200)
+    expect(decode(RoutingDocument, await routing.json()).maxAttempts).toBe(3)
+
+    const taxonomy = await get("/v1/errors")
+    expect(taxonomy.status).toBe(200)
+    expect(decode(Taxonomy, await taxonomy.json()).errors).toHaveLength(19)
+
+    const analytics = await get("/v1/analytics/overview")
+    expect(analytics.status).toBe(200)
+    expect(decode(Analytics, await analytics.json()).payments).toBe(0)
+  })
+
+  it("serves an OpenAPI document that contains the payment routes", async () => {
+    const response = await SELF.fetch("https://api.zepay.test/openapi.json")
+    expect(response.status).toBe(200)
+    const document = decode(OpenApi, await response.json())
+    expect(document.info.title).toBe("Zepay API")
+    expect(Object.keys(document.paths)).toEqual(
+      expect.arrayContaining(["/v1/payments", "/v1/payments/{id}", "/v1/payments/{id}/capture"])
+    )
+  })
+
+  it("refuses an unknown key", async () => {
+    const response = await get("/v1/payments", "sk_test_deadbeef")
+    await expectErrorCode(response, 401, "unauthorized")
+    expect(apiKey.startsWith("sk_test_")).toBe(true)
+  })
+})

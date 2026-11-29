@@ -1,0 +1,34 @@
+import { Layer } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+import { IdGenerator } from "@zepay/domain"
+import { OPENAPI_PATH, ZepayApi } from "@zepay/api-spec"
+import { Bindings } from "../env.ts"
+import { MerchantAuthLive, PublishableKeyAuthLive } from "./auth.ts"
+import { PaymentsLive, RefundsLive } from "./payments.ts"
+import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, RoutingLive, WebhooksLive } from "./admin.ts"
+import { PspWebhooksLive, SystemLive, TokensLive } from "./system.ts"
+
+const Groups = Layer.mergeAll(
+  SystemLive,
+  PaymentsLive,
+  RefundsLive,
+  TokensLive,
+  ConnectorAccountsLive,
+  RoutingLive,
+  WebhooksLive,
+  ErrorsLive,
+  AnalyticsLive,
+  PspWebhooksLive
+)
+
+const Handlers = Groups.pipe(Layer.provide(Layer.mergeAll(MerchantAuthLive, PublishableKeyAuthLive)))
+
+export const ApiLive = HttpApiBuilder.layer(ZepayApi, { openapiPath: OPENAPI_PATH }).pipe(
+  Layer.provide(Handlers)
+)
+
+export const ApiLayer = (env: Env) =>
+  ApiLive.pipe(
+    Layer.provide(Layer.succeed(Bindings, env)),
+    Layer.provide(IdGenerator.layer)
+  )

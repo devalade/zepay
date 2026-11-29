@@ -1,0 +1,450 @@
+import { DateTime, Effect, Option, Schema } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+import {
+  RoutingConfig as WireRoutingConfig,
+  WebhookEventName,
+  ZepayApi,
+  taxonomyResponse
+} from "@zepay/api-spec"
+import type {
+  RoutingSimulationRequest,
+  WebhookDelivery as WireWebhookDelivery,
+  WebhookEndpoint as WireWebhookEndpoint
+} from "@zepay/api-spec"
+import {
+  ConnectorAccountId as ConnectorAccountIdSchema,
+  EventId as EventIdSchema,
+  IdGenerator,
+  PaymentEvent as PaymentEventSchema,
+  Timestamp as TimestampSchema,
+  ValidationFailed,
+  WebhookId as WebhookIdSchema
+} from "@zepay/domain"
+import type { MerchantId, PaymentMethod as PaymentMethodType, TokenId } from "@zepay/domain"
+import {
+  CountryCode,
+  RoutingCapabilities,
+  defaultRoutingConfig,
+  decodeRoutingConfig,
+  planRoute
+} from "@zepay/core"
+import type { RoutingAccount, RoutingConfig } from "@zepay/core"
+import { ConnectorCapabilities } from "@zepay/connectors"
+import { Bindings } from "../env.ts"
+import { CurrentMerchant } from "@zepay/api-spec"
+import { run } from "./payments.ts"
+import { nowIso } from "../time.ts"
+import { capabilitiesOf, connectorOf } from "../connectors/registry.ts"
+import {
+  accountById,
+  insertAccount,
+  listAccounts,
+  toWireAccount,
+  updateAccount
+} from "../db/connector-accounts.ts"
+import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
+import { routingConfigOf, saveRoutingConfig } from "../db/routing.ts"
+import { openCredentials, sealCredentials, vaultKeyOf } from "../sealing.ts"
+import { listEvents } from "../db/payments.ts"
+import {
+  insertWebhookEndpoint,
+  markDeliveryPending,
+  listWebhookEndpoints,
+  webhookEndpointById
+} from "../db/webhooks.ts"
+import { decodeSnapshot, encodeAccountIds } from "../payments/protocol.ts"
+import type { RouterStatsStub } from "../payments/protocol.ts"
+
+const decodeAccountId = Schema.decodeUnknownSync(ConnectorAccountIdSchema)
+const decodeWebhookId = Schema.decodeUnknownSync(WebhookIdSchema)
+
+const vaultKey = (env: Env): Effect.Effect<string> =>
+  Option.match(vaultKeyOf(env), {
+    onNone: () =>
+      Effect.die(new Error("VAULT_KEY is not configured, refusing to store connector credentials")),
+    onSome: (value) => Effect.succeed(value)
+  })
+
+import type { Mutable } from "../optional.ts"
+
+type WireCondition = typeof WireRoutingConfig.Type["rules"][number]["when"]
+
+const wireCondition = (condition: RoutingConfig["rules"][number]["when"]): WireCondition => {
+  const when: Mutable<WireCondition> = {}
+  if (condition.currency !== undefined) {
+    when.currency = condition.currency
+  }
+  if (condition.method !== undefined) {
+    when.method = condition.method
+  }
+  if (condition.country !== undefined) {
+    when.country = condition.country
+  }
+  if (condition.captureMode !== undefined) {
+    when.captureMode = condition.captureMode
+  }
+  if (condition.amount !== undefined) {
+    when.amount = condition.amount
+  }
+  return when
+}
+
+const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => {
+  const base = {
+    rules: config.rules.map((rule) => ({
+      id: rule.id,
+      when: wireCondition(rule.when),
+      accounts: rule.accounts
+    })),
+    bandit: { explorationFloor: config.bandit.explorationFloor, decay: config.bandit.decay },
+    maxAttempts: config.maxAttempts
+  }
+  return config.split === undefined ? base : { ...base, split: config.split }
+}
+
+const capabilitiesJson = (capabilities: ConnectorCapabilities): string =>
+  JSON.stringify(Schema.encodeSync(ConnectorCapabilities)(capabilities))
+
+export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAccounts", (handlers) =>
+  handlers
+    .handle("list", () =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const limit = 20
+          const rows = yield* listAccounts(env.DB, merchantId, limit + 1)
+          const visible = rows.slice(0, limit)
+          const last = visible.at(-1)
+          return rows.length > limit && last !== undefined
+            ? { data: visible.map(toWireAccount), hasMore: true, nextCursor: last.id }
+            : { data: visible.map(toWireAccount), hasMore: false }
+        })
+      )
+    )
+    .handle("create", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const ids = yield* IdGenerator
+          const at = yield* nowIso
+          const key = yield* vaultKey(env)
+          const capabilities = yield* capabilitiesOf(payload.connector, payload.credentials)
+          const row: ConnectorAccountRow = {
+            id: yield* ids.connectorAccountId(),
+            merchant_id: merchantId,
+            connector: payload.connector,
+            label: payload.label ?? null,
+            status: payload.enabled === false ? "disabled" : "enabled",
+            credentials_sealed: yield* sealCredentials(key, payload.credentials),
+            credentials_key_version: 1,
+            capabilities_json: capabilitiesJson(capabilities),
+            created_at: at,
+            updated_at: at
+          }
+          yield* insertAccount(env.DB, row)
+          return toWireAccount(row)
+        })
+      )
+    )
+    .handle("update", ({ params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* accountById(env.DB, merchantId, decodeAccountId(params.id))
+          if (row === undefined) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "connector account was not found" }] })
+            )
+          }
+          const key = yield* vaultKey(env)
+          const credentials =
+            payload.credentials === undefined
+              ? undefined
+              : {
+                  sealed: yield* sealCredentials(key, payload.credentials),
+                  capabilities: yield* capabilitiesOf(row.connector, payload.credentials)
+                }
+          const next: ConnectorAccountRow = {
+            ...row,
+            label: payload.label ?? row.label,
+            status: payload.status ?? row.status,
+            credentials_sealed: credentials?.sealed ?? row.credentials_sealed,
+            capabilities_json:
+              credentials === undefined
+                ? row.capabilities_json
+                : capabilitiesJson(credentials.capabilities),
+            updated_at: yield* nowIso
+          }
+          yield* updateAccount(env.DB, next)
+          return toWireAccount(next)
+        })
+      )
+    )
+    .handle("test", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* accountById(env.DB, merchantId, decodeAccountId(params.id))
+          if (row === undefined) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "connector account was not found" }] })
+            )
+          }
+          const connector = yield* connectorOf(
+            row.connector,
+            yield* openCredentials(yield* vaultKey(env), row.credentials_sealed)
+          )
+          return {
+            ok: connector.capabilities.connector === row.connector,
+            connector: row.connector,
+            latencyMs: 0,
+            message: "credentials decode and the connector client builds; reachability is not probed"
+          }
+        })
+      )
+    )
+)
+
+const simulationMethod = (
+  kind: "card" | "mobile_money" | "bank_transfer" | "wallet_redirect",
+  ids: { readonly tokenId: () => Effect.Effect<TokenId> }
+): Effect.Effect<PaymentMethodType> => {
+  switch (kind) {
+    case "card":
+      return Effect.map(ids.tokenId(), (token) => ({ _tag: "card" as const, token }))
+    case "mobile_money":
+      return Effect.succeed({ _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348000000000" })
+    case "bank_transfer":
+      return Effect.succeed({ _tag: "bank_transfer" })
+    case "wallet_redirect":
+      return Effect.succeed({ _tag: "wallet_redirect", provider: "simulator" })
+  }
+}
+
+const simulation = (env: Env, merchantId: MerchantId, request: typeof RoutingSimulationRequest.Type) =>
+  Effect.gen(function* () {
+    const ids = yield* IdGenerator
+    const config = yield* routingConfigOf(env.DB, merchantId)
+    const rows = (yield* listAccounts(env.DB, merchantId, 200)).filter((row) => row.status === "enabled")
+    const accounts: ReadonlyArray<RoutingAccount> = yield* Effect.forEach(rows, (row) =>
+      Schema.decodeUnknownEffect(Schema.fromJsonString(RoutingCapabilities))(row.capabilities_json).pipe(
+        Effect.map((capabilities) => ({
+          connectorAccountId: row.id,
+          enabled: true,
+          capabilities,
+          breaker: { _tag: "closed" as const, failures: [] }
+        })),
+        Effect.orDie
+      )
+    )
+    const stub: RouterStatsStub = env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId))
+    const snapshot = decodeSnapshot(
+      yield* Effect.promise(() =>
+        stub.snapshot(encodeAccountIds(accounts.map((account) => account.connectorAccountId)))
+      ).pipe(Effect.map(String))
+    )
+    const method = yield* simulationMethod(request.method, ids)
+    const country = yield* Schema.decodeUnknownEffect(CountryCode)(request.country ?? "NG").pipe(
+      Effect.orDie
+    )
+    const counts = new Map<string, number>()
+    for (let index = 0; index < request.sampleSize; index += 1) {
+      const paymentId = yield* ids.paymentId()
+      const at = yield* DateTime.now
+      const decision = yield* planRoute({
+        config,
+        payment: { paymentId, amount: request.amount, method, country, captureMode: "automatic" },
+        accounts: accounts.map((account) => ({
+          ...account,
+          breaker: snapshot.breakers[account.connectorAccountId] ?? account.breaker
+        })),
+        stats: snapshot.stats,
+        at
+      }).pipe(Effect.orElseSucceed(() => undefined))
+      const chosen = decision?.candidates.at(0)
+      if (chosen !== undefined) {
+        counts.set(chosen.connectorAccountId, (counts.get(chosen.connectorAccountId) ?? 0) + 1)
+      }
+    }
+    const results = [...counts.entries()].map(([connectorAccountId, selections]) => ({
+      connectorAccountId: decodeAccountId(connectorAccountId),
+      selections,
+      share: selections / request.sampleSize
+    }))
+    return { sampleSize: request.sampleSize, results }
+  })
+
+export const RoutingLive = HttpApiBuilder.group(ZepayApi, "routing", (handlers) =>
+  handlers
+    .handle("get", () =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          return wireConfig(yield* routingConfigOf(env.DB, merchantId).pipe(
+            Effect.catch(() => Effect.succeed(defaultRoutingConfig))
+          ))
+        })
+      )
+    )
+    .handle("put", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const engine = yield* decodeRoutingConfig(structuredClone(Schema.encodeSync(WireRoutingConfig)(payload)))
+          yield* saveRoutingConfig(env.DB, merchantId, engine, yield* nowIso)
+          return wireConfig(engine)
+        })
+      )
+    )
+    .handle("simulate", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          return yield* simulation(env, merchantId, payload)
+        })
+      )
+    )
+)
+
+const endpointOf = (row: {
+  readonly id: string
+  readonly url: string
+  readonly description: string | null
+  readonly events_json: string
+  readonly status: "enabled" | "disabled"
+  readonly created_at: string
+}): typeof WireWebhookEndpoint.Type => {
+  const base = {
+    id: decodeWebhookId(row.id),
+    url: row.url,
+    events: Schema.decodeUnknownSync(Schema.NonEmptyArray(WebhookEventName))(JSON.parse(row.events_json)),
+    status: row.status,
+    createdAt: Schema.decodeUnknownSync(TimestampSchema)(row.created_at)
+  }
+  return row.description === null ? base : { ...base, description: row.description }
+}
+
+export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers) =>
+  handlers
+    .handle("listEndpoints", ({ query }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const limit = query.limit ?? 20
+          const rows = yield* listWebhookEndpoints(env.DB, merchantId, limit + 1)
+          const visible = rows.slice(0, limit)
+          const last = visible.at(-1)
+          return rows.length > limit && last !== undefined
+            ? { data: visible.map(endpointOf), hasMore: true, nextCursor: last.id }
+            : { data: visible.map(endpointOf), hasMore: false }
+        })
+      )
+    )
+    .handle("createEndpoint", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const ids = yield* IdGenerator
+          const at = yield* nowIso
+          const id = yield* ids.webhookId()
+          const secret = `whsec_${crypto.randomUUID().replaceAll("-", "")}`
+          yield* insertWebhookEndpoint(env.DB, {
+            id,
+            merchantId,
+            url: payload.url,
+            description: payload.description ?? null,
+            events: [...payload.events],
+            secret,
+            at
+          })
+          const row = yield* webhookEndpointById(env.DB, merchantId, id)
+          if (row === undefined) {
+            return yield* Effect.die(new Error("webhook endpoint insert was not visible"))
+          }
+          return { endpoint: endpointOf(row), secret }
+        })
+      )
+    )
+    .handle("listEvents", ({ query }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const limit = query.limit ?? 20
+          const rows = yield* listEvents(env.DB, merchantId, limit, query.cursor)
+          const visible = rows.slice(0, limit)
+          const last = visible.at(-1)
+          const data = visible.map((row) =>
+            Schema.decodeUnknownSync(PaymentEventSchema)(JSON.parse(row.event_json))
+          )
+          return rows.length > limit && last !== undefined
+            ? { data, hasMore: true, nextCursor: last.event_id }
+            : { data, hasMore: false }
+        })
+      )
+    )
+    .handle("replayDelivery", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* markDeliveryPending(env.DB, merchantId, params.id, yield* nowIso)
+          if (row === undefined) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "webhook delivery was not found" }] })
+            )
+          }
+          yield* Effect.tryPromise({
+            try: () => env.WEBHOOKS_OUT.send({ deliveryId: row.id }),
+            catch: (cause) => new Error(`queue send failed: ${String(cause)}`)
+          }).pipe(Effect.orDie)
+          const delivery: Mutable<typeof WireWebhookDelivery.Type> = {
+            id: row.id,
+            endpointId: decodeWebhookId(row.endpoint_id),
+            eventId: Schema.decodeUnknownSync(EventIdSchema)(row.event_id),
+            status: "pending",
+            attempts: row.attempts,
+            createdAt: Schema.decodeUnknownSync(TimestampSchema)(row.created_at),
+            updatedAt: Schema.decodeUnknownSync(TimestampSchema)(row.updated_at)
+          }
+          if (row.last_error !== null) {
+            delivery.lastError = row.last_error
+          }
+          return delivery
+        })
+      )
+    )
+)
+
+export const ErrorsLive = HttpApiBuilder.group(ZepayApi, "errors", (handlers) =>
+  handlers.handle("taxonomy", () => Effect.succeed(taxonomyResponse))
+)
+
+export const AnalyticsLive = HttpApiBuilder.group(ZepayApi, "analytics", (handlers) =>
+  handlers.handle("overview", ({ query }) =>
+    run(
+      Effect.gen(function* () {
+        const to = query.to ?? (yield* DateTime.now)
+        const from = query.from ?? DateTime.subtract(to, { days: 30 })
+        return {
+          window: { from, to },
+          payments: 0,
+          authorized: 0,
+          authorizationRate: 0,
+          volume: [],
+          byConnector: [],
+          byErrorClass: []
+        }
+      })
+    )
+  )
+)

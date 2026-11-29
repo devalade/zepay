@@ -1,36 +1,43 @@
-import { Effect, Layer, Scheduler } from "effect"
+import { Context, Effect, Layer, Scheduler } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
-import { HttpApi, HttpApiBuilder } from "effect/http-api"
-import { SystemGroup } from "@zepay/api-spec"
-import type { HealthResponse } from "@zepay/api-spec"
+import { validateEnv } from "./env.ts"
+import { ApiLayer } from "./http/api.ts"
+import { TraceLayer } from "./http/trace.ts"
 
-const VERSION = "0.0.0"
+const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
-const SyncScheduler = Layer.succeed(
-  Scheduler.Scheduler,
-  new Scheduler.MixedScheduler("sync")
-)
+type App = {
+  readonly handler: (request: Request) => Promise<Response>
+}
 
-// The worker serves the health group until the v1 groups get their handlers.
-const HealthApi = HttpApi.make("Zepay").add(SystemGroup)
+let cached: App | undefined
 
-const SystemLive = HttpApiBuilder.group(HealthApi, "system", (handlers) =>
-  handlers.handle("health", () =>
-    Effect.succeed({ ok: true, version: VERSION } satisfies HealthResponse)
+const appFor = (env: Env): App => {
+  const existing = cached
+  if (existing !== undefined) {
+    return existing
+  }
+  const base = ApiLayer(env).pipe(
+    Layer.provide(HttpServer.layerServices),
+    Layer.provideMerge(SyncScheduler)
   )
-)
-
-const HttpLive = HttpApiBuilder.layer(HealthApi).pipe(
-  Layer.provide(SystemLive),
-  Layer.provide(HttpServer.layerServices),
-  Layer.provideMerge(SyncScheduler)
-)
-
-const app = HttpRouter.toWebHandler(HttpLive)
+  const layer = Layer.mergeAll(base, TraceLayer)
+  const built = HttpRouter.toWebHandler(layer)
+  // The global middleware's own requirements are satisfied by the router at
+  // run time, so the handler is called with an empty context.
+  const app: App = {
+    handler: (request) => built.handler(request, Context.makeUnsafe<unknown>(new Map()))
+  }
+  cached = app
+  return app
+}
 
 export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
 export { ZepayWorkflow } from "./workflows.ts"
 
 export default {
-  fetch: (request: Request) => app.handler(request)
+  fetch: async (request: Request, env: Env): Promise<Response> => {
+    await Effect.runPromise(validateEnv(env))
+    return appFor(env).handler(request)
+  }
 } satisfies ExportedHandler<Env>
