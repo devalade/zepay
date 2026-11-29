@@ -2807,6 +2807,12 @@ progress::-moz-progress-bar {
     align-self: end;
   }
 
+  .payment-meta {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
   .payments-table td.cell-method {
     display: none;
   }
