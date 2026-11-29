@@ -88,7 +88,7 @@ export const DesignSystemPageNoDeps = Html.component({
   init: () => ({
     text: "Zepay Merchant Ltd",
     money: "1250.00",
-    secret: "sk_test_51Nx0",
+    secret: "sk_test_••••••••",
     count: "70",
     search: "",
     status: "succeeded",
