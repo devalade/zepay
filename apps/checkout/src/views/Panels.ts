@@ -1,7 +1,7 @@
 import type { Validation } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Option, Redacted } from "effect"
-import type { MobileMoneyProvider, PaymentIntent } from "@zepay/domain"
+import type { MobileMoneyProvider, Money, PaymentIntent } from "@zepay/domain"
 import { mobileMoneyProviders } from "@zepay/domain"
 import { cardValidation } from "../domain/Card.ts"
 import type { CheckoutFailure, Guidance } from "../domain/Failure.ts"
@@ -10,9 +10,18 @@ import { actionOf, errorOf, methodName, pollLimit, providerName, secondsLeft } f
 import type { CheckoutModel } from "../Model.ts"
 import { CheckoutMessage } from "../Messages.ts"
 import type { MethodKind } from "../Messages.ts"
-import { formatMoney, shortId } from "../domain/Money.ts"
+import { moneyParts, shortId } from "../domain/Money.ts"
 
 type H = Html.H<CheckoutMessage>
+
+// The symbol keeps its own element so the stylesheet can hold it off the digits.
+// Some fonts draw a currency glyph right up to the edge of its advance, and the
+// two runs then read as one.
+const MoneyRun = (h: H, money: Money) => {
+  const { prefix, amount } = moneyParts(money)
+  return [h.span.class("money-prefix").children(prefix), amount]
+}
+
 const Reference = (h: H, label: string, value: string) =>
   h.div.class("reference").children(
     h.span.class("reference-label").children(label),
@@ -46,7 +55,7 @@ const LoadingPanel = (h: H) =>
 export const CheckoutOrder = (h: H, payment: PaymentIntent) =>
   h.section.class("order").children(
     h.p.class("merchant").children("Payment to ", h.span.class("mono").children(shortId(payment.merchantId))),
-    h.p.class("amount").children(formatMoney(payment.amount)),
+    h.p.class("amount").children(...MoneyRun(h, payment.amount)),
     Option.match(Option.fromUndefinedOr(payment.description), {
       onNone: () => null,
       onSome: (description) => h.p.class("description").children(description)
@@ -104,7 +113,6 @@ const Field = (h: H, options: FieldOptions) => {
 const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
   const form = cardValidation(model.today)
   const { fields } = form.validate(model.card)
-  const label = `Pay ${formatMoney(payment.amount)}`
   return h.form.attr("novalidate", "").class("form").on("submit", CheckoutMessage.SubmittedCardPayment()).children(
     Field(h, {
       id: "card-number",
@@ -147,7 +155,7 @@ const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
       maxLength: 64,
       onInput: (value) => CheckoutMessage.UpdatedCardHolder({ value })
     }),
-    h.button.attr("type", "submit").class("button primary").children(label)
+    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
   )
 }
 
@@ -177,7 +185,7 @@ const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
         onSome: (problem) => h.p.class("field-errors").children(problem)
       })
     ),
-    h.button.attr("type", "submit").class("button primary").children(`Pay ${formatMoney(payment.amount)}`)
+    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
   )
 }
 
@@ -192,7 +200,7 @@ const PresetMethodForm = (h: H, payment: PaymentIntent) => {
       }),
       "."
     ),
-    h.button.attr("type", "submit").class("button primary").children(`Pay ${formatMoney(payment.amount)}`)
+    h.button.attr("type", "submit").class("button primary").children("Pay ", ...MoneyRun(h, payment.amount))
   )
 }
 
@@ -303,7 +311,7 @@ const SettledPanel = (h: H, payment: PaymentIntent) => {
   return h.section.class("panel panel-done").children(
     h.h2.class("panel-title").children(title),
     h.p.attr("role", "status").class("panel-body").children(body),
-    h.p.class("amount").children(formatMoney(payment.amount)),
+    h.p.class("amount").children(...MoneyRun(h, payment.amount)),
     Reference(h, "Reference", shortId(payment.id))
   )
 }

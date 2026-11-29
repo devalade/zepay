@@ -19,14 +19,21 @@ const grouping = new Intl.NumberFormat("en")
 
 export const currencySymbol = (currency: CurrencyCode): string => symbols[currency]
 
+export interface MoneyParts {
+  /** The sign and the symbol, which the checkout styles and spaces as one run. */
+  readonly prefix: string
+  /** The grouped amount, with the currency's exponent deciding its decimals. */
+  readonly amount: string
+}
+
 // `fromMinor` is the domain's exact decimal string, so the grouping below never
 // passes through a float.
-export const formatMoney = (money: Money): string => {
+export const moneyParts = (money: Money): MoneyParts => {
   const decimal = fromMinor(money.amount < 0n ? -money.amount : money.amount, money.currency)
   const [whole = "0", fraction] = decimal.split(".")
-  const body = fraction === undefined ? grouping.format(BigInt(whole)) : `${grouping.format(BigInt(whole))}.${fraction}`
-  const sign = money.amount < 0n ? "-" : ""
-  return `${sign}${currencySymbol(money.currency)}${body}`
+  const amount =
+    fraction === undefined ? grouping.format(BigInt(whole)) : `${grouping.format(BigInt(whole))}.${fraction}`
+  return { prefix: `${money.amount < 0n ? "-" : ""}${currencySymbol(money.currency)}`, amount }
 }
 
 export const shortId = (id: string): string => {

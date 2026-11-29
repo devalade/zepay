@@ -5,16 +5,16 @@ import { declineCodes, makeMoney } from "@zepay/domain"
 import { assert, describe, it } from "@effect/vitest"
 import { Option } from "effect"
 import { declineGuidance, failureGuidance } from "../src/domain/Failure.ts"
-import { formatMoney, shortId } from "../src/domain/Money.ts"
+import { moneyParts, shortId } from "../src/domain/Money.ts"
 
 describe("money", () => {
-  it("formats minor units by the currency exponent", () => {
-    assert.strictEqual(formatMoney(makeMoney(105_000n, "NGN")), "₦1,050.00")
-    assert.strictEqual(formatMoney(makeMoney(5000n, "XOF")), "CFA 5,000")
-    assert.strictEqual(formatMoney(makeMoney(1050n, "JPY")), "¥1,050")
-    assert.strictEqual(formatMoney(makeMoney(1_234_567n, "KWD")), "KD 1,234.567")
-    assert.strictEqual(formatMoney(makeMoney(99n, "USD")), "$0.99")
-    assert.strictEqual(formatMoney(makeMoney(-105_000n, "NGN")), "-₦1,050.00")
+  it("splits minor units by the currency exponent", () => {
+    assert.deepStrictEqual(moneyParts(makeMoney(105_000n, "NGN")), { prefix: "₦", amount: "1,050.00" })
+    assert.deepStrictEqual(moneyParts(makeMoney(5000n, "XOF")), { prefix: "CFA ", amount: "5,000" })
+    assert.deepStrictEqual(moneyParts(makeMoney(1050n, "JPY")), { prefix: "¥", amount: "1,050" })
+    assert.deepStrictEqual(moneyParts(makeMoney(1_234_567n, "KWD")), { prefix: "KD ", amount: "1,234.567" })
+    assert.deepStrictEqual(moneyParts(makeMoney(99n, "USD")), { prefix: "$", amount: "0.99" })
+    assert.deepStrictEqual(moneyParts(makeMoney(-105_000n, "NGN")), { prefix: "-₦", amount: "1,050.00" })
   })
 
   it("shortens an id without losing its prefix or last four characters", () => {

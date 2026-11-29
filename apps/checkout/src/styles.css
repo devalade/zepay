@@ -104,6 +104,12 @@ body {
   text-align: right;
 }
 
+/* The naira's bars reach the edge of its advance, so the symbol crowds the first
+   digit. A margin keeps the gap independent of the side bearing a font leaves. */
+.money-prefix {
+  margin-right: 0.08em;
+}
+
 .description {
   margin: 0;
   font-size: 14px;
