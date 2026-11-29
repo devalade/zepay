@@ -1,0 +1,194 @@
+# Zepay
+
+Zepay is a payment orchestrator. A merchant sends every payment through one API,
+and Zepay picks a payment provider, retries elsewhere when that is safe, and
+reports one outcome in one error language. Zepay never holds money.
+
+## Language
+
+### Parties
+
+**Platform operator**:
+The person who runs a Zepay installation and creates merchants.
+_Avoid_: admin user, superuser
+
+**Merchant**:
+A business that takes payments through Zepay.
+_Avoid_: customer, client, tenant, account
+
+**Shopper**:
+The person who pays a merchant.
+_Avoid_: customer, payer, user
+
+**Provider**:
+An outside payment company that moves the money (Stripe, Adyen, Checkout.com, Paystack, Flutterwave).
+_Avoid_: PSP, gateway, processor (in prose; "connector" is the code name)
+
+**Provider account**:
+One merchant's credentials and settings with one provider.
+_Avoid_: connector account (in prose), integration, MID
+
+**Simulator**:
+A built-in fake provider that answers by fixed rules, for testing only.
+_Avoid_: mock, sandbox provider
+
+### Keys
+
+**Secret key**:
+A merchant's private key (`sk_test_…`, `sk_live_…`) for the full API; it never appears in a browser page.
+_Avoid_: API token, password
+
+**Publishable key**:
+A merchant's public key (`pk_…`) that a checkout page may hold; it can only start a payment.
+_Avoid_: public token
+
+**Operator token**:
+The platform operator's credential for creating merchants and keys.
+_Avoid_: admin key, root key
+
+### Payments
+
+**Payment**:
+One request to collect one amount, in one currency, from one shopper.
+_Avoid_: transaction, charge, order, intent (in prose)
+
+**Attempt**:
+One try of a payment at one provider account.
+_Avoid_: retry, call, request
+
+**Amount**:
+A whole number of the currency's smallest unit (kobo, cents), never a decimal.
+_Avoid_: price, total
+
+**Capture**:
+Taking authorized money for real; it can be the full amount or part of it.
+_Avoid_: settle, charge
+
+**Authorization**:
+The provider's hold on the shopper's funds before capture.
+_Avoid_: pre-auth, reservation
+
+**Cancel**:
+Stopping a payment before any capture; a held authorization is released.
+_Avoid_: void (in prose), abort, delete
+
+**Refund**:
+Returning captured money to the shopper, in full or in part.
+_Avoid_: reversal, chargeback (a chargeback is the shopper's bank pulling money back, which Zepay does not handle)
+
+**Next action**:
+What the shopper must do before a payment can continue (open a link, enter a code, approve on their phone).
+_Avoid_: challenge, step-up
+
+**Payment method**:
+How the shopper pays: card, mobile money, bank transfer, or wallet redirect.
+_Avoid_: instrument, source
+
+**Card token**:
+A stand-in for a card's numbers, held in Zepay's vault (`tok_…`).
+_Avoid_: card ID, saved card
+
+### Routing
+
+**Routing**:
+Choosing which provider account gets an attempt.
+_Avoid_: switching, dispatch
+
+**Rule**:
+A merchant's instruction for routing ("NGN mobile money goes to Paystack, then Flutterwave").
+_Avoid_: policy, filter
+
+**Split**:
+A fixed share of traffic per provider account ("70% Stripe, 30% Adyen").
+_Avoid_: weighting, load balancing
+
+**Success-rate learning**:
+Preferring the provider account that has recently approved the most similar payments.
+_Avoid_: AI routing, bandit (in prose)
+
+**Failover**:
+Moving a payment to the next provider account after a failure that is safe to retry.
+_Avoid_: cascade (in prose), fallback
+
+**Circuit breaker**:
+Taking a provider account out of routing for a while after it keeps failing.
+_Avoid_: kill switch, disable
+
+**Routing reason**:
+The recorded answer to "why did this attempt go to this provider account".
+_Avoid_: decision log
+
+### Outcomes
+
+**Decline**:
+The shopper's bank or the provider refused the payment for a stated reason (insufficient funds, expired card).
+_Avoid_: failure, error, rejection
+
+**Provider failure**:
+The provider could not answer properly (down, timed out, rate limited, bad credentials).
+_Avoid_: decline
+
+**Error code**:
+The public, stable name of an outcome (`payment_declined`, `idempotency_conflict`), listed at `/v1/errors`.
+_Avoid_: error message, status
+
+**Retryable**:
+True when trying again, possibly elsewhere, cannot charge the shopper twice and may succeed.
+_Avoid_: transient, temporary
+
+### Money records
+
+**Ledger**:
+Zepay's double-entry record of what each payment did to the merchant's money.
+_Avoid_: balance sheet, accounting
+
+**Event**:
+An unchangeable record of one thing that happened to a payment.
+_Avoid_: log line, history entry
+
+**Webhook**:
+A signed message Zepay sends to a merchant's server when a payment changes.
+_Avoid_: callback, notification (a provider's message to Zepay is a **provider event**)
+
+**Idempotency key**:
+A merchant-chosen label that makes repeating the same request safe.
+_Avoid_: request ID, dedupe key
+
+## Relationships
+
+- The **Platform operator** creates **Merchants** and gives each one **Secret keys** and **Publishable keys**.
+- A **Merchant** has many **Provider accounts**, **Rules**, and **Splits**.
+- A **Payment** belongs to one **Merchant** and has one or more **Attempts**.
+- Each **Attempt** goes to exactly one **Provider account** and carries one **Routing reason**.
+- A **Payment** has zero or more **Captures** and **Refunds**, and its **Events** are its full history.
+- Every **Event** that moves money adds balanced entries to the **Ledger**.
+
+## Business rules
+
+1. Amounts are whole numbers of the smallest currency unit. Currencies are never mixed in one payment, capture, or refund.
+2. A payment moves only forward: needs a method → needs confirmation → processing → (needs a next action) → needs capture → succeeded. It can end as failed or canceled.
+3. A payment can be canceled only before anything is captured. Canceling releases a held authorization.
+4. Capture can never exceed what was authorized. Several partial captures are allowed until the full amount is taken.
+5. A refund needs captured money. Refunds on one payment can never add up to more than was captured.
+6. Failover happens only when the outcome is **retryable**. A **decline** is not retried, except a decline the provider itself marks as a processing error.
+7. A payment makes at most 3 attempts by default, inside one time budget.
+8. The same **idempotency key** with the same request returns the same result. The same key with a different request is refused as `idempotency_conflict`.
+9. Every outcome a merchant sees has a listed **error code**. There is no unlisted error. An internal fault shows as `internal_error` with a trace ID.
+10. A **secret key** never reaches a browser page. Checkout pages hold only a **publishable key** or a link to one payment.
+11. Card numbers live only in the vault. They never appear in logs, reports, or the ledger.
+12. The **simulator** is for test keys only. A live key never routes to it.
+13. Zepay never holds funds. Providers move the money, and Zepay records what happened.
+
+## Example dialogue
+
+> **Dev:** "Stripe returned a timeout on the first **attempt**. Do we fail the **payment**?"
+> **Domain expert:** "No. A timeout is a **provider failure**, and it is **retryable**, so **failover** sends a second **attempt** to Adyen. The **routing reason** on that attempt says why."
+> **Dev:** "And if Adyen says insufficient funds?"
+> **Domain expert:** "That is a **decline**. We stop there. The merchant gets `payment_declined` with the decline reason, and we never try a third provider for the same shopper."
+
+## Flagged ambiguities
+
+- "connector" (code) and **provider** (business) mean the same company. "Connector account" in code is a **provider account**.
+- "void" in provider APIs is what we call **cancel** when it happens before capture.
+- "customer" was used for both **merchant** and **shopper**. These are different people, and "customer" is not used.
+- "admin" was used for both the **platform operator** and a merchant's own staff. Only the platform operator creates merchants. Merchant staff are out of scope for now.

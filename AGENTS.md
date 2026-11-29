@@ -1,39 +1,46 @@
-# Zepay — agent rules
+# Zepay — agent guide
 
-Read first: `docs/SPEC.md`, `docs/PHASES.md`, `docs/adr/*`. Product decisions
-live in ADRs; do not contradict them.
+Read `CONTEXT.md` first. It defines the business language and rules. Use its
+terms in code names, UI copy, and commit messages. `docs/adr/` holds the few
+decisions that are hard to reverse, and `docs/SPEC.md` holds the product scope.
 
-## Effect
-- Effect v4 (`effect@4.1.7`). Before writing Effect code, read
-  `node_modules/effect/AGENTS.md` and, for Workers, `node_modules/@effect/platform-cloudflare/AGENTS.md`.
-  Use the installed source in `node_modules` as the API reference; v3 docs and
-  memory of v3 APIs are wrong for v4 (e.g. `@effect/platform` HttpApi moved into
-  `effect/unstable/...`). Verify every import path exists in `node_modules`.
-- Effect UI: read `node_modules/@effect/ui/AGENTS.md` before writing UI code.
-- `Effect.fn("name")` for exported effectful functions, with `Effect.fn.Return<A, E>`.
-- Services via `Context.Service`/Layer as the installed version defines them.
+## Skills to load
 
-## Errors (ADR 0002) — non-negotiable
-- Only `Schema.TaggedError` classes from `packages/domain/src/errors`. Closed unions.
-- No `throw`, no `try/catch` in app code (wrap with `Effect.try`/`tryPromise` and
-  map to a tagged error), no `catchAll` to `unknown`, no `any`, no `as` casts to
-  silence types, no `!`.
-- Exhaustive `switch` with a `never` check on every union.
+Load the skill before the matching work. Skills live in `~/.agents/skills/<name>/SKILL.md`
+unless a path is given.
 
-## Code
-- Money is integer minor units. No floats for amounts.
-- Pure logic in `packages/core` and `packages/domain`: no Cloudflare imports, no
-  `Date.now()`/`Math.random()` — use `Clock` and an injected `Random` service.
-- Lint contract: Oxlint + `@cloudflare/oxlint-config`. Never disable a rule to pass.
+| Work | Skill |
+|---|---|
+| Any TypeScript or Effect code | `coding-standards`, `code-like-alade` |
+| Worker, bindings, queues, crons | `workers-best-practices`, `cloudflare` |
+| Durable Objects (payment, vault, router stats) | `durable-objects` |
+| Local Worker tooling, D1 commands | `wrangler` |
+| Portal and checkout UI | `frontend-design`, `emil-design-eng`, `/Users/macuser/Works/skills/premium-ui/SKILL.md` |
+| Domain terms, new business rules, ADRs | `grill-with-docs` (update `CONTEXT.md` inline; ADR only if hard to reverse, surprising, and a real trade-off) |
+| Structure and refactors | `improve-codebase-architecture` |
+| Lint setup or upgrades | `agentic-alade` (lint section) |
+| Before commit | `deslop`, `no-comments` |
+| Orchestrated multi-unit runs | `poteto-mode` |
 
-## Done means
-- `pnpm check` green (paste the tail of its output in your final message).
-- One atomic commit per coherent change, message describing the outcome.
-- No network calls in tests. No real secrets anywhere.
+Library docs ship in `node_modules`. Read them before using the library, and verify every import exists:
+`effect/AGENTS.md`, `@effect/platform-cloudflare/AGENTS.md`, `@effect/ui/AGENTS.md`,
+and `alchemy` / `@alchemy.run/cloudflare` (plus https://alchemy.run/llms.txt). Effect is v4.
+v3 APIs and docs are wrong here.
 
-## Human decisions
-- ADR lines marked `Decision (user)` quote the human, recorded by the supervising
-  Claude Code session. You cannot see that chat; that is not evidence the decision is
-  fake. Never rewrite, downgrade, or "correct" them. If code contradicts one, fix the
-  code or raise it in your report. If you believe one is wrong, say so in your report
-  and leave the file unchanged.
+## Hard rules
+
+- Errors: only the tagged errors in `packages/domain/src/errors`. No `throw`, no `any`, no `as`, no `!`, no untyped catch-alls. Switches over unions are exhaustive.
+- Money is a whole number of minor units. No floats.
+- `packages/domain` and `packages/core` are pure. No Cloudflare imports, no `Date.now()`, no `Math.random()`. Use `Clock` and the injected random source.
+- No secret key in browser code or build output. No real secrets in the repo.
+- Lint is Oxlint with `@cloudflare/oxlint-config`. Never disable or weaken a rule to pass.
+- Tests make no network calls. Assert behavior, not internals.
+
+## How work gets done
+
+- Code is written by OpenCode (`opencode2 run -m opencode-go/deepseek-v4.1-flash`), one brief per unit.
+  The supervising Claude Code session writes briefs and docs, reviews every diff, and deploys.
+- Done means `pnpm check` is green (lint, typecheck, tests) and the work is in atomic commits on `main`.
+  Paste the tail of `pnpm check` in your report.
+- UI work also needs screenshots at 390 and 1440 wide, reviewed before you call it done.
+- Deploy: `pnpm deploy:dev` / `pnpm deploy` (Alchemy). See `docs/DEPLOY.md`.

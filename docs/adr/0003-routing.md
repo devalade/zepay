@@ -1,9 +1,3 @@
-# ADR 0003 — Routing: rules → split → bandit → cascade
+# Routing is a pure function: rules, split, success-rate learning, failover
 
-Status: accepted (2026-11-28)
-
-Routing is a pure function in `packages/core` with an injected random source.
-Order: eligibility → merchant rules → weighted split → Thompson-sampling
-success-rate bandit → cascade on retryable failure → per-account circuit
-breaker. Each attempt stores its `RoutingDecision` so "why this connector" is
-always answerable. Stats live in a per-merchant `RouterStatsDO`.
+Routing runs in a fixed order: eligibility, merchant rules, fixed split, success-rate learning (Thompson sampling), then failover on retryable failures only, with a circuit breaker per provider account. It is pure, with an injected random source, so every decision is reproducible and stored as a routing reason. We chose a learning router over static priority lists, because provider quality changes by currency, country and hour.
