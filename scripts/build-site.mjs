@@ -56,6 +56,12 @@ mkdirSync(path.join(site, "checkout"), { recursive: true })
 cpSync(dashboard, site, { recursive: true })
 cpSync(checkout, path.join(site, "checkout"), { recursive: true })
 
+// A payment page lives at /p/:productId. The checkout bundle already draws it
+// from the pathname, and its assets are absolute under /checkout/, so one copy
+// of the page shell serves every product.
+mkdirSync(path.join(site, "p"), { recursive: true })
+cpSync(path.join(checkout, "index.html"), path.join(site, "p", "index.html"))
+
 // Second line of defence: something the guard cannot see (a plugin, a JSON
 // fixture, a hard-coded literal) may still have put a key in the output.
 const leaked = findSecretsInTree(site).map((finding) => ({
@@ -69,5 +75,5 @@ if (leaked.length > 0) {
 }
 
 process.stdout.write(
-  `assembled ${path.relative(root, site)} (dashboard at /, checkout at /checkout/)\n`
+  `assembled ${path.relative(root, site)} (dashboard at /, checkout at /checkout/, payment pages at /p/)\n`
 )

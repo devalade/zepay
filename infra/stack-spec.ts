@@ -99,7 +99,8 @@ const runWorkerFirst: ReadonlyArray<string> = [
   "/webhooks/*",
   "/openapi.json",
   "/health",
-  "/docs/*"
+  "/docs/*",
+  "/p/*"
 ]
 
 /**

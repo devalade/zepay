@@ -40,10 +40,24 @@ const appFor = (env: Env): App => {
 export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
 export { ZepayWorkflow } from "./workflows/entry.ts"
 
+// `/p/:productId` is one page shell for every product; the assets runtime has
+// no per-prefix fallback, so the worker hands it the shell it would serve at /p/.
+const paymentPageRequest = (request: Request, env: Env): Request | undefined => {
+  const url = new URL(request.url)
+  if (request.method !== "GET" || env.ASSETS === undefined || !url.pathname.startsWith("/p/")) {
+    return undefined
+  }
+  return new Request(new URL("/p/index.html", url), request)
+}
+
 export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(validateVaultKey(env))
+    const shell = paymentPageRequest(request, env)
+    if (shell !== undefined && env.ASSETS !== undefined) {
+      return env.ASSETS.fetch(shell)
+    }
     return appFor(env).handler(request)
   },
   scheduled: async (controller: ScheduledController, env: Env): Promise<void> => {

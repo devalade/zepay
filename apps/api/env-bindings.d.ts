@@ -10,5 +10,8 @@ declare global {
 		VAULT_KEK?: string
 		OPERATOR_TOKEN?: string
 		MAIL_CAPTURE?: string
+		ASSETS?: {
+			fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+		}
 	}
 }

@@ -1,8 +1,10 @@
 import type { PaymentId, PaymentIntent } from "@zepay/domain"
-import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, TokenId } from "@zepay/domain"
+import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, TokenId } from "@zepay/domain"
+import { PublicQuote } from "@zepay/api-spec"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Layer, Option, Schema } from "effect"
 import { CheckoutGateway } from "../src/api/Gateway.ts"
+import { PaymentPageGateway } from "../src/api/PageGateway.ts"
 import type { CheckoutGatewayShape } from "../src/api/Gateway.ts"
 
 type EncodedIntent = typeof PaymentIntentSchema.Encoded
@@ -171,3 +173,55 @@ export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<Checko
 }
 
 export const fixtureSessionId = "cs_0BJS07ENW3AHRZ6DMV29GQY5CK"
+
+const pageProductId = Schema.decodeSync(ProductId)("prod_01J00000000000000000000001")
+const pagePriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000001")
+const pageYearlyPriceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000002")
+
+const pageQuote = Schema.decodeSync(PublicQuote)({
+  product: {
+    id: pageProductId,
+    name: "Ledger for small shops",
+    description: "A double-entry ledger that closes the month in minutes."
+  },
+  currency: "USD",
+  ratesAsOf: "2026-11-29T09:12:00.000Z",
+  currencies: [
+    { currency: "NGN", source: "set" },
+    { currency: "USD", source: "converted" },
+    { currency: "EUR", source: "converted" }
+  ],
+  prices: [
+    {
+      id: pagePriceId,
+      type: "recurring",
+      interval: "month",
+      amount: { currency: "USD", amount: "499" },
+      source: "converted",
+      rate: "0.000625",
+      rateAsOf: "2026-11-29T09:12:00.000Z"
+    },
+    {
+      id: pageYearlyPriceId,
+      type: "recurring",
+      interval: "year",
+      amount: { currency: "USD", amount: "4900" },
+      source: "converted",
+      rate: "0.000625",
+      rateAsOf: "2026-11-29T09:12:00.000Z"
+    }
+  ]
+})
+
+export const fixturePageGatewayLayer = (): Layer.Layer<PaymentPageGateway> =>
+  Layer.succeed(
+    PaymentPageGateway,
+    {
+      loadQuote: (_id, _currency) => Effect.succeed(pageQuote),
+      pay: () =>
+        Effect.succeed({
+          checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
+          paymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")
+        })
+    }
+  )

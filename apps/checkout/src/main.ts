@@ -1,31 +1,83 @@
 import { BrowserHost } from "@effect/ui/html"
-import { Effect, Layer } from "effect"
+import { CurrencyCode, ProductId } from "@zepay/domain"
+import { Effect, Layer, Option, Schema } from "effect"
 import { checkoutComponent } from "./Checkout.ts"
 import type { CheckoutGateway } from "./api/Gateway.ts"
 import { liveGatewayLayer } from "./api/live.ts"
+import { pageGatewayLayer } from "./api/page.ts"
+import type { PaymentPageGateway } from "./api/PageGateway.ts"
+import { paymentPageComponent } from "./PaymentPage.ts"
+import { PaymentResultNoDeps } from "./PaymentResult.ts"
 import "@zepay/ui/tokens.css"
 import "./styles.css"
 
 const params = new URLSearchParams(window.location.search)
 const now = new Date()
+const baseUrl = import.meta.env.VITE_ZEPAY_BASE_URL ?? window.location.origin
+const root = document.getElementById("app")
 
-const props = {
-  sessionId: params.get("session") ?? "",
-  returned: params.get("returned") === "1",
-  today: { year: now.getFullYear(), month: now.getMonth() + 1 }
+const path = window.location.pathname.replace(/\/+$/u, "")
+const pageMatch = /^\/p\/([^/]+)(?:\/(success|failure))?$/u.exec(path)
+const productParam = pageMatch?.[1] ?? params.get("product")
+const decodedProduct = Schema.decodeUnknownOption(ProductId)(productParam ?? "")
+const decodedCurrency = Schema.decodeUnknownOption(CurrencyCode)(params.get("currency") ?? "")
+
+const mountCheckout = async (): Promise<void> => {
+  const live = liveGatewayLayer({
+    baseUrl,
+    publishableKey: import.meta.env.VITE_ZEPAY_PUBLISHABLE_KEY ?? ""
+  })
+  const gateway: Layer.Layer<CheckoutGateway> =
+    import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1"
+      ? (await import("../test/fixture.ts")).fixtureGatewayLayer(params)
+      : live
+  if (root !== null) {
+    Layer.launch(
+      BrowserHost.mount(
+        checkoutComponent(gateway),
+        {
+          sessionId: params.get("session") ?? "",
+          returned: params.get("returned") === "1",
+          today: { year: now.getFullYear(), month: now.getMonth() + 1 }
+        },
+        root
+      )
+    ).pipe(Effect.runFork)
+  }
 }
 
-const live = liveGatewayLayer({
-  baseUrl: import.meta.env.VITE_ZEPAY_BASE_URL ?? window.location.origin,
-  publishableKey: import.meta.env.VITE_ZEPAY_PUBLISHABLE_KEY ?? ""
-})
+let fixturePageGateway: Layer.Layer<PaymentPageGateway> | undefined
+if (import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1") {
+  fixturePageGateway = (await import("../test/fixture.ts")).fixturePageGatewayLayer()
+}
 
-const gateway: Layer.Layer<CheckoutGateway> =
-  import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1"
-    ? (await import("../test/fixture.ts")).fixtureGatewayLayer(params)
-    : live
+const mountPaymentPage = (): void => {
+  if (root === null || Option.isNone(decodedProduct)) {
+    return
+  }
+  const outcome =
+    pageMatch?.[2] === "success" ? "success" : pageMatch?.[2] === "failure" ? "failure" : undefined
+  if (outcome !== undefined) {
+    Layer.launch(
+      BrowserHost.mount(PaymentResultNoDeps, { productId: decodedProduct.value, outcome }, root)
+    ).pipe(Effect.runFork)
+    return
+  }
+  const gateway =
+    import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1" && fixturePageGateway !== undefined
+      ? fixturePageGateway
+      : pageGatewayLayer({ baseUrl })
+  Layer.launch(
+    BrowserHost.mount(
+      paymentPageComponent(gateway),
+      { productId: decodedProduct.value, currency: decodedCurrency },
+      root
+    )
+  ).pipe(Effect.runFork)
+}
 
-const root = document.getElementById("app")
-if (root !== null) {
-  Layer.launch(BrowserHost.mount(checkoutComponent(gateway), props, root)).pipe(Effect.runFork)
+if (productParam !== null) {
+  mountPaymentPage()
+} else {
+  await mountCheckout()
 }
