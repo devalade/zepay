@@ -2,18 +2,15 @@ import { ApiKeyId } from "@zepay/domain"
 import { Component, Command, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Dialog as KitDialog } from "@effect/ui-kit"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, Button, EmptyState, Facts, Section, SecretField, Segmented } from "@zepay/ui"
-import type { Tone } from "@zepay/ui"
+import { Badge, Button, EmptyState, Section, Segmented } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { KeysTag } from "#domain/tags"
 import { ListApiKeys } from "#queries/keys"
-import { GetHealth } from "#queries/system"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 export const KeysPageMessage = UiSchema.TaggedEnum({
-  UpdatedKeyCandidate: { value: Schema.String },
   ClickedNewKey: {},
   ClosedNewKey: {},
   SettledNewKey: { open: Schema.Boolean },
@@ -88,23 +85,6 @@ export class CopyApiKey extends Command.Service<CopyApiKey>()("dashboard/CopyApi
       )
     )
   )
-}
-
-const decodeKey = Schema.decodeUnknownOption(ApiKeyId)
-
-interface Verdict {
-  readonly label: string
-  readonly tone: Tone
-}
-
-const verdict = (candidate: string): Verdict => {
-  if (candidate.trim() === "") {
-    return { label: "Paste a key to check it", tone: "neutral" }
-  }
-  const decoded = decodeKey(candidate.trim())
-  return Option.isSome(decoded)
-    ? { label: "Looks like a Zepay key id", tone: "ok" }
-    : { label: "Not a Zepay key id", tone: "danger" }
 }
 
 const kindLabel = (kind: string): string => (kind === "secret" ? "Secret key" : "Publishable key")
@@ -194,7 +174,6 @@ const dialogOf = (
 export const KeysPageNoDeps = Html.component({
   name: "KeysPage",
   model: Schema.Struct({
-    candidate: Schema.String,
     kind: Schema.Literals(["secret", "publishable"]),
     keyDialog: Schema.Literals(["closed", "new", "revealed"]),
     plaintext: Schema.String,
@@ -206,12 +185,10 @@ export const KeysPageNoDeps = Html.component({
   }),
   message: KeysPageMessage,
   queries: {
-    keys: { query: ListApiKeys, args: () => ({ limit: 50 }) },
-    health: { query: GetHealth, args: () => ({}) }
+    keys: { query: ListApiKeys, args: () => ({ limit: 50 }) }
   }
 }).make({
   init: () => ({
-    candidate: "",
     kind: "secret",
     keyDialog: "closed",
     plaintext: "",
@@ -223,7 +200,6 @@ export const KeysPageNoDeps = Html.component({
   }),
   update: ($, message) =>
     KeysPageMessage.match(message, {
-      UpdatedKeyCandidate: ({ value }) => $.evolve({ candidate: value }),
       ClickedNewKey: () =>
         $.model.keyDialog === "closed"
           ? $.evolve({ keyDialog: "new", plaintext: "", copy: "idle", failure: null, notice: null })
@@ -251,7 +227,6 @@ export const KeysPageNoDeps = Html.component({
     }),
   head: () => [Head.title("API keys")],
   view: (h, model) => {
-    const result = verdict(model.candidate)
     return h.div.class("page").children(
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
@@ -320,43 +295,11 @@ export const KeysPageNoDeps = Html.component({
                   )
           })
       }),
-      AsyncResult.matchWithError(h.queries.health, {
-        onInitial: () => LoadingBlock(h, "Checking the connection…"),
-        onError: (error) => FailureBlock(h, error),
-        onDefect: (defect) => DefectBlock(h, defect),
-        onSuccess: ({ value: health }) =>
-          Section(h, {
-            title: "Connection",
-            children: Facts(h, [
-              ["Service", Badge(h, health.ok ? "reachable" : "unreachable", health.ok ? "ok" : "danger")]
-            ])
-          })
-      }),
-      Section(h, {
-        title: "Check a key",
-        subtitle: "Format only, not whether it works.",
-        children: h.div.class("key-check").children(
-          SecretField(h, {
-            key: "candidate",
-            props: {
-              name: "candidate-key",
-              label: "Key",
-              value: model.candidate,
-              hint: "Nothing leaves this page.",
-              invalid: "",
-              placeholder: "key_…",
-              autoComplete: "off"
-            },
-            onEmit: ({ value }) => KeysPageMessage.UpdatedKeyCandidate({ value })
-          }),
-          h.p.class("key-verdict").children(Badge(h, result.label, result.tone))
-        )
-      }),
       dialogOf(h, model)
     )
   }
 })
 
 export const KeysPage = KeysPageNoDeps.pipe(
-  Component.provide([GetHealth.layer, ListApiKeys.layer, CreateApiKey.layer, RevokeApiKey.layer, CopyApiKey.layer])
+  Component.provide([ListApiKeys.layer, CreateApiKey.layer, RevokeApiKey.layer, CopyApiKey.layer])
 )

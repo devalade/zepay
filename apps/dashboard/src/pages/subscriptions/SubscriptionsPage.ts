@@ -2,7 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, EmptyState, IdChip, RelativeTime, Section, TabBar } from "@zepay/ui"
+import { Badge, EmptyState, IdChip, RelativeTime, TabBar } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import type { Subscription } from "@zepay/domain"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
@@ -67,80 +67,78 @@ export const SubscriptionsPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: page }) => {
           const rows: ReadonlyArray<Subscription> = page.data
-          return h.div.class("stack").children(
+          return h.section.class("ds-card", "list-card").children(
             h.div.class("list-bar").children(
               TabBar(h, {
                 label: "Subscription state",
                 value: activeTab,
                 items,
-                onPick: (value) => SubscriptionsPageMessage.PickedTab({ value })
+                onPick: (value) => SubscriptionsPageMessage.PickedTab({ value }),
+                keepInView: true
               })
             ),
-            Section(h, {
-              title: `${labels[activeTab]} subscriptions`,
-              flush: true,
-              children:
-                rows.length === 0
-                  ? EmptyState(h, {
-                      title:
-                        activeTab === "active"
-                          ? "No active subscriptions"
-                          : `No ${labels[activeTab].toLowerCase()} subscriptions`,
-                      hint:
-                        activeTab === "active"
-                          ? "A subscription appears here once a shopper pays a recurring price."
-                          : "Subscriptions that reach this state appear here.",
-                      icon: "calendar"
-                    })
-                  : h.table.class("ds-table", "subscriptions-table").children(
-                      h.thead.children(
-                        h.tr.children(
-                          h.th.children("Subscriber"),
-                          h.th.class("num").children("Amount"),
-                          h.th.class("cell-renews").children("Renews"),
-                          h.th.children("State")
-                        )
-                      ),
-                      h.tbody.children(
-                        rows.map((subscription) =>
-                          h.tr.key(subscription.id).children(
-                            h.td.children(
-                              h.div.class("ds-cell-stack").children(
-                                h.span.class("ds-cell-title").children(
-                                  h.a
-                                    .attr(
-                                      "href",
-                                      AppRoute.print(subscriptionRoute(subscription.id))
-                                    )
-                                    .children(subscription.subscriberEmail)
-                                ),
-                                h.span.class("ds-cell-meta").children(
-                                  IdChip(h, {
-                                    key: subscription.id,
-                                    props: {
-                                      value: subscription.id,
-                                      href: AppRoute.print(subscriptionRoute(subscription.id))
-                                    }
-                                  })
-                                )
+            h.div.class("ds-table-scroll").children(
+              rows.length === 0
+                ? EmptyState(h, {
+                    title:
+                      activeTab === "active"
+                        ? "No active subscriptions"
+                        : `No ${labels[activeTab].toLowerCase()} subscriptions`,
+                    hint:
+                      activeTab === "active"
+                        ? "A subscription appears here once a shopper pays a recurring price."
+                        : "Subscriptions that reach this state appear here.",
+                    icon: "calendar"
+                  })
+                : h.table.class("ds-table", "subscriptions-table").children(
+                    h.thead.children(
+                      h.tr.children(
+                        h.th.children("Subscriber"),
+                        h.th.class("num").children("Amount"),
+                        h.th.class("cell-renews").children("Renews"),
+                        h.th.children("State")
+                      )
+                    ),
+                    h.tbody.children(
+                      rows.map((subscription) =>
+                        h.tr.key(subscription.id).children(
+                          h.td.children(
+                            h.div.class("ds-cell-stack").children(
+                              h.span.class("ds-cell-title").children(
+                                h.a
+                                  .attr(
+                                    "href",
+                                    AppRoute.print(subscriptionRoute(subscription.id))
+                                  )
+                                  .children(subscription.subscriberEmail)
+                              ),
+                              h.span.class("ds-cell-meta").children(
+                                IdChip(h, {
+                                  key: subscription.id,
+                                  props: {
+                                    value: subscription.id,
+                                    href: AppRoute.print(subscriptionRoute(subscription.id))
+                                  }
+                                })
                               )
-                            ),
-                            h.td.class("num").children(formatMoney(subscription.amount)),
-                            h.td.class("cell-renews").children(
-                              RelativeTime(h, subscription.currentPeriodEnd)
-                            ),
-                            h.td.children(
-                              Badge(
-                                h,
-                                subscriptionStateOf(subscription),
-                                subscriptionTone[subscription.state]
-                              )
+                            )
+                          ),
+                          h.td.class("num").children(formatMoney(subscription.amount)),
+                          h.td.class("cell-renews").children(
+                            RelativeTime(h, subscription.currentPeriodEnd)
+                          ),
+                          h.td.children(
+                            Badge(
+                              h,
+                              subscriptionStateOf(subscription),
+                              subscriptionTone[subscription.state]
                             )
                           )
                         )
                       )
                     )
-            })
+                  )
+            )
           )
         }
       })

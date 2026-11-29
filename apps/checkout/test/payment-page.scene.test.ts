@@ -70,6 +70,8 @@ it.effect("shows the product, the price in the shopper's currency and no convert
       .expect(Locator.text("A double-entry ledger for small shops")).toExist()
       .expect(Locator.text("₦80,000.00")).toExist()
       .expect(HtmlLocator.role("button", { name: "Pay ₦80,000.00" })).toExist()
+      // One price is a summary row, not a choice.
+      .expect(HtmlLocator.role("button", { name: "One-time" })).toBeAbsent()
     assert.strictEqual(Locator.textOf(s.root).includes("Converted"), false)
   }))
 

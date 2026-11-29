@@ -49,7 +49,7 @@ const pages = [
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
   { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
-  { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Active subscriptions" },
+  { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Subscriber" },
   {
     name: "subscription-detail",
     path: "/subscriptions/sub_01J00000000000000000000001?mock=1",
@@ -58,7 +58,7 @@ const pages = [
   { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
   { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },
-  { name: "keys", path: "/keys?mock=1", ready: "Connection" },
+  { name: "keys", path: "/keys?mock=1", ready: "New test key" },
   { name: "settings", path: "/settings?mock=1", ready: "Session" },
   { name: "design-system", path: "/design-system?mock=1", ready: "Every control, every state" }
 ]
@@ -77,6 +77,7 @@ const heightExempt = [
   ".ds-calendar-day",
   ".ds-input-action",
   ".ds-id-copy",
+  ".price-choice",
   ".ds-stepper button",
   ".drawer-backdrop",
   ".palette-backdrop",
@@ -364,6 +365,11 @@ try {
     await waitForServer(checkoutBase)
     const checkoutBrowser = await chromium.launch()
     const checkoutPages = [
+      {
+        name: "payment-page",
+        path: "/p/prod_01J00000000000000000000001",
+        ready: "Ledger for small shops"
+      },
       { name: "checkout-card", scenario: "card", ready: "How do you want to pay?" },
       { name: "checkout-mobile", scenario: "mobile", ready: "Confirm the payment on your phone" },
       { name: "checkout-paid", scenario: "paid", ready: "Payment complete" },
@@ -378,7 +384,7 @@ try {
       const page = await context.newPage()
       for (const entry of checkoutPages) {
         await page.goto(
-          `${checkoutBase}/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK&scenario=${entry.scenario}`,
+          `${checkoutBase}${entry.path ?? `/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK&scenario=${entry.scenario}`}`,
           { waitUntil: "networkidle" }
         )
         await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
@@ -410,10 +416,17 @@ try {
           await shoot(page, "state-checkout-mobile-form-390x844")
         }
 
-        if (entry.name === "checkout-card" && viewport.width > 400) {
-          await page.getByLabel("Card number").fill("4242 4242 4242 4241")
+        if (entry.name === "checkout-card") {
+          await page.getByLabel("Card number").fill("4242 4242 4242 4242")
           await page.getByLabel("Expiry (MM/YY)").fill("12/29")
           await page.getByLabel("Security code").fill("123")
+          await page.getByLabel("Name on card").fill("Ada Lovelace")
+          await page.waitForTimeout(180)
+          await shoot(page, `checkout-filled-card-${viewport.suffix}`)
+        }
+
+        if (entry.name === "checkout-card" && viewport.width > 400) {
+          await page.getByLabel("Card number").fill("4242 4242 4242 4241")
           await page.getByRole("button", { name: /^Pay / }).click()
           await page.waitForTimeout(220)
           await shoot(page, "state-checkout-invalid-1440x900")

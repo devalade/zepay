@@ -109,16 +109,21 @@ export const Section = <M, C extends View.Input<M>, A extends View.Input<M>>(
       : h.div.class("ds-card-body").children(options.children)
   )
 
-export interface PageHeadOptions<A> {
+export interface PageHeadOptions<A, D> {
   readonly title: string
   readonly subtitle?: string | undefined
+  readonly adornment?: D
   readonly actions?: A
 }
 
-export const PageHead = <M, A extends View.Input<M>>(h: Html.H<M>, options: PageHeadOptions<A>) =>
+export const PageHead = <M, A extends View.Input<M>, D extends View.Input<M> = never>(
+  h: Html.H<M>,
+  options: PageHeadOptions<A, D>
+) =>
   h.header.class("ds-page-head").children(
     h.div.class("ds-section-copy").children(
       h.h1.class("ds-page-title").children(options.title),
+      options.adornment === undefined ? undefined : options.adornment,
       options.subtitle === undefined ? undefined : h.span.class("ds-page-subtitle").children(options.subtitle)
     ),
     options.actions === undefined ? undefined : h.div.class("ds-section-actions").children(options.actions)

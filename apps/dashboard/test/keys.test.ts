@@ -4,7 +4,6 @@ import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { Dialog as KitDialog, DialogEvents } from "@effect/ui-kit"
 import { Effect } from "effect"
-import { SecretField, SecretFieldEvents } from "@zepay/ui"
 import { mockSeed } from "../src/sdk/Mock.ts"
 import {
   CreateApiKey,
@@ -19,7 +18,7 @@ const testSecret = seed.keyPage.data.find((key) => key.kind === "secret" && key.
 it.effect("lists keys and keeps live keys operator-issued", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("health", { ok: true, version: "mock" }).loaded("keys", seed.keyPage)
+    s.loaded("keys", seed.keyPage)
 
     s.expect(Locator.text("Live keys are enabled by Zepay.")).toExist()
     s.expect(Locator.text("Secret key")).toExist()
@@ -28,12 +27,15 @@ it.effect("lists keys and keeps live keys operator-issued", () =>
     s.expect(HtmlLocator.role("button", { name: "New test key" })).toExist()
     // Every live key is listed, but there is no way to mint one from here.
     s.expect(HtmlLocator.role("button", { name: "New live key" })).toBeAbsent()
+    // The developer leftovers are gone: the page is the keys table and its action.
+    s.expect(Locator.text("Connection")).toBeAbsent()
+    s.expect(Locator.text("Check a key")).toBeAbsent()
   }))
 
 it.effect("creates a test key and shows it once", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("health", { ok: true, version: "mock" }).loaded("keys", seed.keyPage)
+    s.loaded("keys", seed.keyPage)
 
     s.click(HtmlLocator.role("button", { name: "New test key" }))
     s.expect(Locator.text("Test keys do not move money. Use them while you build.")).toExist()
@@ -53,7 +55,7 @@ it.effect("revokes a key from its row", () =>
       throw new Error("the demo seed has no test secret key")
     }
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("health", { ok: true, version: "mock" }).loaded("keys", {
+    s.loaded("keys", {
       data: [testSecret],
       hasMore: false
     })
@@ -63,16 +65,4 @@ it.effect("revokes a key from its row", () =>
       .resolve(RevokeApiKey, KeysPageMessage.CompletedRevokeKey())
 
     s.expect(Locator.text("Key revoked.")).toExist()
-  }))
-
-it.effect("still checks a pasted key's shape", () =>
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("health", { ok: true, version: "mock" }).loaded("keys", seed.keyPage)
-
-    s.childEmit(SecretField, "candidate", SecretFieldEvents.Updated({ value: "sk_live_not_a_zepay_key" }))
-    s.expect(Locator.text("Not a Zepay key id")).toExist()
-
-    s.childEmit(SecretField, "candidate", SecretFieldEvents.Updated({ value: "key_01J00000000000000000000000" }))
-    s.expect(Locator.text("Looks like a Zepay key id")).toExist()
   }))

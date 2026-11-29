@@ -9,11 +9,13 @@ import { Icon, IdChip } from "@zepay/ui"
 import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
 import { GetPaymentCounts } from "#queries/payments"
+import { GetProduct } from "#queries/products"
 import { GetRefundCounts } from "#queries/refunds"
+import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AccountMenu } from "./components/AccountMenu.ts"
 import { CommandPalette, PaletteItem } from "./components/CommandPalette.ts"
-import { navItems, AppRoute, paymentsRoute, refundsRoute } from "./routes.ts"
+import { navItems, AppRoute, paymentsRoute, productsRoute, refundsRoute } from "./routes.ts"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
 import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
@@ -180,6 +182,14 @@ export const AppNoDeps = Html.component({
       query: ListConnectors,
       args: ({ model }) => (model.route._tag === "Connectors" ? {} : undefined)
     },
+    subscriptionCounts: {
+      query: GetSubscriptionCounts,
+      args: ({ model }) => (model.route._tag === "Subscriptions" ? {} : undefined)
+    },
+    product: {
+      query: GetProduct,
+      args: ({ model }) => (model.route._tag === "Product" ? { id: model.route.params.id } : undefined)
+    },
     endpoints: {
       query: ListWebhookEndpoints,
       args: ({ model }) => (model.route._tag === "Webhooks" ? { limit: 50 } : undefined)
@@ -234,6 +244,10 @@ export const AppNoDeps = Html.component({
           return AsyncResult.isSuccess(h.queries.connectors)
             ? h.queries.connectors.value.data.length
             : undefined
+        case "Subscriptions":
+          return AsyncResult.isSuccess(h.queries.subscriptionCounts)
+            ? h.queries.subscriptionCounts.value.all
+            : undefined
         case "Webhooks":
           return AsyncResult.isSuccess(h.queries.endpoints)
             ? h.queries.endpoints.value.data.length
@@ -266,6 +280,16 @@ export const AppNoDeps = Html.component({
             h.span.class("topbar-title-sep").children("/"),
             IdChip(h, { key: "topbar-subscription", props: { value: model.route.params.id, href: "" } })
           )
+        case "Product": {
+          const product = AsyncResult.isSuccess(h.queries.product) ? h.queries.product.value : undefined
+          return h.div.class("topbar-title").children(
+            h.a.class("topbar-title-link").attr("href", AppRoute.print(productsRoute)).children("Products"),
+            h.span.class("topbar-title-sep").children("/"),
+            product === undefined
+              ? IdChip(h, { key: "topbar-product", props: { value: model.route.params.id, href: "" } })
+              : h.span.class("topbar-title-text").children(product.name)
+          )
+        }
         default:
           return h.div.class("topbar-title").children(
             h.span.class("topbar-title-text").children(titleOf(model.route)),
@@ -399,6 +423,8 @@ export const App = AppNoDeps.pipe(
     SignOut.layer,
     GetPaymentCounts.layer,
     GetRefundCounts.layer,
+    GetSubscriptionCounts.layer,
+    GetProduct.layer,
     ListConnectors.layer,
     ListWebhookEndpoints.layer
   ])

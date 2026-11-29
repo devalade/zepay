@@ -182,7 +182,7 @@ it.effect("errors copy stays about outcomes", () =>
 it.effect("keys copy stays about keys", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("health", { ok: true, version: "mock" }).loaded("keys", seed.keyPage)
+    s.loaded("keys", seed.keyPage)
     expectClean("keys", s.root)
   }))
 

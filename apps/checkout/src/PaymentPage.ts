@@ -25,6 +25,27 @@ const moneyText = (price: PublicQuotePrice): string => {
   return `${prefix}${amount}`
 }
 
+const PriceChoice = (
+  h: Html.H<PaymentPageMessage>,
+  price: PublicQuotePrice,
+  selected: boolean,
+  single: boolean
+) => {
+  const content = [
+    h.span.class("price-choice-label").children(priceLabel(price)),
+    h.span.class("price-choice-amount").children(moneyText(price))
+  ]
+  return single
+    ? h.div.key(price.id).class("price-choice", "is-static", selected && "is-selected").children(...content)
+    : h.button
+      .key(price.id)
+      .class("price-choice", selected && "is-selected")
+      .attr("type", "button")
+      .attr("aria-pressed", String(selected))
+      .on("click", PaymentPageMessage.PickedPrice({ value: price.id }))
+      .children(...content)
+}
+
 const convertedTooltip = (price: PublicQuotePrice): string | undefined => {
   if (price.source !== "converted") {
     return undefined
@@ -293,34 +314,19 @@ export const PaymentPageNoDeps = Html.component({
                 }),
                 h.div.class("price-choices").children(
                   view.prices.map((price) =>
-                    h.button
-                      .key(price.id)
-                      .class("price-choice", selected?.id === price.id && "is-selected")
-                      .attr("type", "button")
-                      .attr("aria-pressed", String(selected?.id === price.id))
-                      .on("click", PaymentPageMessage.PickedPrice({ value: price.id }))
-                      .children(
-                        h.span.class("price-choice-label").children(priceLabel(price)),
-                        h.span.class("price-choice-amount").children(moneyText(price))
-                      )
+                    PriceChoice(h, price, selected?.id === price.id, view.prices.length === 1)
                   )
                 ),
                 selected === undefined
                   ? undefined
-                  : h.div.class("price-summary").children(
-                      h.p.class("amount").children(...(() => {
-                        const { prefix, amount } = moneyParts(selected.amount)
-                        return [h.span.class("money-prefix").children(prefix), amount]
-                      })()),
-                      Option.match(Option.fromUndefinedOr(convertedTooltip(selected)), {
-                        onNone: () => undefined,
-                        onSome: (tip) =>
-                          Tooltip(h, {
-                            label: tip,
-                            children: h.span.class("converted-hint").children("Converted")
-                          })
-                      })
-                    ),
+                  : Option.match(Option.fromUndefinedOr(convertedTooltip(selected)), {
+                      onNone: () => undefined,
+                      onSome: (tip) =>
+                        Tooltip(h, {
+                          label: tip,
+                          children: h.span.class("converted-hint").children("Converted")
+                        })
+                    }),
                 selected?.type === "recurring"
                   ? TextField(h, {
                       name: "payment-email",

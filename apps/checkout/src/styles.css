@@ -455,6 +455,18 @@ body {
   background: var(--accent-tint);
 }
 
+.price-choice.is-static {
+  cursor: default;
+}
+
+.price-choice.is-static:hover {
+  border-color: var(--line);
+}
+
+.price-choice.is-static.is-selected:hover {
+  border-color: var(--accent);
+}
+
 .price-choice-label {
   font-size: 10px;
   font-weight: 650;
@@ -467,16 +479,6 @@ body {
   font-size: 15px;
   font-weight: 650;
   color: var(--ink);
-}
-
-.price-summary {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.price-summary .amount {
-  font-size: 36px;
 }
 
 .converted-hint {

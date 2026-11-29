@@ -23,6 +23,7 @@ import {
   Button,
   IconButton,
   MoneyField,
+  PageHead,
   Section,
   Segmented,
   SelectField,
@@ -32,7 +33,6 @@ import {
 import { FailureBlock } from "#components/FailureBlock"
 import { formatMoney } from "#domain/money"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
-import { AppRoute, productsRoute } from "../../routes.ts"
 
 export const ProductPageMessage = UiSchema.TaggedEnum({
   LoadedProduct: { product: Product, prices: Schema.Array(Price) },
@@ -351,27 +351,28 @@ export const ProductPageNoDeps = Html.component({
     }
     const editing = Option.getOrUndefined(model.editing)
     return h.div.class("page").children(
-      h.div.class("page-actions").children(
-        h.a
-          .class("ds-btn ds-btn-sm ds-btn-ghost")
-          .attr("href", AppRoute.print(productsRoute))
-          .children("All products"),
-        Badge(h, product.active ? "Active" : "Archived", product.active ? "ok" : "neutral"),
-        Button(h, {
-          label: "Copy payment page link",
-          size: "sm",
-          variant: "soft",
-          icon: "link"
-        }).on("click", ProductPageMessage.ClickedCopyLink()),
-        product.active
-          ? Button(h, {
-              label: "Archive",
-              size: "sm",
-              variant: "ghost",
-              icon: "trash"
-            }).on("click", ProductPageMessage.ClickedArchive())
-          : undefined
-      ),
+      PageHead(h, {
+        title: product.name,
+        adornment: Badge(h, product.active ? "Active" : "Archived", product.active ? "ok" : "neutral"),
+        actions: [
+          Button(h, {
+            label: "Copy payment page link",
+            size: "sm",
+            variant: "soft",
+            icon: "link"
+          }).on("click", ProductPageMessage.ClickedCopyLink()),
+          ...(product.active
+            ? [
+                Button(h, {
+                  label: "Archive",
+                  size: "sm",
+                  variant: "ghost",
+                  icon: "trash"
+                }).on("click", ProductPageMessage.ClickedArchive())
+              ]
+            : [])
+        ]
+      }),
       Option.match(model.notice, {
         onNone: () => undefined,
         onSome: (notice) => h.p.class("ds-notice").attr("role", "status").children(notice)
