@@ -904,6 +904,8 @@ export const mockAccountIds = {
   flutterwave: accountIdOf(4)
 }
 
+export const mockMerchant = { id: merchantId, country: "NG" } as const
+
 export const mockIds = {
   payment: paymentIdOf(1),
   failedPayment: paymentIdOf(3),

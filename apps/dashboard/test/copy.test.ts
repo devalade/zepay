@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
+import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
 import { Html } from "@effect/ui/html"
-import { Button } from "@zepay/ui"
+import { TabScrollIntoView } from "@zepay/ui"
 import { Effect, Schema } from "effect"
 import { SignInNoDeps } from "../src/auth/SignIn.ts"
 import { AppNoDeps } from "../src/App.ts"
@@ -72,8 +72,7 @@ const SettingsHarness = Html.component({
       merchant: "Ogunlesi & Sons Trading Company",
       mode: "test",
       demo: true,
-      dataSource: "Demo data",
-      actions: Button(h, { label: "Sign out" })
+      dataSource: "Demo data"
     })
 })
 
@@ -101,7 +100,17 @@ it.effect("overview copy stays about the merchant's payments", () =>
 it.effect("payments copy stays about the merchant's payments", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: paymentsRoute })
-    s.loaded("payments", seed.paymentPage).loaded("connectors", seed.accountPage)
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.loaded("payments", [{ data: seed.paymentPage.data, hasMore: false }])
+      .loaded("counts", {
+        all: seed.payments.length,
+        succeeded: 0,
+        declined: 0,
+        failed: 0,
+        needsAction: 0,
+        canceled: 0
+      })
+      .loaded("connectors", seed.accountPage)
     expectClean("payments", s.root)
   }))
 
@@ -118,8 +127,14 @@ it.effect("payment detail copy stays about the payment", () =>
 
 it.effect("refunds copy stays about refunds", () =>
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(RefundsPageNoDeps, {})
-    s.loaded("events", seed.eventPage)
+    const s = yield* HtmlScene.make(RefundsPageNoDeps, { route: AppRoute.Refunds() })
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.loaded("events", seed.eventPage).loaded("counts", {
+      all: seed.refunds.length,
+      succeeded: seed.refunds.filter((refund) => refund.state === "succeeded").length,
+      pending: seed.refunds.filter((refund) => refund.state === "pending").length,
+      failed: seed.refunds.filter((refund) => refund.state === "failed").length
+    })
     expectClean("refunds", s.root)
   }))
 
@@ -173,7 +188,6 @@ it.effect("settings copy stays about the session", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsHarness, {})
     expectClean("settings", s.root)
-    s.expect(HtmlLocator.role("button", { name: "Sign out" })).toExist()
   }))
 
 it.effect("the shell and the not-found page stay about the console", () =>
@@ -183,7 +197,10 @@ it.effect("the shell and the not-found page stay about the console", () =>
       dataSource: "Demo data",
       demo: true,
       mode: "test",
-      merchant: "Ogunlesi & Sons Trading Company"
+      merchant: "Ogunlesi & Sons Trading Company",
+      merchantId: "mer_01J00000000000000000000001",
+      country: "NG",
+      keyHint: "Demo data"
     })
     expectClean("not found", s.root)
   }))

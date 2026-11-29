@@ -23,7 +23,6 @@ import { formatAmount, formatScore, shortId, shortRef } from "#domain/money"
 import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
-import { AppRoute } from "../../routes.ts"
 
 const strategyLabel = (strategy: string): string => {
   switch (strategy) {
@@ -82,11 +81,6 @@ export const PaymentPageNoDeps = Html.component({
           const finalAttempt = payment.attempts.at(-1)
 
           return h.div.class("stack").children(
-            h.p.class("crumbs").children(
-              h.a.attr("href", AppRoute.print(AppRoute.Payments())).children("Payments"),
-              h.span.children("/"),
-              IdChip(h, { key: "crumb-id", props: { value: payment.id, href: "" } })
-            ),
             PageHead(h, {
               title: payment.description ?? "Payment",
               actions: [

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { HtmlScene } from "@effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Router } from "@effect/ui"
-import { SelectField, SelectFieldEvents } from "@zepay/ui"
+import { TabScrollIntoView } from "@zepay/ui"
 import { it } from "@effect/vitest"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
-import { PaymentsPageNoDeps } from "../src/pages/payments/PaymentsPage.ts"
+import { PaymentsPageNoDeps, ReachedEnd } from "../src/pages/payments/PaymentsPage.ts"
 import { AppRoute } from "../src/routes.ts"
 import { mockSeed } from "../src/sdk/Mock.ts"
 
@@ -18,50 +18,91 @@ const rowOf = (text: string): Locator.Locator => ({
     Locator.all(root, Locator.tag("tr")).filter((row) => Locator.textOf(row).includes(text))
 })
 
+const countsOfSeed = () => {
+  const declined = (payment: (typeof seed.payments)[number]) =>
+    payment.attempts.at(-1)?.error?._tag === "ConnectorDeclined"
+  return {
+    all: seed.payments.length,
+    succeeded: seed.payments.filter((payment) => payment.state === "succeeded").length,
+    declined: seed.payments.filter((payment) => payment.state === "failed" && declined(payment)).length,
+    failed: seed.payments.filter((payment) => payment.state === "failed" && !declined(payment)).length,
+    needsAction: seed.payments.filter((payment) =>
+      ["requires_action", "requires_capture", "processing"].includes(payment.state)
+    ).length,
+    canceled: seed.payments.filter((payment) => payment.state === "canceled").length
+  }
+}
+
 it.effect("gives a declined row's method icon the same tone as its badge", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: AppRoute.Payments() })
-    s.loaded("connectors", seed.accountPage).loaded("payments", {
-      data: seed.payments.filter((payment) => payment.description === "Order 1044"),
-      hasMore: false
-    })
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.loaded("connectors", seed.accountPage)
+      .loaded("counts", countsOfSeed())
+      .loaded("payments", [
+        {
+          data: seed.payments.filter((payment) => payment.description === "Order 1044"),
+          hasMore: false
+        }
+      ])
     const row = rowOf("Order 1044")
     s.expect(Locator.inside(row, Locator.attr("class", "ds-badge ds-badge-danger"))).toExist()
     s.expect(Locator.inside(row, Locator.attr("class", "ds-method-icon ds-method-icon-danger"))).toExist()
   }))
 
-it.effect("lists a page of payments and keeps its filters in the URL", () =>
+it.effect("carries the status counts in the table's tabs and filters by the picked one", () =>
   Effect.gen(function*() {
+    const counts = countsOfSeed()
     const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: AppRoute.Payments() })
-    s.loaded("payments", seed.paymentPage).loaded("connectors", seed.accountPage)
-    s.expect(Locator.text("8 payments")).toExist()
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.loaded("payments", [seed.paymentPage]).loaded("counts", counts).loaded("connectors", seed.accountPage)
+
+    s.expect(HtmlLocator.role("tab", { name: "All" })).toExist()
+    s.expect(HtmlLocator.role("tab", { name: `Succeeded, ${counts.succeeded}` })).toExist()
+    s.expect(HtmlLocator.role("tab", { name: `Declined, ${counts.declined}` })).toExist()
     s.expect(Locator.text("USD 420.00")).toExist()
-    s.expect(Locator.text("Next page")).toExist()
+    // No count line above the table and no status select in the filter row.
+    s.expect(Locator.text("8 payments")).toBeAbsent()
+    s.expect(HtmlLocator.role("button", { name: "Any status" })).toBeAbsent()
 
-    // A filter the API supports narrows on the server: the page waits with its
-    // old rows until the new args have a result.
-    s.props({ route: AppRoute.Payments({ search: { state: "failed" } }) })
-    s.loaded("payments", {
-      data: seed.payments.filter((payment) => payment.state === "failed"),
-      hasMore: false
-    })
-    s.expect(Locator.text("GHS 150.00")).toExist()
-    s.expect(Locator.text("End of the list.")).toExist()
-    // A decline and a provider outage read differently, as CONTEXT.md asks.
-    s.expect(Locator.text("Declined")).toExist()
-    s.expect(Locator.text("Insufficient funds")).toExist()
-    s.expect(Locator.text("Providers unavailable")).toExist()
-
-    // Picking a status writes the URL rather than the Model.
-    s.childEmit(SelectField, "status", SelectFieldEvents.Picked({ value: "succeeded" }))
+    // Picking a tab writes the URL rather than the Model.
+    s.expectMount(ReachedEnd({}))
+    s.click(HtmlLocator.role("tab", { name: `Declined, ${counts.declined}` }))
       .expectExact(Router.PatchSearch)
       .resolve(Router.PatchSearch, "navigated")
+
+    s.props({ route: AppRoute.Payments({ search: { group: "declined" } }) })
+    s.expectMount(TabScrollIntoView({ value: "declined" }))
+    const declined = seed.payments.filter(
+      (payment) => payment.state === "failed" && payment.attempts.at(-1)?.error?._tag === "ConnectorDeclined"
+    )
+    s.loaded("payments", [{ data: declined, hasMore: false }])
+    s.loaded("counts", counts)
+    s.expect(Locator.text("Order 1044")).toExist()
+    s.expect(Locator.text("Insufficient funds")).toExist()
+    s.expect(Locator.text("That's everything.")).toExist()
+  }))
+
+it.effect("appends the next page when the end sentinel comes into view", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: AppRoute.Payments() })
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.loaded("payments", [seed.paymentPage]).loaded("counts", countsOfSeed()).loaded("connectors", seed.accountPage)
+
+    s.expectMount(ReachedEnd({}))
+      .mounted(ReachedEnd, null)
+      .loadedMore("payments", { data: seed.payments.slice(8), hasMore: false })
+
+    s.expect(Locator.text("That's everything.")).toExist()
   }))
 
 it.effect("renders the typed failure for a refused list read", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PaymentsPageNoDeps, { route: AppRoute.Payments() })
+    s.expectMount(TabScrollIntoView({ value: "" }))
+    s.expectMount(TabScrollIntoView({ value: "" }))
     s.loaded("connectors", seed.accountPage)
+      .loaded("counts", countsOfSeed())
       .loadFailed(
         "payments",
         new ApiError({

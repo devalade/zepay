@@ -1,7 +1,13 @@
 import { PaymentId, PaymentIntent } from "@zepay/domain"
-import { PaymentListQuery, PaymentPage, PaymentEventPage } from "@zepay/api-spec"
+import {
+  PaymentCounts,
+  PaymentCountsQuery,
+  PaymentListQuery,
+  PaymentPage,
+  PaymentEventPage
+} from "@zepay/api-spec"
 import { Query } from "@effect/ui"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { PaymentsTag, RefundsTag, WebhooksTag } from "#domain/tags"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
@@ -16,6 +22,49 @@ export class ListPayments extends Query.Service<ListPayments>()("dashboard/ListP
     Effect.gen(function*() {
       const zepay = yield* Zepay
       return (query) => zepay.payments.list(query)
+    })
+  )
+}
+
+// The payments table appends pages behind its scroll sentinel, so one entry
+// holds every page the merchant has scrolled to.
+export class PagePayments extends Query.InfiniteService<PagePayments>()("dashboard/PagePayments", {
+  args: PaymentListQuery,
+  page: PaymentPage,
+  items: (page) => page.data,
+  key: (payment) => payment.id,
+  cursor: Schema.String,
+  next: (page) =>
+    page.hasMore && page.nextCursor !== undefined
+      ? Option.some(page.nextCursor)
+      : Option.none(),
+  error: ZepayFailure,
+  staleTime: "10 seconds",
+  tags: [PaymentsTag]
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const zepay = yield* Zepay
+      return (query, cursor) =>
+        zepay.payments.list({
+          ...query,
+          ...(Option.isSome(cursor) ? { cursor: cursor.value } : undefined)
+        })
+    })
+  )
+}
+
+export class GetPaymentCounts extends Query.Service<GetPaymentCounts>()("dashboard/GetPaymentCounts", {
+  args: PaymentCountsQuery,
+  success: PaymentCounts,
+  error: ZepayFailure,
+  staleTime: "10 seconds",
+  tags: [PaymentsTag]
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const zepay = yield* Zepay
+      return (query) => zepay.payments.counts(query)
     })
   )
 }

@@ -43,12 +43,12 @@ const waitForServer = async (target = base) => {
 const pages = [
   { name: "signin", path: "/", ready: "Welcome back." },
   { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
-  { name: "payments", path: "/payments?mock=1", ready: "Next page" },
+  { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
-  { name: "providers", path: "/connectors?mock=1", ready: "4 accounts" },
-  { name: "refunds", path: "/refunds?mock=1", ready: "2 refunds" },
-  { name: "webhooks", path: "/webhooks?mock=1", ready: "2 endpoints" },
+  { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
+  { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
+  { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },
   { name: "keys", path: "/keys?mock=1", ready: "Connection" },
   { name: "settings", path: "/settings?mock=1", ready: "Session" },
@@ -64,6 +64,8 @@ const viewports = [
 // and micro buttons inside another control keep their own smaller geometry.
 const heightExempt = [
   ".ds-tab",
+  ".sidebar-account",
+  ".account-action",
   ".ds-calendar-day",
   ".ds-input-action",
   ".ds-id-copy",
@@ -218,10 +220,33 @@ try {
       await shoot(page, `${entry.name}-${viewport.suffix}`)
       await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
 
+      if (entry.name === "payments") {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+        await page.waitForTimeout(700)
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+        await page.waitForTimeout(500)
+        await shoot(page, `payments-more-${viewport.suffix}`)
+        await page.evaluate(() => window.scrollTo(0, 0))
+        await page.waitForTimeout(180)
+      }
+
+      if (entry.name === "overview" && viewport.width > 400) {
+        await page.locator(".sidebar-account").click()
+        await page.waitForTimeout(260)
+        await shoot(page, `account-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+      }
+
       if (entry.name === "overview" && viewport.width <= 400) {
         await page.getByRole("button", { name: "Open menu" }).click()
         await page.waitForTimeout(220)
         await shoot(page, `menu-${viewport.suffix}`)
+        await page.locator(".sidebar-account").click()
+        await page.waitForTimeout(260)
+        await shoot(page, `account-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
         await page.locator(".drawer-backdrop").click({ force: true })
         await page.waitForTimeout(220)
       }

@@ -48,6 +48,13 @@ export const storeKey = (storage: Storage, value: string): void => {
   storage.setItem(sessionStorageKey, normalizeKey(value))
 }
 
+// The popover names the key without holding it on screen: its readable prefix
+// and its last four characters are enough to tell two keys apart.
+export const keyHint = (value: string): string => {
+  const key = normalizeKey(value)
+  return key.length <= 12 ? key : `${key.slice(0, 8)}…${key.slice(-4)}`
+}
+
 export const clearStoredKey = (storage: Storage): void => {
   storage.removeItem(sessionStorageKey)
 }

@@ -8,7 +8,7 @@ import { App } from "./App.ts"
 import { AppRoute } from "./routes.ts"
 import { SignIn } from "./auth/SignIn.ts"
 import { authSessionLayer } from "./auth/Session.ts"
-import { readStoredKey } from "./auth/key.ts"
+import { readStoredKey, keyHint } from "./auth/key.ts"
 import { baseUrlOf, demoRequested, demoSource, liveSource } from "./sdk/source.ts"
 import type { DataSource } from "./sdk/source.ts"
 import "@zepay/ui/tokens.css"
@@ -41,7 +41,10 @@ if (root !== null) {
         dataSource: source.label,
         demo: wantsDemo,
         mode: source.mode,
-        merchant: source.merchant
+        merchant: source.merchant,
+        merchantId: source.merchantId,
+        country: source.country,
+        keyHint: source.keyHint
       }))
     ), root).pipe(
       Layer.provide([BrowserRouter.layer({ routes: AppRoute }), source.layer, session])
@@ -62,7 +65,7 @@ if (root !== null) {
     const source = await Effect.runPromise(
       Effect.gen(function* () {
         const client = yield* makeZepayClient({ baseUrl, apiKey: key })
-        return liveSource(baseUrl, key, yield* client.merchant.get())
+        return liveSource(baseUrl, key, yield* client.merchant.get(), keyHint(key))
       }).pipe(Effect.orElseSucceed(() => undefined))
     )
     launch(source === undefined ? signInScreen() : consoleFor(source))

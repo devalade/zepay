@@ -2,7 +2,7 @@ import { Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, EmptyState, PageHead, Section, SelectField, TextField } from "@zepay/ui"
+import { Badge, EmptyState, Section, SelectField, TextField } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { formatCount } from "#domain/money"
 import { GetTaxonomy } from "#queries/errors"
@@ -39,9 +39,6 @@ export const ErrorsPageNoDeps = Html.component({
   head: () => [Head.title("Errors")],
   view: (h, model) =>
     h.div.class("page").children(
-      PageHead(h, {
-        title: "Errors"
-      }),
       h.div.class("ds-toolbar").attr("aria-label", "Error filters").children(
         SelectField(h, {
           key: "error-kind",

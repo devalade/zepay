@@ -17,7 +17,7 @@ it.effect("lists endpoints, then creates one and shows its signing secret", () =
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(WebhooksPageNoDeps, {})
     s.loaded("endpoints", seed.endpointPage).loaded("events", seed.eventPage)
-    s.expect(Locator.text("2 endpoints")).toExist()
+    s.expect(Locator.text("Endpoints")).toExist()
     s.expect(Locator.text("https://merchant.example/webhooks/zepay")).toExist()
     s.expect(Locator.text("payment.succeeded")).toExist()
 

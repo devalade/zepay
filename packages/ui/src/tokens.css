@@ -1236,13 +1236,23 @@ button {
   border-bottom: 1px solid var(--line);
 }
 
+.ds-tabbar {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ds-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
 .ds-tab {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 9px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -1250,8 +1260,37 @@ button {
   font: inherit;
   font-size: 12px;
   font-weight: 550;
+  white-space: nowrap;
+  flex: 0 0 auto;
   cursor: pointer;
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+/* A 32px tab keeps a 44px touch target without a taller bar. */
+.ds-tab::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.ds-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.ds-tab[aria-selected="true"] .ds-tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .ds-tab:hover {

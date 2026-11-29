@@ -28,8 +28,8 @@ it.effect("renders the hero, currency cards, provider health and recent payments
     s.expect(Locator.text("Recent payments")).toExist()
     s.expect(Locator.text("Order 1042")).toExist()
 
-    // Every currency keeps a card; the row does not drop the smaller ones.
-    s.expect(Locator.attr("class", "currency-card")).toHaveCount(8)
+    // The hero shows the primary currency, so its card is left out of the row.
+    s.expect(Locator.attr("class", "currency-card")).toHaveCount(7)
     s.expect(Locator.text("GBP")).toExist()
     s.expect(Locator.text("USD")).toExist()
 

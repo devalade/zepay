@@ -2,11 +2,14 @@ import type { MerchantProfile } from "@zepay/api-spec"
 import type { Layer } from "effect"
 import { layerHttp } from "./Zepay.ts"
 import type { Zepay } from "./Zepay.ts"
-import { layerMock } from "./Mock.ts"
+import { layerMock, mockMerchant } from "./Mock.ts"
 
 export interface DataSource {
   readonly label: string
   readonly merchant: string
+  readonly merchantId: string
+  readonly country: string
+  readonly keyHint: string
   readonly mode: "test" | "live"
   readonly layer: Layer.Layer<Zepay>
 }
@@ -26,6 +29,9 @@ export const demoRequested = (search: URLSearchParams, configured: string | unde
 export const demoSource = (): DataSource => ({
   label: "Demo data · no API key",
   merchant: "Ogunlesi & Sons Trading Company",
+  merchantId: mockMerchant.id,
+  country: mockMerchant.country,
+  keyHint: "Demo data",
   mode: "test",
   layer: layerMock
 })
@@ -33,9 +39,17 @@ export const demoSource = (): DataSource => ({
 // A live session takes its name and mode from the API's answer for the key, so
 // the greeting, the avatar initials and the Test/Live badge never come from the
 // host or the key's own prefix.
-export const liveSource = (baseUrl: string, apiKey: string, profile: MerchantProfile): DataSource => ({
+export const liveSource = (
+  baseUrl: string,
+  apiKey: string,
+  profile: MerchantProfile,
+  keyHint: string
+): DataSource => ({
   label: `Live · ${hostOf(baseUrl)}`,
   merchant: profile.name,
+  merchantId: profile.id,
+  country: profile.country,
+  keyHint,
   mode: profile.mode,
   layer: layerHttp({ baseUrl, apiKey })
 })

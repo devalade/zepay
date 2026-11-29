@@ -12,7 +12,7 @@ const profile: MerchantProfile = {
 }
 
 it("takes the console's merchant name and mode from the API profile", () => {
-  const source = liveSource("https://api.zepay.test", "sk_live_0123456789abcdef", profile)
+  const source = liveSource("https://api.zepay.test", "sk_live_0123456789abcdef", profile, "sk_live_…cdef")
 
   expect(source.merchant).toBe("Ogunlesi & Sons Trading Company")
   expect(source.mode).toBe("live")

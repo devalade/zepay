@@ -1,22 +1,34 @@
 import { Route } from "@effect/ui"
-import { ConnectorAccountId, CurrencyCode, PaymentId, PaymentState, RefundId } from "@zepay/domain"
+import { PaymentStatusGroup } from "@zepay/api-spec"
+import {
+  ConnectorAccountId,
+  CurrencyCode,
+  PaymentId,
+  PaymentState,
+  RefundId,
+  RefundState
+} from "@zepay/domain"
 import { Schema } from "effect"
 
-const Filter = {
+const PaymentFilter = {
+  group: Schema.optional(PaymentStatusGroup),
   state: Schema.optional(PaymentState),
   currency: Schema.optional(CurrencyCode),
   connectorAccountId: Schema.optional(ConnectorAccountId),
   from: Schema.optional(Schema.String),
   to: Schema.optional(Schema.String),
-  cursor: Schema.optional(Schema.String),
   q: Schema.optional(Schema.String)
+}
+
+const RefundFilter = {
+  state: Schema.optional(RefundState)
 }
 
 export const AppRoute = Route.union({
   Overview: Route.make("/"),
-  Payments: Route.make("/payments", { search: Filter }),
+  Payments: Route.make("/payments", { search: PaymentFilter }),
   Payment: Route.make("/payments/:id", { params: { id: PaymentId } }),
-  Refunds: Route.make("/refunds", { search: Filter }),
+  Refunds: Route.make("/refunds", { search: RefundFilter }),
   Refund: Route.make("/refunds/:id", { params: { id: RefundId } }),
   Connectors: Route.make("/connectors"),
   Routing: Route.make("/routing"),
@@ -33,6 +45,10 @@ export type AppRoute = typeof AppRoute.Type
 export const PaymentsRoute = AppRoute.subset(["Payments"])
 
 export type PaymentsRouteValue = typeof PaymentsRoute.Type
+
+export const RefundsRoute = AppRoute.subset(["Refunds"])
+
+export type RefundsRouteValue = typeof RefundsRoute.Type
 
 export const overviewRoute = AppRoute.Overview()
 export const paymentsRoute = AppRoute.Payments()

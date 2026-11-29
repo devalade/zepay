@@ -1,14 +1,68 @@
 import { Dialog as KitDialog } from "@effect/ui-kit"
-import { UiSchema } from "@effect/ui"
+import { Component, Mount, UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { Icon } from "./Icon.ts"
+import type { IconName } from "./Icon.ts"
 
 export interface TabItem<V extends string> {
   readonly value: V
   readonly label: string
-  readonly icon?: "activity" | "receipt"
+  readonly icon?: IconName
+  readonly count?: number
+}
+
+// A narrow screen scrolls the strip, so the picked tab has to come back into
+// view after a filter change or a deep link.
+export const TabScrollIntoView = Mount.make(
+  "TabScrollIntoView",
+  { args: { value: Schema.String } },
+  (node: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => {
+        const selected = node.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        selected?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      })
+    ).pipe(Effect.as(Component.noop))
+)
+
+export const TabBar = <M, V extends string>(
+  h: Html.H<M>,
+  options: {
+    readonly label: string
+    readonly value: V
+    readonly items: ReadonlyArray<TabItem<V>>
+    readonly onPick: (value: V) => M
+    readonly keepInView?: boolean
+  }
+) => {
+  const list = h.div
+    .class("ds-tabs-list", "ds-tabbar")
+    .attr("role", "tablist")
+    .attr("aria-label", options.label)
+    .children(
+      options.items.map((item) =>
+        h.button
+          .key(item.value)
+          .class("ds-tab")
+          .attr("type", "button")
+          .attr("role", "tab")
+          .attr("aria-selected", String(item.value === options.value))
+          .attr("aria-label", item.count === undefined ? undefined : `${item.label}, ${item.count}`)
+          .on("click", options.onPick(item.value))
+          .children(
+            item.icon === undefined ? undefined : Icon(h, { name: item.icon, size: 16 }),
+            item.label,
+            item.count === undefined
+              ? undefined
+              : h.span.class("ds-tab-count").children(String(item.count))
+          )
+      )
+    )
+  return options.keepInView === true
+    ? list.onMount(TabScrollIntoView({ value: options.value }))
+    : list
 }
 
 export const Tabs = <M, V extends string>(
@@ -19,24 +73,17 @@ export const Tabs = <M, V extends string>(
     readonly items: ReadonlyArray<TabItem<V>>
     readonly onPick: (value: V) => M
     readonly panels?: View.Input<M>
+    readonly keepInView?: boolean
   }
 ) =>
   h.div.children(
-    h.div.class("ds-tabs-list").attr("role", "tablist").attr("aria-label", options.label).children(
-      options.items.map((item) =>
-        h.button
-          .key(item.value)
-          .class("ds-tab")
-          .attr("type", "button")
-          .attr("role", "tab")
-          .attr("aria-selected", String(item.value === options.value))
-          .on("click", options.onPick(item.value))
-          .children(
-            item.icon === undefined ? undefined : Icon(h, { name: item.icon, size: 16 }),
-            item.label
-          )
-      )
-    ),
+    TabBar(h, {
+      label: options.label,
+      value: options.value,
+      items: options.items,
+      onPick: options.onPick,
+      ...(options.keepInView === true ? { keepInView: true } : undefined)
+    }),
     options.panels === undefined
       ? undefined
       : h.div.class("ds-tabpanel").attr("role", "tabpanel").children(options.panels)

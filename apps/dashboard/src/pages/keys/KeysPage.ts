@@ -3,7 +3,7 @@ import { Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, Facts, PageHead, Section, SecretField } from "@zepay/ui"
+import { Badge, Facts, Section, SecretField } from "@zepay/ui"
 import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { GetHealth } from "#queries/system"
@@ -44,9 +44,6 @@ export const KeysPageNoDeps = Html.component({
   view: (h, model) => {
     const result = verdict(model.candidate)
     return h.div.class("page").children(
-      PageHead(h, {
-        title: "API keys"
-      }),
       AsyncResult.matchWithError(h.queries.health, {
         onInitial: () => LoadingBlock(h, "Checking the connection…"),
         onError: (error) => FailureBlock(h, error),

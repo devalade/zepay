@@ -16,7 +16,7 @@ it.effect("lists accounts with their routing volume and tests one", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ConnectorsPageNoDeps, {})
     s.loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
-    s.expect(Locator.text("4 accounts")).toExist()
+    s.expect(Locator.text("Accounts")).toExist()
     s.expect(Locator.text("Stripe · NG cards")).toExist()
     // Volume and authorization rate come from the analytics overview.
     s.expect(Locator.text("60.0%")).toExist()

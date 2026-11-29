@@ -10,7 +10,6 @@ import {
   EmptyState,
   IconButton,
   IdChip,
-  PageHead,
   SecretField,
   Section,
   SelectField,
@@ -227,10 +226,6 @@ export const ConnectorsPageNoDeps = Html.component({
     }
 
     return h.div.class("page").children(
-      PageHead(h, {
-        title: "Providers",
-        subtitle: "Test an account before you enable it."
-      }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.connectors, {
@@ -240,7 +235,7 @@ export const ConnectorsPageNoDeps = Html.component({
         onSuccess: ({ value: page }) =>
           h.div.class("stack").children(
             Section(h, {
-              title: `${formatCount(page.data.length)} accounts`,
+              title: "Accounts",
               flush: true,
               children:
                 page.data.length === 0

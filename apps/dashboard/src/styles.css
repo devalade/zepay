@@ -199,6 +199,192 @@ body {
   color: var(--ink-soft);
 }
 
+/* The signed-in merchant, at the foot of the rail. */
+
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.sidebar-account:hover {
+  background: rgb(255 255 255 / 65%);
+}
+
+.sidebar-account[data-popup-open] {
+  background: var(--accent-soft);
+}
+
+.sidebar-account-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sidebar-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sidebar-account-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+
+.sidebar-account-meta .dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.sidebar-account-meta.live .dot {
+  background: var(--ok);
+}
+
+.sidebar-account-chevron {
+  margin-left: auto;
+  color: var(--ink-faint);
+}
+
+.account-popup {
+  width: 320px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 10px;
+}
+
+.account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-name {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.account-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.account-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.account-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.account-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 6px;
+}
+
+.account-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-action:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.account-action.is-danger {
+  color: var(--danger);
+}
+
+.account-action.is-danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger-deep);
+}
+
+.account-action .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-faint);
+}
+
+.account-action.is-danger .icon {
+  color: var(--danger);
+}
+
 .main-column {
   min-width: 0;
   display: flex;
@@ -226,14 +412,52 @@ body {
   min-width: 0;
 }
 
-.topbar-brand {
-  display: none;
+.topbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.topbar-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-title-link {
+  color: var(--ink-soft);
+  font-weight: 550;
+}
+
+.topbar-title-link:hover {
+  color: var(--ink);
+}
+
+.topbar-title-sep {
+  color: var(--ink-faint);
+  font-weight: 500;
+}
+
+.topbar-count {
+  margin-left: 1px;
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: super;
 }
 
 .topbar-search {
-  flex: 1;
-  max-width: 360px;
+  flex: 0 1 260px;
+  width: 260px;
   min-width: 120px;
+  margin-left: auto;
 }
 
 .topbar-search .ds-field {
@@ -255,9 +479,7 @@ body {
   align-items: center;
   gap: 10px;
   margin-left: auto;
-}
-
-.mode-badge {
+}.mode-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -366,6 +588,65 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* A list card: the status strip and filters share the table's first row. */
+
+.list-card {
+  overflow: hidden;
+}
+
+.list-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-bar .ds-tabs-list {
+  flex: 1 1 auto;
+  border-bottom: 0;
+}
+
+.list-bar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.list-filter-toggle {
+  display: none;
+}
+
+.list-sentinel {
+  height: 1px;
+}
+
+.list-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.list-end.is-error {
+  color: var(--ink-soft);
+}
+
+.ds-skeleton-row td {
+  height: 56px;
+}
+
+.ds-skeleton-row:hover {
+  background: none;
 }
 
 .ds-section-head {
@@ -1214,7 +1495,6 @@ a.settings-row:hover .settings-row-label {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
   }
-
   .sidebar {
     position: fixed;
     top: 0;
@@ -1305,39 +1585,28 @@ a.settings-row:hover .settings-row-label {
 
 @media (max-width: 720px) {
   .topbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "lead right"
-      "search search";
-    row-gap: 6px;
-    height: auto;
-    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 56px;
+    padding: 0 12px;
   }
 
   .topbar-left {
-    grid-area: lead;
     gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .topbar-search {
-    grid-area: search;
-    width: 100%;
+    flex: 0 1 150px;
+    width: 150px;
+    min-width: 0;
+    margin-left: 0;
   }
 
   .topbar-search .ds-control {
     height: 32px;
-  }
-
-  .topbar-right {
-    grid-area: right;
-    margin-left: 0;
-    gap: 8px;
-  }
-
-  .mode-badge {
-    height: 24px;
-    padding: 0 8px;
   }
 
   .ds-page-head {
@@ -1700,4 +1969,43 @@ a.settings-row:hover .settings-row-label {
 .ds-card-body > .ds-btn,
 .ds-card-body > a.ds-btn {
   align-self: flex-start;
+}
+
+@media (max-width: 900px) {
+  .list-bar {
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+
+  .list-bar .ds-tabs-list {
+    flex: 1 1 100%;
+  }
+
+  .list-bar-filters {
+    display: none;
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .list-bar-filters.is-open {
+    display: flex;
+  }
+
+  .list-filter-toggle {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  /* The account popover becomes a sheet pinned to the bottom of the screen. */
+  .account-positioner {
+    position: fixed !important;
+    inset: auto 8px 8px !important;
+    left: 8px !important;
+    top: auto !important;
+  }
+
+  .account-positioner .account-popup {
+    width: 100%;
+  }
 }

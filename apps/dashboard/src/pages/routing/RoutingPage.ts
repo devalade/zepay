@@ -14,7 +14,6 @@ import {
   MoneyField,
   NumberField,
   OrderedMultiSelect,
-  PageHead,
   Section,
   SelectField,
   TextField
@@ -519,9 +518,6 @@ export const RoutingPageNoDeps = Html.component({
       })
 
     return h.div.class("page").children(
-      PageHead(h, {
-        title: "Routing"
-      }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.saveFailure === null ? undefined : FailureBlock(h, model.saveFailure),
       AsyncResult.matchWithError(h.queries.routing, {

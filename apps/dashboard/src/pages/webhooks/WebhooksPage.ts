@@ -11,7 +11,6 @@ import {
   Checkbox,
   EmptyState,
   IdChip,
-  PageHead,
   RelativeTime,
   Section,
   TextField
@@ -180,9 +179,6 @@ export const WebhooksPageNoDeps = Html.component({
   head: () => [Head.title("Webhooks")],
   view: (h, model) =>
     h.div.class("page").children(
-      PageHead(h, {
-        title: "Webhooks"
-      }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.endpoints, {
@@ -192,7 +188,7 @@ export const WebhooksPageNoDeps = Html.component({
         onSuccess: ({ value: page }) =>
           h.div.class("stack").children(
             Section(h, {
-              title: `${formatCount(page.data.length)} endpoints`,
+              title: "Endpoints",
               subtitle: "Disabled endpoints stop receiving events",
               flush: true,
               children:

@@ -3,7 +3,7 @@ import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AbsoluteTime, Amount, Badge, Facts, IdChip, PageHead, Section } from "@zepay/ui"
+import { AbsoluteTime, Amount, Badge, Facts, IdChip, Section } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { formatAmount, shortId } from "#domain/money"
 import { refundTone } from "#domain/tone"
@@ -24,18 +24,13 @@ export const RefundPageNoDeps = Html.component({
   head: ({ props }) => [Head.title(`Refund ${shortId(props.id)}`)],
   view: (h) =>
     h.div.class("page").children(
-      h.p.class("crumbs").children(
-        h.a.attr("href", AppRoute.print(AppRoute.Refunds())).children("Refunds"),
-        h.span.children("/"),
-        IdChip(h, { key: "crumb-id", props: { value: h.props.id, href: "" } })
-      ),
       AsyncResult.matchWithError(h.queries.refund, {
         onInitial: () => LoadingBlock(h, "Loading the refund…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: refund }) =>
           h.div.class("stack").children(
-            PageHead(h, {
+            Section(h, {
               title: "Refund",
               subtitle: refund.reason ?? undefined,
               actions: [
@@ -45,10 +40,7 @@ export const RefundPageNoDeps = Html.component({
                   className: "ds-page-amount"
                 }),
                 Badge(h, refund.state, refundTone[refund.state])
-              ]
-            }),
-            Section(h, {
-              title: "Refund record",
+              ],
               children: Facts(h, [
                 ["Refund", IdChip(h, { key: "refund-id", props: { value: refund.id, href: "" } })],
                 [

@@ -6,11 +6,9 @@ import { AsyncResult } from "effect/reactivity"
 import type { CurrencyCode, PaymentIntent } from "@zepay/domain"
 import {
   Amount,
-  Badge,
   EmptyState,
   Icon,
   IdChip,
-  PageHead,
   RelativeTime,
   Section
 } from "@zepay/ui"
@@ -75,12 +73,6 @@ export const OverviewNoDeps = Html.component({
       connectors.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
 
     return h.div.class("page").children(
-      PageHead(h, {
-        title: `Good evening, ${h.props.merchant}`,
-        actions: h.span.class("page-mode").children(
-          Badge(h, h.props.demo ? "Demo data" : h.props.mode === "live" ? "Live keys" : "Test keys", h.props.mode === "live" ? "ok" : "accent")
-        )
-      }),
       AsyncResult.matchWithError(h.queries.overview, {
         onInitial: () => LoadingBlock(h, "Loading the overview…"),
         onError: (error) => FailureBlock(h, error),
@@ -191,19 +183,24 @@ export const OverviewNoDeps = Html.component({
               )
             ),
             h.div.class("currency-row").children(
-              currencies.map((row) => {
+              currencies.flatMap((row) => {
+                if (row.currency === primary.currency) {
+                  return []
+                }
                 const volume = row.volume ?? 0n
-                return h.div.key(row.currency).class("currency-card").children(
-                  h.div.class("currency-head").children(
-                    h.span.class("currency-code").children(row.currency),
-                    h.span.class("currency-count").children(
-                      `${formatCount(row.count)} ${row.count === 1 ? "payment" : "payments"}`
+                return [
+                  h.div.key(row.currency).class("currency-card").children(
+                    h.div.class("currency-head").children(
+                      h.span.class("currency-code").children(row.currency),
+                      h.span.class("currency-count").children(
+                        `${formatCount(row.count)} ${row.count === 1 ? "payment" : "payments"}`
+                      )
+                    ),
+                    h.p.class("currency-amount", volume === 0n && "is-zero").children(
+                      formatAmount(volume, row.currency)
                     )
-                  ),
-                  h.p.class("currency-amount", volume === 0n && "is-zero").children(
-                    formatAmount(volume, row.currency)
                   )
-                )
+                ]
               }),
               h.a
                 .class("currency-add")

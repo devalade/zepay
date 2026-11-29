@@ -22,7 +22,6 @@ import {
   MoneyField,
   Notice,
   NumberField,
-  PageHead,
   RelativeTime,
   Section,
   SecretField,
@@ -121,14 +120,14 @@ export const DesignSystemPageNoDeps = Html.component({
   head: () => [Head.title("Design system")],
   view: (h, model) =>
     h.div.class("page").children(
-      PageHead(h, {
-        title: "Design system",
-        subtitle: "Every control, every state.",
-        actions: h.a.class("ds-btn ds-btn-sm").attr("href", "/").children(
+      h.div.class("ds-toolbar").children(
+        h.span.class("ds-inline-meta").children("Every control, every state."),
+        h.span.class("ds-toolbar-spacer"),
+        h.a.class("ds-btn ds-btn-sm").attr("href", "/").children(
           Icon(h, { name: "overview", size: 16 }),
           "Back to overview"
         )
-      }),
+      ),
       h.div.class("ds-grid-2").children(
         Section(h, {
           title: "Buttons",
