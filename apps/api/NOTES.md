@@ -12,9 +12,11 @@ slice below is done unless it says otherwise.
 2. Repos, **done**, as modules of functions over `D1Database` (`src/db/*.ts`).
 3. Auth, **done**. Bearer `sk_`/`pk_` keys, SHA-256 hash lookup, no plaintext in
    D1.
-4. Idempotency, **done**. In `PaymentDO` for every command whose target payment
-   exists; in D1 (`idempotency_keys`) for `create`, whose target does not exist
-   before the key is minted.
+4. Idempotency, **done and exact under concurrency**. In `PaymentDO` for every
+   command whose target payment exists, serialized by `blockConcurrencyWhile`; in
+   D1 (`idempotency_keys`) for `create`, whose target does not exist before the
+   key is minted, written as a reservation before any side effect. See "How
+   idempotency is exact".
 5. `PaymentDO`, **done**. Event log and idempotency table in `ctx.storage.sql`,
    PSP references in `attempt_references`, projections into D1.
 6. `RouterStatsDO`, **done**. Beta counters per routing key, breaker state per
@@ -29,7 +31,8 @@ slice below is done unless it says otherwise.
    provides it to handlers, turns a defect into the fixed `internal_error` body
    with that id, logs the cause, and maps a request-decode failure to the 422
    validation body instead of a 500.
-9. Pool-workers tests, **done**: 11 e2e tests plus the existing health test.
+9. Pool-workers tests, **done**: 55 tests across 8 files, including the
+   concurrency suite and a pinned body for every reachable error code.
 10. Wiring, **done**: `package.json` deps, `tsconfig` references, `vitest.config.ts`
     setup file, entry module.
 
@@ -44,11 +47,66 @@ slice below is done unless it says otherwise.
 `GET /v1/events`, `POST /v1/webhook_deliveries/:id/replay`, `GET /v1/errors`,
 `GET /v1/analytics/overview`, `GET /health`, `GET /openapi.json`.
 
+## How idempotency is exact
+
+Two mechanisms, one per side of the payment's life. Both were measured against
+the harness before and after, because the promise is "exact, not best effort".
+
+**`create` claims its key in D1 first.** The target payment does not exist when
+the request arrives, so there is no DO to address. `reserveIdempotency` inserts
+the row with the freshly minted `payment_id` and `status_code = 0` (an HTTP
+status is never 0, so the column doubles as the reservation marker) before any
+connector runs. A loser of that insert reads the row and sends its command to
+the *same* payment id, so the DO answers it from its own idempotency table
+instead of minting a second payment. The winner finishes with
+`completeIdempotency`, and a reservation left behind by a request that died is
+finished by the next retry against the payment it names, so a crash between the
+reservation and the response converges on one payment instead of two.
+
+**A payment's DO runs one command at a time.** `PaymentDO.execute` wraps the
+command in `ctx.blockConcurrencyWhile`. Without it, the idempotency read and the
+write that follows a connector call straddle the await: a duplicate could take a
+second hold or a second refund while the first was at the PSP, and two
+concurrent refunds on one key recorded two refunds. With the gate, the second
+command finds the stored response and replays it. The state machine is
+untouched: a command that is illegal on its own still fails `InvalidTransition`.
+
+Hash descriptors name only what the caller controls: `create:<body>`,
+`confirm:<paymentId>`, `capture:<paymentId>:<body>`, `cancel:<paymentId>:<body>`,
+`refund:<paymentId>:<body>`. A server-minted id in a hash makes every retry a
+conflict, which is what the refund route did before.
+
+## What the wire says, and where it is pinned
+
+`test/wire-errors.test.ts` asserts the whole fixed body, key set included, for
+every reachable code: `validation_failed` (a body that is not JSON, a body that
+does not match, and a route-level 422 such as an unknown account), 
+`no_eligible_connector`, `payment_declined` with `decline_code`,
+`payment_not_found`, `amount_exceeds_capturable`, `invalid_transition`,
+`idempotency_conflict`, `unauthorized`, and `internal_error` with the caller's
+`x-request-id` echoed as `trace_id`. `forbidden` has no route that returns it
+(nothing in this worker has a policy layer), so the test pins its taxonomy entry
+instead.
+
+`test/routes.test.ts` calls the routes that worked but were never covered:
+confirm, cancel, connector account PATCH and test, routing simulate, webhook
+endpoints, events, delivery replay, `POST /v1/tokens` (401 until U09) and the
+inbound PSP route (500 until U10).
+
+`test/idempotency.test.ts` is the concurrency suite: a direct claim on one key
+by two writers, two parallel creates, two parallel captures, two parallel
+refunds, a refund retry, a refund whose body changed, and a retry that finishes
+a reservation a dead request left. The harness interleaves real requests: before
+the fixes the same tests produced two payments, a second capture that reached
+the PSP and answered 502, and two refunds.
+
 ## Next command
 
 ```
-cd /Users/macuser/Works/personal/zepay-wt/U08 && pnpm install && pnpm check
+pnpm install && pnpm check
 ```
+
+It runs from the repository root.
 
 ## Deviations, with the reason
 
@@ -76,10 +134,14 @@ cd /Users/macuser/Works/personal/zepay-wt/U08 && pnpm install && pnpm check
 - **`connector_accounts/:id/test` decodes credentials and builds the client
   without a network probe.** There is no "verify credentials" call on any of the
   five adapters; probing would mean inventing one.
-- **`worker-configuration.d.ts` is hand-edited** to declare `TEST_MIGRATIONS`,
-  `VAULT_KEY` and structural `PAYMENT`/`ROUTER_STATS` namespace types, because
-  the generated RPC mapped types resolve to `error` under the type-aware lint.
-  Rerunning `wrangler types` will drop these lines.
+- **`worker-configuration.d.ts` is generated, never hand-edited.** `pnpm
+  types:worker` runs `wrangler types` and then re-applies the two structural RPC
+  namespace declarations, because the generated mapped types for `PaymentDO` and
+  `RouterStatsDO` resolve to `error` under the type-aware lint. The bindings
+  `wrangler types` cannot know (`TEST_MIGRATIONS`, `VAULT_KEY`, both supplied by
+  `vitest.config.ts`) live in `apps/api/env-bindings.d.ts`, which merges into the
+  generated `Env` and survives regeneration. `pnpm types:worker:check` fails if
+  the declarations are missing.
 - **Ledger and payments projections are best effort.** The DO's own storage is
   the record of record; a projection failure is logged and repaired by the next
   write instead of failing a committed payment.
@@ -448,3 +510,23 @@ Nothing public schedules a delayed capture yet: `POST /v1/payments` has no
 - A delivery row whose queue send died after its insert stays `pending` with no
   message. A sweeper for old `pending` rows without an attempt would close it;
   replay covers it by hand today.
+# U08b status, exact idempotency and wire coverage
+
+`pnpm check` is green on `unit/U08b`. The two defects the U08 verifier measured
+live are fixed and pinned by tests that reproduce them: two parallel creates
+with one key minted two payments, and a same-key same-body refund retry answered
+409 because the hash folded in the per-request refund id. A third defect the
+same suite found is fixed too: the DO's idempotency read and write straddled the
+connector await, so two concurrent captures both reached the PSP and two
+concurrent refunds recorded two refunds.
+
+Mechanism, in "How idempotency is exact" above. Coverage, in "What the wire
+says, and where it is pinned". `worker-configuration.d.ts` is generated again:
+`pnpm types:worker` regenerates and re-applies, `pnpm types:worker:check`
+verifies.
+
+Not done, on purpose: `forbidden` is reachable in the taxonomy but no route
+returns it, and there is no policy layer to make it reachable. A refund command
+still mints its `refundId` before the DO decides; the id is a name, not a side
+effect, and the DO reads its idempotency row before it uses the id, so the
+minted-but-unused id costs nothing.

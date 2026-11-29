@@ -13,6 +13,7 @@
     "src",
     "test",
     "worker-configuration.d.ts",
+    "env-bindings.d.ts",
     "vitest.config.ts"
   ],
   "references": [
