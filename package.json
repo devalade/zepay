@@ -25,6 +25,7 @@
     "dev:checkout": "pnpm --filter @zepay/checkout dev",
     "db:migrate": "pnpm --filter @zepay/api db:migrate",
     "seed": "node scripts/seed/index.ts",
+    "admin": "node scripts/admin/index.ts",
     "types:worker": "node scripts/worker-types.mjs",
     "types:worker:check": "node scripts/worker-types.mjs check",
     "errors:docs": "node packages/domain/scripts/generate-errors-docs.ts",
@@ -33,6 +34,9 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@cloudflare/oxlint-config": "^0.2.0",
+    "@zepay/api-spec": "workspace:*",
+    "@zepay/domain": "workspace:*",
+    "@zepay/sdk": "workspace:*",
     "@effect/platform-node": "4.1.7",
     "@types/node": "^24.10.1",
     "alchemy": "2.0.0-beta.87",

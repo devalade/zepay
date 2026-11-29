@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../dist/admin",
+    "rootDir": ".",
+    "types": ["node"],
+    "tsBuildInfoFile": "../../dist/admin/.tsbuildinfo"
+  },
+  "include": ["*.ts"],
+  "references": [
+    { "path": "../../packages/sdk" },
+    { "path": "../../packages/api-spec" },
+    { "path": "../../packages/domain" }
+  ]
+}

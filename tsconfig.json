@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "scripts/seed" },
+    { "path": "scripts/admin" },
     { "path": "packages/domain" },
     { "path": "packages/connectors" },
     { "path": "packages/core" },
