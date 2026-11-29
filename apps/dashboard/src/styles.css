@@ -905,45 +905,73 @@ progress::-moz-progress-bar {
 
 .signin {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 24px;
 }
 
 .signin-card {
-  width: min(440px, 100%);
+  width: 100%;
+  max-width: 400px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 24px;
+  gap: 16px;
+  padding: 32px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(20 22 26 / 4%), 0 8px 24px rgb(20 22 26 / 4%);
 }
 
 .signin-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.signin-form .field {
+  gap: 8px;
+}
+
+.signin-form input {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius);
 }
 
 .signin-form button {
-  align-self: flex-start;
-  padding: 6px 14px;
+  height: 40px;
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+  font-weight: 500;
 }
 
 .signin-form button:hover:not(:disabled) {
   background: var(--accent);
   color: #fff;
+  border-color: var(--accent);
 }
 
 .signin-form button:disabled {
   border-color: var(--line-strong);
   background: var(--canvas);
   color: var(--ink-faint);
+}
+
+.signin-hint,
+.signin-problem {
+  font-size: 12px;
+}
+
+.signin-hint {
+  color: var(--ink-faint);
+}
+
+.signin-problem {
+  color: var(--danger);
 }
 
 .demo-banner {

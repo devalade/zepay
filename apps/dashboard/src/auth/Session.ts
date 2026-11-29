@@ -1,10 +1,9 @@
 import { makeZepayClient } from "@zepay/sdk"
 import { Context, Effect, Layer } from "effect"
 import type { ZepayFailure } from "#sdk/Zepay"
-import { clearStoredKey, normalizeKey, readStoredKey, storeKey } from "./key.ts"
+import { clearStoredKey, normalizeKey, storeKey } from "./key.ts"
 
 export interface AuthSessionShape {
-  readonly key: string | undefined
   readonly signIn: (candidate: string) => Effect.Effect<void, ZepayFailure>
   readonly signOut: () => Effect.Effect<void>
 }
@@ -25,9 +24,8 @@ export interface AuthSessionOptions {
 export const authSessionLayer = (options: AuthSessionOptions): Layer.Layer<AuthSession> =>
   Layer.effect(
     AuthSession,
-    Effect.map(Effect.sync(() => readStoredKey(options.storage)), (key) =>
+    Effect.sync(() =>
       AuthSession.of({
-        key,
         // A GET is the cheapest authenticated call and the one route every
         // merchant key can make. A wrong key comes back as the typed
         // `Unauthorized` error, which the sign-in screen renders as-is.

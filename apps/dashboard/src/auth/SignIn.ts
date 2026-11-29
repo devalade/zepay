@@ -61,7 +61,11 @@ export const SignInNoDeps = Html.component({
     }),
   head: () => [Head.title("Sign in")],
   view: (h, model) => {
-    const problem = keyProblem(Redacted.value(model.key))
+    const typed = Redacted.value(model.key)
+    const problem = keyProblem(typed)
+    // An untouched field is not an error: the hint only turns red once
+    // something has been typed.
+    const message = typed === "" ? undefined : problem
     return h.main.class("signin").children(
       h.div.class("signin-card").children(
         h.div.class("brand").children(
@@ -87,13 +91,13 @@ export const SignInNoDeps = Html.component({
                 .value(Redacted.value(model.key))
                 .on("input", ({ value }) => SignInMessage.UpdatedKey({ value: Redacted.make(value) }))
             ),
-            h.p.class("notice").attr("role", "status").children(
-              problem !== undefined
-                ? problem
-                : model.submitting
-                  ? "Checking the key against the API…"
-                  : ""
-            ),
+            h.p
+              .class(message === undefined ? "signin-hint" : "signin-problem")
+              .attr("role", "status")
+              .children(
+                message ??
+                  (model.submitting ? "Checking the key against the API…" : "Paste a key to continue.")
+              ),
             h.button
               .attr("type", "submit")
               .attr("disabled", problem !== undefined || model.submitting ? "true" : undefined)

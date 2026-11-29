@@ -43,7 +43,7 @@ export const AppNoDeps = Html.component({
   update: ($, message) =>
     AppMessage.match(message, {
       ChangedRoute: ({ route }) => ({ route }),
-      ClickedSignOut: () => $.set($.model).run(SignOut.make())
+      ClickedSignOut: () => $.run(SignOut.make())
     }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
