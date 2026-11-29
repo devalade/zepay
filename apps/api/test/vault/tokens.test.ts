@@ -56,6 +56,9 @@ const seedApiKey = async (
     .run()
 }
 
+// `Env.VAULT` is typed structurally because the generated RPC types resolve to
+// `error` here, so a test that needs the DO's own storage narrows the stub at
+// run time instead of casting it.
 const isDurableObjectStub = (value: unknown): value is DurableObjectStub =>
   Predicate.isObject(value) && "fetch" in value && Predicate.isFunction(value.fetch)
 
