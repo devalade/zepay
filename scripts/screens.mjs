@@ -58,7 +58,7 @@ const waitForServer = async (target = base) => {
 const pages = [
   { name: "signin", path: "/", ready: "Welcome back." },
   { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
-  { name: "products", path: "/products?mock=1", ready: "Active products" },
+  { name: "products", path: "/products?mock=1", ready: "New product" },
   { name: "product", path: "/products/prod_01J00000000000000000000001?mock=1", ready: "Pictures" },
   { name: "product-new", path: "/products/new?mock=1", ready: "New product" },
   { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
@@ -95,6 +95,8 @@ const heightExempt = [
   ".ds-id-copy",
   ".price-choice",
   ".order-toggle",
+  ".order-back",
+  ".gallery-thumb",
   ".ds-stepper button",
   ".drawer-backdrop",
   ".palette-backdrop",
@@ -395,16 +397,18 @@ try {
         path: "/p/prod_01J00000000000000000000001",
         ready: "Ogunlesi & Sons Trading Company"
       },
-      { name: "checkout-card", scenario: "card", ready: "How do you want to pay?" },
+      { name: "checkout-card", scenario: "card", plan: "none", ready: "Card number" },
       {
         name: "checkout-mobile",
         scenario: "card",
-        ready: "How do you want to pay?",
+        ready: "Card number",
         tab: "Mobile money"
       },
       { name: "checkout-mobile-wait", scenario: "mobile", ready: "Confirm the payment on your phone" },
       { name: "checkout-paid", scenario: "paid", ready: "Payment received" },
-      { name: "checkout-otp", scenario: "otp", ready: "Confirm the payment with your bank" }
+      { name: "checkout-otp", scenario: "otp", ready: "Confirm the payment with your bank" },
+      { name: "checkout-one-picture", scenario: "card", plan: "none", pictures: 1, ready: "Card number" },
+      { name: "checkout-no-picture", scenario: "card", plan: "none", pictures: 0, ready: "Card number" }
     ]
 
     for (const viewport of viewports) {
@@ -414,10 +418,17 @@ try {
       })
       const page = await context.newPage()
       for (const entry of checkoutPages) {
-        await page.goto(
-          `${checkoutBase}${entry.path ?? `/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK&scenario=${entry.scenario}`}`,
-          { waitUntil: "networkidle" }
-        )
+        const query = new URLSearchParams({
+          session: "cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
+          scenario: entry.scenario ?? "card"
+        })
+        if (entry.plan !== undefined) {
+          query.set("plan", entry.plan)
+        }
+        if (entry.pictures !== undefined) {
+          query.set("pictures", String(entry.pictures))
+        }
+        await page.goto(`${checkoutBase}${entry.path ?? `/?${query}`}`, { waitUntil: "networkidle" })
         await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
         if (entry.tab !== undefined) {
           await page.getByRole("button", { name: entry.tab }).click()
@@ -458,14 +469,11 @@ try {
           await page.getByRole("button", { name: "Details" }).click()
           await page.waitForTimeout(220)
           await shoot(page, "checkout-details-390x844")
-          await page.getByRole("button", { name: "Mobile money" }).click()
-          await page.waitForTimeout(220)
-          await shoot(page, "state-checkout-mobile-form-390x844")
         }
 
         if (entry.name === "checkout-card" && viewport.width > 400) {
           await page.getByLabel("Card number").fill("4242 4242 4242 4241")
-          await page.getByRole("button", { name: /^Pay / }).click()
+          await page.getByRole("button", { name: /^(Pay|Subscribe)/ }).click()
           await page.waitForTimeout(220)
           await shoot(page, "state-checkout-invalid-1440x900")
         }

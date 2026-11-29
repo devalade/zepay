@@ -1,4 +1,4 @@
-import type { Validation } from "@effect/ui"
+import type { Validation, View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { DateTime, Option, Redacted } from "effect"
 import type { MobileMoneyProvider, Money, PaymentIntent } from "@zepay/domain"
@@ -8,7 +8,7 @@ import type { CheckoutSummary } from "@zepay/api-spec"
 import { cardValidation } from "../domain/Card.ts"
 import type { CheckoutFailure, Guidance } from "../domain/Failure.ts"
 import { attemptGuidance, failureGuidance, stepLabel } from "../domain/Failure.ts"
-import { actionOf, errorOf, methodName, pollLimit, providerName, secondsLeft } from "../domain/Intent.ts"
+import { actionOf, errorOf, methodName, pollLimit, providerShortName, secondsLeft } from "../domain/Intent.ts"
 import type { CheckoutModel } from "../Model.ts"
 import { CheckoutMessage } from "../Messages.ts"
 import type { MethodKind } from "../Messages.ts"
@@ -16,7 +16,41 @@ import { moneyParts, moneyText } from "../domain/Money.ts"
 
 type H = Html.H<CheckoutMessage>
 
-const payLabel = (money: Money): string => `Pay ${moneyText(money)}`
+const payLabel = (payment: PaymentIntent, summary: CheckoutSummary): string =>
+  summary.interval === undefined
+    ? `Pay ${moneyText(payment.amount)}`
+    : `Subscribe · ${moneyText(payment.amount)} / ${summary.interval}`
+
+const consentText = (payment: PaymentIntent, summary: CheckoutSummary): string | undefined =>
+  summary.interval === undefined
+    ? undefined
+    : `You will be charged ${moneyText(payment.amount)} every ${summary.interval} until you cancel. The merchant can charge this payment method for each renewal.`
+
+const PayButton = (h: H, payment: PaymentIntent, summary: CheckoutSummary) =>
+  h.div.class("pay-submit").children(
+    consentText(payment, summary) === undefined
+      ? undefined
+      : h.p.class("pay-consent").children(consentText(payment, summary)),
+    Button(h, {
+      label: payLabel(payment, summary),
+      type: "submit",
+      variant: "primary",
+      block: true
+    }),
+    h.p.class("pay-lock").children(
+      Icon(h, { name: "lock", size: 16 }),
+      "Payments are encrypted. Card details go straight to the vault."
+    )
+  )
+
+const ReceiptLine = (h: H, summary: CheckoutSummary) =>
+  summary.receiptEmail === undefined
+    ? undefined
+    : h.p.class("pay-receipt").children(
+        Icon(h, { name: "mail", size: 16 }),
+        "Receipt to ",
+        h.span.class("pay-receipt-value").children(summary.receiptEmail)
+      )
 
 const MoneyRun = (h: H, money: Money) => {
   const { prefix, amount } = moneyParts(money)
@@ -119,6 +153,7 @@ interface FieldOptions {
   readonly type?: string | undefined
   readonly hint?: string
   readonly placeholder?: string
+  readonly suffix?: View.Input<CheckoutMessage> | undefined
   readonly onInput: (value: string) => CheckoutMessage
 }
 
@@ -135,6 +170,7 @@ const CardField = (h: H, options: FieldOptions) => {
     autoComplete: options.autoComplete,
     ...(options.inputMode === undefined ? undefined : { inputMode: options.inputMode }),
     ...(options.maxLength === undefined ? undefined : { maxLength: options.maxLength }),
+    ...(options.suffix === undefined ? undefined : { suffix: options.suffix }),
     placeholder: options.placeholder ?? options.label,
     ...(invalid === undefined ? undefined : { invalid }),
     ...(options.hint === undefined ? undefined : { hint: options.hint }),
@@ -142,19 +178,37 @@ const CardField = (h: H, options: FieldOptions) => {
   })
 }
 
-const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
+// The groups a shopper expects while typing; the digits themselves never leave
+// the form, so spacing is presentation only.
+const cardNumberText = (digits: string): string => digits.replaceAll(/(\d{4})(?=\d)/gu, "$1 ")
+
+const cardBrandOf = (digits: string): string | undefined =>
+  /^4/u.test(digits)
+    ? "Visa"
+    : /^(5[1-5]|2[2-7])/u.test(digits)
+      ? "Mastercard"
+      : /^3[47]/u.test(digits)
+        ? "Amex"
+        : /^(506|650|628)/u.test(digits)
+          ? "Verve"
+          : undefined
+
+const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent, summary: CheckoutSummary) => {
   const form = cardValidation(model.today)
   const { fields } = form.validate(model.card)
+  const digits = Redacted.value(fields.number.value)
+  const brand = cardBrandOf(digits)
   return h.form.attr("novalidate", "").class("form").on("submit", CheckoutMessage.SubmittedCardPayment()).children(
     CardField(h, {
       id: "card-number",
       label: "Card number",
       placeholder: "1234 1234 1234 1234",
-      value: Redacted.value(fields.number.value),
+      value: cardNumberText(digits),
       field: fields.number,
       autoComplete: "cc-number",
       inputMode: "numeric",
       maxLength: 19,
+      ...(brand === undefined ? undefined : { suffix: h.span.class("card-brand").children(brand) }),
       onInput: (value) => CheckoutMessage.UpdatedCardNumber({ value: Redacted.make(value) })
     }),
     h.div.class("row").children(
@@ -191,17 +245,11 @@ const CardForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
       maxLength: 64,
       onInput: (value) => CheckoutMessage.UpdatedCardHolder({ value })
     }),
-    Button(h, {
-      label: payLabel(payment.amount),
-      type: "submit",
-      variant: "primary",
-      block: true,
-      size: "md"
-    })
+    PayButton(h, payment, summary)
   )
 }
 
-const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
+const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent, summary: CheckoutSummary) => {
   const problem = Option.getOrUndefined(model.phoneProblem)
   return h.form.attr("novalidate", "").class("form").on("submit", CheckoutMessage.SubmittedMobilePayment()).children(
     h.div.class("provider-picker").children(
@@ -211,7 +259,7 @@ const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
         value: model.provider,
         segments: mobileMoneyProviders.map((provider: MobileMoneyProvider) => ({
           value: provider,
-          label: providerName(provider),
+          label: providerShortName(provider),
           icon: "mobile" as const
         })),
         onPick: (provider) => CheckoutMessage.UpdatedMobileProvider({ provider })
@@ -228,16 +276,11 @@ const MobileForm = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
       ...(problem === undefined ? undefined : { invalid: problem }),
       onInput: (value) => CheckoutMessage.UpdatedMobileNumber({ value })
     }),
-    Button(h, {
-      label: payLabel(payment.amount),
-      type: "submit",
-      variant: "primary",
-      block: true
-    })
+    PayButton(h, payment, summary)
   )
 }
 
-const BankForm = (h: H, payment: PaymentIntent) =>
+const BankForm = (h: H, payment: PaymentIntent, summary: CheckoutSummary) =>
   h.form.class("form").on("submit", CheckoutMessage.SubmittedBankPayment()).children(
     h.div.class("preset-note").children(
       Icon(h, { name: "bank", size: 16 }),
@@ -245,15 +288,10 @@ const BankForm = (h: H, payment: PaymentIntent) =>
         "Your bank's transfer details appear on the next screen and this page follows the payment for you."
       )
     ),
-    Button(h, {
-      label: payLabel(payment.amount),
-      type: "submit",
-      variant: "primary",
-      block: true
-    })
+    PayButton(h, payment, summary)
   )
 
-const PresetMethodForm = (h: H, payment: PaymentIntent) => {
+const PresetMethodForm = (h: H, payment: PaymentIntent, summary: CheckoutSummary) => {
   const method = Option.fromUndefinedOr(payment.paymentMethod)
   return h.form.class("form").on("submit", CheckoutMessage.SubmittedPayment()).children(
     h.div.class("preset-note").children(
@@ -267,12 +305,7 @@ const PresetMethodForm = (h: H, payment: PaymentIntent) => {
         "."
       )
     ),
-    Button(h, {
-      label: payLabel(payment.amount),
-      type: "submit",
-      variant: "primary",
-      block: true
-    })
+    PayButton(h, payment, summary)
   )
 }
 
@@ -370,24 +403,24 @@ const renewalText = (summary: CheckoutSummary): string | undefined => {
 }
 
 const SettledPanel = (h: H, payment: PaymentIntent, summary: CheckoutSummary) => {
-  const title =
-    payment.state === "requires_capture" ? "Payment authorised" : "Payment received"
-  const body = payment.state === "requires_capture"
-    ? "The merchant will capture this payment. Nothing else is needed from you."
-    : "The merchant has your payment."
+  const authorised = payment.state === "requires_capture"
   const renewal = renewalText(summary)
   return h.section.class("panel", "panel-done").children(
     h.div.class("panel-check").children(Icon(h, { name: "checkCircle", size: 20 })),
-    h.h2.class("panel-title").children(title),
-    h.p.attr("role", "status").class("panel-body").children(body),
+    h.h2.class("panel-title").children(authorised ? "Payment authorised" : "Payment received"),
+    authorised
+      ? h.p.attr("role", "status").class("panel-body").children(
+          "The merchant will capture this payment. Nothing else is needed from you."
+        )
+      : undefined,
     h.p.class("amount").children(...MoneyRun(h, payment.amount)),
     Reference(h, payment.id, "settled-reference"),
     renewal === undefined
-      ? null
+      ? undefined
       : h.div.class("renewal").children(
           h.p.class("panel-body").children(renewal),
           summary.manageUrl === undefined
-            ? null
+            ? undefined
             : h.a.class("ds-btn ds-btn-secondary").attr("href", summary.manageUrl).children(
                 "Manage subscription"
               )
@@ -451,17 +484,17 @@ export const CheckoutPanel = (h: H, model: CheckoutModel, summary: CheckoutSumma
         : h.section.class("panel").children(
           payment.paymentMethod === undefined
             ? h.div.class("stack").children(
-              h.h2.class("panel-title").children("How do you want to pay?"),
+              ReceiptLine(h, summary),
               MethodTabs(h, model.method),
               model.method === "card"
-                ? CardForm(h, model, payment)
+                ? CardForm(h, model, payment, summary)
                 : model.method === "mobile_money"
-                  ? MobileForm(h, model, payment)
-                  : BankForm(h, payment)
+                  ? MobileForm(h, model, payment, summary)
+                  : BankForm(h, payment, summary)
             )
             : h.div.class("stack").children(
-              h.h2.class("panel-title").children("Confirm this payment"),
-              PresetMethodForm(h, payment)
+              ReceiptLine(h, summary),
+              PresetMethodForm(h, payment, summary)
             )
         )
     case "submitting":

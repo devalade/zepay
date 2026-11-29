@@ -50,7 +50,7 @@ it.effect("pays with a card through the vault and nowhere else", () =>
     yield* play.type(HtmlLocator.label("Expiry (MM/YY)"), "12/29")
     yield* play.type(HtmlLocator.label("Security code"), securityCode)
     yield* play.type(HtmlLocator.label("Name on card"), "Ada Lovelace")
-    yield* play.click(HtmlLocator.role("button", { name: "Pay ₦1,050.00" }))
+    yield* play.click(HtmlLocator.role("button", { name: "Subscribe · ₦1,050.00 / month" }))
     yield* play.expect(Locator.text("Payment received")).toExist()
 
     assert.deepStrictEqual(numbers, [pan])

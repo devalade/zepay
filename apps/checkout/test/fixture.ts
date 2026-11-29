@@ -146,17 +146,52 @@ const checkoutOf = (payment: PaymentIntent, summary: CheckoutSummary): CheckoutS
   summary
 })
 
-export const fixtureSummary: CheckoutSummary = {
-  sellerName: "Ogunlesi & Sons Trading Company",
-  productName: "Ledger for small shops",
-  imageUrl:
-    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><rect width='640' height='360' fill='%23dfe9df'/></svg>",
-  receiptEmail: "ada@example.test",
-  consentedToRecurring: true,
-  interval: "month",
-  renewsAt: Schema.decodeSync(Timestamp)("2026-12-29T09:12:00.000Z"),
-  manageUrl: "/s/fixture-subscriber-token"
+const picture = (fill: string, panel: string): string =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${fill}"/><rect x="110" y="140" width="580" height="320" rx="22" fill="${panel}"/><rect x="170" y="200" width="300" height="18" rx="9" fill="#f5f3ed" opacity="0.85"/><rect x="170" y="250" width="440" height="14" rx="7" fill="#f5f3ed" opacity="0.6"/><rect x="170" y="290" width="380" height="14" rx="7" fill="#f5f3ed" opacity="0.6"/></svg>`
+  )}`
+
+const fixturePictures = [
+  picture("#dfe9df", "#2c6b50"),
+  picture("#e8e2d4", "#8b6b3a"),
+  picture("#dde3ea", "#3a5a7a")
+]
+
+const pictureCountOf = (params: URLSearchParams): number | undefined => {
+  const raw = params.get("pictures")
+  return raw === null ? undefined : Math.max(0, Math.min(4, Number(raw) || 0))
 }
+
+export const fixtureDescription =
+  "A double-entry ledger that closes the month in minutes. Every sale, refund and payout lands in one place, so your books are ready before your accountant asks for them."
+
+interface SummaryOverrides {
+  readonly pictures?: number
+  readonly oneTime?: boolean
+}
+
+export const summaryWith = (overrides: SummaryOverrides = {}): CheckoutSummary => {
+  const images = fixturePictures.slice(0, overrides.pictures ?? fixturePictures.length)
+  const cover = images[0]
+  const base = {
+    sellerName: "Ogunlesi & Sons Trading Company",
+    productName: "Ledger for small shops",
+    description: fixtureDescription,
+    ...(cover === undefined ? { images: [] as ReadonlyArray<string> } : { imageUrl: cover, images }),
+    receiptEmail: "ada@example.test",
+    consentedToRecurring: true
+  }
+  return overrides.oneTime === true
+    ? base
+    : {
+        ...base,
+        interval: "month",
+        renewsAt: Schema.decodeSync(Timestamp)("2026-12-29T09:12:00.000Z"),
+        manageUrl: "/s/fixture-subscriber-token"
+      }
+}
+
+export const fixtureSummary: CheckoutSummary = summaryWith()
 
 const fixtureScenarios = ["card", "decline", "otp", "redirect", "mobile", "preset", "paid"] as const
 
@@ -191,8 +226,13 @@ const fixturePayment = (scenario: FixtureScenario): PaymentIntent => {
 export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<CheckoutGateway> => {
   const scenario = scenarioOf(params)
   const loaded = fixturePayment(scenario)
+  const pictures = pictureCountOf(params)
+  const summary = summaryWith({
+    ...(pictures === undefined ? undefined : { pictures }),
+    ...(params.get("plan") === "none" ? { oneTime: true } : undefined)
+  })
   const gateway: CheckoutGatewayShape = {
-    loadCheckout: () => Effect.succeed(checkoutOf(loaded, fixtureSummary)),
+    loadCheckout: () => Effect.succeed(checkoutOf(loaded, summary)),
     refreshPayment: () => Effect.succeed(fixturePayments.paid),
     tokenizeCard: (_session, _card) => Effect.succeed(tokenizedCard),
     confirmPayment: () => (scenario === "decline" ? Effect.fail(decline) : Effect.succeed(fixturePayments.paid))
@@ -211,7 +251,8 @@ const pageQuote = Schema.decodeSync(PublicQuote)({
   product: {
     id: pageProductId,
     name: "Ledger for small shops",
-    description: "A double-entry ledger that closes the month in minutes."
+    description: "A double-entry ledger that closes the month in minutes.",
+    imageUrl: fixturePictures[0] ?? ""
   },
   currency: "USD",
   ratesAsOf: "2026-11-29T09:12:00.000Z",

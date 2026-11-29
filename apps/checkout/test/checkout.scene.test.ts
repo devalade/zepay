@@ -6,7 +6,7 @@ import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
 import { CheckoutMessage } from "../src/Messages.ts"
 import { CheckoutNoDeps, ConfirmPayment, LoadCheckout, RefreshPayment, TokenizeCard } from "../src/Checkout.ts"
-import { fixturePayments, fixtureSessionId, fixtureSummary, tokenizedCard } from "./fixture.ts"
+import { fixturePayments, fixtureSessionId, fixtureSummary, summaryWith, tokenizedCard } from "./fixture.ts"
 
 const props = (sessionId: string, returned = false) => ({
   sessionId,
@@ -16,7 +16,7 @@ const props = (sessionId: string, returned = false) => ({
 
 const amount = Locator.text("₦1,050.00")
 const cardLabel = (name: string) => HtmlLocator.label(name)
-const payButton = HtmlLocator.role("button", { name: "Pay ₦1,050.00" })
+const payButton = HtmlLocator.role("button", { name: "Subscribe · ₦1,050.00 / month" })
 
 const declined = new ApiError({
   type: "ConnectorDeclined",
@@ -47,7 +47,53 @@ it.effect("renders the amount, the reference and both methods for a card payment
       .expect(HtmlLocator.role("button", { name: "Mobile money" })).toExist()
       .click(HtmlLocator.role("button", { name: "Mobile money" }))
       .expect(cardLabel("Mobile number")).toExist()
-      .expect(Locator.text("MTN Mobile Money")).toExist()
+      .expect(Locator.text("MTN")).toExist()
+  }))
+
+it.effect("shows every uploaded picture with thumbnails to switch", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
+    s.expectExact(LoadCheckout)
+      .resolve(
+        LoadCheckout,
+        CheckoutMessage.SucceededLoadCheckout({
+          payment: fixturePayments.card,
+          summary: summaryWith({ pictures: 3 })
+        })
+      )
+      .expect(HtmlLocator.role("img", { name: "Ledger for small shops" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Picture 3" })).toExist()
+      .click(HtmlLocator.role("button", { name: "Picture 2" }))
+      .expect(HtmlLocator.role("button", { name: "Picture 2" })).toHaveAttribute("aria-pressed", "true")
+      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toHaveAttribute("aria-pressed", "false")
+  }))
+
+it.effect("draws no thumbnail row for a single picture and no frame at all without one", () =>
+  Effect.gen(function* () {
+    const single = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
+    single.expectExact(LoadCheckout)
+      .resolve(
+        LoadCheckout,
+        CheckoutMessage.SucceededLoadCheckout({
+          payment: fixturePayments.card,
+          summary: summaryWith({ pictures: 1 })
+        })
+      )
+      .expect(HtmlLocator.role("img", { name: "Ledger for small shops" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Picture 1" })).toBeAbsent()
+
+    const none = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
+    none.expectExact(LoadCheckout)
+      .resolve(
+        LoadCheckout,
+        CheckoutMessage.SucceededLoadCheckout({
+          payment: fixturePayments.card,
+          summary: summaryWith({ pictures: 0 })
+        })
+      )
+      .expect(HtmlLocator.role("img", { name: "Ledger for small shops" })).toBeAbsent()
+      .expect(Locator.text("Ledger for small shops")).toExist()
   }))
 
 it.effect("rejects a mistyped card number without asking the vault", () =>

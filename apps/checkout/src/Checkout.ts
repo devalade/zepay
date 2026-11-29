@@ -1,7 +1,6 @@
 import { Command, Component, Subscription } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { CheckoutSessionId, PaymentMethod } from "@zepay/domain"
-import { Icon } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
 import type { CheckoutSummary } from "@zepay/api-spec"
 import { CheckoutGateway } from "./api/Gateway.ts"
@@ -229,16 +228,24 @@ const checkStatus = CheckoutDef.update("ClickedCheckStatus", ($) => {
 const orderOf = (summary: CheckoutSummary, total: string): OrderView => {
   const interval =
     summary.interval === "year" ? "year" : summary.interval === "month" ? "month" : undefined
+  const images =
+    summary.images === undefined
+      ? summary.imageUrl === undefined
+        ? []
+        : [summary.imageUrl]
+      : summary.images
   return {
     sellerName: summary.sellerName,
     productName: summary.productName,
-    ...(summary.imageUrl === undefined ? undefined : { imageUrl: summary.imageUrl }),
+    ...(summary.description === undefined ? undefined : { description: summary.description }),
+    images,
     total,
     ...(interval === undefined ? undefined : { interval }),
     lines: [{ label: summary.productName, value: total }],
     ...(summary.convertedFrom === undefined
       ? undefined
-      : { convertedFrom: `Converted from ${moneyText(summary.convertedFrom)}` })
+      : { convertedFrom: `Converted from ${moneyText(summary.convertedFrom)}` }),
+    ...(summary.convertedRate === undefined ? undefined : { convertedRate: summary.convertedRate })
   }
 }
 
@@ -258,6 +265,11 @@ export const CheckoutNoDeps = CheckoutDef.make({
     FailedLoadPayment: ($, { failure }) =>
       $.set({ ...$.model, phase: "load_failed", failure: Option.some(failure) }),
     ToggledSummary: ($) => $.set({ ...$.model, detailsOpen: !$.model.detailsOpen }),
+    ClickedBack: ($) => {
+      window.history.back()
+      return $.model
+    },
+    PickedPicture: ($, { index }) => $.set({ ...$.model, picture: index }),
     PickedMethod: ($, { method }) => $.set({ ...$.model, method }),
     UpdatedCardNumber: ($, { value }) =>
       $.set({
@@ -335,15 +347,10 @@ export const CheckoutNoDeps = CheckoutDef.make({
       order: orderOf(summary, moneyText(payment.amount)),
       detailsOpen: model.detailsOpen,
       onToggleDetails: () => CheckoutMessage.ToggledSummary(),
-      children: h.div.children(
-        h.header.class("pay-head").children(
-          h.span.class("brand-mark").attr("aria-hidden", "true").children(
-            Icon(h, { name: "routing", size: 16 })
-          ),
-          h.span.class("brand-note").children("Secure checkout")
-        ),
-        CheckoutPanel(h, model, summary)
-      )
+      onBack: () => CheckoutMessage.ClickedBack(),
+      picture: model.picture,
+      onPickPicture: (index) => CheckoutMessage.PickedPicture({ index }),
+      children: CheckoutPanel(h, model, summary)
     })
   }
 })

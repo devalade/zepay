@@ -12,6 +12,8 @@ export const CheckoutMessage = UiSchema.TaggedEnum({
   SucceededLoadCheckout: { payment: PaymentIntent, summary: CheckoutSummary },
   FailedLoadPayment: { failure: CheckoutFailure },
   ToggledSummary: {},
+  ClickedBack: {},
+  PickedPicture: { index: Schema.Int },
   PickedMethod: { method: MethodKind },
   UpdatedCardNumber: { value: Schema.Redacted(Schema.String) },
   UpdatedCardExpiry: { value: Schema.String },

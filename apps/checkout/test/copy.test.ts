@@ -94,7 +94,7 @@ it.effect("checkout decline copy talks to the shopper", () =>
     s.type(HtmlLocator.label("Card number"), "4242424242424242")
       .type(HtmlLocator.label("Expiry (MM/YY)"), "12/29")
       .type(HtmlLocator.label("Security code"), "123")
-      .click(HtmlLocator.role("button", { name: "Pay ₦1,050.00" }))
+      .click(HtmlLocator.role("button", { name: "Subscribe · ₦1,050.00 / month" }))
       .expectExact(TokenizeCard)
       .resolve(TokenizeCard, CheckoutMessage.SucceededTokenizeCard({ token: tokenizedCard }))
       .expectExact(ConfirmPayment)

@@ -86,7 +86,7 @@ it.effect("labels a converted amount with the rate it came from", () =>
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ source: "converted" }) }))
       .expect(Locator.text("Converted")).toExist()
-      .expect(Locator.text("Converted from $5.00")).toExist()
+      .expect(Locator.text("Converted from $5.00 at 0.000625")).toExist()
       .expect(Locator.text("₦99,000.00")).toExist()
   }))
 

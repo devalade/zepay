@@ -63,6 +63,20 @@ export const providerName = (provider: MobileMoneyProvider): string => {
   }
 }
 
+/** The network as a shopper says it, short enough for a segmented control. */
+export const providerShortName = (provider: MobileMoneyProvider): string => {
+  switch (provider) {
+    case "mtn":
+      return "MTN"
+    case "orange":
+      return "Orange"
+    case "mpesa":
+      return "M-Pesa"
+    default:
+      return assertNever(provider)
+  }
+}
+
 export const methodName = (method: PaymentMethod): string => {
   switch (method._tag) {
     case "card":
