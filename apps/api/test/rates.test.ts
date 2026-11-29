@@ -1,16 +1,19 @@
 import { env } from "cloudflare:workers"
-import { DateTime, Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import { makeMockHttpClient } from "@zepay/connectors"
+import type { MockHttpClient } from "@zepay/connectors"
 import { RatesUnavailable } from "@zepay/domain"
+import { Bindings } from "../src/env.ts"
 import { fetchRates, ratesEndpoint } from "../src/rates/fetch.ts"
 import { isRateRefreshRun, refreshRates } from "../src/rates/refresh.ts"
+import { RatesLive, RatesService } from "../src/rates/service.ts"
 import {
+  currentRates,
   maxRateAgeMs,
   providerResponse,
   rateIsFresh,
   ratesKey,
-  readRates,
   snapshotOfProvider,
   writeRates
 } from "../src/rates/store.ts"
@@ -98,7 +101,7 @@ describe("storing and reading rates", () => {
     const row = await env.DB.prepare("SELECT as_of FROM exchange_rates").first<{ as_of: string }>()
     expect(row?.as_of).toBe(DateTime.formatIso(now))
 
-    const read = await Effect.runPromise(readRates(env, now))
+    const read = Option.getOrThrow(await Effect.runPromise(currentRates(env, now)))
     expect(read.quotes.find((quote) => quote.currency === "NGN")?.perUsd).toBe("1600.5")
   })
 
@@ -107,8 +110,7 @@ describe("storing and reading rates", () => {
 
     expect(rateIsFresh({ ...base, asOf: stale }, now)).toBe(false)
     expect(maxRateAgeMs).toBe(24 * 60 * 60 * 1000)
-    const error = await Effect.runPromise(Effect.flip(readRates(env, now)))
-    expect(error).toBeInstanceOf(RatesUnavailable)
+    expect(Option.isNone(await Effect.runPromise(currentRates(env, now)))).toBe(true)
   })
 
   it("serves a fresh D1 row when the cache copy is stale", async () => {
@@ -118,13 +120,101 @@ describe("storing and reading rates", () => {
       JSON.stringify({ base: "USD", asOf: DateTime.formatIso(stale), quotes: [] })
     )
 
-    const read = await Effect.runPromise(readRates(env, now))
+    const read = Option.getOrThrow(await Effect.runPromise(currentRates(env, now)))
     expect(read.asOf).toEqual(now)
   })
 
-  it("fails when neither source has a rate", async () => {
-    const error = await Effect.runPromise(Effect.flip(readRates(env, now)))
+  it("has nothing to serve when neither source has a rate", async () => {
+    expect(Option.isNone(await Effect.runPromise(currentRates(env, now)))).toBe(true)
+  })
+})
+
+const serve = <A, E>(
+  mock: MockHttpClient,
+  effect: Effect.Effect<A, E, RatesService>
+): Effect.Effect<A, E> =>
+  effect.pipe(
+    Effect.provide(RatesLive),
+    Effect.provide(Layer.succeed(Bindings, env)),
+    Effect.provide(mock.layer)
+  )
+
+const fetchOnce = (status: number) =>
+  makeMockHttpClient([
+    {
+      method: "GET",
+      url: ratesEndpoint,
+      responses: [{ status, body: status === 200 ? fixture : "down" }]
+    }
+  ])
+
+const rateRowCount = () =>
+  env.DB.prepare("SELECT COUNT(*) AS count FROM exchange_rates").first<{ count: number }>()
+
+describe("the rates on demand", () => {
+  const stored = Option.getOrThrow(snapshotOfProvider(provider, now))
+
+  const snapshot = Effect.gen(function* () {
+    const rates = yield* RatesService
+    return yield* rates.snapshot()
+  })
+
+  it("fetches once when the store is empty and answers from what it stored", async () => {
+    const mock = await Effect.runPromise(fetchOnce(200))
+
+    const answered = await Effect.runPromise(serve(mock, snapshot))
+
+    expect(answered.quotes.find((quote) => quote.currency === "NGN")?.perUsd).toBe("1600.5")
+    expect(await Effect.runPromise(mock.received)).toHaveLength(1)
+    expect(await env.CACHE.get(ratesKey)).not.toBeNull()
+    expect((await rateRowCount())?.count).toBe(1)
+  })
+
+  it("serves a fresh store without fetching", async () => {
+    const justNow = await Effect.runPromise(DateTime.now)
+    await Effect.runPromise(writeRates(env, { ...stored, asOf: justNow }))
+    const mock = await Effect.runPromise(makeMockHttpClient([]))
+
+    const answered = await Effect.runPromise(serve(mock, snapshot))
+
+    expect(answered.asOf).toEqual(justNow)
+    expect(await Effect.runPromise(mock.received)).toHaveLength(0)
+  })
+
+  it("fetches again when the only stored rate is older than 24 hours", async () => {
+    const longAgo = DateTime.fromDateUnsafe(new Date(Date.now() - maxRateAgeMs - 60_000))
+    await Effect.runPromise(writeRates(env, { ...stored, asOf: longAgo }))
+    const mock = await Effect.runPromise(fetchOnce(200))
+
+    const answered = await Effect.runPromise(serve(mock, snapshot))
+
+    expect(await Effect.runPromise(mock.received)).toHaveLength(1)
+    expect(DateTime.toEpochMillis(answered.asOf)).toBeGreaterThan(DateTime.toEpochMillis(longAgo))
+  })
+
+  it("fetches once for concurrent requests", async () => {
+    const mock = await Effect.runPromise(fetchOnce(200))
+
+    const answered = await Effect.runPromise(
+      serve(
+        mock,
+        Effect.all([snapshot, snapshot], { concurrency: "unbounded" })
+      )
+    )
+
+    expect(answered).toHaveLength(2)
+    expect(await Effect.runPromise(mock.received)).toHaveLength(1)
+  })
+
+  it("fails with RatesUnavailable when the fetch fails, and stores nothing", async () => {
+    const mock = await Effect.runPromise(fetchOnce(503))
+
+    const error = await Effect.runPromise(Effect.flip(serve(mock, snapshot)))
+
     expect(error).toBeInstanceOf(RatesUnavailable)
+    expect(await Effect.runPromise(mock.received)).toHaveLength(1)
+    expect(await env.CACHE.get(ratesKey)).toBeNull()
+    expect((await rateRowCount())?.count).toBe(0)
   })
 })
 

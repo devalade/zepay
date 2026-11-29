@@ -282,13 +282,23 @@ describe("the public quote", () => {
     await expectErrorCode(await quote(product.id, "JPY"), 422, "currency_not_offered")
   })
 
-  it("says rates are unavailable when a conversion is needed and none is fresh", async () => {
+  it("says rates are unavailable when the live snapshot has no rate for the currency", async () => {
+    await Effect.runPromise(
+      writeRates(env, {
+        base: "USD",
+        asOf: DateTime.fromDateUnsafe(new Date()),
+        quotes: [
+          { currency: "USD", perUsd: "1" },
+          { currency: "NGN", perUsd: "1600" }
+        ]
+      })
+    )
     const product = await createProduct({ name: "Ledger" })
     await createPrice(product.id, {
       type: "one_time",
       currencyPrices: [{ currency: "NGN", amount: "80000" }]
     })
-    await expectErrorCode(await quote(product.id, "USD"), 503, "rates_unavailable")
+    await expectErrorCode(await quote(product.id, "KES"), 503, "rates_unavailable")
   })
 
   it("does not quote an inactive product", async () => {

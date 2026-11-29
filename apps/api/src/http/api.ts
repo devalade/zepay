@@ -1,4 +1,5 @@
 import { Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { IdGenerator } from "@zepay/domain"
 import { OPENAPI_PATH, ZepayApi } from "@zepay/api-spec"
@@ -47,7 +48,11 @@ export const ApiLive = HttpApiBuilder.layer(ZepayApi, { openapiPath: OPENAPI_PAT
 
 export const ApiLayer = (env: Env) =>
   ApiLive.pipe(
-    Layer.provide(RatesLive.pipe(Layer.provide(Layer.succeed(Bindings, env)))),
+    Layer.provide(
+      RatesLive.pipe(
+        Layer.provide(Layer.merge(FetchHttpClient.layer, Layer.succeed(Bindings, env)))
+      )
+    ),
     Layer.provide(Layer.succeed(Bindings, env)),
     Layer.provide(IdGenerator.layer)
   )

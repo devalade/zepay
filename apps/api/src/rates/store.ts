@@ -1,5 +1,5 @@
 import { DateTime, Effect, Option, Schema } from "effect"
-import { CurrencyCode, RatesUnavailable, Timestamp, currencyCodes } from "@zepay/domain"
+import { CurrencyCode, Timestamp, currencyCodes } from "@zepay/domain"
 import { rateIsFresh as freshAt } from "@zepay/core"
 import type { RateQuote, RateSnapshot } from "@zepay/core"
 import { first, run, statement } from "../db/d1.ts"
@@ -66,24 +66,24 @@ const fromD1 = (env: Env): Effect.Effect<Option.Option<RateSnapshot>> =>
   )
 
 /**
- * The live rates, newest source first. KV answers the common case; D1 holds the
- * history the cron wrote, so a cleared cache still has a rate to serve. Both
- * are checked against the same 24-hour ceiling.
+ * The fresh rates, newest source first. KV answers the common case; D1 holds
+ * the history the cron wrote, so a cleared cache still has a rate to serve.
+ * Both are checked against the same 24-hour ceiling.
  */
-export const readRates = (
+export const currentRates = (
   env: Env,
   now: Timestamp
-): Effect.Effect<RateSnapshot, RatesUnavailable> =>
+): Effect.Effect<Option.Option<RateSnapshot>> =>
   Effect.gen(function* () {
     const cached = yield* fromKv(env)
     if (Option.isSome(cached) && rateIsFresh(cached.value, now)) {
-      return cached.value
+      return cached
     }
     const stored = yield* fromD1(env)
     if (Option.isSome(stored) && rateIsFresh(stored.value, now)) {
-      return stored.value
+      return stored
     }
-    return yield* Effect.fail(new RatesUnavailable())
+    return Option.none()
   })
 
 export const writeRates = (env: Env, snapshot: RateSnapshot): Effect.Effect<void> =>
