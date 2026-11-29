@@ -13,13 +13,19 @@ import {
   Timestamp as TimestampSchema,
   ValidationFailed
 } from "@zepay/domain"
-import type { DomainError, PaymentIntent } from "@zepay/domain"
+import type { DomainError, MerchantId, PaymentIntent } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
 import { listPayments, refundRow } from "../db/payments.ts"
-import { findIdempotency, saveIdempotency } from "../db/idempotency.ts"
+import {
+  completeIdempotency,
+  findIdempotency,
+  reserveIdempotency,
+  reservedStatusCode
+} from "../db/idempotency.ts"
+import type { IdempotencyRow } from "../db/idempotency.ts"
 import type { DoCommand } from "../payments/protocol.ts"
 import type { Mutable } from "../optional.ts"
 
@@ -41,6 +47,41 @@ const page = (rows: ReadonlyArray<{ readonly id: string; readonly intent_json: s
     : { data, hasMore: false }
 }
 
+const storedIntent = (row: IdempotencyRow): Effect.Effect<PaymentIntent> =>
+  Schema.decodeUnknownEffect(PaymentIntentSchema)(JSON.parse(row.response_json)).pipe(Effect.orDie)
+
+/**
+ * Claims the key, or returns the row a concurrent duplicate claimed first. The
+ * payment id is minted before the claim so the row names the one payment both
+ * requests will address, even if the claimer dies before the side effect.
+ */
+const claimIdempotency = (
+  db: D1Database,
+  merchantId: MerchantId,
+  key: string,
+  hash: string
+): Effect.Effect<IdempotencyRow, never, IdGenerator> =>
+  Effect.gen(function* () {
+    const ids = yield* IdGenerator
+    const reservation: IdempotencyRow = {
+      merchant_id: merchantId,
+      key,
+      request_hash: hash,
+      payment_id: yield* ids.paymentId(),
+      status_code: reservedStatusCode,
+      response_json: "",
+      created_at: yield* nowIso
+    }
+    if (yield* reserveIdempotency(db, reservation)) {
+      return reservation
+    }
+    const held = yield* findIdempotency(db, merchantId, key)
+    if (held === undefined) {
+      return yield* Effect.die(new Error(`idempotency key ${key} is missing after a lost reservation`))
+    }
+    return held
+  })
+
 export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers) =>
   handlers
     .handle("create", ({ headers, payload }) =>
@@ -48,27 +89,28 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const ids = yield* IdGenerator
           const body = JSON.stringify(Schema.encodeSync(PaymentCreateRequest)(payload))
           const key = headers["Idempotency-Key"]
           const hash = yield* requestHash(`create:${body}`)
 
-          // `create` is the one command whose target payment does not exist
-          // yet, so its replay record lives in D1 rather than in a DO.
+          // `create` is the one command whose target payment does not exist yet,
+          // so its replay record lives in D1. The row is written before any side
+          // effect and carries the payment id, so a duplicate addresses the same
+          // PaymentDO and the DO answers it with the first request's response.
           const seen = yield* findIdempotency(env.DB, merchantId, key)
-          if (seen !== undefined) {
-            if (seen.request_hash !== hash) {
-              return yield* Effect.fail(new IdempotencyConflict({ key }))
-            }
-            return yield* Schema.decodeUnknownEffect(PaymentIntentSchema)(
-              JSON.parse(seen.response_json)
-            ).pipe(Effect.orDie)
+          if (seen !== undefined && seen.request_hash !== hash) {
+            return yield* Effect.fail(new IdempotencyConflict({ key }))
           }
-
-          const paymentId = yield* ids.paymentId()
-          const result = yield* send(env, paymentId, {
+          if (seen !== undefined && seen.status_code !== reservedStatusCode) {
+            return yield* storedIntent(seen)
+          }
+          const row = seen ?? (yield* claimIdempotency(env.DB, merchantId, key, hash))
+          if (row.request_hash !== hash) {
+            return yield* Effect.fail(new IdempotencyConflict({ key }))
+          }
+          const result = yield* send(env, decodePaymentId(row.payment_id), {
             _tag: "create",
-            paymentId,
+            paymentId: row.payment_id,
             merchantId,
             request: body,
             idempotencyKey: key,
@@ -76,15 +118,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             now: yield* nowIso
           })
           const intent = yield* intentOf(result)
-          yield* saveIdempotency(env.DB, {
-            merchant_id: merchantId,
-            key,
-            request_hash: hash,
-            payment_id: paymentId,
-            status_code: result.status,
-            response_json: result.body,
-            created_at: Schema.encodeSync(TimestampSchema)(intent.createdAt)
-          })
+          yield* completeIdempotency(env.DB, merchantId, key, result.status, result.body)
           return intent
         })
       )

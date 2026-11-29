@@ -29,37 +29,46 @@ const codecBreaker = Schema.toCodecJson(BreakerState)
 export class PaymentDO extends DurableObject<Env> {
   readonly #store = makeStore(this.ctx.storage)
 
+  /**
+   * One command at a time per payment. The idempotency read and the write that
+   * follows a connector call would otherwise straddle the await, so a duplicate
+   * command could take a second hold, capture or refund while the first is at
+   * the PSP. Holding the gate makes the read-then-act section atomic, and the
+   * duplicate then finds the stored response and replays it.
+   */
   async execute(commandJson: string): Promise<string> {
-    const command: DoCommand = Schema.decodeUnknownSync(DoCommandSchema)(JSON.parse(commandJson))
-    const env = this.env
-    const store = this.#store
-    const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
-    const program = Effect.gen(function* () {
-      const ids = yield* IdGenerator
-      return yield* execute(
-        {
-          db: env.DB,
-          store,
-          metrics: env.METRICS,
-          routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
-          ids,
-          vaultKey,
-          connectorFor: (row) => connectorForRow(row, vaultKey),
-          webhooksOut: env.WEBHOOKS_OUT
-        },
-        command
-      )
-    }).pipe(
-      Effect.tapDefect((defect) =>
-        Effect.logError(
-          `payment do defect: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const command: DoCommand = Schema.decodeUnknownSync(DoCommandSchema)(JSON.parse(commandJson))
+      const env = this.env
+      const store = this.#store
+      const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
+      const program = Effect.gen(function* () {
+        const ids = yield* IdGenerator
+        return yield* execute(
+          {
+            db: env.DB,
+            store,
+            metrics: env.METRICS,
+            routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
+            ids,
+            vaultKey,
+            connectorFor: (row) => connectorForRow(row, vaultKey),
+            webhooksOut: env.WEBHOOKS_OUT
+          },
+          command
         )
-      ),
-      Effect.provide(IdGenerator.layer),
-      Effect.provide(FetchHttpClient.layer)
-    )
-    const result = await Effect.runPromise(program)
-    return JSON.stringify(result)
+      }).pipe(
+        Effect.tapDefect((defect) =>
+          Effect.logError(
+            `payment do defect: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
+          )
+        ),
+        Effect.provide(IdGenerator.layer),
+        Effect.provide(FetchHttpClient.layer)
+      )
+      const result = await Effect.runPromise(program)
+      return JSON.stringify(result)
+    })
   }
 
   /**

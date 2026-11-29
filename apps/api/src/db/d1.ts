@@ -56,3 +56,6 @@ export const runChanges = (label: string, query: () => D1Result | Promise<D1Resu
     try: async () => (await query()).meta.changes,
     catch: (cause) => new DatabaseFailure(label, cause)
   }).pipe(Effect.orDie)
+
+/** The same helper under the name the idempotency claim uses. */
+export const changes = runChanges
