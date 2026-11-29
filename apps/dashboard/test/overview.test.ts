@@ -22,6 +22,7 @@ it.effect("renders the hero, currency cards, provider health and recent payments
     s.expect(Locator.text("6 of 12 payments authorized · 50.0%")).toExist()
     s.expect(Locator.text("4,200,000")).toExist()
     s.expect(Locator.text("1,250.00")).toExist()
+    s.expect(Locator.text("0.00")).toExist()
     s.expect(Locator.text("Provider health")).toExist()
     s.expect(Locator.text("Decline spike")).toExist()
     s.expect(Locator.text("Recent payments")).toExist()

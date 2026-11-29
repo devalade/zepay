@@ -238,22 +238,21 @@ export const OverviewNoDeps = Html.component({
                 )
               ),
               h.div.class("currency-row").children(
-                currencies.map((row) =>
-                  h.div.key(row.currency).class("currency-card").children(
+                currencies.map((row) => {
+                  const volume = row.volume ?? 0n
+                  return h.div.key(row.currency).class("currency-card").children(
                     h.div.class("currency-head").children(
                       h.span.class("flag").attr("aria-hidden", "true").children(flagOf(row.currency)),
                       h.span.class("currency-code").children(row.currency)
                     ),
-                    h.p
-                      .class("currency-amount", row.volume === undefined && "zero")
-                      .children(
-                        row.volume === undefined ? "0" : formatAmount(row.volume, row.currency)
-                      ),
+                    h.p.class("currency-amount", volume === 0n && "zero").children(
+                      formatAmount(volume, row.currency)
+                    ),
                     h.p.class("currency-count").children(
                       `${formatCount(row.count)} ${row.count === 1 ? "payment" : "payments"}`
                     )
                   )
-                ),
+                }),
                 h.a
                   .class("currency-add")
                   .attr("href", `${AppRoute.print(AppRoute.Connectors())}#add-provider`)
