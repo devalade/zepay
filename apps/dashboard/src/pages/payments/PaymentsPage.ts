@@ -224,9 +224,15 @@ export const PaymentsPageNoDeps = Html.component({
 
     const counts = AsyncResult.isSuccess(h.queries.counts) ? h.queries.counts.value : undefined
     const activeTab: TabValue = search.group ?? ""
+    const activeFilterCount =
+      (search.currency === undefined ? 0 : 1) +
+      (search.connectorAccountId === undefined ? 0 : 1) +
+      (search.from === undefined ? 0 : 1) +
+      (search.to === undefined ? 0 : 1)
 
     const filterControls = h.div
       .class("list-bar-filters", model.filtersOpen && "is-open")
+      .attr("id", "payment-filters")
       .children(
         SelectField(h, {
           key: "currency",
@@ -296,12 +302,19 @@ export const PaymentsPageNoDeps = Html.component({
       }),
       filterControls,
       h.button
-        .class("ds-btn ds-btn-sm ds-btn-ghost list-filter-toggle")
+        .class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon list-filter-toggle")
         .attr("type", "button")
+        .attr("aria-label", "Filters")
+        .attr("data-tip", "Filters")
         .attr("aria-expanded", String(model.filtersOpen))
         .attr("aria-controls", "payment-filters")
         .on("click", PaymentsPageMessage.ToggledFilters())
-        .children(Icon(h, { name: "filter", size: 16 }), "Filters")
+        .children(
+          Icon(h, { name: "filter", size: 16 }),
+          activeFilterCount > 0
+            ? h.span.class("list-filter-count").children(String(activeFilterCount))
+            : undefined
+        )
     )
 
     const table = (rows: ReadonlyArray<PaymentIntent>, loading: boolean) =>

@@ -619,6 +619,40 @@ body {
 
 .list-filter-toggle {
   display: none;
+  position: relative;
+}
+
+.list-filter-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #f7f5ee;
+  font-size: 9px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* The toggle sits on the card's top edge, so its hint opens downward. */
+.list-filter-toggle[data-tip]::after {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  transform: translateY(-2px);
+}
+
+.list-filter-toggle[data-tip]:hover::after,
+.list-filter-toggle[data-tip]:focus-visible::after {
+  transform: translateY(0);
 }
 
 .list-sentinel {
@@ -1972,29 +2006,39 @@ a.settings-row:hover .settings-row-label {
 }
 
 @media (max-width: 900px) {
+  /* The tabs keep the first row and scroll sideways; the filter toggle closes
+     that row instead of dropping to one of its own. Open filters get row two. */
   .list-bar {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 8px;
     padding: 6px 10px;
   }
 
   .list-bar .ds-tabs-list {
-    flex: 1 1 100%;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .list-filter-toggle {
+    grid-column: 2;
+    grid-row: 1;
+    display: inline-flex;
+    margin-left: 0;
   }
 
   .list-bar-filters {
+    grid-column: 1 / -1;
+    grid-row: 2;
     display: none;
-    order: 3;
     width: 100%;
     flex-wrap: wrap;
   }
 
   .list-bar-filters.is-open {
     display: flex;
-  }
-
-  .list-filter-toggle {
-    display: inline-flex;
-    margin-left: auto;
   }
 
   /* The account popover becomes a sheet pinned to the bottom of the screen. */
