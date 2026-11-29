@@ -289,18 +289,18 @@ export const CheckoutNoDeps = CheckoutDef.make({
         h.header.class("sheet-head").children(
           h.span.class("brand-mark").children(Icon(h, { name: "routing", size: 16 })),
           h.p.class("brand").children("Zepay"),
-          h.p.class("brand-note").children("Hosted checkout")
+          h.p.class("brand-note").children("Secure checkout")
         ),
         payment === undefined
           ? h.section.class("order").children(
             h.p.class("merchant").children("Payment"),
             h.p.class("amount").children(""),
-            h.p.class("description").children("Reading the payment from Zepay")
+            h.p.class("description").children("Reading the payment")
           )
           : CheckoutOrder(h, payment),
         h.div.class("pay").children(CheckoutPanel(h, model)),
         h.footer.class("sheet-foot").children(
-          "Zepay handles the payment. Card details go straight to the vault and this page never stores them."
+          "Your card details are only used to pay this merchant."
         )
       )
     )

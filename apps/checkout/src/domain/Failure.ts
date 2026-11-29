@@ -147,26 +147,26 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     next: "check_status"
   },
   ConnectorRateLimited: {
-    title: "Your bank is rate limiting requests",
+    title: "Your bank is busy",
     body: "Too many payment attempts reached your bank in a short time.",
     advice: "Wait a moment, then check the payment status.",
     next: "check_status"
   },
   ConnectorAuthFailed: {
-    title: "The merchant's provider rejected the connection",
+    title: "The merchant's payment setup refused this payment",
     body: "This is a setup problem on the merchant's side, not a problem with your card.",
     advice: "Contact the merchant and give them the reference below.",
     next: "none"
   },
   ConnectorInvalidRequest: {
-    title: "The provider rejected the payment request",
+    title: "The payment could not be started",
     body: "The payment was stopped before it reached your bank. This is a setup problem on the merchant's side.",
     advice: "Contact the merchant and give them the reference below.",
     next: "none"
   },
   ConnectorUnexpectedResponse: {
-    title: "The provider returned an unexpected answer",
-    body: "The provider answered with something this checkout could not read, so the payment is unconfirmed.",
+    title: "We could not confirm this payment",
+    body: "An unexpected answer came back from the payment service. Your bank may not have been charged.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   },
@@ -178,7 +178,7 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
   },
   IdempotencyConflict: {
     title: "This payment has already moved on",
-    body: "A payment attempt was already made with this link and a different request.",
+    body: "This link was already used for a different payment.",
     advice: "Check the payment status to see where it ended.",
     next: "check_status"
   },
@@ -195,20 +195,20 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     next: "new_link"
   },
   NoEligibleConnector: {
-    title: "No provider is available for this payment",
-    body: "The merchant has no payment provider enabled for this amount and currency right now.",
+    title: "This payment cannot be taken right now",
+    body: "The merchant cannot take this payment in this currency right now.",
     advice: "Contact the merchant and give them the reference below.",
     next: "none"
   },
   AllConnectorsFailed: {
     title: "The payment could not be completed",
-    body: "Every payment provider the merchant uses refused this payment.",
+    body: "The merchant's payment providers refused this payment.",
     advice: "Ask the merchant for a new payment link to try another card.",
     next: "new_link"
   },
   VaultTokenInvalid: {
     title: "The card details could not be used",
-    body: "The card was not accepted when it was stored, so the payment was not attempted.",
+    body: "The card was not accepted, so the payment was not attempted.",
     advice: "Ask the merchant for a new payment link and enter the card again.",
     next: "new_link"
   },
@@ -232,19 +232,19 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
   },
   ValidationFailed: {
     title: "This payment is missing a detail",
-    body: "The payment does not carry everything a provider needs before a card can be charged.",
+    body: "The payment does not carry everything the merchant needs before a card can be charged.",
     advice: "Ask the merchant for a new payment link.",
     next: "new_link"
   },
   RateLimited: {
     title: "Too many attempts",
-    body: "This checkout sent too many requests in a short time and Zepay stopped them.",
+    body: "Too many attempts in a short time.",
     advice: "Wait a moment, then try again.",
     next: "retry"
   },
   InternalError: {
-    title: "Zepay could not complete this payment",
-    body: "An internal fault stopped the request. Your bank was not charged by this attempt.",
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   }
@@ -252,38 +252,38 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
 
 const reasonCopy: Record<RequestFailureReason, TagCopy> = {
   transport: {
-    title: "Zepay could not be reached",
-    body: "The request left this page but no answer came back. The payment may or may not have reached us.",
+    title: "We could not reach the payment service",
+    body: "The payment may or may not have gone through.",
     advice: "Check your connection and the payment status before trying again.",
     next: "retry"
   },
   encode: {
-    title: "The request could not be sent",
-    body: "This page could not prepare the request in the form Zepay expects.",
+    title: "We could not send this payment",
+    body: "Something on this page stopped the payment from being sent.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   },
   invalid_url: {
-    title: "The payment service address is wrong",
-    body: "The checkout is pointed at an address that Zepay does not accept.",
+    title: "This payment link is not set up correctly",
+    body: "The checkout cannot reach the payment service.",
     advice: "Contact the merchant and give them the reference below.",
     next: "none"
   },
   status: {
-    title: "Zepay refused the request",
-    body: "The payment service answered with an error this page does not recognise.",
+    title: "Something on our side failed",
+    body: "The payment service answered with an error we did not expect.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   },
   decode: {
-    title: "Zepay's answer could not be read",
-    body: "The payment service answered, but not in a shape this checkout understands.",
+    title: "We could not confirm this payment",
+    body: "The payment service answered, but we could not read the answer.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   },
   schema: {
-    title: "Zepay's answer could not be read",
-    body: "The payment service answered with details this checkout does not understand.",
+    title: "We could not confirm this payment",
+    body: "The payment service answered with details we could not read.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
   }
@@ -319,14 +319,14 @@ export const failureGuidance = (
     case "BadPaymentLink":
       return {
         title: "This payment link is not valid",
-        body: "The link does not carry a payment reference this checkout can read.",
+        body: "This link does not point to a payment.",
         advice: "Open the link the merchant sent you, or ask them to send it again.",
         next: "new_link"
       }
     case "CheckoutNotConfigured":
       return {
-        title: "This checkout is not configured",
-        body: failure.detail,
+        title: "This checkout cannot take payments right now",
+        body: "The merchant has not finished setting up this payment link.",
         advice: "Contact the merchant and give them the reference below. No card details were sent.",
         next: "none"
       }

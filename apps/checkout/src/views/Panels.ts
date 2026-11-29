@@ -53,7 +53,7 @@ const FailurePanel = (h: H, guidance: Guidance, failure: CheckoutFailure, onRefr
 const LoadingPanel = (h: H) =>
   h.section.class("panel").children(
     h.h2.class("panel-title").children("Loading this payment"),
-    h.p.attr("role", "status").class("panel-body").children("One moment while the payment is read."),
+    h.p.attr("role", "status").class("panel-body").children("One moment."),
     h.div.class("ds-skeleton-stack").children(
       h.span.class("ds-skeleton").style({ width: "70%" }),
       h.span.class("ds-skeleton").style({ width: "45%" })
@@ -62,10 +62,7 @@ const LoadingPanel = (h: H) =>
 
 export const CheckoutOrder = (h: H, payment: PaymentIntent) =>
   h.section.class("order").children(
-    h.p.class("merchant").children(
-      "Payment to ",
-      IdChip(h, { key: "merchant", props: { value: payment.merchantId, href: "" } })
-    ),
+    h.p.class("merchant").children("Payment"),
     h.p.class("amount").children(...MoneyRun(h, payment.amount)),
     Option.match(Option.fromUndefinedOr(payment.description), {
       onNone: () => null,
@@ -220,7 +217,7 @@ const PresetMethodForm = (h: H, payment: PaymentIntent) => {
     h.div.class("preset-note").children(
       Icon(h, { name: "checkCircle", size: 16 }),
       h.span.children(
-        "Ready to go through with ",
+        "You will pay with ",
         Option.match(method, {
           onNone: () => "the method the merchant set",
           onSome: (value) => methodName(value)
@@ -268,7 +265,7 @@ const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
   const panel = Option.match(action, {
     onNone: () => h.div.class("stack").children(
       h.h2.class("panel-title").children("Waiting for the bank"),
-      h.p.class("panel-body").children("The payment was sent and we are waiting for the final answer."),
+      h.p.class("panel-body").children("The payment was sent. We are waiting for your bank's answer."),
       PollLine(h, model),
       CheckStatusButton(h)
     ),
