@@ -30,7 +30,20 @@ const encodeUlid = (time: bigint, entropy: bigint): string => {
   return encoded
 }
 
-export const idPrefixes = ["pay_", "att_", "ref_", "mer_", "ca_", "tok_", "evt_", "whk_", "key_", "cs_"] as const
+export const idPrefixes = [
+  "pay_",
+  "att_",
+  "ref_",
+  "mer_",
+  "ca_",
+  "tok_",
+  "evt_",
+  "whk_",
+  "key_",
+  "cs_",
+  "prod_",
+  "price_"
+] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
 
@@ -104,6 +117,18 @@ export const CheckoutSessionId = Schema.String.pipe(
 )
 export type CheckoutSessionId = typeof CheckoutSessionId.Type
 
+export const ProductId = Schema.String.pipe(
+  Schema.check(prefixedUlid("prod_")),
+  Schema.brand("ProductId")
+)
+export type ProductId = typeof ProductId.Type
+
+export const PriceId = Schema.String.pipe(
+  Schema.check(prefixedUlid("price_")),
+  Schema.brand("PriceId")
+)
+export type PriceId = typeof PriceId.Type
+
 export type Id =
   | PaymentId
   | AttemptId
@@ -115,6 +140,8 @@ export type Id =
   | WebhookId
   | ApiKeyId
   | CheckoutSessionId
+  | ProductId
+  | PriceId
 
 const mint = <S extends Schema.Constraint & { readonly "DecodingServices": never }>(
   prefix: string,
@@ -150,6 +177,8 @@ export interface IdGeneratorShape {
   readonly webhookId: () => Effect.Effect<WebhookId>
   readonly apiKeyId: () => Effect.Effect<ApiKeyId>
   readonly checkoutSessionId: () => Effect.Effect<CheckoutSessionId>
+  readonly productId: () => Effect.Effect<ProductId>
+  readonly priceId: () => Effect.Effect<PriceId>
 }
 
 export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>()(
@@ -192,7 +221,13 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
           function*(): Effect.fn.Return<CheckoutSessionId> {
             return yield* mint("cs_", CheckoutSessionId)
           }
-        )
+        ),
+        productId: Effect.fn("IdGenerator.productId")(function*(): Effect.fn.Return<ProductId> {
+          return yield* mint("prod_", ProductId)
+        }),
+        priceId: Effect.fn("IdGenerator.priceId")(function*(): Effect.fn.Return<PriceId> {
+          return yield* mint("price_", PriceId)
+        })
       })
     )
   )
