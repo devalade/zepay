@@ -36,11 +36,14 @@ import type {
   MerchantProfile,
   PaymentCancelRequest,
   PaymentCaptureRequest,
+  PaymentCounts,
+  PaymentCountsQuery,
   PaymentCreateRequest,
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
   PspWebhookAcknowledgement,
+  RefundCounts,
   RefundCreateRequest,
   RoutingConfig,
   RoutingSimulation,
@@ -120,6 +123,7 @@ export interface ZepayClient {
     ) => Effect.Effect<PaymentIntent, ZepayFailure>
     readonly get: (id: PaymentId) => Effect.Effect<PaymentIntent, ZepayFailure>
     readonly list: (query?: PaymentListQuery) => Effect.Effect<PaymentPage, ZepayFailure>
+    readonly counts: (query?: PaymentCountsQuery) => Effect.Effect<PaymentCounts, ZepayFailure>
     readonly confirm: (id: PaymentId, idempotencyKey?: string) => Effect.Effect<PaymentIntent, ZepayFailure>
     readonly capture: (
       id: PaymentId,
@@ -135,6 +139,7 @@ export interface ZepayClient {
   readonly refunds: {
     readonly create: (refund: RefundCreateRequest, idempotencyKey?: string) => Effect.Effect<Refund, ZepayFailure>
     readonly get: (id: RefundId) => Effect.Effect<Refund, ZepayFailure>
+    readonly counts: () => Effect.Effect<RefundCounts, ZepayFailure>
   }
   readonly tokens: {
     readonly create: (
@@ -262,6 +267,7 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         call(client.payments.create({ payload: payment, headers: keyOf(idempotencyKey) })),
       get: (id) => call(client.payments.get({ params: { id } })),
       list: (query) => call(client.payments.list({ query: query ?? {} })),
+      counts: (query) => call(client.payments.counts({ query: query ?? {} })),
       confirm: (id, idempotencyKey) => call(client.payments.confirm({ params: { id }, headers: keyOf(idempotencyKey) })),
       capture: (id, capture, idempotencyKey) =>
         call(client.payments.capture({ params: { id }, payload: capture ?? {}, headers: keyOf(idempotencyKey) })),
@@ -270,7 +276,8 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     refunds: {
       create: (refund, idempotencyKey) => call(client.refunds.create({ payload: refund, headers: keyOf(idempotencyKey) })),
-      get: (id) => call(client.refunds.get({ params: { id } }))
+      get: (id) => call(client.refunds.get({ params: { id } })),
+      counts: () => call(client.refunds.counts())
     },
     tokens: {
       create: (token, idempotencyKey) => call(client.tokens.create({ payload: token, headers: keyOf(idempotencyKey) }))

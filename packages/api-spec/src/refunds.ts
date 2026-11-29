@@ -15,6 +15,15 @@ export type RefundCreateRequest = typeof RefundCreateRequest.Type
 
 export const RefundParams = Schema.Struct({ id: RefundId })
 
+export const RefundCounts = Schema.Struct({
+  all: Schema.Int,
+  succeeded: Schema.Int,
+  pending: Schema.Int,
+  failed: Schema.Int
+})
+
+export type RefundCounts = typeof RefundCounts.Type
+
 export const RefundsGroup = HttpApiGroup.make("refunds")
   .add(
     HttpApiEndpoint.post("create", "/refunds", {
@@ -26,6 +35,10 @@ export const RefundsGroup = HttpApiGroup.make("refunds")
     HttpApiEndpoint.get("get", "/refunds/:id", {
       params: RefundParams,
       success: Refund,
+      error: paymentReadErrors
+    }),
+    HttpApiEndpoint.get("counts", "/refunds/counts", {
+      success: RefundCounts,
       error: paymentReadErrors
     })
   )

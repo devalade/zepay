@@ -22,6 +22,22 @@ const Page = Schema.Struct({
   nextCursor: Schema.optionalKey(Schema.String)
 })
 
+const Counts = Schema.Struct({
+  all: Schema.Int,
+  succeeded: Schema.Int,
+  declined: Schema.Int,
+  failed: Schema.Int,
+  needsAction: Schema.Int,
+  canceled: Schema.Int
+})
+
+const RefundCounts = Schema.Struct({
+  all: Schema.Int,
+  succeeded: Schema.Int,
+  pending: Schema.Int,
+  failed: Schema.Int
+})
+
 const ConnectorAccountPage = Schema.Struct({
   data: Schema.Array(Schema.Struct({ id: Schema.String, connector: Schema.String })),
   hasMore: Schema.Boolean
@@ -227,6 +243,62 @@ describe("payments", () => {
       code: "amount_exceeds_capturable",
       message: "The requested capture of 90.00 NGN exceeds the capturable 50.00 NGN.",
       retryable: false
+    })
+  })
+
+  it("counts each outcome group and keeps the list in step with it", async () => {
+    await addSimulator()
+    const succeeded = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("5000"))).json())
+    await post("/v1/payments", cardPayment("2"))
+    await post("/v1/payments", cardPayment("500"))
+    decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("7000"), captureMode: "manual" })).json()
+    )
+    const cancelable = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("9000"), captureMode: "manual" })).json()
+    )
+    const canceled = await post(`/v1/payments/${cancelable.id}/cancel`, {})
+    expect(canceled.status).toBe(200)
+
+    const response = await get("/v1/payments/counts")
+    expect(response.status).toBe(200)
+    const counts = decode(Counts, await response.json())
+    expect(counts).toEqual({ all: 5, succeeded: 1, declined: 1, failed: 1, needsAction: 1, canceled: 1 })
+
+    // Each tab's count is the size of the list that tab opens.
+    for (const [group, expected] of [
+      ["succeeded", counts.succeeded],
+      ["declined", counts.declined],
+      ["failed", counts.failed],
+      ["needs_action", counts.needsAction],
+      ["canceled", counts.canceled]
+    ] as const) {
+      const listed = await get(`/v1/payments?group=${group}&limit=100`)
+      expect(listed.status).toBe(200)
+      expect(decode(Page, await listed.json()).data).toHaveLength(expected)
+    }
+
+    const dollars = await get("/v1/payments/counts?currency=USD")
+    expect(decode(Counts, await dollars.json())).toEqual({
+      all: 0,
+      succeeded: 0,
+      declined: 0,
+      failed: 0,
+      needsAction: 0,
+      canceled: 0
+    })
+
+    const refunded = await post("/v1/refunds", { paymentId: succeeded.id })
+    expect(refunded.status).toBe(201)
+    const refundCounts = await get("/v1/refunds/counts")
+    expect(refundCounts.status).toBe(200)
+    expect(decode(RefundCounts, await refundCounts.json())).toEqual({
+      all: 1,
+      succeeded: 1,
+      pending: 0,
+      failed: 0
     })
   })
 

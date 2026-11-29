@@ -18,7 +18,7 @@ import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
-import { listPayments, refundRow } from "../db/payments.ts"
+import { listPayments, countPayments, countRefunds, refundRow } from "../db/payments.ts"
 import {
   completeIdempotency,
   findIdempotency,
@@ -149,6 +149,8 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             limit,
             cursor: query.cursor,
             state: query.state,
+            group: query.group,
+            currency: query.currency,
             connectorAccountId: query.connectorAccountId,
             createdAfter:
               query.createdAfter === undefined ? undefined : encodeTimestamp(query.createdAfter),
@@ -156,6 +158,30 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
               query.createdBefore === undefined ? undefined : encodeTimestamp(query.createdBefore)
           })
           return page(rows, limit)
+        })
+      )
+    )
+    .handle("counts", ({ query }) =>
+      run(
+        Effect.gen(function*() {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const counts = yield* countPayments(env.DB, merchantId, {
+            currency: query.currency,
+            connectorAccountId: query.connectorAccountId,
+            createdAfter:
+              query.createdAfter === undefined ? undefined : encodeTimestamp(query.createdAfter),
+            createdBefore:
+              query.createdBefore === undefined ? undefined : encodeTimestamp(query.createdBefore)
+          })
+          return {
+            all: counts?.all_count ?? 0,
+            succeeded: counts?.succeeded ?? 0,
+            declined: counts?.declined ?? 0,
+            failed: counts?.failed ?? 0,
+            needsAction: counts?.needs_action ?? 0,
+            canceled: counts?.canceled ?? 0
+          }
         })
       )
     )
@@ -257,6 +283,21 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
           return yield* Schema.decodeUnknownEffect(RefundSchema)(JSON.parse(row.refund_json)).pipe(
             Effect.orDie
           )
+        })
+      )
+    )
+    .handle("counts", () =>
+      run(
+        Effect.gen(function*() {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const counts = yield* countRefunds(env.DB, merchantId)
+          return {
+            all: counts?.all_count ?? 0,
+            succeeded: counts?.succeeded ?? 0,
+            pending: counts?.pending ?? 0,
+            failed: counts?.failed ?? 0
+          }
         })
       )
     )

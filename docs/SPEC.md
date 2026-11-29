@@ -159,8 +159,9 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `POST /v1/payments` create (optionally `confirm: true`)
 - `GET /v1/merchant` (the key's merchant: name, country, and test/live mode)
 - `GET /v1/payments/:id`, `GET /v1/payments` (cursor pagination, filters)
+- `GET /v1/payments/counts` (per outcome group, same filters as the list)
 - `POST /v1/payments/:id/confirm | capture | cancel`
-- `POST /v1/refunds`, `GET /v1/refunds/:id`
+- `POST /v1/refunds`, `GET /v1/refunds/:id`, `GET /v1/refunds/counts`
 - `POST /v1/tokens` (pk key; card → `tok_`)
 - `GET|POST|PATCH /v1/connector_accounts`
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`

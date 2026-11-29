@@ -62,9 +62,53 @@ export interface PaymentListFilter {
   readonly limit: number
   readonly cursor?: string | undefined
   readonly state?: PaymentState | undefined
+  readonly group?: string | undefined
+  readonly currency?: string | undefined
   readonly connectorAccountId?: string | undefined
   readonly createdAfter?: string | undefined
   readonly createdBefore?: string | undefined
+}
+
+export interface PaymentCountsFilter {
+  readonly currency?: string | undefined
+  readonly connectorAccountId?: string | undefined
+  readonly createdAfter?: string | undefined
+  readonly createdBefore?: string | undefined
+}
+
+export interface PaymentCountRow {
+  readonly all_count: number
+  readonly succeeded: number
+  readonly declined: number
+  readonly failed: number
+  readonly needs_action: number
+  readonly canceled: number
+}
+
+// A failed payment is a decline when its last attempt carries the provider's
+// refusal. Any other error on that attempt is a provider failure.
+const endedInDecline = (alias: string): string =>
+  `EXISTS (
+    SELECT 1 FROM json_each(${alias}.intent_json, '$.attempts') AS attempt
+    WHERE attempt.key = json_array_length(${alias}.intent_json, '$.attempts') - 1
+      AND json_extract(attempt.value, '$.error._tag') = 'ConnectorDeclined'
+  )`
+
+const groupClause = (group: string, alias: string): string | undefined => {
+  switch (group) {
+    case "succeeded":
+      return `${alias}.state = 'succeeded'`
+    case "canceled":
+      return `${alias}.state = 'canceled'`
+    case "needs_action":
+      return `${alias}.state IN ('requires_action', 'requires_capture', 'processing')`
+    case "declined":
+      return `${alias}.state = 'failed' AND ${endedInDecline(alias)}`
+    case "failed":
+      return `${alias}.state = 'failed' AND NOT ${endedInDecline(alias)}`
+    default:
+      return undefined
+  }
 }
 
 export const projectPayment = (db: D1Database, intent: PaymentIntent): Effect.Effect<void> => {
@@ -110,6 +154,16 @@ export const listPayments = (
     where.push("state = ?")
     params.push(filter.state)
   }
+  if (filter.group !== undefined) {
+    const clause = groupClause(filter.group, "payments")
+    if (clause !== undefined) {
+      where.push(clause)
+    }
+  }
+  if (filter.currency !== undefined) {
+    where.push("currency = ?")
+    params.push(filter.currency)
+  }
   if (filter.connectorAccountId !== undefined) {
     where.push("connector_account_id = ?")
     params.push(filter.connectorAccountId)
@@ -129,6 +183,45 @@ export const listPayments = (
       `SELECT * FROM payments WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
       ...params
     ).all<PaymentRow>()
+  )
+}
+
+export const countPayments = (
+  db: D1Database,
+  merchantId: MerchantId,
+  filter: PaymentCountsFilter
+): Effect.Effect<PaymentCountRow | undefined> => {
+  const where: Array<string> = ["merchant_id = ?"]
+  const params: Array<unknown> = [merchantId]
+  if (filter.currency !== undefined) {
+    where.push("currency = ?")
+    params.push(filter.currency)
+  }
+  if (filter.connectorAccountId !== undefined) {
+    where.push("connector_account_id = ?")
+    params.push(filter.connectorAccountId)
+  }
+  if (filter.createdAfter !== undefined) {
+    where.push("created_at >= ?")
+    params.push(filter.createdAfter)
+  }
+  if (filter.createdBefore !== undefined) {
+    where.push("created_at <= ?")
+    params.push(filter.createdBefore)
+  }
+  return first<PaymentCountRow>("payments.counts", () =>
+    statement(
+      db,
+      `SELECT
+        COUNT(*) AS all_count,
+        COALESCE(SUM(CASE WHEN payments.state = 'succeeded' THEN 1 ELSE 0 END), 0) AS succeeded,
+        COALESCE(SUM(CASE WHEN payments.state = 'canceled' THEN 1 ELSE 0 END), 0) AS canceled,
+        COALESCE(SUM(CASE WHEN payments.state IN ('requires_action', 'requires_capture', 'processing') THEN 1 ELSE 0 END), 0) AS needs_action,
+        COALESCE(SUM(CASE WHEN payments.state = 'failed' AND ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS declined,
+        COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed
+       FROM payments WHERE ${where.join(" AND ")}`,
+      ...params
+    ).all<PaymentCountRow>()
   )
 }
 
@@ -201,6 +294,30 @@ export const projectRefund = (
 export const refundRow = (db: D1Database, id: RefundId): Effect.Effect<RefundRow | undefined> =>
   first<RefundRow>("refunds.byId", () =>
     statement(db, "SELECT * FROM refunds WHERE id = ?", id).all<RefundRow>()
+  )
+
+export interface RefundCountRow {
+  readonly all_count: number
+  readonly succeeded: number
+  readonly pending: number
+  readonly failed: number
+}
+
+export const countRefunds = (
+  db: D1Database,
+  merchantId: MerchantId
+): Effect.Effect<RefundCountRow | undefined> =>
+  first<RefundCountRow>("refunds.counts", () =>
+    statement(
+      db,
+      `SELECT
+        COUNT(*) AS all_count,
+        COALESCE(SUM(CASE WHEN state = 'succeeded' THEN 1 ELSE 0 END), 0) AS succeeded,
+        COALESCE(SUM(CASE WHEN state = 'pending' THEN 1 ELSE 0 END), 0) AS pending,
+        COALESCE(SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END), 0) AS failed
+       FROM refunds WHERE merchant_id = ?`,
+      merchantId
+    ).all<RefundCountRow>()
   )
 
 export const paymentRow = (

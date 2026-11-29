@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import {
   CaptureMode,
   ConnectorAccountId,
+  CurrencyCode,
   Money,
   PaymentId,
   PaymentIntent,
@@ -37,15 +38,45 @@ export const PaymentCancelRequest = Schema.Struct({
 
 export type PaymentCancelRequest = typeof PaymentCancelRequest.Type
 
+// One tab of the console's status strip. A decline and a provider failure are
+// both `failed` payments, but CONTEXT.md keeps them apart for the merchant.
+export const paymentStatusGroups = ["succeeded", "declined", "failed", "needs_action", "canceled"] as const
+
+export const PaymentStatusGroup = Schema.Literals(paymentStatusGroups)
+
+export type PaymentStatusGroup = typeof PaymentStatusGroup.Type
+
 export const PaymentListQuery = Schema.Struct({
   ...cursorFields,
   state: Schema.optionalKey(PaymentState),
+  group: Schema.optionalKey(PaymentStatusGroup),
+  currency: Schema.optionalKey(CurrencyCode),
   connectorAccountId: Schema.optionalKey(ConnectorAccountId),
   createdAfter: Schema.optionalKey(Timestamp),
   createdBefore: Schema.optionalKey(Timestamp)
 })
 
 export type PaymentListQuery = typeof PaymentListQuery.Type
+
+export const PaymentCountsQuery = Schema.Struct({
+  currency: Schema.optionalKey(CurrencyCode),
+  connectorAccountId: Schema.optionalKey(ConnectorAccountId),
+  createdAfter: Schema.optionalKey(Timestamp),
+  createdBefore: Schema.optionalKey(Timestamp)
+})
+
+export type PaymentCountsQuery = typeof PaymentCountsQuery.Type
+
+export const PaymentCounts = Schema.Struct({
+  all: Schema.Int,
+  succeeded: Schema.Int,
+  declined: Schema.Int,
+  failed: Schema.Int,
+  needsAction: Schema.Int,
+  canceled: Schema.Int
+})
+
+export type PaymentCounts = typeof PaymentCounts.Type
 
 export const PaymentPage = pageOf(PaymentIntent)
 
@@ -69,6 +100,11 @@ export const PaymentsGroup = HttpApiGroup.make("payments")
     HttpApiEndpoint.get("list", "/payments", {
       query: PaymentListQuery,
       success: PaymentPage,
+      error: writeErrors
+    }),
+    HttpApiEndpoint.get("counts", "/payments/counts", {
+      query: PaymentCountsQuery,
+      success: PaymentCounts,
       error: writeErrors
     }),
     HttpApiEndpoint.post("confirm", "/payments/:id/confirm", {

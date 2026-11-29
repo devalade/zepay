@@ -41,9 +41,12 @@ import type {
   ErrorTaxonomyResponse,
   HealthResponse,
   MerchantProfile,
+  PaymentCounts,
+  PaymentCountsQuery,
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  RefundCounts,
   RefundCreateRequest,
   RoutingConfig,
   RoutingSimulation,
@@ -632,6 +635,64 @@ const seedStore = (): Store => {
 
 const compareDescending = (left: string, right: string): number => (left < right ? 1 : left > right ? -1 : 0)
 
+const endedInDecline = (payment: PaymentIntent): boolean =>
+  payment.attempts.at(-1)?.error?._tag === "ConnectorDeclined"
+
+const inGroup = (payment: PaymentIntent, group: string): boolean => {
+  switch (group) {
+    case "succeeded":
+      return payment.state === "succeeded"
+    case "canceled":
+      return payment.state === "canceled"
+    case "needs_action":
+      return (
+        payment.state === "requires_action" ||
+        payment.state === "requires_capture" ||
+        payment.state === "processing"
+      )
+    case "declined":
+      return payment.state === "failed" && endedInDecline(payment)
+    case "failed":
+      return payment.state === "failed" && !endedInDecline(payment)
+    default:
+      return true
+  }
+}
+
+const isInCountsRange = (
+  payment: PaymentIntent,
+  query: PaymentCountsQuery
+): boolean =>
+  (query.currency === undefined || payment.amount.currency === query.currency) &&
+  (query.connectorAccountId === undefined ||
+    payment.attempts.at(-1)?.connectorAccountId === query.connectorAccountId) &&
+  (query.createdAfter === undefined ||
+    DateTime.toEpochMillis(payment.createdAt) >= DateTime.toEpochMillis(query.createdAfter)) &&
+  (query.createdBefore === undefined ||
+    DateTime.toEpochMillis(payment.createdAt) <= DateTime.toEpochMillis(query.createdBefore))
+
+const countsOfPayments = (
+  payments: ReadonlyArray<PaymentIntent>,
+  query: PaymentCountsQuery
+): PaymentCounts => {
+  const inRange = payments.filter((payment) => isInCountsRange(payment, query))
+  return {
+    all: inRange.length,
+    succeeded: inRange.filter((payment) => inGroup(payment, "succeeded")).length,
+    declined: inRange.filter((payment) => inGroup(payment, "declined")).length,
+    failed: inRange.filter((payment) => inGroup(payment, "failed")).length,
+    needsAction: inRange.filter((payment) => inGroup(payment, "needs_action")).length,
+    canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length
+  }
+}
+
+const countsOfRefunds = (refunds: ReadonlyArray<Refund>): RefundCounts => ({
+  all: refunds.length,
+  succeeded: refunds.filter((refund) => refund.state === "succeeded").length,
+  pending: refunds.filter((refund) => refund.state === "pending").length,
+  failed: refunds.filter((refund) => refund.state === "failed").length
+})
+
 const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentListQuery): PaymentPage => {
   const sorted = payments.slice().sort((left, right) => {
     const byDate = DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt)
@@ -639,6 +700,12 @@ const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentLi
   })
   const filtered = sorted.filter((payment) => {
     if (query.state !== undefined && payment.state !== query.state) {
+      return false
+    }
+    if (query.group !== undefined && !inGroup(payment, query.group)) {
+      return false
+    }
+    if (query.currency !== undefined && payment.amount.currency !== query.currency) {
       return false
     }
     if (
@@ -867,6 +934,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           return payment === undefined ? Effect.fail(notFound(id)) : Effect.succeed(payment)
         },
         list: (query) => Effect.succeed(pageOfPayments(store.payments, query ?? {})),
+        counts: (query) => Effect.succeed(countsOfPayments(store.payments, query ?? {})),
         confirm: () => Effect.fail(unsupported("payments.confirm")),
         capture: () => Effect.fail(unsupported("payments.capture")),
         cancel: () => Effect.fail(unsupported("payments.cancel"))
@@ -878,7 +946,8 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           return refund === undefined
             ? Effect.fail(apiError("PaymentNotFound", "refund_not_found", `No refund with id ${id}.`))
             : Effect.succeed(refund)
-        }
+        },
+        counts: () => Effect.succeed(countsOfRefunds(store.refunds))
       },
       tokens: {
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
