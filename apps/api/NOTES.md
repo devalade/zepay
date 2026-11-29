@@ -299,7 +299,10 @@ real, so both layers are tested:
 - `test/workflows/flows.test.ts` starts real instances and waits for
   `status() === "complete"`: one `auto_void` run voids, one `delayed_capture`
   run captures, one `refund_sync` run settles and returns before its next pass,
-  and a payload that is not a flow completes without doing anything.
+  and a payload that is not a flow completes without doing anything. It also
+  calls `startScheduledFlows`, the function the cron handler runs: one instance
+  of each kind per five-minute bucket, the same bucket reported as duplicates,
+  and a new pair in the next bucket.
 
 Not covered anywhere, because the harness cannot produce the state: a refund
 the PSP answers `pending` after a *successful* sync. The adapter and the DO path
@@ -318,7 +321,9 @@ test log; the tests pass and `pnpm check` exits 0.
 `src/index.ts` exports the class from `src/workflows/entry.ts` (the stub file
 `src/workflows.ts` is gone) and adds a `scheduled` handler that starts one
 `auto_void` and one `refund_sync` instance per five-minute bucket through
-`FLOWS.createBatch`. `wrangler.jsonc` gains
+`FLOWS.createBatch`. Instance ids allow letters, digits, `-` and `_` only, so the
+bucket is spelled as epoch milliseconds; an ISO stamp is rejected with
+`instance.invalid_id`. `wrangler.jsonc` gains
 `"triggers": {"crons": ["*/5 * * * *"]}`. Nothing else changed outside
 `src/workflows/**`, `test/workflows/**`, `src/payments/{protocol,engine}.ts` and
 `NOTES.md`.

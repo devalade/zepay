@@ -1,4 +1,4 @@
-import { DateTime, Effect } from "effect"
+import { Effect } from "effect"
 import type { FlowParams } from "./payload.ts"
 
 /**
@@ -14,10 +14,12 @@ interface ScheduledFlow {
 }
 
 export const scheduledFlows = (scheduledAtMs: number): ReadonlyArray<ScheduledFlow> => {
-  const stamp = DateTime.formatIso(DateTime.makeUnsafe(Math.floor(scheduledAtMs / bucketMs) * bucketMs))
+  // The instance id allows letters, digits, `-` and `_` only, so the bucket is
+  // its epoch milliseconds rather than an ISO stamp.
+  const bucket = Math.floor(scheduledAtMs / bucketMs) * bucketMs
   return [
-    { id: `auto-void-${stamp}`, params: { kind: "auto_void" } },
-    { id: `refund-sync-${stamp}`, params: { kind: "refund_sync" } }
+    { id: `auto-void-${bucket}`, params: { kind: "auto_void" } },
+    { id: `refund-sync-${bucket}`, params: { kind: "refund_sync" } }
   ]
 }
 

@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import { addSimulator, cardPayment, post, resetData, seed } from "../fixtures.ts"
 import type { FlowParams } from "../../src/workflows/payload.ts"
+import { startScheduledFlows } from "../../src/workflows/start.ts"
 import { backdateProjection, decodeIntent, eventsOf, refundOf, strandRefund } from "./support.ts"
 
 const VoidSweep = Schema.Array(
@@ -93,6 +94,19 @@ describe("workflows, the runtime sequences the steps", () => {
       { refundId, state: "succeeded" }
     ])
     expect((await refundOf(refundId)).state).toBe("succeeded")
+  })
+
+  it("starts one sweep of each kind per five-minute bucket", async () => {
+    // A random bucket keeps the fixed instance ids fresh on a re-run of the
+    // file against a persisted local storage.
+    const scheduledAt = Math.floor(Math.random() * 1_000_000) * 5 * 60_000 + 123_000
+    expect(await Effect.runPromise(startScheduledFlows(env, scheduledAt))).toBe(2)
+
+    // The same bucket is the same instance ids, which the batch reports as
+    // duplicates instead of starting a second sweep.
+    expect(await Effect.runPromise(startScheduledFlows(env, scheduledAt + 60_000))).toBe(0)
+    // The next bucket is a new pair.
+    expect(await Effect.runPromise(startScheduledFlows(env, scheduledAt + 5 * 60_000))).toBe(2)
   })
 
   it("finishes without doing anything when the payload is not a flow", async () => {
