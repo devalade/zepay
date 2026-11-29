@@ -164,7 +164,7 @@ export const WebhooksPageNoDeps = Html.component({
               children:
                 page.data.length === 0
                   ? EmptyBlock(h, "No endpoints", "Add one below so events reach your server.")
-                  : h.table.class("table").children(
+                  : h.table.class("table table-records").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("URL"),
@@ -176,13 +176,15 @@ export const WebhooksPageNoDeps = Html.component({
                       h.tbody.children(
                         page.data.map((endpoint) =>
                           h.tr.key(endpoint.id).children(
-                            h.td.children(
+                            h.td.attr("data-label", "URL").children(
                               h.span.class("account-label").children(endpoint.url),
                               h.span.class("hint").children(endpoint.description ?? endpoint.id)
                             ),
-                            h.td.children(endpoint.events.join(", ")),
-                            h.td.children(Badge(h, endpoint.status, connectorTone[endpoint.status])),
-                            h.td.children(formatMoment(endpoint.createdAt))
+                            h.td.attr("data-label", "Events").children(endpoint.events.join(", ")),
+                            h.td
+                              .attr("data-label", "Status")
+                              .children(Badge(h, endpoint.status, connectorTone[endpoint.status])),
+                            h.td.attr("data-label", "Created").children(formatMoment(endpoint.createdAt))
                           )
                         )
                       )
@@ -271,7 +273,7 @@ export const WebhooksPageNoDeps = Html.component({
                   children:
                     page.data.length === 0
                       ? EmptyBlock(h, "No events yet", "Events appear as payments move.")
-                      : h.table.class("table").children(
+                      : h.table.class("table table-records").children(
                           h.thead.children(
                             h.tr.children(
                               h.th.children("Event"),
@@ -282,16 +284,16 @@ export const WebhooksPageNoDeps = Html.component({
                           h.tbody.children(
                             page.data.slice(0, 12).map((event) =>
                               h.tr.key(event.eventId).children(
-                                h.td.children(
+                                h.td.attr("data-label", "Event").children(
                                   h.code.children(event._tag),
                                   h.span.class("hint").children(` #${event.sequence}`)
                                 ),
-                                h.td.children(
+                                h.td.attr("data-label", "Payment").children(
                                   h.a
                                     .attr("href", AppRoute.print(AppRoute.Payment({ params: { id: event.intentId } })))
                                     .children(shortId(event.intentId))
                                 ),
-                                h.td.children(formatMoment(event.occurredAt))
+                                h.td.attr("data-label", "Occurred").children(formatMoment(event.occurredAt))
                               )
                             )
                           )

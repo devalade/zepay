@@ -62,8 +62,8 @@ export const RefundsPageNoDeps = Html.component({
                     h.thead.children(
                       h.tr.children(
                         h.th.children("Refund"),
-                        h.th.children("Payment"),
-                        h.th.children("Created"),
+                        h.th.class("col-payment").children("Payment"),
+                        h.th.class("col-created").children("Created"),
                         h.th.children("Reason"),
                         h.th.class("num").children("Amount"),
                         h.th.children("State")
@@ -77,12 +77,12 @@ export const RefundsPageNoDeps = Html.component({
                               .attr("href", AppRoute.print(AppRoute.Refund({ params: { id: refund.id } })))
                               .children(shortId(refund.id))
                           ),
-                          h.td.class("cell-id").children(
+                          h.td.class("cell-id col-payment").children(
                             h.a
                               .attr("href", AppRoute.print(AppRoute.Payment({ params: { id: refund.intentId } })))
                               .children(shortId(refund.intentId))
                           ),
-                          h.td.children(formatMoment(refund.createdAt)),
+                          h.td.class("col-created").children(formatMoment(refund.createdAt)),
                           h.td.children(refund.reason ?? "none"),
                           h.td.class("num").children(formatMoney(refund.amount)),
                           h.td.children(Badge(h, refund.state, refundTone[refund.state]))

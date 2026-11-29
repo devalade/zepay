@@ -85,7 +85,7 @@ export const ErrorsPageNoDeps = Html.component({
             children:
               rows.length === 0
                 ? EmptyBlock(h, "No error matches", "Clear the search or pick every class.")
-                : h.table.class("table").children(
+                : h.table.class("table table-records").children(
                     h.thead.children(
                       h.tr.children(
                         h.th.children("Tag"),
@@ -98,11 +98,11 @@ export const ErrorsPageNoDeps = Html.component({
                     h.tbody.children(
                       rows.map((entry) =>
                         h.tr.key(entry.tag).attr("id", entry.code).children(
-                          h.td.children(h.code.children(entry.tag)),
-                          h.td.children(entry.code),
-                          h.td.class("num").children(String(entry.httpStatus)),
-                          h.td.children(entry.retryable ? "yes" : "no"),
-                          h.td.children(
+                          h.td.attr("data-label", "Tag").children(h.code.children(entry.tag)),
+                          h.td.attr("data-label", "Code").children(entry.code),
+                          h.td.class("num").attr("data-label", "HTTP").children(String(entry.httpStatus)),
+                          h.td.attr("data-label", "Retryable").children(entry.retryable ? "yes" : "no"),
+                          h.td.attr("data-label", "The console says").children(
                             isApiErrorTag(entry.tag)
                               ? `${apiFailureCopy[entry.tag].title}. ${apiFailureCopy[entry.tag].action}`
                               : "Not a tag the console models."

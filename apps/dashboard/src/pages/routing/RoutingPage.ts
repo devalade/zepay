@@ -479,7 +479,7 @@ export const RoutingPageNoDeps = Html.component({
               children: [
                 config.rules.length === 0
                   ? EmptyBlock(h, "No rules", "Every payment falls through to the split.")
-                  : h.table.class("table").children(
+                  : h.table.class("table table-records").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Rule"),
@@ -491,9 +491,9 @@ export const RoutingPageNoDeps = Html.component({
                       h.tbody.children(
                         config.rules.map((rule) =>
                           h.tr.key(rule.id).children(
-                            h.td.children(h.code.children(rule.id)),
-                            h.td.children(conditionLabel(rule.when)),
-                            h.td.children(rule.accounts.map(labelOf).join(", ")),
+                            h.td.attr("data-label", "Rule").children(h.code.children(rule.id)),
+                            h.td.attr("data-label", "When").children(conditionLabel(rule.when)),
+                            h.td.attr("data-label", "Accounts").children(rule.accounts.map(labelOf).join(", ")),
                             h.td.children(
                               h.button
                                 .attr("type", "button")

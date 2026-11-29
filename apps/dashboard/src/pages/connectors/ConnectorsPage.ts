@@ -235,11 +235,11 @@ export const ConnectorsPageNoDeps = Html.component({
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Account"),
-                          h.th.children("Connector"),
+                          h.th.class("col-connector").children("Connector"),
                           h.th.children("Status"),
-                          h.th.class("num").children("Payments"),
-                          h.th.class("num").children("Auth rate"),
-                          h.th.children("Last test"),
+                          h.th.class("num col-volume").children("Payments"),
+                          h.th.class("num col-rate").children("Auth rate"),
+                          h.th.class("col-tested").children("Last test"),
                           h.th.children("Actions")
                         )
                       ),
@@ -250,13 +250,15 @@ export const ConnectorsPageNoDeps = Html.component({
                               h.span.class("account-label").children(account.label ?? "unlabelled"),
                               h.span.class("hint").children(account.id)
                             ),
-                            h.td.children(account.connector),
+                            h.td.class("col-connector").children(account.connector),
                             h.td.children(Badge(h, account.status, connectorTone[account.status])),
-                            h.td.class("num").children(formatCount(volumes.get(account.id) ?? 0)),
-                            h.td.class("num").children(
+                            h.td.class("num col-volume").children(formatCount(volumes.get(account.id) ?? 0)),
+                            h.td.class("num col-rate").children(
                               rates.has(account.id) ? formatRate(rates.get(account.id) ?? 0) : "—"
                             ),
-                            h.td.children(model.tests[account.id] ?? `never · created ${formatMoment(account.createdAt)}`),
+                            h.td.class("col-tested").children(
+                              model.tests[account.id] ?? `never · created ${formatMoment(account.createdAt)}`
+                            ),
                             h.td.children(
                               h.div.class("row-actions").children(
                                 h.button
