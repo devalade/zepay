@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import type { DomainError, Money, NextAction, PaymentId, RefundId, Timestamp } from "@zepay/domain"
+import type { DomainError, Money, NextAction, PaymentAttempt, PaymentId, RefundId, Timestamp } from "@zepay/domain"
 import { ConnectorDeclined, PaymentId as PaymentIdSchema } from "@zepay/domain"
 import { fold, transition } from "@zepay/core"
 import type { Payment, PaymentCommand } from "@zepay/core"
@@ -16,6 +16,7 @@ import type { PspEventMessage } from "./messages.ts"
  */
 export type Step =
   | { readonly _tag: "complete_action" }
+  | { readonly _tag: "settle_attempt"; readonly attempt: PaymentAttempt }
   | { readonly _tag: "authorize"; readonly amount: Money }
   | { readonly _tag: "capture"; readonly amount: Money }
   | { readonly _tag: "fail"; readonly error: DomainError }
@@ -23,12 +24,29 @@ export type Step =
   | { readonly _tag: "require_action"; readonly nextAction: NextAction }
   | { readonly _tag: "settle_refund"; readonly refundId: RefundId; readonly state: "succeeded" | "failed" }
 
-const authorizeFor = (payment: Payment, amount: Money): ReadonlyArray<Step> => {
+/**
+ * A challenge leaves the attempt recorded `pending`, so the event that names the
+ * provider's answer is the only place its result settles. Without this the
+ * attempt keeps saying `pending` on a payment that holds an authorized amount,
+ * and every later capture or refund finds no authorized attempt to work from.
+ */
+const settleAttempt = (payment: Payment, at: Timestamp): ReadonlyArray<Step> => {
+  const attempt = payment.intent.attempts.at(-1)
+  if (attempt === undefined || attempt.result !== "pending") {
+    return []
+  }
+  // A challenge step planned ahead of this one clears the action, so the settled
+  // attempt must not carry it back.
+  const { nextAction: _nextAction, ...settled } = attempt
+  return [{ _tag: "settle_attempt", attempt: { ...settled, result: "authorized", updatedAt: at } }]
+}
+
+const authorizeFor = (payment: Payment, amount: Money, at: Timestamp): ReadonlyArray<Step> => {
   switch (payment.intent.state) {
     case "processing":
-      return [{ _tag: "authorize", amount }]
+      return [...settleAttempt(payment, at), { _tag: "authorize", amount }]
     case "requires_action":
-      return [{ _tag: "complete_action" }, { _tag: "authorize", amount }]
+      return [{ _tag: "complete_action" }, ...settleAttempt(payment, at), { _tag: "authorize", amount }]
     default:
       return []
   }
@@ -66,7 +84,11 @@ const declineOf = (status: Extract<ConnectorSyncStatus, { readonly _tag: "declin
  * missing, so a redelivery or an out-of-order event settles on the same state
  * instead of failing.
  */
-export const stepsFor = (payment: Payment, status: ConnectorSyncStatus): ReadonlyArray<Step> => {
+export const stepsFor = (
+  payment: Payment,
+  status: ConnectorSyncStatus,
+  at: Timestamp
+): ReadonlyArray<Step> => {
   switch (status._tag) {
     case "pending":
       return []
@@ -75,7 +97,7 @@ export const stepsFor = (payment: Payment, status: ConnectorSyncStatus): Readonl
         ? [{ _tag: "require_action", nextAction: status.nextAction }]
         : []
     case "authorized":
-      return authorizeFor(payment, status.amount)
+      return authorizeFor(payment, status.amount, at)
     case "captured":
     case "partially_captured": {
       const target = status._tag === "captured" ? status.amount : status.capturedAmount
@@ -84,7 +106,7 @@ export const stepsFor = (payment: Payment, status: ConnectorSyncStatus): Readonl
         return []
       }
       const remaining: Money = { currency: target.currency, amount: target.amount - captured.amount }
-      return [...authorizeFor(payment, target), { _tag: "capture", amount: remaining }]
+      return [...authorizeFor(payment, target, at), { _tag: "capture", amount: remaining }]
     }
     case "declined":
       return openFor(payment) ? [{ _tag: "fail", error: declineOf(status) }] : []
@@ -168,6 +190,8 @@ const commandOf = (step: Step, envelope: Envelope): PaymentCommand => {
   switch (step._tag) {
     case "complete_action":
       return { _tag: "complete_action", ...envelope }
+    case "settle_attempt":
+      return { _tag: "record_attempt", ...envelope, attempt: step.attempt }
     case "authorize":
       return { _tag: "authorize_payment", ...envelope, amount: step.amount }
     case "capture":
@@ -215,7 +239,9 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
     return { outcome: "unmatched", reason: `the payment ${paymentId} has no event log` } satisfies ApplyResult
   }
   const steps =
-    event._tag === "payment" ? stepsFor(current.value, event.status) : refundStepsFor(current.value, event)
+    event._tag === "payment"
+      ? stepsFor(current.value, event.status, event.occurredAt)
+      : refundStepsFor(current.value, event)
   if (steps.length === 0) {
     record(sql, message, at, "no-op")
     return { outcome: "applied", steps: 0 } satisfies ApplyResult
