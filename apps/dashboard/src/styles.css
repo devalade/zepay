@@ -1332,6 +1332,11 @@ body {
     border: 0;
   }
 
+  .payments-table tbody tr:has(.ds-cell-stack) td {
+    height: auto;
+    padding: 0;
+  }
+
   .payments-table td:first-child {
     grid-area: main;
   }
