@@ -45,11 +45,16 @@ export const CheckoutSummary = Schema.Struct({
   sellerName: Schema.String,
   productName: Schema.String,
   imageUrl: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  /** Every picture the seller uploaded, cover first; absent when there is none. */
+  images: Schema.optionalKey(Schema.Array(Schema.String)),
   interval: Schema.optionalKey(PriceInterval),
   receiptEmail: Schema.optionalKey(Schema.String),
   consentedToRecurring: Schema.Boolean,
   /** The seller's main-currency amount, set only when the shopper pays a converted one. */
   convertedFrom: Schema.optionalKey(Money),
+  /** Display units per main-currency unit, set only with `convertedFrom`. */
+  convertedRate: Schema.optionalKey(Schema.String),
   renewsAt: Schema.optionalKey(Timestamp),
   manageUrl: Schema.optionalKey(Schema.String)
 })

@@ -24,6 +24,28 @@ const decodeSubscriptions = Schema.decodeUnknownSync(SubscriptionPage)
 
 const origin = "https://api.zepay.test"
 
+const pngBytes = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+  0x42, 0x60, 0x82
+])
+
+const uploadPicture = (productId: string, name: string): Promise<Response> => {
+  const form = new FormData()
+  form.set("file", new File([pngBytes], name, { type: "image/png" }))
+  return SELF.fetch(`${origin}/v1/products/${productId}/images`, {
+    method: "POST",
+    headers: { authorization: `Bearer sk_test_0123456789abcdef0123456789abcdef0123456789abcdef` },
+    body: form
+  })
+}
+
 const createProduct = async (name: string): Promise<ProductBody> => {
   const response = await post("/v1/products", { name })
   expect(response.status).toBe(201)
@@ -119,8 +141,29 @@ describe("the hosted checkout's public surface", () => {
     expect(subscriptions.data[0]?.firstPaymentId).toBe(started.paymentId)
   })
 
-  it("names a session that never existed", async () => {
-    const response = await open(sessionPath("cs_01ARZ3NDEKTSV4RRFFQ69G5FAV"))
+  it("brings the product's description and every picture to the checkout", async () => {
+    const created = await post("/v1/products", {
+      name: "Ledger for small shops",
+      description: "A double-entry ledger that closes the month in minutes."
+    })
+    expect(created.status).toBe(201)
+    const product = decodeProduct(await created.json())
+    const price = await createMonthlyPrice(product.id)
+    expect((await uploadPicture(product.id, "cover.png")).status).toBe(201)
+    expect((await uploadPicture(product.id, "shopfront.png")).status).toBe(201)
+
+    const started = await startFromPaymentPage(product, price)
+    const sessionId = new URL(started.checkoutUrl, origin).searchParams.get("session") ?? ""
+    const loaded = decodeView(await (await open(sessionPath(sessionId))).json())
+
+    expect(loaded.summary.productName).toBe("Ledger for small shops")
+    expect(loaded.summary.description).toBe("A double-entry ledger that closes the month in minutes.")
+    expect(loaded.summary.images).toHaveLength(2)
+    expect(loaded.summary.images?.[0]).toBe(loaded.summary.imageUrl)
+    expect(loaded.summary.images?.[1]).toMatch(/^\/media\//u)
+  })
+
+  it("names a session that never existed", async () => {    const response = await open(sessionPath("cs_01ARZ3NDEKTSV4RRFFQ69G5FAV"))
     expect(response.status).toBe(404)
     const body = Schema.decodeUnknownSync(
       Schema.Struct({ error: Schema.Struct({ code: Schema.String }) })

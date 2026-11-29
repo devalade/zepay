@@ -24,7 +24,7 @@ import type { CheckoutSessionId, DomainError, MerchantId, PaymentId, PaymentInte
 import { Bindings } from "../env.ts"
 import { findCheckoutSession, findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
-import { currencyPriceRowsOf, decodeCurrency, findActiveProduct, findPrice } from "../db/catalog.ts"
+import { currencyPriceRowsOf, decodeCurrency, findActiveProduct, findPrice, imageRowsOf } from "../db/catalog.ts"
 import { findMerchant } from "../db/merchants.ts"
 import { bumpAuthAttempt } from "../db/sessions.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
@@ -159,16 +159,24 @@ const viewOf = (
       return `${origin ?? ""}/s/${token}`
     })
     const email = payment.metadata["subscriber_email"]
+    const pictures = Option.isSome(productId) ? yield* imageRowsOf(env.DB, productId.value) : []
+    const cover = product?.image_url ?? undefined
+    // A product saved before the gallery existed still has its cover alone.
+    const images =
+      pictures.length > 0 ? pictures.map((row) => row.url) : cover === undefined ? [] : [cover]
+    const description = product?.description?.trim() ?? ""
+    const rate = payment.metadata["exchange_rate"]?.trim() ?? ""
     const summary: CheckoutSummary = {
       sellerName: merchant?.name ?? "Payment",
       productName: product?.name ?? payment.description ?? "Payment",
-      ...(product?.image_url === null || product?.image_url === undefined
-        ? undefined
-        : { imageUrl: product.image_url }),
+      ...(cover === undefined ? undefined : { imageUrl: cover }),
+      ...(description === "" ? undefined : { description }),
+      ...(images.length === 0 ? undefined : { images }),
       ...(interval === undefined ? undefined : { interval }),
       ...(email === undefined || email === "" ? undefined : { receiptEmail: email }),
       consentedToRecurring: payment.metadata["subscription_consent"] === "true",
       ...(convertedFrom === undefined ? undefined : { convertedFrom }),
+      ...(convertedFrom === undefined || rate === "" ? undefined : { convertedRate: rate }),
       ...(interval === undefined ? undefined : { renewsAt: periodEndOf(payment.updatedAt, 1, interval) }),
       ...(manageUrl === undefined ? undefined : { manageUrl })
     }
