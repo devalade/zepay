@@ -374,7 +374,7 @@ export const OverviewNoDeps = Html.component({
                         ),
                         h.div.class("provider-foot").children(
                           h.span.children(`${formatCount(row?.payments ?? 0)} payments`),
-                          h.span.class("breaker", breakerOpen && "open").children(
+                          h.span.class("breaker", breakerOpen && "open", provider.status === "disabled" && "disabled").children(
                             h.span.class("dot"),
                             provider.status === "disabled"
                               ? "Disabled"
