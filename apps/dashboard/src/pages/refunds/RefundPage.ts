@@ -42,7 +42,6 @@ export const RefundPageNoDeps = Html.component({
                 Badge(h, refund.state, refundTone[refund.state])
               ],
               children: Facts(h, [
-                ["Refund", IdChip(h, { key: "refund-id", props: { value: refund.id, href: "" } })],
                 [
                   "Payment",
                   IdChip(h, {
@@ -57,12 +56,7 @@ export const RefundPageNoDeps = Html.component({
                 ["Created", AbsoluteTime(h, refund.createdAt)],
                 ["Updated", AbsoluteTime(h, refund.updatedAt)]
               ])
-            }),
-            h.p.class("footnote").children(
-              h.a
-                .attr("href", AppRoute.print(AppRoute.Payment({ params: { id: refund.intentId } })))
-                .children("Open the payment")
-            )
+            })
           )
       })
     )

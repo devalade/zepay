@@ -71,6 +71,7 @@ const heightExempt = [
   ".ds-id-copy",
   ".ds-stepper button",
   ".drawer-backdrop",
+  ".palette-backdrop",
   "[role='checkbox']",
   "[role='switch']"
 ]
@@ -228,6 +229,20 @@ try {
         await shoot(page, `payments-more-${viewport.suffix}`)
         await page.evaluate(() => window.scrollTo(0, 0))
         await page.waitForTimeout(180)
+      }
+
+      if (entry.name === "overview") {
+        await page.getByRole("button", { name: "Search" }).first().click()
+        await page.waitForTimeout(320)
+        await page.keyboard.type("ord")
+        await page.waitForTimeout(520)
+        await shoot(page, `palette-results-${viewport.suffix}`)
+        await page.keyboard.press("Meta+A")
+        await page.keyboard.press("Backspace")
+        await page.waitForTimeout(280)
+        await shoot(page, `palette-pages-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(200)
       }
 
       if (entry.name === "overview" && viewport.width > 400) {

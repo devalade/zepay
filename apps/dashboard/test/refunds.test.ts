@@ -46,7 +46,5 @@ it.effect("shows one refund's record", () =>
     s.loaded("refund", refund)
     s.expect(Locator.text("NGN 6,125.00")).toExist()
     s.expect(Locator.text("succeeded")).toExist()
-    s.expect(HtmlLocator.role("link", { name: "Open the payment" })).toHaveAttributes({
-      href: `/payments/${refund.intentId}`
-    })
+    s.expect(Locator.text("Payment")).toExist()
   }))

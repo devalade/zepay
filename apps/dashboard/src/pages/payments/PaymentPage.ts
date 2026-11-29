@@ -96,7 +96,6 @@ export const PaymentPageNoDeps = Html.component({
               title: "Payment record",
               children: h.div.children(
                 Facts(h, [
-                  ["Payment", IdChip(h, { key: "payment-id", props: { value: payment.id, href: "" } })],
                   ["Merchant", IdChip(h, { key: "merchant-id", props: { value: payment.merchantId, href: "" } })],
                   ["Provider", finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)],
                   ["Created", RelativeTime(h, payment.createdAt)],

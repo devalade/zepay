@@ -399,21 +399,10 @@ export const PaymentsPageNoDeps = Html.component({
             onError: (error) => FailureBlock(h, error),
             onDefect: (defect) => DefectBlock(h, defect),
             onSuccess: ({ value }) => {
-              const needle = (search.q ?? "").trim().toLowerCase()
-              const rows = needle === ""
-                ? value.items
-                : value.items.filter(
-                    (payment) =>
-                      payment.id.toLowerCase().includes(needle) ||
-                      (payment.description ?? "").toLowerCase().includes(needle) ||
-                      formatAmount(payment.amount.amount, payment.amount.currency)
-                        .toLowerCase()
-                        .includes(needle)
-                  )
-              if (value.pages.length === 1 && rows.length === 0 && value.more._tag === "End") {
+              if (value.pages.length === 1 && value.items.length === 0 && value.more._tag === "End") {
                 return empty(withFilters)
               }
-              return table(rows, value.more._tag === "Loading")
+              return table(value.items, value.more._tag === "Loading")
             }
           })
         ),

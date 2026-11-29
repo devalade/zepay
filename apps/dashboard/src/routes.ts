@@ -1,5 +1,6 @@
 import { Route } from "@effect/ui"
 import { PaymentStatusGroup } from "@zepay/api-spec"
+import type { IconName } from "@zepay/ui"
 import {
   ConnectorAccountId,
   CurrencyCode,
@@ -14,8 +15,7 @@ const PaymentFilter = {
   currency: Schema.optional(CurrencyCode),
   connectorAccountId: Schema.optional(ConnectorAccountId),
   from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
-  q: Schema.optional(Schema.String)
+  to: Schema.optional(Schema.String)
 }
 
 const RefundFilter = {
@@ -61,14 +61,21 @@ export const keysRoute = AppRoute.Keys()
 export const settingsRoute = AppRoute.Settings()
 export const designSystemRoute = AppRoute.DesignSystem()
 
+// The one list of console pages: the rail draws it, and the palette searches it.
 export const navItems = [
-  { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview" },
-  { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments" },
-  { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds" },
-  { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors" },
-  { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing" },
-  { label: "Webhooks", href: AppRoute.print(webhooksRoute), match: "Webhooks" },
-  { label: "Errors", href: AppRoute.print(errorsRoute), match: "Errors" },
-  { label: "API keys", href: AppRoute.print(keysRoute), match: "Keys" },
-  { label: "Settings", href: AppRoute.print(settingsRoute), match: "Settings" }
-] as const
+  { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview", icon: "overview", route: overviewRoute },
+  { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments", icon: "payments", route: paymentsRoute },
+  { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds", icon: "refunds", route: refundsRoute },
+  { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors", icon: "providers", route: connectorsRoute },
+  { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing", icon: "routing", route: routingRoute },
+  { label: "Webhooks", href: AppRoute.print(webhooksRoute), match: "Webhooks", icon: "webhooks", route: webhooksRoute },
+  { label: "Errors", href: AppRoute.print(errorsRoute), match: "Errors", icon: "errors", route: errorsRoute },
+  { label: "API keys", href: AppRoute.print(keysRoute), match: "Keys", icon: "keys", route: keysRoute },
+  { label: "Settings", href: AppRoute.print(settingsRoute), match: "Settings", icon: "settings", route: settingsRoute }
+] as const satisfies ReadonlyArray<{
+  readonly label: string
+  readonly href: string
+  readonly match: string
+  readonly icon: IconName
+  readonly route: AppRoute
+}>

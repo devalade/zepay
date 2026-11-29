@@ -1,17 +1,14 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
-import { Html, HtmlHead } from "@effect/ui/html"
-import { Effect, Option, Schema } from "effect"
+import { Html, HtmlHead, HtmlSubscription } from "@effect/ui/html"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Timestamp } from "@zepay/domain"
-import { Icon, IdChip, TextField } from "@zepay/ui"
-import type { IconName } from "@zepay/ui"
+import { Icon, IdChip } from "@zepay/ui"
 import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
-import { GetPaymentCounts } from "#queries/payments"
-import { GetRefundCounts } from "#queries/refunds"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AccountMenu } from "./components/AccountMenu.ts"
-import { navItems, AppRoute, designSystemRoute, paymentsRoute, refundsRoute } from "./routes.ts"
+import { CommandPalette, PaletteItem } from "./components/CommandPalette.ts"
+import { navItems, AppRoute, paymentsRoute, refundsRoute } from "./routes.ts"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
 import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
@@ -30,8 +27,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedSignOut: {},
   ToggledMenu: {},
   ClosedMenu: {},
-  UpdatedSearch: { value: Schema.String },
-  SubmittedSearch: {}
+  OpenedPalette: {},
+  ClosedPalette: {},
+  PickedPaletteItem: { item: PaletteItem }
 })
 
 // Signing out drops the key from session storage and reloads into the sign-in
@@ -45,32 +43,8 @@ export class SignOut extends Command.Service<SignOut>()("dashboard/SignOut") {
   )
 }
 
-type NavMatch = (typeof navItems)[number]["match"]
-
-const navIcon = (match: NavMatch): IconName => {
-  switch (match) {
-    case "Overview":
-      return "overview"
-    case "Payments":
-      return "payments"
-    case "Refunds":
-      return "refunds"
-    case "Connectors":
-      return "providers"
-    case "Routing":
-      return "routing"
-    case "Webhooks":
-      return "webhooks"
-    case "Errors":
-      return "errors"
-    case "Keys":
-      return "keys"
-    case "Settings":
-      return "settings"
-  }
-}
-
-const decodeTimestamp = Schema.decodeUnknownOption(Timestamp)
+const shortcutLabel = (): string =>
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"
 
 const titleOf = (route: AppRoute): string => {
   switch (route._tag) {
@@ -109,8 +83,8 @@ const Brand = <M>(h: Html.H<M>) =>
     h.span.class("brand-name").children("Zepay")
   )
 
-// The root holds the route, the drawer, the search draft and the counts the
-// top bar shows, so a page never repeats its own title.
+// The root holds the route, the drawer, the command palette and the items it
+// opened recently, so a page never repeats its own title.
 export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({
@@ -123,30 +97,14 @@ export const AppNoDeps = Html.component({
     country: Schema.String,
     keyHint: Schema.String
   }),
-  model: Schema.Struct({ route: AppRoute, menuOpen: Schema.Boolean, search: Schema.String }),
+  model: Schema.Struct({
+    route: AppRoute,
+    menuOpen: Schema.Boolean,
+    paletteOpen: Schema.Boolean,
+    recent: Schema.Array(PaletteItem)
+  }),
   message: AppMessage,
   queries: {
-    paymentsCounts: {
-      query: GetPaymentCounts,
-      args: ({ model }) => {
-        if (model.route._tag !== "Payments") {
-          return undefined
-        }
-        const { connectorAccountId, currency, from, to } = model.route.search
-        const createdAfter = from === undefined ? undefined : Option.getOrUndefined(decodeTimestamp(from))
-        const createdBefore = to === undefined ? undefined : Option.getOrUndefined(decodeTimestamp(to))
-        return {
-          ...(currency === undefined ? undefined : { currency }),
-          ...(connectorAccountId === undefined ? undefined : { connectorAccountId }),
-          ...(createdAfter === undefined ? undefined : { createdAfter }),
-          ...(createdBefore === undefined ? undefined : { createdBefore })
-        }
-      }
-    },
-    refundsCounts: {
-      query: GetRefundCounts,
-      args: ({ model }) => (model.route._tag === "Refunds" ? {} : undefined)
-    },
     connectors: {
       query: ListConnectors,
       args: ({ model }) => (model.route._tag === "Connectors" ? {} : undefined)
@@ -157,68 +115,42 @@ export const AppNoDeps = Html.component({
     }
   }
 }).make({
-  init: ($) => ({ route: $.props.route, menuOpen: false, search: "" }),
+  init: ($) => ({ route: $.props.route, menuOpen: false, paletteOpen: false, recent: [] }),
   update: ($, message) =>
     AppMessage.match(message, {
-      ChangedRoute: ({ route }) => $.set({ route, menuOpen: false, search: $.model.search }),
+      ChangedRoute: ({ route }) => $.evolve({ route, menuOpen: false }),
       ClickedSignOut: () => $.run(SignOut.make()),
       ToggledMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
-      UpdatedSearch: ({ value }) => $.evolve({ search: value }),
-      SubmittedSearch: () => {
-        const text = $.model.search.trim()
-        return text === ""
-          ? $.evolve({ search: "" })
-          : $.evolve({ search: "", menuOpen: false }).run(
-              Router.push(AppRoute, AppRoute.Payments({ search: { q: text } })).pipe(Command.asNoop)
-            )
+      OpenedPalette: () => $.evolve({ paletteOpen: true, menuOpen: false }),
+      ClosedPalette: () => $.evolve({ paletteOpen: false }),
+      PickedPaletteItem: ({ item }) => {
+        const recent = [
+          item,
+          ...$.model.recent.filter(
+            (candidate) =>
+              candidate.kind !== item.kind ||
+              candidate.title !== item.title ||
+              candidate.id !== item.id
+          )
+        ].slice(0, 5)
+        return $.evolve({ paletteOpen: false, recent }).run(
+          Router.push(AppRoute, item.route).pipe(Command.asNoop)
+        )
       }
     }),
   subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
+    Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+    !model.paletteOpen &&
+      HtmlSubscription.shortcuts([
+        { key: "k", mod: true, whileTyping: true, message: AppMessage.OpenedPalette() },
+        { key: "/", message: AppMessage.OpenedPalette() }
+      ])
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Zepay`), HtmlHead.lang("en")],
   view: (h, model) => {
     const count = ((): number | undefined => {
       switch (model.route._tag) {
-        case "Payments": {
-          if (!AsyncResult.isSuccess(h.queries.paymentsCounts)) {
-            return undefined
-          }
-          const counts = h.queries.paymentsCounts.value
-          switch (model.route.search.group) {
-            case "succeeded":
-              return counts.succeeded
-            case "declined":
-              return counts.declined
-            case "failed":
-              return counts.failed
-            case "needs_action":
-              return counts.needsAction
-            case "canceled":
-              return counts.canceled
-            case undefined:
-              return counts.all
-          }
-          return counts.all
-        }
-        case "Refunds": {
-          if (!AsyncResult.isSuccess(h.queries.refundsCounts)) {
-            return undefined
-          }
-          const counts = h.queries.refundsCounts.value
-          switch (model.route.search.state) {
-            case "succeeded":
-              return counts.succeeded
-            case "pending":
-              return counts.pending
-            case "failed":
-              return counts.failed
-            case undefined:
-              return counts.all
-          }
-          return counts.all
-        }
         case "Connectors":
           return AsyncResult.isSuccess(h.queries.connectors)
             ? h.queries.connectors.value.data.length
@@ -266,20 +198,11 @@ export const AppNoDeps = Html.component({
                 .class("nav-link", item.match === model.route._tag && "nav-current")
                 .attr("href", item.href)
                 .attr("aria-current", item.match === model.route._tag ? "page" : undefined)
-                .children(Icon(h, { name: navIcon(item.match), size: 18 }), h.span.children(item.label))
+                .children(Icon(h, { name: item.icon, size: 18 }), h.span.children(item.label))
             )
           )
         ),
         h.div.class("sidebar-spacer"),
-        h.div.class("sidebar-card").children(
-          Icon(h, { name: "routing", size: 18 }),
-          h.p.class("sidebar-card-title").children("Test your routing"),
-          h.p.class("sidebar-card-hint").children("See which provider account takes a payment."),
-          h.a
-            .class("sidebar-card-link")
-            .attr("href", AppRoute.print(AppRoute.Routing()))
-            .children("Open simulator", Icon(h, { name: "arrowUpRight", size: 16 }))
-        ),
         AccountMenu(h, {
           key: "account",
           props: {
@@ -294,10 +217,6 @@ export const AppNoDeps = Html.component({
             RequestedSignOut: () => AppMessage.ClickedSignOut()
           }
         }),
-        h.a.class("sidebar-foot-link").attr("href", AppRoute.print(designSystemRoute)).children(
-          Icon(h, { name: "settingsSliders", size: 16 }),
-          "Design system"
-        ),
         h.button
           .class("menu-button sidebar-close")
           .attr("type", "button")
@@ -320,21 +239,18 @@ export const AppNoDeps = Html.component({
             .on("click", AppMessage.ToggledMenu())
             .children(Icon(h, { name: "menu", size: 18 })),
           h.div.class("topbar-left").children(title),
-          h.form
-            .class("topbar-search")
-            .attr("role", "search")
-            .on("submit", AppMessage.SubmittedSearch())
+          h.button
+            .class("topbar-search", "ds-btn-sm")
+            .attr("type", "button")
+            .attr("data-compact", "true")
+            .attr("aria-label", "Search")
+            .attr("aria-haspopup", "dialog")
+            .attr("aria-expanded", String(model.paletteOpen))
+            .on("click", AppMessage.OpenedPalette())
             .children(
-              TextField(h, {
-                name: "search",
-                label: "Search payments",
-                value: model.search,
-                placeholder: "Search",
-                icon: "search",
-                hideLabel: true,
-                size: "sm",
-                onInput: (value) => AppMessage.UpdatedSearch({ value })
-              })
+              Icon(h, { name: "search", size: 16 }),
+              h.span.class("topbar-search-label").children("Search"),
+              h.kbd.class("topbar-search-key").children(shortcutLabel())
             )
         ),
         h.main.class("content").attr("id", "main").children(
@@ -356,7 +272,6 @@ export const AppNoDeps = Html.component({
             Settings: () =>
               SettingsView(h, {
                 merchant: h.props.merchant,
-                mode: h.props.mode,
                 demo: h.props.demo,
                 dataSource: h.props.dataSource
               }),
@@ -369,17 +284,21 @@ export const AppNoDeps = Html.component({
               )
           })
         )
-      )
+      ),
+      model.paletteOpen
+        ? CommandPalette(h, {
+            key: "palette",
+            props: { recent: model.recent },
+            onEmit: {
+              PickedItem: ({ item }) => AppMessage.PickedPaletteItem({ item }),
+              RequestedClose: () => AppMessage.ClosedPalette()
+            }
+          })
+        : undefined
     )
   }
 })
 
 export const App = AppNoDeps.pipe(
-  Component.provide([
-    SignOut.layer,
-    GetPaymentCounts.layer,
-    GetRefundCounts.layer,
-    ListConnectors.layer,
-    ListWebhookEndpoints.layer
-  ])
+  Component.provide([SignOut.layer, ListConnectors.layer, ListWebhookEndpoints.layer])
 )

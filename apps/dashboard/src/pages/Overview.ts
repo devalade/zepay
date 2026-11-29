@@ -162,24 +162,6 @@ export const OverviewNoDeps = Html.component({
               ),
               h.p.class("hero-note").children(
                 `${formatCount(overview.authorized)} of ${formatCount(overview.payments)} payments authorized · ${formatRate(overview.authorizationRate)}`
-              ),
-              h.div.class("hero-actions").children(
-                h.a.class("hero-action").attr("href", AppRoute.print(paymentsRoute)).children(
-                  Icon(h, { name: "link", size: 16 }),
-                  "Create payment"
-                ),
-                h.a.class("hero-action").attr("href", AppRoute.print(AppRoute.Refunds())).children(
-                  Icon(h, { name: "refunds", size: 16 }),
-                  "Refund"
-                ),
-                h.a
-                  .class("hero-action")
-                  .attr("href", `${AppRoute.print(AppRoute.Connectors())}#add-provider`)
-                  .children(Icon(h, { name: "providers", size: 16 }), "Add provider"),
-                h.a.class("hero-action").attr("href", AppRoute.print(AppRoute.Routing())).children(
-                  Icon(h, { name: "routing", size: 16 }),
-                  "Edit routing"
-                )
               )
             ),
             h.div.class("currency-row").children(
@@ -201,21 +183,13 @@ export const OverviewNoDeps = Html.component({
                     )
                   )
                 ]
-              }),
-              h.a
-                .class("currency-add")
-                .attr("href", `${AppRoute.print(AppRoute.Connectors())}#add-provider`)
-                .children(Icon(h, { name: "plus", size: 16 }), "Add currency")
+              })
             ),
             h.div.class("overview-grid").children(
               h.div.class("overview-main").children(
                 Section(h, {
                   title: "Recent payments",
                   flush: true,
-                  actions: h.a.class("ds-btn ds-btn-sm ds-btn-ghost").attr("href", AppRoute.print(paymentsRoute)).children(
-                    "View all",
-                    Icon(h, { name: "arrowRight", size: 16 })
-                  ),
                   children:
                     recent.length === 0
                       ? EmptyState(h, {
@@ -327,9 +301,6 @@ export const OverviewNoDeps = Html.component({
               h.aside.class("rail").children(
                 Section(h, {
                   title: "Provider health",
-                  actions: h.a.class("ds-btn ds-btn-sm ds-btn-ghost").attr("href", AppRoute.print(AppRoute.Connectors())).children(
-                    "View all"
-                  ),
                   children:
                     providers.length === 0
                       ? EmptyState(h, {
@@ -422,24 +393,7 @@ export const OverviewNoDeps = Html.component({
                           )
                         )
                   )
-                }),
-                h.section.class("ds-card", "help-card").children(
-                  h.header.class("ds-section-head").children(
-                    h.div.class("ds-section-copy").children(
-                      h.h2.class("ds-section-title").children("Need a hand?")
-                    )
-                  ),
-                  h.div.class("ds-card-body").children(
-                    h.div.class("help-copy").children(
-                      h.span.class("help-icon").children(Icon(h, { name: "help", size: 16 })),
-                      h.p.class("help-hint").children("Every error code has its own next step."),
-                      h.a.class("help-link").attr("href", AppRoute.print(AppRoute.Errors())).children(
-                        "Open the error guide",
-                        Icon(h, { name: "arrowUpRight", size: 16 })
-                      )
-                    )
-                  )
-                )
+                })
               )
             )
           )

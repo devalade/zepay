@@ -2,8 +2,9 @@ import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Popover } from "@effect/ui-kit"
 import { Schema } from "effect"
-import { Badge, Icon, IdChip } from "@zepay/ui"
+import { Icon, IdChip } from "@zepay/ui"
 import type { IconName } from "@zepay/ui"
+import { AppRoute, designSystemRoute } from "../routes.ts"
 
 export const AccountMenuEvents = UiSchema.TaggedEnum({
   RequestedSignOut: {}
@@ -116,8 +117,7 @@ export const AccountMenuNoDeps = Html.component({
                   h.div.class("account-identity").children(
                     h.span.class("account-name").children(h.props.merchant),
                     h.div.class("account-facts").children(
-                      h.span.children(`${flagOf(h.props.country)} ${countryName(h.props.country)}`),
-                      Badge(h, modeLabel, h.props.mode === "live" && !h.props.demo ? "ok" : "accent")
+                      h.span.children(`${flagOf(h.props.country)} ${countryName(h.props.country)}`)
                     )
                   )
                 ),
@@ -133,10 +133,11 @@ export const AccountMenuNoDeps = Html.component({
                   })
                 ),
                 h.div.class("account-actions").children(
-                  AccountLink(h, { href: "/keys", icon: "keys", label: "API keys" }),
-                  AccountLink(h, { href: "/settings", icon: "settings", label: "Settings" }),
-                  AccountLink(h, { href: "/design-system", icon: "settingsSliders", label: "Design system" }),
-                  AccountLink(h, { href: "/errors", icon: "errors", label: "Error codes" }),
+                  AccountLink(h, {
+                    href: AppRoute.print(designSystemRoute),
+                    icon: "settingsSliders",
+                    label: "Design system"
+                  }),
                   AccountButton(h, {
                     icon: "logout",
                     label: "Sign out",

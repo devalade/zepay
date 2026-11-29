@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { HtmlScene } from "@effect/ui/html/testing"
-import { Locator } from "@effect/ui/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
+import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
 import { Html } from "@effect/ui/html"
 import { TabScrollIntoView } from "@zepay/ui"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { adjust } from "effect/testing/TestClock"
 import { SignInNoDeps } from "../src/auth/SignIn.ts"
 import { AppNoDeps } from "../src/App.ts"
+import { CommandPalette } from "../src/components/CommandPalette.ts"
 import { ConnectorsPageNoDeps } from "../src/pages/connectors/ConnectorsPage.ts"
 import { ErrorsPageNoDeps } from "../src/pages/errors/ErrorsPage.ts"
 import { KeysPageNoDeps } from "../src/pages/keys/KeysPage.ts"
@@ -18,7 +20,7 @@ import { RefundsPageNoDeps } from "../src/pages/refunds/RefundsPage.ts"
 import { RoutingPageNoDeps } from "../src/pages/routing/RoutingPage.ts"
 import { SettingsView } from "../src/pages/Settings.ts"
 import { WebhooksPageNoDeps } from "../src/pages/webhooks/WebhooksPage.ts"
-import { mockIds, mockSeed } from "../src/sdk/Mock.ts"
+import { layerMock, mockIds, mockSeed } from "../src/sdk/Mock.ts"
 import { AppRoute, paymentsRoute } from "../src/routes.ts"
 
 // Words that describe how the console is built. They belong in the design
@@ -70,7 +72,6 @@ const SettingsHarness = Html.component({
   view: (h) =>
     SettingsView(h, {
       merchant: "Ogunlesi & Sons Trading Company",
-      mode: "test",
       demo: true,
       dataSource: "Demo data"
     })
@@ -189,6 +190,16 @@ it.effect("settings copy stays about the session", () =>
     const s = yield* HtmlScene.make(SettingsHarness, {})
     expectClean("settings", s.root)
   }))
+
+it.effect("command palette copy stays about finding things", () =>
+  Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(CommandPalette, { recent: [] })
+    expectClean("command palette", play.root.container)
+    yield* play.type(HtmlLocator.role("combobox", { name: "Search" }), "zzzz-nothing")
+    yield* adjust("250 millis")
+    expectClean("command palette", play.root.container)
+  }).pipe(Effect.provide(Layer.merge(TestHost.layer(), layerMock)))
+)
 
 it.effect("the shell and the not-found page stay about the console", () =>
   Effect.gen(function*() {
