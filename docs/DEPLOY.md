@@ -85,10 +85,33 @@ Worker runs first for API paths (`/v1/*`, `/webhooks/*`, `/openapi.json`,
 `/health`, `/docs/*`); everything else is served from the asset layer, with a
 `single-page-application` fallback for dashboard deep links.
 
-Set the build-time values from `.env.example` if the dashboard or checkout
-must talk to a live API: `VITE_ZEPAY_BASE_URL` (absolute, normally
-`https://zepay.zecreator.com`), and the merchant/publishable key variables for
-the checkout. Without them both apps start in their fixture/mock mode.
+The dashboard and the hosted checkout are served from the API host, so both
+default their API base URL to the page's own origin. `VITE_ZEPAY_BASE_URL` is
+only for a dev server on another port (for example `http://127.0.0.1:8787`).
+
+No secret key is built into either bundle:
+
+- The console asks the operator to paste a secret key on its sign-in screen and
+  keeps it in that tab's session storage. Add `?mock=1` to the console URL for
+  labelled demo data with no key at all.
+- The hosted checkout holds a publishable key (`VITE_ZEPAY_PUBLISHABLE_KEY`,
+  `pk_…`) and a checkout session id. The key is public by design and only mints
+  card tokens; the session id names one payment.
+
+`pnpm build:site` guards both directions: it refuses to run when a `VITE_*`
+value looks like a secret key (`sk_test_…`, `sk_live_…`, and the other common
+credential shapes), and it scans `dist/site` again after assembling it. To make
+a checkout link, a merchant calls the API with its secret key:
+
+```sh
+curl -sS -X POST "$API/v1/checkout_sessions" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: link-1" \
+  -d '{"paymentId":"pay_…"}'
+```
+
+The response carries `session.checkoutUrl`, which is the link to send the
+shopper to; it is valid for one hour.
 
 ## 4. Deploy
 
@@ -205,8 +228,8 @@ These are product calls, not deploy steps:
    can create one and mark payments succeeded without money moving.
 2. There is no admin surface for merchants, API keys or connector onboarding.
 3. API key hashes have no pepper.
-4. The live checkout cannot attach a method to an existing payment; the
-   merchant must create the payment with its method.
+4. A checkout session lives for one hour and names one payment. There is no way
+   to revoke one early and no route to list a merchant's sessions.
 5. Payment country comes from the merchant row.
 6. The card vault is sandbox-only until the CVC retention decision is made.
 7. Outbound webhook delivery has no request timeout.
