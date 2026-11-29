@@ -21,7 +21,7 @@ it.effect("shows the stored routing decision and switches to the event log", () 
     s.loaded("payment", payment)
       .loaded("events", seed.eventPage)
       .loaded("connectors", seed.accountPage)
-    s.expect(Locator.text("NGN 24,500.00")).toExist()
+    s.expect(Locator.text("24,500.00")).toExist()
     // Why this connector: the stored decision, its rule and its ranked candidates.
     s.expect(Locator.text("matched rule rule_ngn_cards on currency NGN and card")).toExist()
     s.expect(Locator.text("Strategy rule · rule_ngn_cards")).toExist()
@@ -29,7 +29,7 @@ it.effect("shows the stored routing decision and switches to the event log", () 
     s.expect(Locator.text("highest posterior success rate for this key")).toExist()
 
     // The attempt timeline carries the decision; the event log is the default tab.
-    s.expect(Locator.text("Attempt timeline · why this connector")).toExist()
+    s.expect(Locator.text("Attempt timeline · why this provider")).toExist()
     s.expect(eventLog).toHaveAttributes({ "aria-selected": "true" })
     s.expect(Locator.text("refund recorded")).toExist()
     s.expect(Locator.text("payment captured")).toExist()

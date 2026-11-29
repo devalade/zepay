@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Badge } from "#components/Badge"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { PageHead, Sheet } from "#components/Sheet"
-import { formatCount, formatMoment, formatRate } from "#domain/money"
+import { formatCount, formatMoment, formatRate, shortId } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { ConnectorsTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
@@ -171,7 +171,7 @@ export const ConnectorsPageNoDeps = Html.component({
       },
       CompletedAddAccount: () =>
         $.evolve({
-          notice: "Connector account added.",
+          notice: "Provider account added.",
           apiKey: "",
           webhookSecret: "",
           label: ""
@@ -198,7 +198,7 @@ export const ConnectorsPageNoDeps = Html.component({
           ? $.evolve({ notice: "That account id is not a connector account id." })
           : $.run(SetConnectorAccountStatus.make({ id: account.value, status }))
       },
-      CompletedSetAccountStatus: () => $.evolve({ notice: "Connector account updated." }),
+      CompletedSetAccountStatus: () => $.evolve({ notice: "Provider account updated." }),
       FailedSetAccountStatus: ({ failure }) => $.evolve({ failure })
     }),
   head: () => [Head.title("Connectors")],
@@ -214,13 +214,13 @@ export const ConnectorsPageNoDeps = Html.component({
 
     return h.div.class("page").children(
       PageHead(h, {
-        title: "Connectors",
-        hint: "One account per credential set. Test an account before enabling it, and disable it to take it out of routing."
+        title: "Providers",
+        hint: "One provider account per credential set. Test an account before enabling it, and disable it to take it out of routing."
       }),
       model.notice === null ? undefined : h.p.class("notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.connectors, {
-        onInitial: () => LoadingBlock(h, "Loading connector accounts…"),
+        onInitial: () => LoadingBlock(h, "Loading provider accounts…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: page }) =>
@@ -231,35 +231,37 @@ export const ConnectorsPageNoDeps = Html.component({
               children:
                 page.data.length === 0
                   ? EmptyBlock(h, "No connector accounts", "Add one below to route a payment.")
-                  : h.table.class("table").children(
+                  : h.table.class("table table-records").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Account"),
-                          h.th.class("col-connector").children("Connector"),
+                          h.th.children("Provider"),
                           h.th.children("Status"),
-                          h.th.class("num col-volume").children("Payments"),
-                          h.th.class("num col-rate").children("Auth rate"),
-                          h.th.class("col-tested").children("Last test"),
+                          h.th.class("num").children("Payments"),
+                          h.th.class("num").children("Auth rate"),
+                          h.th.children("Last test"),
                           h.th.children("Actions")
                         )
                       ),
                       h.tbody.children(
                         page.data.map((account) =>
                           h.tr.key(account.id).children(
-                            h.td.children(
-                              h.span.class("account-label").children(account.label ?? "unlabelled"),
-                              h.span.class("hint").children(account.id)
+                            h.td.attr("data-label", "Account").children(
+                              h.div.children(
+                                h.span.class("account-label").children(account.label ?? "unlabelled"),
+                                h.span.class("hint").attr("title", account.id).children(shortId(account.id))
+                              )
                             ),
-                            h.td.class("col-connector").children(account.connector),
-                            h.td.children(Badge(h, account.status, connectorTone[account.status])),
-                            h.td.class("num col-volume").children(formatCount(volumes.get(account.id) ?? 0)),
-                            h.td.class("num col-rate").children(
+                            h.td.attr("data-label", "Provider").children(account.connector),
+                            h.td.attr("data-label", "Status").children(Badge(h, account.status, connectorTone[account.status])),
+                            h.td.class("num").attr("data-label", "Payments").children(formatCount(volumes.get(account.id) ?? 0)),
+                            h.td.class("num").attr("data-label", "Auth rate").children(
                               rates.has(account.id) ? formatRate(rates.get(account.id) ?? 0) : "—"
                             ),
-                            h.td.class("col-tested").children(
+                            h.td.attr("data-label", "Last test").children(
                               model.tests[account.id] ?? `never · created ${formatMoment(account.createdAt)}`
                             ),
-                            h.td.children(
+                            h.td.attr("data-label", "Actions").children(
                               h.div.class("row-actions").children(
                                 h.button
                                   .attr("type", "button")
@@ -285,38 +287,50 @@ export const ConnectorsPageNoDeps = Html.component({
                     )
             }),
             Sheet(h, {
-              title: "Capabilities",
-              hint: "The v1 SDK returns no capability matrix, so these are the facts the API can prove per account.",
+              title: "What this page can prove",
+              hint: "Methods, currencies and capture modes live with each provider integration. Until the API exposes them, these are the facts it can prove per account.",
               children: h.div.class("columns").children(
-                h.div.children(
+                h.div.class("stack").children(
                   h.p.class("hint").children(
-                    "Methods, currencies, capture modes and webhook style live in each adapter, not on /v1/connector_accounts."
+                    "This console shows what the API knows today. Routing rules are the only place an account's reach is stated."
                   ),
                   h.p.class("hint").children(
-                    "A capability endpoint would let this table show them. Until then, routing rules are the only place an account's reach is stated."
+                    "A provider test proves reachability without moving money. Disable an account to take it out of routing."
                   )
                 ),
                 h.div.children(
-                  h.table.class("table").children(
-                    h.thead.children(h.tr.children(h.th.children("Observable"), h.th.children("From"))),
+                  h.table.class("table table-records").children(
+                    h.thead.children(h.tr.children(h.th.children("Fact"), h.th.children("Comes from"))),
                     h.tbody.children(
-                      h.tr.children(h.td.children("Status"), h.td.children("GET /v1/connector_accounts")),
-                      h.tr.children(h.td.children("Payments routed"), h.td.children("GET /v1/analytics/overview")),
-                      h.tr.children(h.td.children("Authorization rate"), h.td.children("GET /v1/analytics/overview")),
-                      h.tr.children(h.td.children("Reachability"), h.td.children("POST /v1/connector_accounts/:id/test"))
+                      h.tr.children(
+                        h.td.attr("data-label", "Fact").children("Account status"),
+                        h.td.attr("data-label", "Comes from").children("Provider accounts")
+                      ),
+                      h.tr.children(
+                        h.td.attr("data-label", "Fact").children("Payments routed"),
+                        h.td.attr("data-label", "Comes from").children("Analytics")
+                      ),
+                      h.tr.children(
+                        h.td.attr("data-label", "Fact").children("Authorization rate"),
+                        h.td.attr("data-label", "Comes from").children("Analytics")
+                      ),
+                      h.tr.children(
+                        h.td.attr("data-label", "Fact").children("Reachability"),
+                        h.td.attr("data-label", "Comes from").children("Account test")
+                      )
                     )
                   )
                 )
               )
             }),
-            Sheet(h, {
-              title: "Add an account",
+            h.div.attr("id", "add-provider").children(Sheet(h, {
+              title: "Add a provider account",
               hint: "Credentials go to the API only. The console keeps them in this form until it sends them.",
               children: h.div.class("form-row").children(
                 h.label.class("field").children(
-                  h.span.children("Connector"),
+                  h.span.children("Provider"),
                   h.select
-                    .attr("aria-label", "Connector")
+                    .attr("aria-label", "Provider")
                     .value(model.connector)
                     .on("change", ({ value }) => ConnectorsPageMessage.PickedConnector({ value }))
                     .children(
@@ -352,11 +366,12 @@ export const ConnectorsPageNoDeps = Html.component({
                     .on("input", ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value }))
                 ),
                 h.button
+                  .class("btn btn-primary")
                   .attr("type", "button")
                   .on("click", ConnectorsPageMessage.ClickedAddAccount())
                   .children("Add account")
               )
-            })
+            }))
           )
       })
     )

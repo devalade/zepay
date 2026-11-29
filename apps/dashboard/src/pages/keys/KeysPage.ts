@@ -39,7 +39,7 @@ export const KeysPageNoDeps = Html.component({
     h.div.class("page").children(
       PageHead(h, {
         title: "API keys",
-        hint: "What this console can see of your keys, and what the v1 API does not expose yet."
+        hint: "What this session can prove about your keys, and what the console cannot do yet."
       }),
       AsyncResult.matchWithError(h.queries.health, {
         onInitial: () => LoadingBlock(h, "Checking the API connection…"),
@@ -49,23 +49,22 @@ export const KeysPageNoDeps = Html.component({
           h.div.class("stack").children(
             Sheet(h, {
               title: "Connection",
-              hint: "The console proves its key works with the cheapest authenticated call there is.",
+              hint: "The console proves its key works with the cheapest authenticated read.",
               children: KeyValue(h, [
                 ["API", health.ok ? "reachable" : "unreachable"],
                 ["Version", health.version]
               ])
             }),
             Sheet(h, {
-              title: "Keys this console cannot list",
-              hint: "V1 has no /api_keys route, so a key list would mean inventing one.",
+              title: "Key management",
+              hint: "The API does not expose a key list yet.",
               children: [
                 h.p.children(
-                  "The dashboard needs a merchant key list with a prefix and a last-used timestamp. ",
-                  "The v1 SDK exposes neither: `GET /v1/api_keys` is not part of the API definition, and every key read would have to invent a schema."
+                  "You can prove the key works and check the shape of a key id. ",
+                  "You cannot list keys, see a prefix or a last-used time, or revoke a key from this console yet."
                 ),
                 h.p.class("hint").children(
-                  "Until that route lands, the console shows the connection above and checks a key's shape below. ",
-                  "It never stores a key: the field is read here and nowhere else."
+                  "The secret key stays in this browser tab. It is never written to a page, a URL, or a log."
                 )
               ]
             }),

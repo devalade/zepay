@@ -1,6 +1,8 @@
 import { BrowserHost, BrowserRouter } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { Router } from "@effect/ui"
+import "@fontsource-variable/inter"
+import "@fontsource/instrument-serif/400.css"
 import { App } from "./App.ts"
 import { AppRoute } from "./routes.ts"
 import { SignIn } from "./auth/SignIn.ts"
@@ -26,9 +28,15 @@ if (root !== null) {
     leave: () => window.location.reload()
   })
 
-  const consoleFor = (source: DataSource) =>
+  const consoleFor = (source: DataSource): Layer.Layer<never> =>
     BrowserHost.mount(App, Router.props(AppRoute).pipe(
-      Effect.map((current) => ({ route: current.route, dataSource: source.label, demo: wantsDemo }))
+      Effect.map((current) => ({
+        route: current.route,
+        dataSource: source.label,
+        demo: wantsDemo,
+        mode: source.mode,
+        merchant: source.merchant
+      }))
     ), root).pipe(
       Layer.provide([BrowserRouter.layer({ routes: AppRoute }), source.layer, session])
     )
