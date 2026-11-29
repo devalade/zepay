@@ -12,6 +12,7 @@ import { AnalyticsGroup } from "./analytics.ts"
 import { MerchantGroup } from "./merchant.ts"
 import { PspWebhooksGroup } from "./psp-webhooks.ts"
 import { CheckoutSessionsGroup } from "./checkout-sessions.ts"
+import { PricesGroup, ProductsGroup, PublicProductsGroup } from "./products.ts"
 
 export const OPENAPI_PATH = "/openapi.json"
 
@@ -29,7 +30,10 @@ export const ZepayApi = HttpApi.make("Zepay")
     ErrorsGroup,
     AnalyticsGroup,
     PspWebhooksGroup,
-    CheckoutSessionsGroup
+    CheckoutSessionsGroup,
+    ProductsGroup,
+    PricesGroup,
+    PublicProductsGroup
   )
   .annotateMerge(
     OpenApi.annotations({

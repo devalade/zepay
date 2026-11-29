@@ -39,7 +39,10 @@ const parity = {
   errors: true,
   analytics: true,
   pspWebhooks: true,
-  checkoutSessions: true
+  checkoutSessions: true,
+  products: true,
+  prices: true,
+  publicProducts: true
 } satisfies Parity
 
 const adminParity: SameNames<keyof DefinitionClient["admin"], keyof OperatorClient["admin"]> = true
@@ -64,6 +67,10 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "Forbidden",
   "ValidationFailed",
   "RateLimited",
+  "ProductNotFound",
+  "PriceNotFound",
+  "CurrencyNotOffered",
+  "RatesUnavailable",
   "InternalError"
 ] satisfies ReadonlyArray<ApiErrorTag>
 
@@ -84,5 +91,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(20)
+  expect(coveredTags).toHaveLength(24)
 })

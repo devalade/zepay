@@ -1100,6 +1100,23 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       pspWebhooks: {
         receive: () => Effect.fail(unsupported("pspWebhooks.receive"))
+      },
+      products: {
+        create: () => Effect.fail(unsupported("products.create")),
+        list: () => Effect.succeed({ data: [], hasMore: false }),
+        get: () => Effect.fail(unsupported("products.get")),
+        update: () => Effect.fail(unsupported("products.update")),
+        remove: () => Effect.fail(unsupported("products.remove")),
+        createPrice: () => Effect.fail(unsupported("products.createPrice")),
+        listPrices: () => Effect.succeed({ data: [], hasMore: false })
+      },
+      prices: {
+        update: () => Effect.fail(unsupported("prices.update")),
+        remove: () => Effect.fail(unsupported("prices.remove")),
+        replaceCurrencyPrices: () => Effect.fail(unsupported("prices.replaceCurrencyPrices"))
+      },
+      publicProducts: {
+        quote: () => Effect.fail(unsupported("publicProducts.quote"))
       }
     })
   })

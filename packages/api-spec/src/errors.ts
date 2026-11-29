@@ -8,6 +8,7 @@ import {
   httpStatus,
   isRetryable,
   paymentErrorSamples,
+  sellingErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
@@ -83,6 +84,14 @@ const messageFor = (error: DomainError): string => {
         .join("; ")}.`
     case "RateLimited":
       return "Too many requests, retry later."
+    case "ProductNotFound":
+      return `The product ${error.productId} was not found.`
+    case "PriceNotFound":
+      return `The price ${error.priceId} was not found.`
+    case "CurrencyNotOffered":
+      return `This price is not offered in ${error.currency}.`
+    case "RatesUnavailable":
+      return "No exchange rate newer than 24 hours is available."
     default:
       return assertNever(error)
   }
@@ -161,6 +170,13 @@ export const UnauthorizedError = wireErrorCase("Unauthorized", paymentErrorSampl
 export const ForbiddenError = wireErrorCase("Forbidden", paymentErrorSamples.Forbidden)
 export const ValidationFailedError = wireErrorCase("ValidationFailed", paymentErrorSamples.ValidationFailed)
 export const RateLimitedError = wireErrorCase("RateLimited", paymentErrorSamples.RateLimited)
+export const ProductNotFoundError = wireErrorCase("ProductNotFound", sellingErrorSamples.ProductNotFound)
+export const PriceNotFoundError = wireErrorCase("PriceNotFound", sellingErrorSamples.PriceNotFound)
+export const CurrencyNotOfferedError = wireErrorCase(
+  "CurrencyNotOffered",
+  sellingErrorSamples.CurrencyNotOffered
+)
+export const RatesUnavailableError = wireErrorCase("RatesUnavailable", sellingErrorSamples.RatesUnavailable)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -181,7 +197,11 @@ export const apiErrorCases = {
   Unauthorized: UnauthorizedError,
   Forbidden: ForbiddenError,
   ValidationFailed: ValidationFailedError,
-  RateLimited: RateLimitedError
+  RateLimited: RateLimitedError,
+  ProductNotFound: ProductNotFoundError,
+  PriceNotFound: PriceNotFoundError,
+  CurrencyNotOffered: CurrencyNotOfferedError,
+  RatesUnavailable: RatesUnavailableError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)
@@ -234,6 +254,29 @@ export const paymentMutationErrors: ReadonlyArray<WireErrorCase> = [
   ConnectorAuthFailedError,
   ConnectorInvalidRequestError,
   ConnectorUnexpectedResponseError,
+  ...requestErrors
+]
+
+export const productWriteErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  IdempotencyConflictError,
+  ProductNotFoundError,
+  PriceNotFoundError,
+  ...requestErrors
+]
+
+export const productReadErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  ProductNotFoundError,
+  PriceNotFoundError,
+  ...requestErrors
+]
+
+export const publicQuoteErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  ProductNotFoundError,
+  CurrencyNotOfferedError,
+  RatesUnavailableError,
   ...requestErrors
 ]
 

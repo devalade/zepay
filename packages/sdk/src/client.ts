@@ -43,6 +43,15 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PriceCreateRequest,
+  PricePage,
+  PriceUpdateRequest,
+  ProductCreateRequest,
+  ProductPage,
+  ProductUpdateRequest,
+  PublicQuote,
+  PublicQuoteQuery,
+  CurrencyPricesReplaceRequest,
   PspWebhookAcknowledgement,
   RefundCounts,
   RefundCreateRequest,
@@ -63,6 +72,10 @@ import type {
   MerchantId,
   PaymentId,
   PaymentIntent,
+  Price,
+  PriceId,
+  Product,
+  ProductId,
   Refund,
   RefundId
 } from "@zepay/domain"
@@ -72,6 +85,10 @@ import type { ZepayFailure } from "./errors.ts"
 type ConnectorAccountPageBody = typeof ConnectorAccountPage.Type
 
 type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
+
+type ProductPageBody = typeof ProductPage.Type
+
+type PricePageBody = typeof PricePage.Type
 
 export interface ZepayClientOptions {
   readonly baseUrl: string | URL
@@ -206,6 +223,42 @@ export interface ZepayClient {
       body: string
     ) => Effect.Effect<PspWebhookAcknowledgement, ZepayFailure>
   }
+  readonly products: {
+    readonly create: (
+      product: ProductCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Product, ZepayFailure>
+    readonly list: (query?: CursorQuery) => Effect.Effect<ProductPageBody, ZepayFailure>
+    readonly get: (id: ProductId) => Effect.Effect<Product, ZepayFailure>
+    readonly update: (
+      id: ProductId,
+      product: ProductUpdateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Product, ZepayFailure>
+    readonly remove: (id: ProductId, idempotencyKey?: string) => Effect.Effect<Product, ZepayFailure>
+    readonly createPrice: (
+      id: ProductId,
+      price: PriceCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Price, ZepayFailure>
+    readonly listPrices: (id: ProductId, query?: CursorQuery) => Effect.Effect<PricePageBody, ZepayFailure>
+  }
+  readonly prices: {
+    readonly update: (
+      id: PriceId,
+      price: PriceUpdateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Price, ZepayFailure>
+    readonly remove: (id: PriceId, idempotencyKey?: string) => Effect.Effect<Price, ZepayFailure>
+    readonly replaceCurrencyPrices: (
+      id: PriceId,
+      request: CurrencyPricesReplaceRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Price, ZepayFailure>
+  }
+  readonly publicProducts: {
+    readonly quote: (id: ProductId, query?: PublicQuoteQuery) => Effect.Effect<PublicQuote, ZepayFailure>
+  }
 }
 
 export const newIdempotencyKey = (): IdempotencyKey => Schema.decodeSync(IdempotencyKey)(crypto.randomUUID())
@@ -328,6 +381,36 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     pspWebhooks: {
       receive: (connector, connectorAccountId, body) =>
         call(client.pspWebhooks.receive({ params: { connector, connectorAccountId }, payload: body }))
+    },
+    products: {
+      create: (product, idempotencyKey) =>
+        call(client.products.create({ payload: product, headers: keyOf(idempotencyKey) })),
+      list: (query) => call(client.products.list({ query: query ?? {} })),
+      get: (id) => call(client.products.get({ params: { id } })),
+      update: (id, product, idempotencyKey) =>
+        call(client.products.update({ params: { id }, payload: product, headers: keyOf(idempotencyKey) })),
+      remove: (id, idempotencyKey) =>
+        call(client.products.remove({ params: { id }, headers: keyOf(idempotencyKey) })),
+      createPrice: (id, price, idempotencyKey) =>
+        call(client.products.createPrice({ params: { id }, payload: price, headers: keyOf(idempotencyKey) })),
+      listPrices: (id, query) => call(client.products.listPrices({ params: { id }, query: query ?? {} }))
+    },
+    prices: {
+      update: (id, price, idempotencyKey) =>
+        call(client.prices.update({ params: { id }, payload: price, headers: keyOf(idempotencyKey) })),
+      remove: (id, idempotencyKey) =>
+        call(client.prices.remove({ params: { id }, headers: keyOf(idempotencyKey) })),
+      replaceCurrencyPrices: (id, request, idempotencyKey) =>
+        call(
+          client.prices.replaceCurrencyPrices({
+            params: { id },
+            payload: request,
+            headers: keyOf(idempotencyKey)
+          })
+        )
+    },
+    publicProducts: {
+      quote: (id, query) => call(client.publicProducts.quote({ params: { id }, query: query ?? {} }))
     }
   }
 })

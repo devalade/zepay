@@ -1,0 +1,266 @@
+import { Schema } from "effect"
+import type { Effect } from "effect"
+import {
+  CurrencyCode,
+  MerchantId,
+  PriceId,
+  PriceInterval,
+  PriceType,
+  ProductId,
+  Timestamp,
+  makeMoney
+} from "@zepay/domain"
+import type { CurrencyPrice, Price, Product } from "@zepay/domain"
+import type { CurrencyPriceDraft } from "@zepay/core"
+import { all, first, run, statement } from "./d1.ts"
+
+export interface ProductRow {
+  readonly id: string
+  readonly merchant_id: string
+  readonly name: string
+  readonly description: string | null
+  readonly image_url: string | null
+  readonly active: number
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+export interface PriceRow {
+  readonly id: string
+  readonly product_id: string
+  readonly type: string
+  readonly interval: string | null
+  readonly main_currency: string
+  readonly convert_other_currencies: number
+  readonly active: number
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+export interface CurrencyPriceRow {
+  readonly price_id: string
+  readonly currency: string
+  readonly amount_minor: string
+  readonly created_at: string
+}
+
+export type CurrencyPriceWrite = CurrencyPriceDraft
+
+/** Throws only on a value this module itself wrote, so decoding is a defect. */
+export const decodeProductId = Schema.decodeUnknownSync(ProductId)
+export const decodePriceId = Schema.decodeUnknownSync(PriceId)
+export const decodeCurrency = Schema.decodeUnknownSync(CurrencyCode)
+const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
+const decodePriceType = Schema.decodeUnknownSync(PriceType)
+const decodeInterval = Schema.decodeUnknownSync(PriceInterval)
+const decodeMerchantId = Schema.decodeUnknownSync(MerchantId)
+
+export const productOf = (row: ProductRow): Product => {
+  const base = {
+    id: decodeProductId(row.id),
+    merchantId: decodeMerchantId(row.merchant_id),
+    name: row.name,
+    active: row.active === 1,
+    createdAt: decodeTimestamp(row.created_at),
+    updatedAt: decodeTimestamp(row.updated_at)
+  }
+  const withDescription = row.description === null ? base : { ...base, description: row.description }
+  return row.image_url === null ? withDescription : { ...withDescription, imageUrl: row.image_url }
+}
+
+export const currencyPricesOf = (
+  rows: ReadonlyArray<CurrencyPriceRow>
+): ReadonlyArray<CurrencyPrice> =>
+  rows.map((row) => ({
+    priceId: decodePriceId(row.price_id),
+    amount: makeMoney(BigInt(row.amount_minor), decodeCurrency(row.currency))
+  }))
+
+export const priceOf = (row: PriceRow, currencyPrices: ReadonlyArray<CurrencyPrice>): Price => {
+  const base = {
+    id: decodePriceId(row.id),
+    productId: decodeProductId(row.product_id),
+    type: decodePriceType(row.type),
+    mainCurrency: decodeCurrency(row.main_currency),
+    convertOtherCurrencies: row.convert_other_currencies === 1,
+    active: row.active === 1,
+    currencyPrices,
+    createdAt: decodeTimestamp(row.created_at),
+    updatedAt: decodeTimestamp(row.updated_at)
+  }
+  return row.interval === null ? base : { ...base, interval: decodeInterval(row.interval) }
+}
+
+export const findProduct = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: ProductId
+): Effect.Effect<ProductRow | undefined> =>
+  first<ProductRow>("products.byId", () =>
+    statement(db, "SELECT * FROM products WHERE id = ? AND merchant_id = ?", id, merchantId).all<
+      ProductRow
+    >()
+  )
+
+export const findActiveProduct = (db: D1Database, id: ProductId): Effect.Effect<ProductRow | undefined> =>
+  first<ProductRow>("products.publicById", () =>
+    statement(db, "SELECT * FROM products WHERE id = ? AND active = 1", id).all<ProductRow>()
+  )
+
+export const listProducts = (
+  db: D1Database,
+  merchantId: MerchantId,
+  limit: number,
+  cursor: string | undefined
+): Effect.Effect<ReadonlyArray<ProductRow>> =>
+  all<ProductRow>("products.list", () =>
+    (cursor === undefined
+      ? statement(
+          db,
+          "SELECT * FROM products WHERE merchant_id = ? ORDER BY id DESC LIMIT ?",
+          merchantId,
+          limit
+        )
+      : statement(
+          db,
+          "SELECT * FROM products WHERE merchant_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+          merchantId,
+          cursor,
+          limit
+        )
+    ).all<ProductRow>()
+  )
+
+export const insertProduct = (db: D1Database, row: ProductRow): Effect.Effect<void> =>
+  run("products.insert", () =>
+    statement(
+      db,
+      "INSERT INTO products (id, merchant_id, name, description, image_url, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      row.id,
+      row.merchant_id,
+      row.name,
+      row.description,
+      row.image_url,
+      row.active,
+      row.created_at,
+      row.updated_at
+    ).run()
+  )
+
+export const updateProduct = (db: D1Database, row: ProductRow): Effect.Effect<void> =>
+  run("products.update", () =>
+    statement(
+      db,
+      "UPDATE products SET name = ?, description = ?, image_url = ?, active = ?, updated_at = ? WHERE id = ?",
+      row.name,
+      row.description,
+      row.image_url,
+      row.active,
+      row.updated_at,
+      row.id
+    ).run()
+  )
+
+export const findPrice = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: PriceId
+): Effect.Effect<PriceRow | undefined> =>
+  first<PriceRow>("prices.byId", () =>
+    statement(
+      db,
+      `SELECT prices.* FROM prices
+       JOIN products ON products.id = prices.product_id
+       WHERE prices.id = ? AND products.merchant_id = ?`,
+      id,
+      merchantId
+    ).all<PriceRow>()
+  )
+
+export const priceRowsOf = (db: D1Database, productId: ProductId): Effect.Effect<ReadonlyArray<PriceRow>> =>
+  all<PriceRow>("prices.byProduct", () =>
+    statement(db, "SELECT * FROM prices WHERE product_id = ? ORDER BY id ASC", productId).all<PriceRow>()
+  )
+
+export const currencyPriceRowsOf = (
+  db: D1Database,
+  priceId: PriceId
+): Effect.Effect<ReadonlyArray<CurrencyPriceRow>> =>
+  all<CurrencyPriceRow>("currency_prices.byPrice", () =>
+    statement(
+      db,
+      "SELECT * FROM currency_prices WHERE price_id = ? ORDER BY created_at ASC, currency ASC",
+      priceId
+    ).all<CurrencyPriceRow>()
+  )
+
+/** The price and its currency prices land in one batch, never one without the other. */
+export const insertPriceWithCurrencies = (
+  db: D1Database,
+  row: PriceRow,
+  currencies: ReadonlyArray<CurrencyPriceWrite>
+): Effect.Effect<void> =>
+  run("prices.insertWithCurrencies", () =>
+    db.batch([
+      statement(
+        db,
+        `INSERT INTO prices (id, product_id, type, interval, main_currency, convert_other_currencies, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row.id,
+        row.product_id,
+        row.type,
+        row.interval,
+        row.main_currency,
+        row.convert_other_currencies,
+        row.active,
+        row.created_at,
+        row.updated_at
+      ),
+      ...currencies.map((entry) =>
+        statement(
+          db,
+          "INSERT INTO currency_prices (price_id, currency, amount_minor, created_at) VALUES (?, ?, ?, ?)",
+          row.id,
+          entry.currency,
+          entry.amountMinor.toString(),
+          row.created_at
+        )
+      )
+    ])
+  )
+
+export const updatePrice = (db: D1Database, row: PriceRow): Effect.Effect<void> =>
+  run("prices.update", () =>
+    statement(
+      db,
+      "UPDATE prices SET main_currency = ?, convert_other_currencies = ?, active = ?, updated_at = ? WHERE id = ?",
+      row.main_currency,
+      row.convert_other_currencies,
+      row.active,
+      row.updated_at,
+      row.id
+    ).run()
+  )
+
+/** Replaces the whole set in one batch, so a reader never sees a half-edit. */
+export const replaceCurrencyPrices = (
+  db: D1Database,
+  priceId: PriceId,
+  rows: ReadonlyArray<CurrencyPriceWrite>,
+  at: string
+): Effect.Effect<void> =>
+  run("currency_prices.replace", () =>
+    db.batch([
+      statement(db, "DELETE FROM currency_prices WHERE price_id = ?", priceId),
+      ...rows.map((row) =>
+        statement(
+          db,
+          "INSERT INTO currency_prices (price_id, currency, amount_minor, created_at) VALUES (?, ?, ?, ?)",
+          priceId,
+          row.currency,
+          row.amountMinor.toString(),
+          at
+        )
+      )
+    ])
+  )

@@ -23,6 +23,10 @@ export const apiErrorTags = [
   "Forbidden",
   "ValidationFailed",
   "RateLimited",
+  "ProductNotFound",
+  "PriceNotFound",
+  "CurrencyNotOffered",
+  "RatesUnavailable",
   "InternalError"
 ] as const
 

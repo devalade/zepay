@@ -8,6 +8,7 @@ import {
   httpStatus,
   isRetryable,
   paymentErrorSamples,
+  sellingErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError } from "@zepay/domain"
@@ -29,7 +30,8 @@ const doc = openApiDocument()
 
 const domainErrorSamples: ReadonlyArray<DomainError> = [
   ...Object.values(connectorErrorSamples),
-  ...Object.values(paymentErrorSamples)
+  ...Object.values(paymentErrorSamples),
+  ...Object.values(sellingErrorSamples)
 ]
 
 it("publishes every domain error tag once in the taxonomy", () => {

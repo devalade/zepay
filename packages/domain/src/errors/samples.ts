@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ConnectorAccountId, PaymentId } from "../ids.ts"
+import { ConnectorAccountId, PaymentId, PriceId, ProductId } from "../ids.ts"
 import { makeMoney } from "../money.ts"
 import {
   ConnectorAuthFailed,
@@ -28,6 +28,8 @@ import {
   VaultTokenInvalid
 } from "./payment.ts"
 import type { PaymentError } from "./payment.ts"
+import { CurrencyNotOffered, PriceNotFound, ProductNotFound, RatesUnavailable } from "./selling.ts"
+import type { SellingError } from "./selling.ts"
 import type { DomainError, DomainErrorTag } from "./union.ts"
 
 export const connectorErrorSamples = {
@@ -51,6 +53,8 @@ const samplePaymentId = Schema.decodeSync(PaymentId)("pay_01ARZ3NDEKTSV4RRFFQ69G
 const sampleConnectorAccountId = Schema.decodeSync(ConnectorAccountId)(
   "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 )
+const sampleProductId = Schema.decodeSync(ProductId)("prod_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+const samplePriceId = Schema.decodeSync(PriceId)("price_01ARZ3NDEKTSV4RRFFQ69G5FAV")
 
 export const paymentErrorSamples = {
   InvalidTransition: new InvalidTransition({ from: "processing", to: "succeeded" }),
@@ -74,7 +78,14 @@ export const paymentErrorSamples = {
   RateLimited: new RateLimited({})
 } satisfies Record<PaymentError["_tag"], PaymentError>
 
-export type ErrorKind = "connector" | "payment"
+export const sellingErrorSamples = {
+  ProductNotFound: new ProductNotFound({ productId: sampleProductId }),
+  PriceNotFound: new PriceNotFound({ priceId: samplePriceId }),
+  CurrencyNotOffered: new CurrencyNotOffered({ currency: "NGN" }),
+  RatesUnavailable: new RatesUnavailable({})
+} satisfies Record<SellingError["_tag"], SellingError>
+
+export type ErrorKind = "connector" | "payment" | "selling"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -94,5 +105,6 @@ const entry = (kind: ErrorKind, error: DomainError): ErrorTaxonomyEntry => ({
 
 export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(connectorErrorSamples).map((error) => entry("connector", error)),
-  ...Object.values(paymentErrorSamples).map((error) => entry("payment", error))
+  ...Object.values(paymentErrorSamples).map((error) => entry("payment", error)),
+  ...Object.values(sellingErrorSamples).map((error) => entry("selling", error))
 ]

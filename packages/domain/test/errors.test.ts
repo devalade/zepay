@@ -44,7 +44,11 @@ const expected = {
   Unauthorized: { code: "unauthorized", status: 401, retryable: false },
   Forbidden: { code: "forbidden", status: 403, retryable: false },
   ValidationFailed: { code: "validation_failed", status: 422, retryable: false },
-  RateLimited: { code: "rate_limited", status: 429, retryable: true }
+  RateLimited: { code: "rate_limited", status: 429, retryable: true },
+  ProductNotFound: { code: "product_not_found", status: 404, retryable: false },
+  PriceNotFound: { code: "price_not_found", status: 404, retryable: false },
+  CurrencyNotOffered: { code: "currency_not_offered", status: 422, retryable: false },
+  RatesUnavailable: { code: "rates_unavailable", status: 503, retryable: true }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>

@@ -1,0 +1,197 @@
+import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+import {
+  CurrencyCode,
+  Money,
+  Price,
+  PriceId,
+  PriceInterval,
+  PriceType,
+  Product,
+  ProductId,
+  Timestamp
+} from "@zepay/domain"
+import { MerchantAuth } from "./auth.ts"
+import { productReadErrors, productWriteErrors, publicQuoteErrors } from "./errors.ts"
+import { IdempotentHeaders, cursorQuery, pageOf } from "./wire.ts"
+
+export const ProductPage = pageOf(Product)
+
+export const PricePage = pageOf(Price)
+
+export const ProductCreateRequest = Schema.Struct({
+  name: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  imageUrl: Schema.optionalKey(Schema.String),
+  active: Schema.optionalKey(Schema.Boolean)
+})
+
+export type ProductCreateRequest = typeof ProductCreateRequest.Type
+
+export const ProductUpdateRequest = Schema.Struct({
+  name: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  imageUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  active: Schema.optionalKey(Schema.Boolean)
+})
+
+export type ProductUpdateRequest = typeof ProductUpdateRequest.Type
+
+export const PriceCreateRequest = Schema.Struct({
+  type: PriceType,
+  interval: Schema.optionalKey(PriceInterval),
+  convertOtherCurrencies: Schema.optionalKey(Schema.Boolean),
+  currencyPrices: Schema.NonEmptyArray(Money)
+})
+
+export type PriceCreateRequest = typeof PriceCreateRequest.Type
+
+export const PriceUpdateRequest = Schema.Struct({
+  active: Schema.optionalKey(Schema.Boolean),
+  convertOtherCurrencies: Schema.optionalKey(Schema.Boolean)
+})
+
+export type PriceUpdateRequest = typeof PriceUpdateRequest.Type
+
+export const CurrencyPricesReplaceRequest = Schema.Struct({
+  currencyPrices: Schema.NonEmptyArray(Money)
+})
+
+export type CurrencyPricesReplaceRequest = typeof CurrencyPricesReplaceRequest.Type
+
+export const ProductParams = Schema.Struct({ id: ProductId })
+
+export const PriceParams = Schema.Struct({ id: PriceId })
+
+export const PublicQuoteQuery = Schema.Struct({
+  currency: Schema.optionalKey(Schema.String)
+})
+
+export type PublicQuoteQuery = typeof PublicQuoteQuery.Type
+
+export const PublicProduct = Schema.Struct({
+  id: ProductId,
+  name: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  imageUrl: Schema.optionalKey(Schema.String)
+})
+
+export type PublicProduct = typeof PublicProduct.Type
+
+export const QuoteAmountSource = Schema.Literals(["set", "converted"])
+
+export type QuoteAmountSource = typeof QuoteAmountSource.Type
+
+export const PublicQuotePrice = Schema.Struct({
+  id: PriceId,
+  type: PriceType,
+  interval: Schema.optionalKey(PriceInterval),
+  amount: Money,
+  source: QuoteAmountSource,
+  rate: Schema.optionalKey(Schema.String),
+  rateAsOf: Schema.optionalKey(Timestamp)
+})
+
+export type PublicQuotePrice = typeof PublicQuotePrice.Type
+
+/**
+ * One product priced for one shopper's currency. A price whose currency the
+ * seller set comes before one that was converted at the live rate.
+ */
+export const PublicQuote = Schema.Struct({
+  product: PublicProduct,
+  currency: CurrencyCode,
+  ratesAsOf: Schema.optionalKey(Timestamp),
+  prices: Schema.NonEmptyArray(PublicQuotePrice)
+})
+
+export type PublicQuote = typeof PublicQuote.Type
+
+/**
+ * A seller's catalog. Every call needs a merchant key, except the quote, which
+ * a payment page reads with no credential.
+ */
+export const ProductsGroup = HttpApiGroup.make("products")
+  .add(
+    HttpApiEndpoint.post("create", "/products", {
+      headers: IdempotentHeaders,
+      payload: ProductCreateRequest.pipe(HttpApiSchema.asJson()),
+      success: Product.pipe(HttpApiSchema.status(201)),
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.get("list", "/products", {
+      query: cursorQuery,
+      success: ProductPage,
+      error: productReadErrors
+    }),
+    HttpApiEndpoint.get("get", "/products/:id", {
+      params: ProductParams,
+      success: Product,
+      error: productReadErrors
+    }),
+    HttpApiEndpoint.patch("update", "/products/:id", {
+      params: ProductParams,
+      headers: IdempotentHeaders,
+      payload: ProductUpdateRequest.pipe(HttpApiSchema.asJson()),
+      success: Product,
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.delete("remove", "/products/:id", {
+      params: ProductParams,
+      headers: IdempotentHeaders,
+      success: Product,
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.post("createPrice", "/products/:id/prices", {
+      params: ProductParams,
+      headers: IdempotentHeaders,
+      payload: PriceCreateRequest.pipe(HttpApiSchema.asJson()),
+      success: Price.pipe(HttpApiSchema.status(201)),
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.get("listPrices", "/products/:id/prices", {
+      params: ProductParams,
+      query: cursorQuery,
+      success: PricePage,
+      error: productReadErrors
+    })
+  )
+  .prefix("/v1")
+  .middleware(MerchantAuth)
+
+export const PricesGroup = HttpApiGroup.make("prices")
+  .add(
+    HttpApiEndpoint.patch("update", "/prices/:id", {
+      params: PriceParams,
+      headers: IdempotentHeaders,
+      payload: PriceUpdateRequest.pipe(HttpApiSchema.asJson()),
+      success: Price,
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.delete("remove", "/prices/:id", {
+      params: PriceParams,
+      headers: IdempotentHeaders,
+      success: Price,
+      error: productWriteErrors
+    }),
+    HttpApiEndpoint.put("replaceCurrencyPrices", "/prices/:id/currency_prices", {
+      params: PriceParams,
+      headers: IdempotentHeaders,
+      payload: CurrencyPricesReplaceRequest.pipe(HttpApiSchema.asJson()),
+      success: Price,
+      error: productWriteErrors
+    })
+  )
+  .prefix("/v1")
+  .middleware(MerchantAuth)
+
+export const PublicProductsGroup = HttpApiGroup.make("publicProducts")
+  .add(
+    HttpApiEndpoint.get("quote", "/public/products/:id/quote", {
+      params: ProductParams,
+      query: PublicQuoteQuery,
+      success: PublicQuote,
+      error: publicQuoteErrors
+    })
+  )
+  .prefix("/v1")

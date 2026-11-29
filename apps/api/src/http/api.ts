@@ -11,6 +11,8 @@ import { MerchantLive } from "./merchant.ts"
 import { TokensLive } from "../vault/http.ts"
 import { PspWebhooksLive, SystemLive } from "./system.ts"
 import { CheckoutSessionsLive } from "./checkout.ts"
+import { PricesLive, ProductsLive, PublicProductsLive } from "./products.ts"
+import { RatesLive } from "../rates/service.ts"
 
 const Groups = Layer.mergeAll(
   SystemLive,
@@ -25,7 +27,10 @@ const Groups = Layer.mergeAll(
   ErrorsLive,
   AnalyticsLive,
   PspWebhooksLive,
-  CheckoutSessionsLive
+  CheckoutSessionsLive,
+  ProductsLive,
+  PricesLive,
+  PublicProductsLive
 )
 
 const Handlers = Groups.pipe(
@@ -38,6 +43,7 @@ export const ApiLive = HttpApiBuilder.layer(ZepayApi, { openapiPath: OPENAPI_PAT
 
 export const ApiLayer = (env: Env) =>
   ApiLive.pipe(
+    Layer.provide(RatesLive.pipe(Layer.provide(Layer.succeed(Bindings, env)))),
     Layer.provide(Layer.succeed(Bindings, env)),
     Layer.provide(IdGenerator.layer)
   )

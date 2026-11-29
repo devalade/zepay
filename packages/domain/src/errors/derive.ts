@@ -21,6 +21,10 @@ export type PublicCode =
   | "forbidden"
   | "validation_failed"
   | "rate_limited"
+  | "product_not_found"
+  | "price_not_found"
+  | "currency_not_offered"
+  | "rates_unavailable"
 
 export type HttpStatus =
   | 400
@@ -49,6 +53,7 @@ export const isRetryable = (error: DomainError): boolean => {
     case "ConnectorRateLimited":
     case "ConnectorUnexpectedResponse":
     case "RateLimited":
+    case "RatesUnavailable":
       return true
     case "ConnectorAuthFailed":
     case "ConnectorInvalidRequest":
@@ -63,6 +68,9 @@ export const isRetryable = (error: DomainError): boolean => {
     case "Unauthorized":
     case "Forbidden":
     case "ValidationFailed":
+    case "ProductNotFound":
+    case "PriceNotFound":
+    case "CurrencyNotOffered":
       return false
     default:
       return assertNever(error)
@@ -109,6 +117,14 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "validation_failed"
     case "RateLimited":
       return "rate_limited"
+    case "ProductNotFound":
+      return "product_not_found"
+    case "PriceNotFound":
+      return "price_not_found"
+    case "CurrencyNotOffered":
+      return "currency_not_offered"
+    case "RatesUnavailable":
+      return "rates_unavailable"
     default:
       return assertNever(error)
   }
@@ -154,6 +170,14 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 422
     case "RateLimited":
       return 429
+    case "ProductNotFound":
+      return 404
+    case "PriceNotFound":
+      return 404
+    case "CurrencyNotOffered":
+      return 422
+    case "RatesUnavailable":
+      return 503
     default:
       return assertNever(error)
   }

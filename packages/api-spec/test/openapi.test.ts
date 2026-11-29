@@ -33,7 +33,8 @@ it("declares the merchant, publishable and operator bearer schemes", () => {
 const publicRoutes = [
   { path: "/v1/errors", method: "GET" },
   { path: "/v1/checkout_sessions/:id", method: "GET" },
-  { path: "/v1/checkout_sessions/:id/confirm", method: "POST" }
+  { path: "/v1/checkout_sessions/:id/confirm", method: "POST" },
+  { path: "/v1/public/products/:id/quote", method: "GET" }
 ] as const
 
 const isPublic = (path: string, method: string): boolean =>
@@ -104,10 +105,15 @@ it("requires the idempotency header on every POST except the inbound PSP webhook
   }
 })
 
-it("requires the idempotency header on the two non-POST writes", () => {
+it("requires the idempotency header on every non-POST write", () => {
   const writes = [
     { path: "/v1/routing", method: "PUT" },
-    { path: "/v1/connector_accounts/:id", method: "PATCH" }
+    { path: "/v1/connector_accounts/:id", method: "PATCH" },
+    { path: "/v1/products/:id", method: "PATCH" },
+    { path: "/v1/products/:id", method: "DELETE" },
+    { path: "/v1/prices/:id", method: "PATCH" },
+    { path: "/v1/prices/:id", method: "DELETE" },
+    { path: "/v1/prices/:id/currency_prices", method: "PUT" }
   ] as const
 
   for (const write of writes) {

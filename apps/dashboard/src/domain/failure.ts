@@ -87,6 +87,22 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "Too many requests for this merchant",
     action: "Wait a moment, then try again."
   },
+  ProductNotFound: {
+    title: "That product does not exist",
+    action: "Check the id, or pick a product from the list."
+  },
+  PriceNotFound: {
+    title: "That price does not exist",
+    action: "Check the id, or pick a price on the product."
+  },
+  CurrencyNotOffered: {
+    title: "This price is not offered in that currency",
+    action: "Set a currency price, or turn conversion on, then try again."
+  },
+  RatesUnavailable: {
+    title: "No live exchange rate is available",
+    action: "Try again in a few minutes. A seller-set currency price does not need a rate."
+  },
   InternalError: {
     title: "Something on our side failed",
     action: "Try again. If it keeps failing, quote the trace id."

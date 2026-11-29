@@ -1,0 +1,298 @@
+import { env } from "cloudflare:workers"
+import { SELF } from "cloudflare:test"
+import { DateTime, Effect, Schema } from "effect"
+import { beforeEach, describe, expect, it } from "vitest"
+import { PublicQuote } from "@zepay/api-spec"
+import { Price, Product } from "@zepay/domain"
+import type { Price as PriceBody, Product as ProductBody } from "@zepay/domain"
+import { writeRates, ratesKey } from "../src/rates/store.ts"
+import {
+  authHeaders,
+  expectErrorCode,
+  get,
+  merchantId,
+  otherMerchantId,
+  post,
+  put,
+  resetData,
+  seed,
+  seedMerchant
+} from "./fixtures.ts"
+
+const ProductPageBody = Schema.Struct({ data: Schema.Array(Product), hasMore: Schema.Boolean })
+const PricePageBody = Schema.Struct({ data: Schema.Array(Price), hasMore: Schema.Boolean })
+
+const decodeProduct = Schema.decodeUnknownSync(Product)
+const decodePrice = Schema.decodeUnknownSync(Price)
+const decodeQuote = Schema.decodeUnknownSync(PublicQuote)
+const decodeProductPage = Schema.decodeUnknownSync(ProductPageBody)
+const decodePricePage = Schema.decodeUnknownSync(PricePageBody)
+
+const createProduct = async (body: unknown, key?: string): Promise<ProductBody> => {
+  const response = await post("/v1/products", body, key)
+  expect(response.status).toBe(201)
+  return decodeProduct(await response.json())
+}
+
+const createPrice = async (productId: string, body: unknown, key?: string): Promise<PriceBody> => {
+  const response = await post(`/v1/products/${productId}/prices`, body, key)
+  expect(response.status).toBe(201)
+  return decodePrice(await response.json())
+}
+
+const quote = (productId: string, currency?: string) =>
+  SELF.fetch(
+    `https://api.zepay.test/v1/public/products/${productId}/quote${currency === undefined ? "" : `?currency=${currency}`}`
+  )
+
+const seedRates = async (): Promise<void> => {
+  const at = DateTime.fromDateUnsafe(new Date())
+  await Effect.runPromise(
+    writeRates(env, {
+      base: "USD",
+      asOf: at,
+      quotes: [
+        { currency: "USD", perUsd: "1" },
+        { currency: "NGN", perUsd: "1600" },
+        { currency: "KES", perUsd: "129" }
+      ]
+    })
+  )
+}
+
+beforeEach(async () => {
+  await resetData()
+  await env.CACHE.delete(ratesKey)
+  await seed()
+  await seedMerchant(otherMerchantId, "sk_test_other_merchant_key_000000000000000000")
+})
+
+describe("products", () => {
+  it("creates, reads, lists, updates and deactivates a product", async () => {
+    const created = await createProduct({
+      name: "Ledger",
+      description: "A double-entry ledger",
+      imageUrl: "https://example.test/ledger.png"
+    })
+    expect(created.name).toBe("Ledger")
+    expect(created.active).toBe(true)
+    expect(created.merchantId).toBe(merchantId)
+
+    const fetched = decodeProduct(await (await get(`/v1/products/${created.id}`)).json())
+    expect(fetched).toEqual(created)
+
+    const updated = decodeProduct(
+      await (
+        await SELF.fetch(`https://api.zepay.test/v1/products/${created.id}`, {
+          method: "PATCH",
+          headers: authHeaders(),
+          body: JSON.stringify({ name: "Ledger Pro", description: null })
+        })
+      ).json()
+    )
+    expect(updated.name).toBe("Ledger Pro")
+    expect(updated.description).toBeUndefined()
+
+    const list = decodeProductPage(await (await get("/v1/products")).json())
+    expect(list.data.map((entry) => entry.id)).toEqual([created.id])
+
+    const removed = decodeProduct(
+      await (
+        await SELF.fetch(`https://api.zepay.test/v1/products/${created.id}`, {
+          method: "DELETE",
+          headers: authHeaders()
+        })
+      ).json()
+    )
+    expect(removed.active).toBe(false)
+  })
+
+  it("refuses an empty name and another merchant's product", async () => {
+    await expectErrorCode(await post("/v1/products", { name: "   " }), 422, "validation_failed")
+
+    const created = await createProduct({ name: "Ledger" })
+    await expectErrorCode(
+      await get(`/v1/products/${created.id}`, "sk_test_other_merchant_key_000000000000000000"),
+      404,
+      "product_not_found"
+    )
+  })
+})
+
+describe("prices", () => {
+  it("keeps one currency price per currency and the first one as main", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    const price = await createPrice(product.id, {
+      type: "recurring",
+      interval: "month",
+      currencyPrices: [
+        { currency: "NGN", amount: "8000000" },
+        { currency: "USD", amount: "5000" }
+      ]
+    })
+
+    expect(price.interval).toBe("month")
+    expect(price.mainCurrency).toBe("NGN")
+    expect(price.convertOtherCurrencies).toBe(true)
+    expect(price.currencyPrices.map((entry) => [entry.amount.currency, entry.amount.amount])).toEqual([
+      ["NGN", 8_000_000n],
+      ["USD", 5000n]
+    ])
+
+    const listed = decodePricePage(await (await get(`/v1/products/${product.id}/prices`)).json())
+    expect(listed.data.map((entry) => entry.id)).toEqual([price.id])
+  })
+
+  it("refuses an interval on a one-time price and a duplicate currency", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    await expectErrorCode(
+      await post(`/v1/products/${product.id}/prices`, {
+        type: "one_time",
+        interval: "month",
+        currencyPrices: [{ currency: "NGN", amount: "1000" }]
+      }),
+      422,
+      "validation_failed"
+    )
+    await expectErrorCode(
+      await post(`/v1/products/${product.id}/prices`, {
+        type: "one_time",
+        currencyPrices: [
+          { currency: "NGN", amount: "1000" },
+          { currency: "NGN", amount: "2000" }
+        ]
+      }),
+      422,
+      "validation_failed"
+    )
+  })
+
+  it("replaces the currency set and moves the main currency only when it is gone", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    const price = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [
+        { currency: "NGN", amount: "80000" },
+        { currency: "USD", amount: "500" }
+      ]
+    })
+
+    const kept = decodePrice(
+      await (
+        await put(`/v1/prices/${price.id}/currency_prices`, {
+          currencyPrices: [
+            { currency: "USD", amount: "600" },
+            { currency: "NGN", amount: "90000" }
+          ]
+        })
+      ).json()
+    )
+    expect(kept.mainCurrency).toBe("NGN")
+    expect(kept.currencyPrices).toHaveLength(2)
+
+    const moved = decodePrice(
+      await (
+        await put(`/v1/prices/${price.id}/currency_prices`, {
+          currencyPrices: [{ currency: "KES", amount: "150000" }]
+        })
+      ).json()
+    )
+    expect(moved.mainCurrency).toBe("KES")
+    expect(moved.currencyPrices.map((entry) => entry.amount.currency)).toEqual(["KES"])
+  })
+
+  it("turns conversion and the price off", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    const price = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "80000" }]
+    })
+
+    const off = decodePrice(
+      await (
+        await SELF.fetch(`https://api.zepay.test/v1/prices/${price.id}`, {
+          method: "PATCH",
+          headers: authHeaders(),
+          body: JSON.stringify({ convertOtherCurrencies: false, active: false })
+        })
+      ).json()
+    )
+    expect(off.convertOtherCurrencies).toBe(false)
+    expect(off.active).toBe(false)
+  })
+})
+
+describe("the public quote", () => {
+  it("lists a seller-set amount before a converted one, with the rate and its time", async () => {
+    await seedRates()
+    const product = await createProduct({ name: "Ledger" })
+    const converted = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "80000" }]
+    })
+    const usd = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "USD", amount: "500" }]
+    })
+
+    const body = decodeQuote(await (await quote(product.id, "USD")).json())
+    expect(body.currency).toBe("USD")
+    expect(body.prices.map((entry) => entry.id)).toEqual([usd.id, converted.id])
+    expect(body.prices[0]?.source).toBe("set")
+    expect(body.prices[0]?.amount).toEqual({ currency: "USD", amount: 500n })
+    expect(body.prices[1]?.source).toBe("converted")
+    expect(body.prices[1]?.amount).toEqual({ currency: "USD", amount: 99n })
+    expect(body.prices[1]?.rate).toBe("0.000625")
+    expect(body.prices[1]?.rateAsOf).toBeDefined()
+    expect(body.ratesAsOf).toBeDefined()
+  })
+
+  it("accepts a currency in any case and defaults to USD without an override", async () => {
+    await seedRates()
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "80000" }]
+    })
+
+    const naira = decodeQuote(await (await quote(product.id, "ngn")).json())
+    expect(naira.currency).toBe("NGN")
+    expect(naira.prices[0]?.source).toBe("set")
+
+    const fallback = decodeQuote(await (await quote(product.id)).json())
+    expect(fallback.currency).toBe("USD")
+  })
+
+  it("refuses an unknown currency", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "80000" }]
+    })
+    await expectErrorCode(await quote(product.id, "ABC"), 422, "validation_failed")
+  })
+
+  it("says a currency is not offered when conversion is off and no price sets it", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      convertOtherCurrencies: false,
+      currencyPrices: [{ currency: "KES", amount: "150000" }]
+    })
+    await expectErrorCode(await quote(product.id, "JPY"), 422, "currency_not_offered")
+  })
+
+  it("says rates are unavailable when a conversion is needed and none is fresh", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "80000" }]
+    })
+    await expectErrorCode(await quote(product.id, "USD"), 503, "rates_unavailable")
+  })
+
+  it("does not quote an inactive product", async () => {
+    const product = await createProduct({ name: "Ledger", active: false })
+    await expectErrorCode(await quote(product.id), 404, "product_not_found")
+  })
+})

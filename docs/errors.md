@@ -37,6 +37,17 @@ Domain and API failures. Validation issues carry the offending field path.
 | `ValidationFailed` | `validation_failed` | 422 | no |
 | `RateLimited` | `rate_limited` | 429 | yes |
 
+## Selling errors
+
+Product, price and currency failures on the seller and payment page surfaces.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `ProductNotFound` | `product_not_found` | 404 | no |
+| `PriceNotFound` | `price_not_found` | 404 | no |
+| `CurrencyNotOffered` | `currency_not_offered` | 422 | no |
+| `RatesUnavailable` | `rates_unavailable` | 503 | yes |
+
 ## Decline codes
 
 `ConnectorDeclined` is retryable only for `processing_error`; every other decline is final for that connector.

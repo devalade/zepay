@@ -1,5 +1,5 @@
-import { Context, Effect, Layer, Scheduler } from "effect"
-import { HttpRouter, HttpServer } from "effect/http"
+import { Context, DateTime, Effect, Layer, Scheduler } from "effect"
+import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
 import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
@@ -7,6 +7,7 @@ import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
 import { handleQueue } from "./webhooks/queue.ts"
+import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -53,6 +54,16 @@ export default {
         Effect.catchCause((cause) => Effect.logError(`event archive failed: ${String(cause)}`))
       )
     )
+    if (isRateRefreshRun(controller.scheduledTime)) {
+      await Effect.runPromise(
+        refreshRates(env, DateTime.fromDateUnsafe(new Date(controller.scheduledTime))).pipe(
+          Effect.tap((refreshed) =>
+            refreshed ? Effect.logInfo("exchange rates refreshed") : Effect.void
+          ),
+          Effect.provide(FetchHttpClient.layer)
+        )
+      )
+    }
     await Effect.runPromise(startScheduledFlows(env, controller.scheduledTime))
   },
   queue: async (batch: MessageBatch<unknown>, env: Env): Promise<void> => {

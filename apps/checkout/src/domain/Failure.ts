@@ -242,6 +242,30 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     advice: "Wait a moment, then try again.",
     next: "retry"
   },
+  ProductNotFound: {
+    title: "This payment link is not valid",
+    body: "No product matches this link. It may have been removed.",
+    advice: "Ask the merchant to send the link again.",
+    next: "new_link"
+  },
+  PriceNotFound: {
+    title: "This payment link is not valid",
+    body: "The price on this link is no longer available.",
+    advice: "Ask the merchant to send the link again.",
+    next: "new_link"
+  },
+  CurrencyNotOffered: {
+    title: "This currency is not accepted here",
+    body: "The merchant does not take payments in this currency.",
+    advice: "Switch the currency on this page, or contact the merchant.",
+    next: "none"
+  },
+  RatesUnavailable: {
+    title: "We could not show a price in this currency",
+    body: "The exchange rate is not available right now.",
+    advice: "Switch to a currency the merchant set, or try again in a moment.",
+    next: "retry"
+  },
   InternalError: {
     title: "Something on our side failed",
     body: "The payment did not go through and your bank was not charged by this attempt.",
