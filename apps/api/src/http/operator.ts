@@ -1,7 +1,8 @@
 import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { AdminApiKeyKind, AdminCountry, ApiKeyStatus, ApiKeyMode, ZepayApi } from "@zepay/api-spec"
-import type { AdminApiKey as AdminApiKeyType, AdminMerchant as AdminMerchantType } from "@zepay/api-spec"
+import { AdminCountry, ZepayApi } from "@zepay/api-spec"
+import type { MerchantId } from "@zepay/domain"
+import type { AdminMerchant as AdminMerchantType } from "@zepay/api-spec"
 import {
   ApiKeyId as ApiKeyIdSchema,
   IdGenerator,
@@ -10,19 +11,17 @@ import {
   Timestamp as TimestampSchema,
   ValidationFailed
 } from "@zepay/domain"
-import type { MerchantId } from "@zepay/domain"
 import { Bindings } from "../env.ts"
-import { apiKeyOf, hashApiKey } from "../auth/keys.ts"
+import { mintKey, wireKeyOf } from "../auth/keys.ts"
 import {
   findApiKey,
   findMerchant,
-  insertApiKey,
   insertMerchant,
   listApiKeys,
   listMerchants,
   revokeApiKey
 } from "../db/merchants.ts"
-import type { ApiKeyRow, MerchantRow } from "../db/merchants.ts"
+import type { MerchantRow } from "../db/merchants.ts"
 import { nowIso } from "../time.ts"
 import { run } from "./payments.ts"
 
@@ -30,31 +29,6 @@ const decodeMerchantId = Schema.decodeUnknownSync(MerchantIdSchema)
 const decodeApiKeyId = Schema.decodeUnknownSync(ApiKeyIdSchema)
 const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
 const decodeCountry = Schema.decodeUnknownSync(AdminCountry)
-const decodeStatus = Schema.decodeUnknownSync(ApiKeyStatus)
-const decodeKind = Schema.decodeUnknownSync(AdminApiKeyKind)
-const decodeMode = Schema.decodeUnknownSync(ApiKeyMode)
-
-const mintKey = (
-  db: D1Database,
-  merchantId: MerchantId,
-  kind: "secret" | "publishable",
-  mode: "test" | "live",
-  at: string
-) =>
-  Effect.gen(function* () {
-    const ids = yield* IdGenerator
-    const minted = apiKeyOf(kind, mode, decodeTimestamp(at), yield* ids.apiKeyId())
-    yield* insertApiKey(db, {
-      id: minted.id,
-      merchantId,
-      kind: minted.kind,
-      mode: minted.mode,
-      keyHash: yield* hashApiKey(minted.plaintext),
-      prefix: minted.prefix,
-      at
-    })
-    return minted
-  })
 
 const merchantOf = (row: MerchantRow): AdminMerchantType => {
   const base: AdminMerchantType = {
@@ -68,14 +42,7 @@ const merchantOf = (row: MerchantRow): AdminMerchantType => {
   return row.email === null ? base : { ...base, email: row.email }
 }
 
-const keyOf = (row: ApiKeyRow): AdminApiKeyType => ({
-  id: decodeApiKeyId(row.id),
-  kind: decodeKind(row.kind),
-  mode: decodeMode(row.mode),
-  prefix: row.prefix,
-  status: decodeStatus(row.status),
-  createdAt: decodeTimestamp(row.created_at)
-})
+const keyOf = wireKeyOf
 
 const requireMerchant = (db: D1Database, id: MerchantId) =>
   Effect.gen(function* () {

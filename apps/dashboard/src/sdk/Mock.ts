@@ -1,4 +1,5 @@
 import {
+  ApiKeyId,
   AttemptId,
   ConnectorAccountId,
   ConnectorDeclined,
@@ -63,6 +64,9 @@ import type {
   RoutingConfig,
   RoutingSimulation,
   RoutingSimulationRequest,
+  SellerApiKey,
+  SellerApiKeyCreated,
+  SellerApiKeyPage,
   TokenCreateRequest,
   TokenCreateResponse,
   WebhookDelivery,
@@ -103,7 +107,7 @@ const productIdOf = (n: number): ProductId => Schema.decodeSync(ProductId)(`prod
 const priceIdOf = (n: number): PriceId => Schema.decodeSync(PriceId)(`price_${ulid(n)}`)
 const subscriptionIdOf = (n: number): SubscriptionId => Schema.decodeSync(SubscriptionId)(`sub_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
-
+const keyIdOf = (n: number): ApiKeyId => Schema.decodeSync(ApiKeyId)(`key_${ulid(n)}`)
 const demoNow = Date.UTC(2026, 10, 28, 18, 0, 0)
 
 const momentAt = (hours: number): DateTime.Utc =>
@@ -604,6 +608,41 @@ const seedDeliveries = (): ReadonlyArray<WebhookDelivery> => [
   }
 ]
 
+const seedKeys = (): ReadonlyArray<SellerApiKey> => [
+  {
+    id: keyIdOf(1),
+    kind: "secret",
+    mode: "test",
+    prefix: "sk_test_9f2a",
+    status: "active",
+    createdAt: momentAt(720)
+  },
+  {
+    id: keyIdOf(2),
+    kind: "publishable",
+    mode: "test",
+    prefix: "pk_test_9f2a",
+    status: "active",
+    createdAt: momentAt(720)
+  },
+  {
+    id: keyIdOf(3),
+    kind: "secret",
+    mode: "live",
+    prefix: "sk_live_4c71",
+    status: "active",
+    createdAt: momentAt(168)
+  },
+  {
+    id: keyIdOf(4),
+    kind: "publishable",
+    mode: "live",
+    prefix: "pk_live_4c71",
+    status: "active",
+    createdAt: momentAt(168)
+  }
+]
+
 const apiError = (type: ApiError["type"], code: string, message: string): ApiError =>
   new ApiError({
     type,
@@ -634,6 +673,8 @@ interface Store {
   routing: RoutingConfig
   subscriptions: Array<Subscription>
   subscriptionPeriods: Array<SubscriptionPeriod>
+  keys: Array<SellerApiKey>
+  nextKey: number
   simulations: number
 }
 
@@ -661,6 +702,8 @@ const seedStore = (): Store => {
     routing: seedRouting(),
     subscriptions: seedSubscriptions(),
     subscriptionPeriods: seedSubscriptionPeriods(),
+    keys: seedKeys().slice(),
+    nextKey: 5,
     simulations: 0
   }
 }
@@ -1083,6 +1126,7 @@ export interface MockSeed {
   readonly accountPage: ConnectorAccountPageBody
   readonly endpointPage: WebhookEndpointPageBody
   readonly subscriptionCounts: SubscriptionCounts
+  readonly keyPage: SellerApiKeyPage
   readonly taxonomy: ErrorTaxonomyResponse
 }
 
@@ -1113,6 +1157,7 @@ export const mockSeed = (): MockSeed => {
           .reduce((total, entry) => total + entry.amount.amount, 0n)
       }
     },
+    keyPage: { data: store.keys, hasMore: false },
     taxonomy: taxonomyResponse
   }
 }
@@ -1280,6 +1325,35 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       errors: {
         taxonomy: () => Effect.succeed<ErrorTaxonomyResponse>(taxonomyResponse)
+      },
+      apiKeys: {
+        list: () => Effect.succeed<SellerApiKeyPage>({ data: store.keys, hasMore: false }),
+        create: (request) => {
+          const id = keyIdOf(store.nextKey)
+          const n = store.nextKey
+          store.nextKey += 1
+          const body = Array.from({ length: 64 }, (_, index) => "0123456789abcdef"[(n * 7 + index * 13) % 16]).join("")
+          const plaintext = `${request.kind === "secret" ? "sk" : "pk"}_test_${body}`
+          const created: SellerApiKey = {
+            id,
+            kind: request.kind,
+            mode: "test",
+            prefix: plaintext.slice(0, 12),
+            status: "active",
+            createdAt: momentAt(0)
+          }
+          store.keys = [created, ...store.keys]
+          return Effect.succeed<SellerApiKeyCreated>({ ...created, plaintext })
+        },
+        revoke: (id) => {
+          const found = store.keys.find((key) => key.id === id)
+          if (found === undefined) {
+            return Effect.fail(apiError("ValidationFailed", "validation_failed", "That key does not exist."))
+          }
+          const next: SellerApiKey = { ...found, status: "revoked" }
+          store.keys = store.keys.map((key) => (key.id === id ? next : key))
+          return Effect.succeed(next)
+        }
       },
       analytics: {
         overview: (query) => Effect.succeed(overviewOf(store, query))

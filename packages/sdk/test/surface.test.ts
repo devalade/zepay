@@ -41,6 +41,7 @@ const parity = {
   routing: true,
   webhooks: true,
   errors: true,
+  apiKeys: true,
   analytics: true,
   pspWebhooks: true,
   checkoutSessions: true,

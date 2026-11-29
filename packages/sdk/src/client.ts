@@ -70,6 +70,10 @@ import type {
   RoutingConfig,
   RoutingSimulation,
   RoutingSimulationRequest,
+  SellerApiKey,
+  SellerApiKeyCreateRequest,
+  SellerApiKeyCreated,
+  SellerApiKeyPage,
   TokenCreateRequest,
   TokenCreateResponse,
   WebhookDelivery,
@@ -234,6 +238,14 @@ export interface ZepayClient {
   }
   readonly errors: {
     readonly taxonomy: () => Effect.Effect<ErrorTaxonomyResponse, ZepayFailure>
+  }
+  readonly apiKeys: {
+    readonly list: (query?: CursorQuery) => Effect.Effect<SellerApiKeyPage, ZepayFailure>
+    readonly create: (
+      request: SellerApiKeyCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<SellerApiKeyCreated, ZepayFailure>
+    readonly revoke: (id: ApiKeyId, idempotencyKey?: string) => Effect.Effect<SellerApiKey, ZepayFailure>
   }
   readonly analytics: {
     readonly overview: (query?: AnalyticsOverviewQuery) => Effect.Effect<AnalyticsOverview, ZepayFailure>
@@ -429,6 +441,13 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     errors: {
       taxonomy: () => call(client.errors.taxonomy())
+    },
+    apiKeys: {
+      list: (query) => call(client.apiKeys.list({ query: query ?? {} })),
+      create: (request, idempotencyKey) =>
+        call(client.apiKeys.create({ payload: request, headers: keyOf(idempotencyKey) })),
+      revoke: (id, idempotencyKey) =>
+        call(client.apiKeys.revoke({ params: { id }, headers: keyOf(idempotencyKey) }))
     },
     analytics: {
       overview: (query) => call(client.analytics.overview({ query: query ?? {} }))

@@ -10,6 +10,7 @@ import { MailerLive } from "../mail/mailer.ts"
 import { PaymentsLive, RefundsLive } from "./payments.ts"
 import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, RoutingLive, WebhooksLive } from "./admin.ts"
 import { AdminLive } from "./operator.ts"
+import { SellerKeysLive } from "./keys.ts"
 import { MerchantLive } from "./merchant.ts"
 import { TokensLive } from "../vault/http.ts"
 import { PspWebhooksLive, SystemLive } from "./system.ts"
@@ -32,6 +33,7 @@ const Groups = Layer.mergeAll(
   WebhooksLive,
   ErrorsLive,
   AnalyticsLive,
+  SellerKeysLive,
   PspWebhooksLive,
   CheckoutSessionsLive,
   ProductsLive,

@@ -2248,3 +2248,9 @@ body {
     gap: 8px;
   }
 }
+
+.secret-value-wrap {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

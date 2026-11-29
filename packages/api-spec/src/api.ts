@@ -9,6 +9,7 @@ import { ConnectorAccountsGroup } from "./connector-accounts.ts"
 import { RoutingGroup } from "./routing.ts"
 import { WebhooksGroup } from "./webhooks.ts"
 import { ErrorsGroup } from "./taxonomy.ts"
+import { SellerKeysGroup } from "./keys.ts"
 import { AnalyticsGroup } from "./analytics.ts"
 import { MerchantGroup } from "./merchant.ts"
 import { PspWebhooksGroup } from "./psp-webhooks.ts"
@@ -32,6 +33,7 @@ export const ZepayApi = HttpApi.make("Zepay")
     RoutingGroup,
     WebhooksGroup,
     ErrorsGroup,
+    SellerKeysGroup,
     AnalyticsGroup,
     PspWebhooksGroup,
     CheckoutSessionsGroup,

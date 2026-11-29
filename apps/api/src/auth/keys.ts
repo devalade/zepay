@@ -1,9 +1,10 @@
 import { Effect, Predicate, Schema } from "effect"
 import type { ApiKeyId, MerchantId, Timestamp } from "@zepay/domain"
-import { MerchantId as MerchantIdSchema } from "@zepay/domain"
-import { ApiKeyMode } from "@zepay/api-spec"
-import type { ApiKeyMode as ApiKeyModeType } from "@zepay/api-spec"
-import { findKeyByHash } from "../db/merchants.ts"
+import { ApiKeyId as ApiKeyIdSchema, IdGenerator, MerchantId as MerchantIdSchema, Timestamp as TimestampSchema } from "@zepay/domain"
+import { ApiKeyMode, ApiKeyStatus } from "@zepay/api-spec"
+import type { ApiKeyMode as ApiKeyModeType, SellerApiKey } from "@zepay/api-spec"
+import { findKeyByHash, insertApiKey } from "../db/merchants.ts"
+import type { ApiKeyRow } from "../db/merchants.ts"
 
 export type ApiKeyKind = "secret" | "publishable"
 
@@ -67,3 +68,40 @@ export const merchantForKey = (
 
 export const isPresent = (value: string | null | undefined): value is string =>
   Predicate.isString(value) && value.length > 0
+
+const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
+const decodeApiKeyId = Schema.decodeUnknownSync(ApiKeyIdSchema)
+const decodeKind = Schema.decodeUnknownSync(Schema.Literals(["secret", "publishable"]))
+const decodeMode = Schema.decodeUnknownSync(ApiKeyMode)
+const decodeStatus = Schema.decodeUnknownSync(ApiKeyStatus)
+
+export const mintKey = (
+  db: D1Database,
+  merchantId: MerchantId,
+  kind: ApiKeyKind,
+  mode: ApiKeyModeType,
+  at: string
+): Effect.Effect<ReturnType<typeof apiKeyOf>, never, IdGenerator> =>
+  Effect.gen(function* () {
+    const ids = yield* IdGenerator
+    const minted = apiKeyOf(kind, mode, decodeTimestamp(at), yield* ids.apiKeyId())
+    yield* insertApiKey(db, {
+      id: minted.id,
+      merchantId,
+      kind: minted.kind,
+      mode: minted.mode,
+      keyHash: yield* hashApiKey(minted.plaintext),
+      prefix: minted.prefix,
+      at
+    })
+    return minted
+  })
+
+export const wireKeyOf = (row: ApiKeyRow): SellerApiKey => ({
+  id: decodeApiKeyId(row.id),
+  kind: decodeKind(row.kind),
+  mode: decodeMode(row.mode),
+  prefix: row.prefix,
+  status: decodeStatus(row.status),
+  createdAt: decodeTimestamp(row.created_at)
+})

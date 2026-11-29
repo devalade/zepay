@@ -239,6 +239,17 @@ try {
         await page.waitForTimeout(180)
       }
 
+      if (entry.name === "keys") {
+        await page.getByRole("button", { name: "New test key" }).click()
+        await page.waitForTimeout(260)
+        await shoot(page, `keys-new-dialog-${viewport.suffix}`)
+        await page.getByRole("button", { name: "Create key" }).click()
+        await page.waitForTimeout(360)
+        await shoot(page, `keys-revealed-dialog-${viewport.suffix}`)
+        await page.getByRole("button", { name: "Done" }).click()
+        await page.waitForTimeout(220)
+      }
+
       if (entry.name === "signin") {
         await page.getByRole("button", { name: "Use a secret key instead" }).click()
         await page.waitForTimeout(220)
