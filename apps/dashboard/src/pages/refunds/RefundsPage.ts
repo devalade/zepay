@@ -28,7 +28,10 @@ const decodeState = Schema.decodeUnknownOption(RefundState)
 const patch = (route: RefundsRouteValue, state: RefundState | undefined) =>
   Router.patchSearch(AppRoute, route, { state }).pipe(Command.asNoop)
 
-const tabOf = (counts: RefundCounts | undefined): ReadonlyArray<TabItem<TabValue>> => {
+const tabOf = (
+  counts: RefundCounts | undefined,
+  active: TabValue
+): ReadonlyArray<TabItem<TabValue>> => {
   const withCount = (value: TabValue, label: string, count: number): TabItem<TabValue> =>
     counts === undefined ? { value, label } : { value, label, count }
   const items: ReadonlyArray<TabItem<TabValue> & { readonly count?: number }> = [
@@ -37,7 +40,9 @@ const tabOf = (counts: RefundCounts | undefined): ReadonlyArray<TabItem<TabValue
     withCount("pending", "Pending", counts?.pending ?? 0),
     withCount("failed", "Failed", counts?.failed ?? 0)
   ]
-  return items.filter((tab) => tab.value === "" || counts === undefined || (tab.count ?? 0) > 0)
+  return items.filter(
+    (tab) => tab.value === "" || tab.value === active || counts === undefined || (tab.count ?? 0) > 0
+  )
 }
 
 export const RefundsPageMessage = UiSchema.TaggedEnum({
@@ -72,7 +77,7 @@ export const RefundsPageNoDeps = Html.component({
           TabBar(h, {
             label: "Refund state",
             value: state ?? "",
-            items: tabOf(counts),
+            items: tabOf(counts, state ?? ""),
             onPick: (value) => RefundsPageMessage.PickedTab({ value }),
             keepInView: true
           })

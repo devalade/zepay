@@ -101,7 +101,10 @@ const currencyItems = [
   ...currencyCodes.map((currency) => ({ value: currency, label: currency }))
 ]
 
-const tabOf = (counts: PaymentCounts | undefined): ReadonlyArray<TabItem<TabValue>> => {
+const tabOf = (
+  counts: PaymentCounts | undefined,
+  active: TabValue
+): ReadonlyArray<TabItem<TabValue>> => {
   const withCount = (value: TabValue, label: string, count: number): TabItem<TabValue> =>
     counts === undefined ? { value, label } : { value, label, count }
   const items: ReadonlyArray<TabItem<TabValue> & { readonly count?: number }> = [
@@ -112,7 +115,9 @@ const tabOf = (counts: PaymentCounts | undefined): ReadonlyArray<TabItem<TabValu
     withCount("needs_action", "Needs action", counts?.needsAction ?? 0),
     withCount("canceled", "Canceled", counts?.canceled ?? 0)
   ]
-  return items.filter((tab) => tab.value === "" || counts === undefined || (tab.count ?? 0) > 0)
+  return items.filter(
+    (tab) => tab.value === "" || tab.value === active || counts === undefined || (tab.count ?? 0) > 0
+  )
 }
 
 const SkeletonRows = <M>(h: Html.H<M>, rows: number) =>
@@ -285,7 +290,7 @@ export const PaymentsPageNoDeps = Html.component({
       TabBar(h, {
         label: "Payment status",
         value: activeTab,
-        items: tabOf(counts),
+        items: tabOf(counts, activeTab),
         onPick: (value) => PaymentsPageMessage.PickedTab({ value }),
         keepInView: true
       }),
