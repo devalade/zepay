@@ -104,6 +104,37 @@ it.effect("opens a refund when its id is pasted", () =>
   }).pipe(Effect.provide(layers))
 )
 
+it.effect("opens the providers page when an account id is pasted", () =>
+  Effect.gen(function*() {
+    const account = seed.accounts[0]
+    if (account === undefined) {
+      throw new Error("the mock seed has a provider account")
+    }
+    const play = yield* HtmlPlay.make(App, props)
+    yield* openPalette(play)
+    yield* typeAndSettle(play, account.id)
+    yield* play.expect(Locator.text(account.label ?? "")).toExist()
+    yield* play.keydown(search, "Enter")
+    yield* play.expect(search).toBeAbsent()
+    yield* play.expect(Locator.text("Add a provider account")).toExist()
+  }).pipe(Effect.provide(layers))
+)
+
+it.effect("opens the payment behind a pasted event id", () =>
+  Effect.gen(function*() {
+    const event = seed.events[0]
+    if (event === undefined) {
+      throw new Error("the mock seed has an event")
+    }
+    const play = yield* HtmlPlay.make(App, props)
+    yield* openPalette(play)
+    yield* typeAndSettle(play, event.eventId)
+    yield* play.keydown(search, "Enter")
+    yield* play.expect(search).toBeAbsent()
+    yield* play.expect(Locator.text("Payment record")).toExist()
+  }).pipe(Effect.provide(layers))
+)
+
 it.effect("says when nothing matches", () =>
   Effect.gen(function*() {
     const play = yield* HtmlPlay.make(App, props)
