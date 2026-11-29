@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import {
+  CheckoutSessionId,
   CurrencyCode,
   Money,
   PaymentId,
@@ -108,7 +109,9 @@ export const PublicProduct = Schema.Struct({
   id: ProductId,
   name: Schema.String,
   description: Schema.optionalKey(Schema.String),
-  imageUrl: Schema.optionalKey(Schema.String)
+  imageUrl: Schema.optionalKey(Schema.String),
+  /** Every picture the seller uploaded, cover first, in the seller's order. */
+  images: Schema.Array(Schema.String)
 })
 
 export type PublicProduct = typeof PublicProduct.Type
@@ -176,7 +179,9 @@ export type PublicCheckoutRequest = typeof PublicCheckoutRequest.Type
 
 export const PublicCheckout = Schema.Struct({
   checkoutUrl: Schema.String,
-  paymentId: PaymentId
+  paymentId: PaymentId,
+  /** The payment page confirms through this capability, not the URL alone. */
+  sessionId: CheckoutSessionId
 })
 
 export type PublicCheckout = typeof PublicCheckout.Type

@@ -10,6 +10,7 @@ import type {
   ProductUpdateRequest
 } from "@zepay/api-spec"
 import {
+  CheckoutSessionId,
   CurrencyNotOffered,
   IdempotencyConflict,
   IdGenerator,
@@ -69,6 +70,8 @@ import {
 } from "../db/catalog.ts"
 import { keyOfMediaUrl } from "../media/store.ts"
 import type { CurrencyPriceWrite, PriceRow, ProductRow } from "../db/catalog.ts"
+
+const decodeCheckoutSessionId = Schema.decodeUnknownSync(CheckoutSessionId)
 
 const issueList = (
   issues: ReadonlyArray<{ readonly path: ReadonlyArray<string>; readonly message: string }>
@@ -183,13 +186,15 @@ const quoteEntry = (price: Price, displayed: DisplayedAmount): PublicQuotePrice 
     : { ...withFrom, rate: displayed.rate, rateAsOf: displayed.rateAsOf }
 }
 
-const publicProductOf = (product: ProductRow): PublicQuote["product"] => {
-  const base = { id: decodeProductId(product.id), name: product.name }
+const publicProductOf = (
+  product: ProductRow,
+  images: ReadonlyArray<string>
+): PublicQuote["product"] => {
+  const base = { id: decodeProductId(product.id), name: product.name, images: [...images] }
   const withDescription =
     product.description === null ? base : { ...base, description: product.description }
-  return product.image_url === null
-    ? withDescription
-    : { ...withDescription, imageUrl: product.image_url }
+  const cover = images[0] ?? product.image_url ?? undefined
+  return cover === undefined ? withDescription : { ...withDescription, imageUrl: cover }
 }
 
 // Every active price in the shopper's currency, seller-set amounts first. A
@@ -200,7 +205,8 @@ const quote = (
   product: ProductRow,
   sellerName: string,
   currency: CurrencyCode,
-  rates: RateSnapshot | undefined
+  rates: RateSnapshot | undefined,
+  images: ReadonlyArray<string>
 ): Effect.Effect<PublicQuote, CurrencyNotOffered | RatesUnavailable> =>
   Effect.gen(function* () {
     const productId = decodeProductId(product.id)
@@ -239,7 +245,7 @@ const quote = (
     }
     const base: PublicQuote = {
       sellerName,
-      product: publicProductOf(product),
+      product: publicProductOf(product, images),
       currency,
       currencies: [offer, ...otherOffers],
       prices: [first, ...rest]
@@ -545,7 +551,14 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
           )
           const seller = yield* findMerchant(env.DB, decodeMerchantId(product.merchant_id))
-          return yield* quote(env.DB, product, seller?.name ?? product.name, currency, rates)
+          const pictures = yield* imageRowsOf(env.DB, decodeProductId(product.id))
+          const images =
+            pictures.length > 0
+              ? pictures.map((row) => row.url)
+              : product.image_url === null
+                ? []
+                : [product.image_url]
+          return yield* quote(env.DB, product, seller?.name ?? product.name, currency, rates, images)
         })
       )
     )
@@ -636,7 +649,11 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
 
           const replay = (row: CheckoutSessionRow): PublicCheckout => {
             const url = checkoutUrlOf(originOf(request), row.id)
-            return { checkoutUrl: url, paymentId: decodePaymentId(row.payment_id) }
+            return {
+              checkoutUrl: url,
+              paymentId: decodePaymentId(row.payment_id),
+              sessionId: decodeCheckoutSessionId(row.id)
+            }
           }
           const stored = yield* findCheckoutSessionByKey(env.DB, merchantId, key)
           if (stored !== undefined) {

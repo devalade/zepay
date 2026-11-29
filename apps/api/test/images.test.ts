@@ -3,6 +3,7 @@ import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import { Product } from "@zepay/domain"
+import { PublicQuote } from "@zepay/api-spec"
 import {
   apiKey,
   expectErrorCode,
@@ -21,6 +22,7 @@ const UploadBody = Schema.Struct({ url: Schema.String })
 const decodeImages = Schema.decodeUnknownSync(ProductImagesBody)
 const decodeUpload = Schema.decodeUnknownSync(UploadBody)
 const decodeProduct = Schema.decodeUnknownSync(Product)
+const decodeQuote = Schema.decodeUnknownSync(PublicQuote)
 
 const bytesOf = (values: ReadonlyArray<number>): Uint8Array => Uint8Array.from(values)
 
@@ -157,6 +159,24 @@ describe("product pictures", () => {
       await (await put(`/v1/products/${productId}/images`, { urls: [first] })).json()
     )
     expect(removed.data).toEqual([first])
+  })
+
+  it("brings every picture to the public quote in the seller's order", async () => {
+    const productId = await createProduct("Ledger")
+    await post(`/v1/products/${productId}/prices`, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+    const first = decodeUpload(await (await upload(productId, png())).json()).url
+    const second = decodeUpload(await (await upload(productId, png(), "shop.png")).json()).url
+    const third = decodeUpload(await (await upload(productId, png(), "shelf.png")).json()).url
+
+    const quoted = decodeQuote(
+      await (await SELF.fetch(`https://api.zepay.test/v1/public/products/${productId}/quote?currency=NGN`)).json()
+    )
+    expect(quoted.product.images).toHaveLength(3)
+    expect(quoted.product.images).toEqual([first, second, third])
+    expect(quoted.product.imageUrl).toBe(first)
   })
 
   it("accepts an https picture link and refuses a plain http one", async () => {

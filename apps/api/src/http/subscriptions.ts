@@ -4,6 +4,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
 import type { PublicCheckout, SubscriberView, SubscriptionCounts, SubscriptionDetail, SubscriptionPage } from "@zepay/api-spec"
 import {
+  CheckoutSessionId,
   CurrencyCode,
   IdGenerator,
   InvalidSubscriptionTransition,
@@ -37,6 +38,7 @@ import { verifySubscriberToken } from "../subscriptions/links.ts"
 import { cancelSubscription, readSubscription } from "../subscriptions/service.ts"
 
 const decodePaymentId = Schema.decodeUnknownSync(PaymentId)
+const decodeCheckoutSessionId = Schema.decodeUnknownSync(CheckoutSessionId)
 const decodeCurrency = Schema.decodeUnknownSync(CurrencyCode)
 const encodePaymentCreate = Schema.encodeSync(PaymentCreateRequest)
 
@@ -95,7 +97,8 @@ const startRenewalPayment = (env: Env, record: SubscriptionRecord, requestKey: s
 
     const replay = (row: CheckoutSessionRow): PublicCheckout => ({
       checkoutUrl: checkoutUrlOf(originOf(request), row.id),
-      paymentId: decodePaymentId(row.payment_id)
+      paymentId: decodePaymentId(row.payment_id),
+      sessionId: decodeCheckoutSessionId(row.id)
     })
 
     const stored = yield* findCheckoutSessionByKey(env.DB, merchantId, key)
