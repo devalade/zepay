@@ -1,12 +1,32 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["@cloudflare/vitest-plugin/types"],
+    "types": [
+      "@cloudflare/vitest-plugin/types"
+    ],
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src", "test", "worker-configuration.d.ts", "vitest.config.ts"],
-  "references": [{ "path": "../../packages/api-spec" }]
+  "include": [
+    "src",
+    "test",
+    "worker-configuration.d.ts",
+    "vitest.config.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/api-spec"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/domain"
+    },
+    {
+      "path": "../../packages/connectors"
+    }
+  ]
 }

@@ -9,6 +9,9 @@
   "dependencies": {
     "@effect/platform-cloudflare": "4.1.7",
     "@zepay/api-spec": "workspace:*",
+    "@zepay/connectors": "workspace:*",
+    "@zepay/core": "workspace:*",
+    "@zepay/domain": "workspace:*",
     "effect": "4.1.7"
   },
   "devDependencies": {

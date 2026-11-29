@@ -1,0 +1,113 @@
+import type { Effect } from "effect"
+import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
+import type { ConnectorAccountId, MerchantId } from "@zepay/domain"
+import { Timestamp as TimestampSchema } from "@zepay/domain"
+import { Schema } from "effect"
+import { all, first, run, statement } from "./d1.ts"
+
+export interface ConnectorAccountRow {
+  readonly id: ConnectorAccountId
+  readonly merchant_id: MerchantId
+  readonly connector: ConnectorName
+  readonly label: string | null
+  readonly status: "enabled" | "disabled"
+  readonly credentials_sealed: string
+  readonly credentials_key_version: number
+  readonly capabilities_json: string
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
+
+export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount => {
+  const base: WireConnectorAccount = {
+    id: row.id,
+    connector: row.connector,
+    status: row.status,
+    createdAt: decodeTimestamp(row.created_at),
+    updatedAt: decodeTimestamp(row.updated_at)
+  }
+  return row.label === null ? base : { ...base, label: row.label }
+}
+
+export const listAccounts = (
+  db: D1Database,
+  merchantId: MerchantId,
+  limit: number
+): Effect.Effect<ReadonlyArray<ConnectorAccountRow>> =>
+  all<ConnectorAccountRow>("connector_accounts.list", () =>
+    statement(
+      db,
+      "SELECT * FROM connector_accounts WHERE merchant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+      merchantId,
+      limit
+    ).all<ConnectorAccountRow>()
+  )
+
+export const enabledAccounts = (
+  db: D1Database,
+  merchantId: MerchantId
+): Effect.Effect<ReadonlyArray<ConnectorAccountRow>> =>
+  all<ConnectorAccountRow>("connector_accounts.enabled", () =>
+    statement(
+      db,
+      "SELECT * FROM connector_accounts WHERE merchant_id = ? AND status = 'enabled' ORDER BY created_at",
+      merchantId
+    ).all<ConnectorAccountRow>()
+  )
+
+export const accountById = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: ConnectorAccountId
+): Effect.Effect<ConnectorAccountRow | undefined> =>
+  first<ConnectorAccountRow>("connector_accounts.byId", () =>
+    statement(
+      db,
+      "SELECT * FROM connector_accounts WHERE id = ? AND merchant_id = ?",
+      id,
+      merchantId
+    ).all<ConnectorAccountRow>()
+  )
+
+export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.Effect<void> =>
+  run("connector_accounts.insert", () =>
+    statement(
+      db,
+      `INSERT INTO connector_accounts
+        (id, merchant_id, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      row.id,
+      row.merchant_id,
+      row.connector,
+      row.label,
+      row.status,
+      row.credentials_sealed,
+      row.credentials_key_version,
+      row.capabilities_json,
+      row.created_at,
+      row.updated_at
+    ).run()
+  )
+
+export const updateAccount = (
+  db: D1Database,
+  row: ConnectorAccountRow
+): Effect.Effect<void> =>
+  run("connector_accounts.update", () =>
+    statement(
+      db,
+      `UPDATE connector_accounts
+       SET label = ?, status = ?, credentials_sealed = ?, credentials_key_version = ?, capabilities_json = ?, updated_at = ?
+       WHERE id = ? AND merchant_id = ?`,
+      row.label,
+      row.status,
+      row.credentials_sealed,
+      row.credentials_key_version,
+      row.capabilities_json,
+      row.updated_at,
+      row.id,
+      row.merchant_id
+    ).run()
+  )
