@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "oxlint .",
     "lint:fix": "oxlint . --fix",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b --force",
     "test": "pnpm -r --sequential test",
     "types:worker": "node scripts/worker-types.mjs",
     "types:worker:check": "node scripts/worker-types.mjs check",
