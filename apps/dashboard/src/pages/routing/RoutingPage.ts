@@ -7,6 +7,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { BarList } from "#components/BarList"
 import { DefectBlock, EmptyBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon } from "#components/Icons"
 import { PageHead, Sheet } from "#components/Sheet"
 import { formatCount, formatMoney, formatRate, formatShare, shortId } from "#domain/money"
 import { ConnectorsTag, RoutingTag } from "#domain/tags"
@@ -42,7 +43,10 @@ export const RoutingPageMessage = UiSchema.TaggedEnum({
   UpdatedRuleId: { value: Schema.String },
   UpdatedRuleCurrency: { value: Schema.String },
   UpdatedRuleMethod: { value: Schema.String },
-  UpdatedRuleAccounts: { value: Schema.String },
+  UpdatedRuleAccountPick: { value: Schema.String },
+  ClickedAddRuleAccount: {},
+  ClickedRemoveRuleAccount: { id: Schema.String },
+  MovedRuleAccount: { id: Schema.String, direction: Schema.Literals(["up", "down"]) },
   ClickedAddRule: {},
   ClickedRemoveRule: { id: Schema.String },
   UpdatedWeight: { id: Schema.String, value: Schema.String },
@@ -140,7 +144,8 @@ const RoutingPageModel = Schema.Struct({
   ruleId: Schema.String,
   ruleCurrency: Schema.String,
   ruleMethod: Schema.String,
-  ruleAccounts: Schema.String,
+  ruleAccounts: Schema.Array(Schema.String),
+  ruleAccountPick: Schema.String,
   weights: Schema.Record(Schema.String, Schema.String),
   explorationFloor: Schema.String,
   banditDecay: Schema.String,
@@ -254,14 +259,10 @@ const projectedRate = (
 
 const ruleOf = (model: RoutingPageModel): RoutingRule | undefined => {
   const id = model.ruleId.trim()
-  const accounts = model.ruleAccounts
-    .split(",")
-    .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .flatMap((part) => {
-      const decoded = decodeAccount(part)
-      return Option.isNone(decoded) ? [] : [decoded.value]
-    })
+  const accounts = model.ruleAccounts.flatMap((part) => {
+    const decoded = decodeAccount(part)
+    return Option.isNone(decoded) ? [] : [decoded.value]
+  })
   const [firstAccount, ...rest] = accounts
   if (id === "" || firstAccount === undefined) {
     return undefined
@@ -292,7 +293,8 @@ export const RoutingPageNoDeps = Html.component({
     ruleId: "",
     ruleCurrency: "NGN",
     ruleMethod: "card",
-    ruleAccounts: "",
+    ruleAccounts: [],
+    ruleAccountPick: "",
     weights: {},
     explorationFloor: "0.05",
     banditDecay: "0.98",
@@ -313,7 +315,34 @@ export const RoutingPageNoDeps = Html.component({
       UpdatedRuleId: ({ value }) => $.evolve({ ruleId: value }),
       UpdatedRuleCurrency: ({ value }) => $.evolve({ ruleCurrency: value }),
       UpdatedRuleMethod: ({ value }) => $.evolve({ ruleMethod: value }),
-      UpdatedRuleAccounts: ({ value }) => $.evolve({ ruleAccounts: value }),
+      UpdatedRuleAccountPick: ({ value }) => $.evolve({ ruleAccountPick: value }),
+      ClickedAddRuleAccount: () => {
+        const id = $.model.ruleAccountPick
+        if (id === "" || $.model.ruleAccounts.includes(id)) {
+          return $.evolve({ notice: "Choose a provider account that is not already in the rule." })
+        }
+        return $.evolve({
+          ruleAccounts: (accounts) => [...accounts, id],
+          ruleAccountPick: "",
+          notice: null
+        })
+      },
+      ClickedRemoveRuleAccount: ({ id }) =>
+        $.evolve({ ruleAccounts: (accounts) => accounts.filter((account) => account !== id) }),
+      MovedRuleAccount: ({ id, direction }) => {
+        const accounts = [...$.model.ruleAccounts]
+        const index = accounts.indexOf(id)
+        const target = direction === "up" ? index - 1 : index + 1
+        if (index === -1 || target < 0 || target >= accounts.length) {
+          return $.model
+        }
+        const [moved] = accounts.splice(index, 1)
+        if (moved === undefined) {
+          return $.model
+        }
+        accounts.splice(target, 0, moved)
+        return $.evolve({ ruleAccounts: accounts })
+      },
       ClickedAddRule: () => {
         const config = $.queries.routing
         const rule = ruleOf($.model)
@@ -321,7 +350,7 @@ export const RoutingPageNoDeps = Html.component({
           return $.evolve({ notice: "The routing configuration has not loaded yet." })
         }
         if (rule === undefined) {
-          return $.evolve({ notice: "A rule needs an id and at least one provider account id." })
+          return $.evolve({ notice: "A rule needs an id and at least one provider account." })
         }
         return $.evolve({ notice: null }).run(
           SaveRoutingConfig.make({ config: { ...config.value, rules: [...config.value.rules, rule] } })
@@ -505,62 +534,123 @@ export const RoutingPageNoDeps = Html.component({
                         )
                       )
                     ),
-                h.div.class("form-row").children(
-                  h.label.class("field").children(
-                    h.span.children("Rule id"),
-                    h.input
-                      .attr("aria-label", "Rule id")
-                      .attr("type", "text")
-                      .value(model.ruleId)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedRuleId({ value }))
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Currency"),
-                    h.select
-                      .attr("aria-label", "Rule currency")
-                      .value(model.ruleCurrency)
-                      .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleCurrency({ value }))
-                      .children(
-                        h.option.attr("value", "").children("Any currency"),
-                        currencyCodes.map((currency) =>
-                          h.option.key(currency).attr("value", currency).children(currency)
+                h.div.class("rule-form").children(
+                  h.div.class("form-row").children(
+                    h.label.class("field").children(
+                      h.span.children("Rule id"),
+                      h.input
+                        .attr("aria-label", "Rule id")
+                        .attr("type", "text")
+                        .attr("placeholder", "rule_ngn_cards")
+                        .value(model.ruleId)
+                        .on("input", ({ value }) => RoutingPageMessage.UpdatedRuleId({ value }))
+                    ),
+                    h.label.class("field").children(
+                      h.span.children("Currency"),
+                      h.select
+                        .attr("aria-label", "Rule currency")
+                        .value(model.ruleCurrency)
+                        .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleCurrency({ value }))
+                        .children(
+                          h.option.attr("value", "").children("Any currency"),
+                          currencyCodes.map((currency) =>
+                            h.option.key(currency).attr("value", currency).children(currency)
+                          )
                         )
-                      )
-                  ),
-                  h.label.class("field").children(
-                    h.span.children("Method"),
-                    h.select
-                      .attr("aria-label", "Rule method")
-                      .value(model.ruleMethod)
-                      .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleMethod({ value }))
-                      .children(
-                        h.option.attr("value", "").children("Any method"),
-                        paymentMethodKinds.map((method) =>
-                          h.option
-                            .key(method)
-                            .attr("value", method)
-                            .children(method.replaceAll("_", " "))
+                    ),
+                    h.label.class("field").children(
+                      h.span.children("Method"),
+                      h.select
+                        .attr("aria-label", "Rule method")
+                        .value(model.ruleMethod)
+                        .on("change", ({ value }) => RoutingPageMessage.UpdatedRuleMethod({ value }))
+                        .children(
+                          h.option.attr("value", "").children("Any method"),
+                          paymentMethodKinds.map((method) =>
+                            h.option
+                              .key(method)
+                              .attr("value", method)
+                              .children(method.replaceAll("_", " "))
+                          )
                         )
+                    )
+                  ),
+                  h.div.class("account-builder").children(
+                    h.div.class("account-builder-head").children(
+                      h.span.class("field-label").children("Accounts, in order"),
+                      h.p.class("field-hint").children(
+                        "The payment tries these provider accounts from top to bottom."
                       )
+                    ),
+                    model.ruleAccounts.length === 0
+                      ? h.p.class("account-empty").children("No provider accounts selected yet.")
+                      : h.ol.class("rule-order").children(
+                          model.ruleAccounts.map((id, index) =>
+                            h.li.key(id).class("rule-order-item").children(
+                              h.span.class("rule-order-index").children(String(index + 1)),
+                              h.span.class("rule-order-name").children(labelOf(id)),
+                              h.div.class("rule-order-actions").children(
+                                h.button
+                                  .class("icon-action")
+                                  .attr("type", "button")
+                                  .attr("aria-label", `Move ${labelOf(id)} up`)
+                                  .disabled(index === 0)
+                                  .on("click", RoutingPageMessage.MovedRuleAccount({ id, direction: "up" }))
+                                  .children(ArrowUpIcon(h)),
+                                h.button
+                                  .class("icon-action")
+                                  .attr("type", "button")
+                                  .attr("aria-label", `Move ${labelOf(id)} down`)
+                                  .disabled(index === model.ruleAccounts.length - 1)
+                                  .on("click", RoutingPageMessage.MovedRuleAccount({ id, direction: "down" }))
+                                  .children(ArrowDownIcon(h)),
+                                h.button
+                                  .class("icon-action")
+                                  .attr("type", "button")
+                                  .attr("aria-label", `Remove ${labelOf(id)} from the rule`)
+                                  .on("click", RoutingPageMessage.ClickedRemoveRuleAccount({ id }))
+                                  .children(CloseIcon(h))
+                              )
+                            )
+                          )
+                        ),
+                    h.div.class("account-add").children(
+                      h.label.class("field").children(
+                        h.span.children("Provider account"),
+                        h.select
+                          .attr("aria-label", "Provider account to add")
+                          .value(model.ruleAccountPick)
+                          .on("change", ({ value }) =>
+                            RoutingPageMessage.UpdatedRuleAccountPick({ value })
+                          )
+                          .children(
+                            h.option.attr("value", "").children("Choose a provider account"),
+                            accounts
+                              .filter((account) => !model.ruleAccounts.includes(account.id))
+                              .map((account) =>
+                                h.option
+                                  .key(account.id)
+                                  .attr("value", account.id)
+                                  .children(account.label ?? `Account ${shortId(account.id)}`)
+                              )
+                          )
+                      ),
+                      h.button
+                        .attr("type", "button")
+                        .disabled(model.ruleAccountPick === "")
+                        .on("click", RoutingPageMessage.ClickedAddRuleAccount())
+                        .children("Add to rule")
+                    )
                   ),
-                  h.label.class("field").children(
-                    h.span.children("Accounts, in order"),
-                    h.input
-                      .attr("aria-label", "Rule accounts")
-                      .attr("type", "text")
-                      .attr("placeholder", accounts.map((account) => account.id).join(","))
-                      .value(model.ruleAccounts)
-                      .on("input", ({ value }) => RoutingPageMessage.UpdatedRuleAccounts({ value }))
+                  h.div.class("form-actions").children(
+                    h.button
+                      .attr("type", "button")
+                      .on("click", RoutingPageMessage.ClickedAddRule())
+                      .children("Add rule")
                   ),
-                  h.button
-                    .attr("type", "button")
-                    .on("click", RoutingPageMessage.ClickedAddRule())
-                    .children("Add rule")
-                ),
-                h.p.class("hint").children(
                   accounts.length === 0
-                    ? "No provider accounts to route to yet."
-                    : `Provider accounts: ${accounts.map((account) => `${account.label ?? "account"} (${shortId(account.id)})`).join(" · ")}. Full ids are in the placeholder above.`
+                    ? h.p.class("hint").children("No provider accounts to route to yet.")
+                    : undefined
                 )
               ]
             }),

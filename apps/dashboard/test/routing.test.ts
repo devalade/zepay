@@ -48,11 +48,11 @@ it.effect("saves a rule through the API schema", () =>
     const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
     s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
     s.type(HtmlLocator.role("textbox", { name: "Rule id" }), "rule_eur")
-      .type(
-        HtmlLocator.role("textbox", { name: "Rule accounts" }),
-        `${mockAccountIds.simulator},${mockAccountIds.stripe}`
-      )
       .change(HtmlLocator.role("combobox", { name: "Rule currency" }), "EUR")
+      .change(HtmlLocator.role("combobox", { name: "Provider account to add" }), mockAccountIds.simulator)
+      .click(HtmlLocator.role("button", { name: "Add to rule" }))
+      .change(HtmlLocator.role("combobox", { name: "Provider account to add" }), mockAccountIds.stripe)
+      .click(HtmlLocator.role("button", { name: "Add to rule" }))
       .click(HtmlLocator.role("button", { name: "Add rule" }))
       .expectExact(SaveRoutingConfig)
       .resolve(SaveRoutingConfig, RoutingPageMessage.CompletedSaveRouting({ config: seed.routing }))
