@@ -3,6 +3,7 @@ import { HttpRouter, HttpServer } from "effect/http"
 import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
+import { archiveScheduledDay } from "./analytics/archive.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -39,5 +40,13 @@ export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     return appFor(env).handler(request)
+  },
+  scheduled: async (controller, env): Promise<void> => {
+    await Effect.runPromise(
+      archiveScheduledDay(env, controller.scheduledTime).pipe(
+        Effect.tap((day) => Effect.logInfo(`archived ${day.events} events to ${day.key}`)),
+        Effect.catchCause((cause) => Effect.logError(`event archive failed: ${String(cause)}`))
+      )
+    )
   }
 } satisfies ExportedHandler<Env>
