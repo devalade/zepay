@@ -107,21 +107,43 @@ export interface ExpectedErrorBody {
   readonly extraKeys?: ReadonlyArray<string>
 }
 
-/** Pins the whole fixed body, so a field that appears or vanishes fails here. */
-export const expectErrorBody = async (response: Response, expected: ExpectedErrorBody): Promise<WireErrorBody> => {
-  expect(response.status).toBe(expected.status)
+/**
+ * Pins the part of the fixed body every error shares, so a field that appears
+ * or vanishes fails in one place for both helpers below.
+ */
+const expectFixedErrorBody = async (
+  response: Response,
+  status: number,
+  code: string,
+  extraKeys?: ReadonlyArray<string>
+): Promise<WireErrorBody> => {
+  expect(response.status).toBe(status)
   const body = Schema.decodeUnknownSync(WireErrorBody)(await response.json())
-  expect(body.error).toMatchObject({
-    type: expected.type,
-    code: expected.code,
-    message: expected.message,
-    retryable: expected.retryable,
-    doc_url: `${ERRORS_DOC_URL}#${expected.code}`
-  })
+  expect(body.error.code).toBe(code)
+  expect(body.error.doc_url).toBe(`${ERRORS_DOC_URL}#${code}`)
   expect(body.error.trace_id).toEqual(expect.any(String))
-  expect(Object.keys(body.error).sort()).toEqual([...baseErrorKeys, ...(expected.extraKeys ?? [])].sort())
+  expect(Object.keys(body.error).sort()).toEqual([...baseErrorKeys, ...(extraKeys ?? [])].sort())
   return body
 }
+
+/** Pins the whole fixed body, so a field that appears or vanishes fails here. */
+export const expectErrorBody = async (response: Response, expected: ExpectedErrorBody): Promise<WireErrorBody> => {
+  const body = await expectFixedErrorBody(response, expected.status, expected.code, expected.extraKeys)
+  expect(body.error).toMatchObject({
+    type: expected.type,
+    message: expected.message,
+    retryable: expected.retryable
+  })
+  return body
+}
+
+/**
+ * Pins status, code and the whole fixed body for a call site that only knows
+ * those two. The exact type and message per code are pinned in
+ * `wire-errors.test.ts`; repeating them here would restate the taxonomy.
+ */
+export const expectErrorCode = (response: Response, status: number, code: string): Promise<WireErrorBody> =>
+  expectFixedErrorBody(response, status, code)
 
 export const eventsOf = async (intentId: string): Promise<ReadonlyArray<string>> => {
   const rows = await env.DB.prepare(
