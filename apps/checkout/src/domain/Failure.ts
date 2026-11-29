@@ -5,9 +5,6 @@ import { Option, Schema } from "effect"
 
 export class BadPaymentLink extends Schema.TaggedError<BadPaymentLink>()("BadPaymentLink", {}) {}
 
-// The page itself is misconfigured, not the payment: the build baked a key that
-// is not publishable, or no key at all. Nothing is sent and no card is asked
-// for, because a secret key must never travel to a browser.
 export class CheckoutNotConfigured extends Schema.TaggedError<CheckoutNotConfigured>()(
   "CheckoutNotConfigured",
   { detail: Schema.String }

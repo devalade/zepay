@@ -5,7 +5,9 @@ export const secretKeyPrefixes: ReadonlyArray<string> = (["test", "live"] as con
   (environment) => `sk_${environment}_`
 )
 
-const keyBody = /^[a-z0-9]{16,}$/i
+// Generated keys are 48 hex characters, and the local seed key uses dashes and
+// underscores, so the body is checked for length and alphabet, not for hex.
+const keyBody = /^[a-z0-9_-]{16,}$/i
 
 export const sessionStorageKey = "zepay.console.secret-key"
 

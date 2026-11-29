@@ -30,12 +30,12 @@ export const findCheckoutSessionByKey = (
     ).all<CheckoutSessionRow>()
   )
 
-/**
- * A retried request addresses the same session: the idempotency key is unique
- * per merchant, so the second insert does nothing and the caller reads the row
- * the first request wrote.
- */
-export const insertCheckoutSession = (db: D1Database, row: CheckoutSessionRow): Effect.Effect<boolean> =>
+export type SessionInsert = "created" | "exists"
+
+export const insertCheckoutSession = (
+  db: D1Database,
+  row: CheckoutSessionRow
+): Effect.Effect<SessionInsert> =>
   Effect.map(
     changes("checkout_sessions.insert", () =>
       statement(
@@ -52,5 +52,5 @@ export const insertCheckoutSession = (db: D1Database, row: CheckoutSessionRow): 
         row.expires_at
       ).run()
     ),
-    (touched) => touched === 1
+    (touched) => (touched === 1 ? "created" : "exists")
   )

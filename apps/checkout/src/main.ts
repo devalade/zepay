@@ -8,9 +8,6 @@ import "./styles.css"
 const params = new URLSearchParams(window.location.search)
 const now = new Date()
 
-// The page is opened with a checkout session the merchant minted server-side
-// with its secret key. The session id is the only credential in the URL, and
-// the publishable key only mints vault tokens.
 const props = {
   sessionId: params.get("session") ?? "",
   returned: params.get("returned") === "1",

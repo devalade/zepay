@@ -81,9 +81,7 @@ const viewOf = (row: CheckoutSessionRow, payment: PaymentIntent, origin: string 
   payment
 })
 
-// A retried create reads the row the first attempt wrote. The same key with a
-// different payment is a conflict, not a second session.
-const storedSession = (
+const replayedSession = (
   db: D1Database,
   merchantId: MerchantId,
   key: string,
@@ -125,10 +123,11 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
             created_at: createdAt,
             expires_at: expiresAtOf(createdAt)
           }
-          const created = yield* insertCheckoutSession(env.DB, row)
-          const stored = created
-            ? row
-            : yield* storedSession(env.DB, merchantId, row.idempotency_key, row.request_hash)
+          const inserted = yield* insertCheckoutSession(env.DB, row)
+          const stored =
+            inserted === "created"
+              ? row
+              : yield* replayedSession(env.DB, merchantId, row.idempotency_key, row.request_hash)
           return viewOf(stored, payment, originOf(request))
         })
       )
@@ -162,8 +161,6 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
             payload.paymentMethod === undefined
               ? ""
               : JSON.stringify(encodePaymentMethod(payload.paymentMethod))
-          // A payment created without a method takes the customer's method
-          // here; a payment that already carries one is confirmed as it is.
           if (method !== "" && current.paymentMethod === undefined) {
             yield* send(env, paymentId, {
               _tag: "attach",

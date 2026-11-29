@@ -170,5 +170,4 @@ export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<Checko
   return Layer.succeed(CheckoutGateway, gateway)
 }
 
-// The fixture pages are opened with a session id, like the live ones.
 export const fixtureSessionId = "cs_0BJS07ENW3AHRZ6DMV29GQY5CK"

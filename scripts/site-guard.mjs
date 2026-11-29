@@ -16,10 +16,7 @@ export const secretShapes = [
 
 export const secretIn = (value) => secretShapes.find(({ pattern }) => pattern.test(value))
 
-/**
- * The minimal `.env` reader Vite itself understands: `NAME=value`, an optional
- * `export ` prefix, `#` comments, and single or double quotes around the value.
- */
+// The `.env` subset Vite itself reads, so the guard sees what the build sees.
 export const parseEnvFile = (text) =>
   text
     .split("\n")
@@ -40,7 +37,6 @@ export const parseEnvFile = (text) =>
       return [{ name, value }]
     })
 
-/** Every `VITE_*` entry whose value looks like a credential. */
 export const viteSecretsIn = (entries) =>
   entries.flatMap(({ name, value }) => {
     const secret = secretIn(value)
@@ -61,7 +57,6 @@ const filesUnder = (directory) =>
     return statSync(full).isDirectory() ? filesUnder(full) : [full]
   })
 
-/** Every built file that contains something shaped like a secret key. */
 export const findSecretsInTree = (directory) =>
   filesUnder(directory).flatMap((file) => {
     const secret = secretIn(readFileSync(file, "utf8"))

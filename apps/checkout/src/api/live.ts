@@ -15,7 +15,7 @@ const cardDetails = (card: CardPayload) =>
     ? { number: card.number, expMonth: card.expMonth, expYear: card.expYear, cvc: card.cvc }
     : { number: card.number, expMonth: card.expMonth, expYear: card.expYear, cvc: card.cvc, holderName: card.holderName }
 
-const publishableKeyProblem = (key: string): string | undefined => {
+export const publishableKeyProblem = (key: string): string | undefined => {
   if (key.trim() === "") {
     return "This checkout was built without a publishable key, so it cannot send card details to the vault."
   }
