@@ -81,20 +81,20 @@ export const PaymentPageNoDeps = Html.component({
                   h.span.children(" / "),
                   h.span.children(shortId(payment.id))
                 ),
-                h.div.class("detail-amount").children(
-                  h.span.class("currency").children(payment.amount.currency),
-                  h.span.class("amount").children(formatAmount(payment.amount.amount, payment.amount.currency))
+                h.div.class("detail-heading").children(
+                  h.div.class("detail-amount").children(
+                    h.span.class("currency").children(payment.amount.currency),
+                    h.span.class("amount").children(formatAmount(payment.amount.amount, payment.amount.currency))
+                  ),
+                  Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
                 ),
                 h.p.class("page-hint").children(
                   `${payment.description ?? "No description"} · ${payment.captureMode} capture`
                 )
-              ),
-              h.div.class("page-actions").children(
-                Badge(h, payment.state.replaceAll("_", " "), paymentTone[payment.state])
               )
             ),
             h.section.class("card").children(
-              h.div.class("card-body").children(
+              h.div.class("card-body card-body-top").children(
                 h.div.class("detail-id-row").children(
                   h.span.children("Payment id"),
                   h.code.class("detail-fact-id").children(payment.id)

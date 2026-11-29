@@ -692,6 +692,10 @@ code {
   padding: 0;
 }
 
+.card-body-top {
+  padding-top: 20px;
+}
+
 .card-divider {
   height: 1px;
   background: var(--line);
@@ -1869,6 +1873,13 @@ button:disabled {
   gap: 7px;
 }
 
+.detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .detail-amount {
   display: flex;
   align-items: baseline;
@@ -2714,6 +2725,10 @@ progress::-moz-progress-bar {
   .sheet-body,
   .card-body {
     padding: 0 16px 16px;
+  }
+
+  .card-body-top {
+    padding-top: 16px;
   }
 
   .pager {
