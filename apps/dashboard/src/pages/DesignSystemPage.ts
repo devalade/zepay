@@ -18,6 +18,7 @@ import {
   IdChip,
   KeyValue,
   Metrics,
+  MethodIcon,
   MoneyField,
   Notice,
   NumberField,
@@ -408,7 +409,7 @@ export const DesignSystemPageNoDeps = Html.component({
                 h.tr.key(row.id).children(
                   h.td.children(
                     h.div.class("ds-cell-main").children(
-                      h.span.class("ds-method-icon").children(Icon(h, { name: "card", size: 16 })),
+                      MethodIcon(h, { icon: "card", tone: row.tone }),
                       h.div.class("ds-cell-stack").children(
                         h.span.class("ds-cell-title").children(row.label),
                         h.span.class("ds-cell-meta").children(IdChip(h, { key: row.id, props: { value: row.id, href: "" } }))

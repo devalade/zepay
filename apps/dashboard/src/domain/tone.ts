@@ -4,15 +4,15 @@ import type { ConnectorAccountStatus, WebhookDeliveryStatus } from "@zepay/api-s
 export type Tone = "ok" | "danger" | "warn" | "neutral"
 
 export const paymentTone: Record<PaymentState, Tone> = {
-  requires_payment_method: "warn",
-  requires_confirmation: "warn",
-  processing: "neutral",
+  requires_payment_method: "neutral",
+  requires_confirmation: "neutral",
+  processing: "warn",
   requires_action: "warn",
-  requires_capture: "neutral",
-  partially_captured: "neutral",
+  requires_capture: "warn",
+  partially_captured: "ok",
   succeeded: "ok",
   failed: "danger",
-  canceled: "danger"
+  canceled: "neutral"
 }
 
 export const attemptTone: Record<AttemptResult, Tone> = {

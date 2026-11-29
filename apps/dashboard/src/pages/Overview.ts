@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { DateTime } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { CurrencyCode, PaymentIntent, PaymentMethod } from "@zepay/domain"
+import type { CurrencyCode, PaymentIntent } from "@zepay/domain"
 import {
   Amount,
   Badge,
@@ -14,8 +14,8 @@ import {
   RelativeTime,
   Section
 } from "@zepay/ui"
-import type { IconName } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { PaymentMethodIcon } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, formatCount, formatRate, shortRef } from "#domain/money"
 import { ListConnectors } from "#queries/connectors"
@@ -23,19 +23,6 @@ import { GetOverview } from "#queries/analytics"
 import { ListPayments } from "#queries/payments"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AppRoute, paymentsRoute } from "../routes.ts"
-
-const methodIcon = (method: PaymentMethod | undefined): IconName => {
-  switch (method?._tag) {
-    case "mobile_money":
-      return "mobile"
-    case "bank_transfer":
-      return "bank"
-    case "wallet_redirect":
-      return "wallet"
-    default:
-      return "card"
-  }
-}
 
 const providerOf = (payment: PaymentIntent, labelOf: (id: string) => string): string => {
   const attempt = payment.attempts.at(-1)
@@ -253,9 +240,7 @@ export const OverviewNoDeps = Html.component({
                               h.tr.key(payment.id).children(
                                 h.td.children(
                                   h.div.class("ds-cell-main").children(
-                                    h.span.class("ds-method-icon").children(
-                                      Icon(h, { name: methodIcon(payment.paymentMethod), size: 16 })
-                                    ),
+                                    PaymentMethodIcon(h, payment),
                                     h.div.class("ds-cell-stack").children(
                                       h.span.class("ds-cell-title").children(
                                         h.a

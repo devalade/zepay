@@ -22,8 +22,8 @@ import {
   Section,
   SelectField
 } from "@zepay/ui"
-import type { IconName } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { PaymentMethodIcon } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, formatCount, shortRef } from "#domain/money"
 import { ListConnectors } from "#queries/connectors"
@@ -51,19 +51,6 @@ const isoDate = (value: string): string | undefined => {
   }
   const parsed = Date.parse(`${value}T00:00:00.000Z`)
   return Number.isNaN(parsed) ? undefined : new Date(parsed).toISOString()
-}
-
-const methodIcon = (tag: string | undefined): IconName => {
-  switch (tag) {
-    case "mobile_money":
-      return "mobile"
-    case "bank_transfer":
-      return "bank"
-    case "wallet_redirect":
-      return "wallet"
-    default:
-      return "card"
-  }
 }
 
 export const PaymentsPageMessage = UiSchema.TaggedEnum({
@@ -318,9 +305,7 @@ export const PaymentsPageNoDeps = Html.component({
                           return h.tr.key(payment.id).children(
                             h.td.children(
                               h.div.class("ds-cell-main").children(
-                                h.span.class("ds-method-icon").children(
-                                  Icon(h, { name: methodIcon(payment.paymentMethod?._tag), size: 16 })
-                                ),
+                                PaymentMethodIcon(h, payment),
                                 h.div.class("ds-cell-stack").children(
                                   h.span.class("ds-cell-title").children(
                                     h.a
