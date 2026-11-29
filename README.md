@@ -1,8 +1,50 @@
 # Zepay
 
-Payment orchestration on Cloudflare, built with Effect. One API, one error
-taxonomy, one webhook format, one ledger, and routing across several payment
-providers.
+Payment orchestration and simple selling on Cloudflare, built with Effect.
+One API, one error language, smart routing across payment providers, and
+payment pages with subscriptions that anyone can set up in minutes.
+
+**Live:** <https://zepay.zecreator.com> · open the console with **View demo data**, no account needed.
+
+<p align="center">
+  <img src="docs/screenshots/checkout-desktop.png" alt="Two-panel checkout: product summary with gallery on the left, payment on the right" width="100%">
+</p>
+
+## Screenshots
+
+| Checkout (desktop) | Checkout (phone) |
+| --- | --- |
+| ![Checkout with a card filled in](docs/screenshots/checkout-filled-desktop.png) | ![Checkout on a phone](docs/screenshots/checkout-filled-mobile.png) |
+| ![Payment received with next renewal](docs/screenshots/checkout-success-desktop.png) | ![Payment received on a phone](docs/screenshots/checkout-success-mobile.png) |
+| ![Price converted to EUR at the live rate](docs/screenshots/checkout-converted-desktop.png) | ![Product pictures under Details on a phone](docs/screenshots/checkout-details-mobile.png) |
+
+| Console | |
+| --- | --- |
+| ![Overview: captured volume, currencies, recent payments, provider health](docs/screenshots/overview-desktop.png) | ![Payments with status tabs and counts](docs/screenshots/payments-desktop.png) |
+| ![Product sheet with pictures and currency prices](docs/screenshots/product-sheet-desktop.png) | ![Subscriptions with renewals](docs/screenshots/subscriptions-desktop.png) |
+| ![⌘K search across payments, refunds and pages](docs/screenshots/search-desktop.png) | ![Sign in with an email link](docs/screenshots/signin-desktop.png) |
+
+## What you can do with it
+
+**Sell without writing code.** Sign up with an email link, add a product with
+real pictures, set prices per currency (or one price, converted at the live
+rate for everyone else), and share the payment page link. Shoppers see the
+price in their own currency, pay by card, mobile money or bank, and can
+subscribe monthly or yearly.
+
+**Run subscriptions.** Cards renew automatically. Mobile money and bank
+subscribers get a renewal link by email. A missed renewal gets a 7-day grace
+period with retries, and subscribers cancel from a link in every email.
+
+**Orchestrate payments.** One API in front of Stripe, Adyen, Checkout.com,
+Paystack and Flutterwave (plus a built-in simulator). Every payment is routed by
+your rules, a fixed split and success-rate learning, fails over only when that
+is safe, and records why it went where it went.
+
+**Get one error language.** Every outcome, from a decline to a provider
+outage, has a published code, an HTTP status and a retryable flag
+([`docs/errors.md`](docs/errors.md), `GET /v1/errors`). Nothing returns an
+unclassified error.
 
 ## Who it is for, and what hurts
 
@@ -52,8 +94,12 @@ checkout (pk_ key) ─┘        │
                              ├─ scheduled     R2 archive of the previous UTC day
                              └─ scheduled     Workflows: delayed capture, auto-void, refund sync
 
-apps/dashboard   Effect UI console (live SDK, or ?mock=1)
-apps/checkout    Effect UI hosted card and mobile money checkout
+                             ├─ SubscriptionDO one per subscription: periods, renewals, grace
+                             ├─ MEDIA         R2: product pictures, served at /media/*
+                             └─ EMAIL         Cloudflare Email Sending: sign-in and renewal links
+
+apps/dashboard   Effect UI console (email or key sign-in, or ?mock=1)
+apps/checkout    Effect UI two-panel checkout and payment pages at /p/:product
 ```
 
 Every attempt records the routing decision that produced it: candidate list,
@@ -207,11 +253,25 @@ second run started inside the breaker cooldown can show a few payments
 "refused by open breakers", which is the router protecting itself rather than a
 disagreement.
 
+## Deploy
+
+Infrastructure is the Alchemy v2 stack in [`alchemy.run.ts`](alchemy.run.ts):
+`pnpm deploy:dev` (workers.dev) and `pnpm deploy` (prod on
+`zepay.zecreator.com`). See [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+## How it was built
+
+The code is written by OpenCode on DeepSeek v4.1 Flash, one brief per unit
+(`scripts/run-unit.sh`); a supervising Claude Code session writes the briefs and
+docs, reviews every diff and screenshot, and deploys.
+
 ## Documentation
 
+- [`CONTEXT.md`](CONTEXT.md): the business language and rules (start here).
+- [`AGENTS.md`](AGENTS.md): how to work in this repo and which skills to load.
 - [`docs/SPEC.md`](docs/SPEC.md): who it is for, the error model, routing, the API surface.
 - [`docs/PHASES.md`](docs/PHASES.md): phase plan and the unit DAG this repo was built from.
-- [`docs/adr`](docs/adr): stack, predictable errors, routing, execution, deploy gates.
+- [`docs/adr`](docs/adr): the few decisions that are hard to reverse.
 - [`docs/errors.md`](docs/errors.md): the generated taxonomy (`pnpm errors:docs`).
 - [`apps/api/NOTES.md`](apps/api/NOTES.md): per-unit decisions, deviations and open product calls.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): the human-gated Alchemy deploy, smoke test, rollback and destroy.
