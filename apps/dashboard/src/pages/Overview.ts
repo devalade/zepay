@@ -127,10 +127,6 @@ export const OverviewNoDeps = Html.component({
         h.div.class("greeting").children(
           h.h1.children(`Good evening, ${h.props.merchant}`),
           h.p.children("Here is what your payment stack did in the last 30 days.")
-        ),
-        h.span.class("status-chip").children(
-          h.span.class("dot"),
-          h.props.demo ? "Demo data · Test mode" : `Keys active · ${h.props.mode === "live" ? "Live mode" : "Test mode"}`
         )
       ),
       AsyncResult.matchWithError(h.queries.overview, {
