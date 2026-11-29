@@ -1,7 +1,4 @@
 import { DurableObject } from "cloudflare:workers"
-import type { ConnectorShape } from "@zepay/connectors"
-import { connectorOf } from "./connectors/registry.ts"
-import { openCredentials } from "./sealing.ts"
 import { Effect, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { IdGenerator } from "@zepay/domain"
@@ -12,39 +9,7 @@ import { makeStore } from "./payments/store.ts"
 import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from './payments/protocol.ts';
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
-import type { ConnectorAccountRow } from "./db/connector-accounts.ts"
-import { Card } from "./vault/card.ts"
-import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
-import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
-import {
-  DetokenizeCommand,
-  DetokenizeResult,
-  TokenizeCommand,
-  TokenizeResult
-} from "./vault/protocol.ts"
-
-// Built connectors keep per-process state: the simulator holds its PSP world in
-// memory and the refund sync adapters keep their status maps. One cache per
-// isolate, keyed by account and its update stamp, so a DO eviction cannot lose
-// the PSP side of a payment that is still in flight.
-const connectors = new Map<string, ConnectorShape>()
-
-const connectorForOf = (row: ConnectorAccountRow, vaultKey: string) => {
-  const cacheKey = `${row.id}:${row.updated_at}`
-  const cached = connectors.get(cacheKey)
-  if (cached !== undefined) {
-    return Effect.succeed(cached)
-  }
-  return Effect.map(
-    Effect.flatMap(openCredentials(vaultKey, row.credentials_sealed), (credentials) =>
-      connectorOf(row.connector, credentials)
-    ),
-    (connector) => {
-      connectors.set(cacheKey, connector)
-      return connector
-    }
-  )
-}
+import { connectorForRow } from "./connectors/cache.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
@@ -67,7 +32,7 @@ export class PaymentDO extends DurableObject<Env> {
           routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
           ids,
           vaultKey,
-          connectorFor: (row) => connectorForOf(row, vaultKey)
+          connectorFor: (row) => connectorForRow(row, vaultKey)
         },
         command
       )

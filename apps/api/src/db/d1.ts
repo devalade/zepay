@@ -49,3 +49,10 @@ export const run = (
     },
     catch: (cause) => new DatabaseFailure(label, cause)
   }).pipe(Effect.orDie)
+
+/** A write whose `ON CONFLICT DO NOTHING` decides whether it is the one that landed. */
+export const runChanges = (label: string, query: () => D1Result | Promise<D1Result>): Effect.Effect<number> =>
+  Effect.tryPromise({
+    try: async () => (await query()).meta.changes,
+    catch: (cause) => new DatabaseFailure(label, cause)
+  }).pipe(Effect.orDie)

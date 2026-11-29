@@ -71,6 +71,15 @@ export const accountById = (
     ).all<ConnectorAccountRow>()
   )
 
+/** A PSP webhook names only the account it was configured with, not the merchant. */
+export const accountByAnyId = (
+  db: D1Database,
+  id: ConnectorAccountId
+): Effect.Effect<ConnectorAccountRow | undefined> =>
+  first<ConnectorAccountRow>("connector_accounts.byAnyId", () =>
+    statement(db, "SELECT * FROM connector_accounts WHERE id = ?", id).all<ConnectorAccountRow>()
+  )
+
 export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.Effect<void> =>
   run("connector_accounts.insert", () =>
     statement(
