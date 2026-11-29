@@ -154,6 +154,62 @@ _Avoid_: callback, notification (a provider's message to Zepay is a **provider e
 A merchant-chosen label that makes repeating the same request safe.
 _Avoid_: request ID, dedupe key
 
+### Selling
+
+**Seller**:
+A merchant who signed up on their own to sell products or subscriptions through Zepay.
+_Avoid_: creator, vendor, user
+
+**Product**:
+Something a seller sells, once or on repeat.
+_Avoid_: item, SKU, plan
+
+**Price**:
+One way to pay for a product: an amount in a base currency, and either one-time or recurring with an interval (month or year).
+_Avoid_: plan, tier, rate
+
+**Currency override**:
+A fixed amount a seller sets for one currency, replacing the converted amount.
+_Avoid_: local price, manual price
+
+**Display currency**:
+The currency a shopper sees and pays in, picked from their country and changeable by them.
+_Avoid_: local currency, presentment currency (in prose)
+
+**Exchange rate**:
+The live rate used to convert a base price into a display currency.
+_Avoid_: FX, conversion factor (in prose)
+
+**Payment page**:
+A public page for one product where a shopper picks a price and pays.
+_Avoid_: storefront, payment link (in prose), checkout page
+
+### Subscriptions
+
+**Subscription**:
+A shopper's standing agreement to pay a recurring price every interval until it ends.
+_Avoid_: membership, recurring payment
+
+**Subscriber**:
+A shopper with a subscription.
+_Avoid_: member, customer
+
+**Billing period**:
+The span of time one subscription payment covers.
+_Avoid_: cycle, term
+
+**Renewal**:
+The payment that starts the next billing period.
+_Avoid_: rebill, recharge
+
+**Renewal link**:
+A link sent to a subscriber whose payment method cannot be charged automatically, to pay the next renewal.
+_Avoid_: invoice link, reminder
+
+**Grace period**:
+The days after a missed renewal during which the subscription stays usable while payment is retried or awaited.
+_Avoid_: dunning window
+
 ## Relationships
 
 - The **Platform operator** creates **Merchants** and gives each one **Secret keys** and **Publishable keys**.
@@ -162,6 +218,9 @@ _Avoid_: request ID, dedupe key
 - Each **Attempt** goes to exactly one **Provider account** and carries one **Routing reason**.
 - A **Payment** has zero or more **Captures** and **Refunds**, and its **Events** are its full history.
 - Every **Event** that moves money adds balanced entries to the **Ledger**.
+- A **Seller** is a **Merchant** that signed up on its own. A **Seller** has many **Products**, and each **Product** has one or more **Prices** and one **Payment page**.
+- A **Price** has one base currency and zero or more **Currency overrides**.
+- A **Subscription** belongs to one **Subscriber** and one recurring **Price**. Each **Renewal** is a **Payment**.
 
 ## Business rules
 
@@ -178,6 +237,13 @@ _Avoid_: request ID, dedupe key
 11. Card numbers live only in the vault. They never appear in logs, reports, or the ledger.
 12. The **simulator** is for test keys only. A live key never routes to it.
 13. Zepay never holds funds. Providers move the money, and Zepay records what happened.
+14. Anyone can sign up as a **seller** with an email sign-in link. A new seller gets test keys at once. Live keys are turned on by the **platform operator**.
+15. A shopper's **display currency** comes from their country. They can switch it on the **payment page**.
+16. A price shown in another currency is the base price converted at the current **exchange rate**, rounded to a clean amount for that currency. A **currency override** always wins over conversion.
+17. The amount a shopper sees is the amount they pay. The rate is fixed when the payment starts and stored with it.
+18. A card **subscription** renews automatically from the saved card. A mobile money or bank **subscription** gets a **renewal link** each **billing period**.
+19. A missed **renewal** starts a **grace period**. If it is not paid by the end of it, the subscription ends.
+20. A **subscriber** can cancel at any time. Access continues until the end of the paid **billing period**, and nothing is refunded automatically.
 
 ## Example dialogue
 
