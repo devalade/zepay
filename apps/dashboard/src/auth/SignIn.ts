@@ -195,17 +195,16 @@ export const SignInNoDeps = Html.component({
           h.span.class("brand-name").children("Zepay")
         ),
         h.div.class("signin-pitch").children(
-          h.h1.children("One console for every payment."),
+          h.h1.children("Sell online. Get paid."),
           h.p.children(
-            "Route each payment to the provider account most likely to approve it, retry elsewhere when it is safe, and read one outcome in one error language."
+            "Set up a payment page, take cards and mobile money, and run subscriptions without building a checkout."
           ),
           h.div.class("signin-proof").children(
-            h.span.children(Icon(h, { name: "shield", size: 16 }), "Failover on retryable failures"),
-            h.span.children(Icon(h, { name: "routing", size: 16 }), "One routing reason per attempt"),
-            h.span.children(Icon(h, { name: "keys", size: 16 }), "A sign-in link or your own secret key")
+            h.span.children(Icon(h, { name: "money", size: 16 }), "Sell a product or a subscription"),
+            h.span.children(Icon(h, { name: "payments", size: 16 }), "Take cards and mobile money"),
+            h.span.children(Icon(h, { name: "overview", size: 16 }), "See every payment and subscriber in one place")
           )
-        ),
-        h.p.class("signin-proof").children("Test and live keys · NGN, GHS, KES, XOF, EUR, USD")
+        )
       ),
       h.div.class("signin-main").children(
         h.div.class("signin-card").children(

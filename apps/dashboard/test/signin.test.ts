@@ -34,6 +34,19 @@ const rejected = new ApiError({
   docUrl: "https://zepay.zecreator.com/docs/errors#unauthorized"
 })
 
+it.effect("speaks to a seller on the left panel, not a developer", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(SignInNoDeps, {})
+
+    s.expect(Locator.text("Sell online. Get paid.")).toExist()
+    s.expect(Locator.text("Sell a product or a subscription")).toExist()
+    s.expect(Locator.text("Take cards and mobile money")).toExist()
+    s.expect(Locator.text("See every payment and subscriber in one place")).toExist()
+    s.expect(Locator.text("Failover on retryable failures")).toBeAbsent()
+    s.expect(Locator.text("One routing reason per attempt")).toBeAbsent()
+    s.expect(Locator.text("Test and live keys · NGN, GHS, KES, XOF, EUR, USD")).toBeAbsent()
+  }))
+
 it.effect("checks a pasted key's shape and keeps it in session storage only", () =>
   Effect.gen(function* () {
     const storage = window.sessionStorage
