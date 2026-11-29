@@ -159,6 +159,26 @@ describe("product pictures", () => {
     expect(removed.data).toEqual([first])
   })
 
+  it("accepts an https picture link and refuses a plain http one", async () => {
+    const productId = await createProduct("Ledger")
+    const linked = decodeImages(
+      await (
+        await put(`/v1/products/${productId}/images`, {
+          urls: ["https://cdn.example.test/ledger.png"]
+        })
+      ).json()
+    )
+    expect(linked.data).toEqual(["https://cdn.example.test/ledger.png"])
+
+    await expectErrorCode(
+      await put(`/v1/products/${productId}/images`, {
+        urls: ["http://cdn.example.test/ledger.png"]
+      }),
+      422,
+      "validation_failed"
+    )
+  })
+
   it("refuses a picture link the product does not own", async () => {
     const productId = await createProduct("Ledger")
     await expectErrorCode(

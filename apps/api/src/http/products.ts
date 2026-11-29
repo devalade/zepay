@@ -67,6 +67,7 @@ import {
   updatePrice,
   updateProduct
 } from "../db/catalog.ts"
+import { keyOfMediaUrl } from "../media/store.ts"
 import type { CurrencyPriceWrite, PriceRow, ProductRow } from "../db/catalog.ts"
 
 const issueList = (
@@ -85,6 +86,12 @@ const currencyWrites = (
   currencies: ReadonlyArray<{ readonly currency: CurrencyCode; readonly amount: bigint }>
 ): ReadonlyArray<CurrencyPriceWrite> =>
   currencies.map((money) => ({ currency: money.currency, amountMinor: money.amount }))
+
+/**
+ * A seller may also paste a picture hosted elsewhere. Only an https link is
+ * accepted, so a page never mixes a secure product with an insecure picture.
+ */
+const isHttpsLink = (url: string): boolean => url.startsWith("https://") && URL.canParse(url)
 
 const updatedProductRow = (
   current: ProductRow,
@@ -261,6 +268,14 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
             updated_at: at
           }
           yield* insertProduct(env.DB, row)
+          if (payload.imageUrl !== undefined) {
+            yield* replaceProductImages(
+              env.DB,
+              decodeProductId(row.id),
+              [payload.imageUrl],
+              at
+            )
+          }
           return productOf(row)
         })
       )
@@ -407,12 +422,22 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           }
           const rows = yield* imageRowsOf(env.DB, params.id)
           const known = new Set(rows.map((row) => row.url))
-          const owned = payload.urls.every((url) => known.has(url))
-          if (!owned || new Set(payload.urls).size !== payload.urls.length) {
+          const prefix = `${merchantId}/${params.id}/`
+          const accepted = payload.urls.every((url) => {
+            if (known.has(url)) {
+              return true
+            }
+            const key = keyOfMediaUrl(url)
+            return key !== undefined && key.startsWith(prefix) ? true : isHttpsLink(url)
+          })
+          if (!accepted || new Set(payload.urls).size !== payload.urls.length) {
             return yield* Effect.fail(
               new ValidationFailed({
                 issues: [
-                  { path: ["urls"], message: "must be pictures this product already has, once each" }
+                  {
+                    path: ["urls"],
+                    message: "must be pictures this product already has, once each, or an https link"
+                  }
                 ]
               })
             )

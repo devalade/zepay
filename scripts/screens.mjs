@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { chromium } from "playwright"
 
@@ -9,6 +9,21 @@ const port = 4180
 const base = `http://127.0.0.1:${port}`
 
 const paymentId = "pay_01J00000000000000000000001"
+
+// Two distinct one-pixel pictures, so the uploader screenshots show real
+// thumbnails without a fixture server.
+const pictureFiles = async (dir) => {
+  await mkdir(join(dir, "pictures"), { recursive: true })
+  const red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+  const green = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  const files = [
+    join(dir, "pictures", "red.png"),
+    join(dir, "pictures", "green.png")
+  ]
+  await writeFile(files[0], Buffer.from(red, "base64"))
+  await writeFile(files[1], Buffer.from(green, "base64"))
+  return files
+}
 
 const run = (command, args) =>
   new Promise((resolve, reject) => {
@@ -44,7 +59,8 @@ const pages = [
   { name: "signin", path: "/", ready: "Welcome back." },
   { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
   { name: "products", path: "/products?mock=1", ready: "Active products" },
-  { name: "product", path: "/products/prod_01J00000000000000000000001?mock=1", ready: "Product details" },
+  { name: "product", path: "/products/prod_01J00000000000000000000001?mock=1", ready: "Pictures" },
+  { name: "product-new", path: "/products/new?mock=1", ready: "New product" },
   { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
@@ -240,8 +256,16 @@ try {
         await page.waitForTimeout(180)
       }
 
-      if (entry.name === "keys") {
-        await page.getByRole("button", { name: "New test key" }).click()
+      if (entry.name === "product") {
+        await page
+          .locator("input[name='product-pictures']")
+          .setInputFiles(await pictureFiles(outDir))
+        await page.getByText("2 of 4").first().waitFor({ state: "visible" })
+        await page.waitForTimeout(320)
+        await shoot(page, `product-pictures-${viewport.suffix}`)
+      }
+
+      if (entry.name === "keys") {        await page.getByRole("button", { name: "New test key" }).click()
         await page.waitForTimeout(260)
         await shoot(page, `keys-new-dialog-${viewport.suffix}`)
         await page.getByRole("button", { name: "Create key" }).click()

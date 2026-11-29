@@ -24,13 +24,15 @@ const RefundFilter = {
   state: Schema.optional(RefundState)
 }
 
+const ProductTab = {
+  tab: Schema.optional(Schema.Literals(["active", "archived"]))
+}
+
 export const AppRoute = Route.union({
   Overview: Route.make("/"),
-  Products: Route.make("/products", {
-    search: { tab: Schema.optional(Schema.Literals(["active", "archived"])) }
-  }),
-  NewProduct: Route.make("/products/new"),
-  Product: Route.make("/products/:id", { params: { id: ProductId } }),
+  Products: Route.make("/products", { search: ProductTab }),
+  NewProduct: Route.make("/products/new", { search: ProductTab }),
+  Product: Route.make("/products/:id", { params: { id: ProductId }, search: ProductTab }),
   Payments: Route.make("/payments", { search: PaymentFilter }),
   Payment: Route.make("/payments/:id", { params: { id: PaymentId } }),
   Subscriptions: Route.make("/subscriptions", {
@@ -59,6 +61,8 @@ export type SubscriptionsRouteValue = typeof SubscriptionsRoute.Type
 
 export type ProductsRouteValue = typeof ProductsRoute.Type
 
+export type ProductTab = "active" | "archived"
+
 export const PaymentsRoute = AppRoute.subset(["Payments"])
 
 export type PaymentsRouteValue = typeof PaymentsRoute.Type
@@ -69,8 +73,12 @@ export type RefundsRouteValue = typeof RefundsRoute.Type
 
 export const overviewRoute = AppRoute.Overview()
 export const productsRoute = AppRoute.Products()
-export const newProductRoute = AppRoute.NewProduct()
-export const productRoute = (id: ProductId) => AppRoute.Product({ params: { id } })
+export const newProductRoute = (tab?: ProductTab) =>
+  tab === undefined ? AppRoute.NewProduct() : AppRoute.NewProduct({ search: { tab } })
+export const productRoute = (id: ProductId, tab?: ProductTab) =>
+  tab === undefined
+    ? AppRoute.Product({ params: { id } })
+    : AppRoute.Product({ params: { id }, search: { tab } })
 export const paymentsRoute = AppRoute.Payments()
 export const paymentRoute = (id: PaymentId) => AppRoute.Payment({ params: { id } })
 export const subscriptionsRoute = AppRoute.Subscriptions()

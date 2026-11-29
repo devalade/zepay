@@ -91,6 +91,7 @@ export const Tabs = <M, V extends string>(
   )
 
 export interface DrawerOptions<M, B, F> {
+  readonly key?: string
   readonly open: boolean
   readonly title: string
   readonly subtitle?: string | undefined
@@ -110,8 +111,9 @@ export interface DrawerOptions<M, B, F> {
 export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
   h: Html.H<M>,
   options: DrawerOptions<M, B, F>
-) =>
-  KitDialog(h, {
+) => {
+  const dialog = KitDialog(h, {
+    ...(options.key === undefined ? undefined : { key: options.key }),
     props: { open: options.open },
     onEmit: {
       RequestedOpen: () => options.onOpen(),
@@ -131,8 +133,8 @@ export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
                     ? undefined
                     : dialog.description(h.p.class("ds-sheet-subtitle")).children(options.subtitle)
                 ),
-                dialog.close(h.button.class("ds-sheet-close")).attr("aria-label", "Close").children(
-                  Icon(h, { name: "close", size: 18 })
+                dialog.close(h.button.class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon").attr("aria-label", "Close")).children(
+                  Icon(h, { name: "close", size: 16 })
                 )
               ),
               h.div.class("ds-sheet-body").children(options.body),
@@ -144,6 +146,57 @@ export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
         )
       )
   })
+
+  return dialog
+}
+
+export interface ConfirmDialogOptions<M> {
+  readonly key?: string
+  readonly title: string
+  readonly body: string
+  readonly confirm: string
+  readonly cancel?: string
+  readonly onCancel: M
+  readonly onConfirm: M
+  readonly onSettled: M
+}
+
+/**
+ * Asks before something is lost. It is drawn over whatever opened it, so a
+ * sheet can keep its own content behind the question.
+ */
+export const ConfirmDialog = <M>(h: Html.H<M>, options: ConfirmDialogOptions<M>) => {
+  const dialog = KitDialog(h, {
+    ...(options.key === undefined ? undefined : { key: options.key }),
+    props: { open: true },
+    onEmit: {
+      RequestedOpen: () => options.onCancel,
+      RequestedClose: () => options.onCancel,
+      Settled: () => options.onSettled
+    },
+    view: (dialog) =>
+      h.div.children(
+        dialog.portal(h.dialog)?.children(
+          dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
+            dialog.popup(h.div.class("ds-dialog")).children(
+              dialog.title(h.h2.class("ds-dialog-title")).children(options.title),
+              dialog.description(h.p.class("ds-dialog-body")).children(options.body),
+              h.div.class("ds-dialog-actions").children(
+                dialog.close(h.button.class("ds-btn")).children(options.cancel ?? "Keep editing"),
+                h.button
+                  .class("ds-btn ds-btn-primary")
+                  .attr("type", "button")
+                  .on("click", options.onConfirm)
+                  .children(options.confirm)
+              )
+            )
+          )
+        )
+      )
+  })
+
+  return dialog
+}
 
 export const DialogMessage = UiSchema.TaggedEnum({
   RequestedOpenDialog: {},

@@ -2172,6 +2172,198 @@ body {
 
 /* Products: one card per price, one row per currency price. */
 
+/* A row opens its product: the name's link covers the whole row. */
+
+.ds-table tr.is-clickable {
+  position: relative;
+}
+
+.ds-table .row-link {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ds-table .row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.ds-table tr.is-clickable:hover .row-link {
+  color: var(--accent);
+}
+
+/* The product sheet: sections, pictures, and the footer's two ends. */
+
+.sheet-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.sheet-stack > .sheet-section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sheet-section-title {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.sheet-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sheet-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-image {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  cursor: grab;
+}
+
+.sheet-image.is-cover {
+  border-color: var(--accent);
+}
+
+.sheet-image-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sheet-image-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(20 26 22 / 72%);
+  color: #f7f5ee;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sheet-image-actions {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 88%);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.sheet-image:hover .sheet-image-actions,
+.sheet-image:focus-within .sheet-image-actions {
+  opacity: 1;
+}
+
+.sheet-image-actions .ds-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.ds-drop.is-uploading {
+  border-style: solid;
+  border-color: var(--accent-soft);
+  background: var(--accent-tint);
+  cursor: progress;
+}
+
+.sheet-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-link-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sheet-link-row .ds-field {
+  flex: 1;
+}
+
+.sheet-prices {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.sheet-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-foot-row > .sheet-foot-actions:first-child {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+}
+
+.sheet-foot-row > .sheet-foot-actions:last-child {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+@media (max-width: 520px) {
+  .sheet-foot-row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .sheet-foot-actions {
+    justify-content: flex-start;
+  }
+
+  .sheet-foot-row > .sheet-foot-actions:last-child {
+    justify-content: flex-end;
+  }
+}
+
 .page-actions {
   display: flex;
   flex-wrap: wrap;

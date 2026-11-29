@@ -514,6 +514,7 @@ export const DesignSystemPageNoDeps = Html.component({
         )
       }),
       Drawer(h, {
+        key: "demo-sheet",
         open: model.sheet,
         title: "Product details",
         subtitle: "Over the list, beside it",

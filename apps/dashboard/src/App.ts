@@ -21,8 +21,6 @@ import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
 import { KeysPage } from "./pages/keys/KeysPage.ts"
 import { Overview } from "./pages/Overview.ts"
-import { NewProductPage } from "./pages/products/NewProductPage.ts"
-import { ProductPage } from "./pages/products/ProductPage.ts"
 import { ProductsPage } from "./pages/products/ProductsPage.ts"
 import { PaymentPage } from "./pages/payments/PaymentPage.ts"
 import { PaymentsPage } from "./pages/payments/PaymentsPage.ts"
@@ -373,9 +371,27 @@ export const AppNoDeps = Html.component({
                 key: "Overview",
                 props: { merchant: h.props.merchant, mode: h.props.mode, demo: h.props.demo }
               }),
-            Products: (route) => ProductsPage(h, { key: "Products", props: { route } }),
-            NewProduct: () => NewProductPage(h, { key: "NewProduct" }),
-            Product: (route) => ProductPage(h, { key: route.params.id, props: { id: route.params.id } }),
+            Products: (route) =>
+              ProductsPage(h, {
+                key: "Products",
+                props: { route, sheet: Option.none(), creating: false }
+              }),
+            NewProduct: () =>
+              ProductsPage(h, {
+                key: "NewProduct",
+                props: { route: productsRoute, sheet: Option.none(), creating: true }
+              }),
+            Product: (route) =>
+              ProductsPage(h, {
+                key: `Product-${route.params.id}`,
+                props: {
+                  route: AppRoute.Products({
+                    search: route.search.tab === undefined ? {} : { tab: route.search.tab }
+                  }),
+                  sheet: Option.some(route.params.id),
+                  creating: false
+                }
+              }),
             Payments: (route) => PaymentsPage(h, { key: "Payments", props: { route } }),
             Payment: (route) => PaymentPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Subscriptions: (route) => SubscriptionsPage(h, { key: "Subscriptions", props: { route } }),

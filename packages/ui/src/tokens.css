@@ -1375,7 +1375,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgb(20 26 22 / 28%);
+  background: rgb(20 26 22 / 20%);
   animation: ds-fade-in var(--dur-slow) var(--ease);
 }
 
@@ -1443,24 +1443,6 @@ button {
 .ds-sheet-subtitle {
   font-size: 12px;
   color: var(--ink-soft);
-}
-
-.ds-sheet-close {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.ds-sheet-close:hover {
-  background: var(--surface-soft);
-  color: var(--ink);
 }
 
 .ds-sheet-body {
