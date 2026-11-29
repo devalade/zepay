@@ -75,8 +75,11 @@ Decide the schedule, then edit it.
 
 ## 3. Set the secrets (human gate)
 
-The worker refuses to start without both values; `GET /health` answers 500 with
-`VaultKeyMisconfigured` until they exist.
+There is no startup check. `GET /health` answers 200 without either secret,
+because it never reads the vault. The failures land on the first request that
+needs one: storing a connector account without `VAULT_KEY`, and the card vault
+(so `POST /v1/tokens`) without a valid `VAULT_KEK`, both answer 500
+`internal_error`.
 
 ```sh
 # Passphrase for connector credentials (any high-entropy string).
@@ -112,7 +115,10 @@ pnpm exec wrangler deploy
 
 The worker name is `zepay-api`. The command prints the deployed URL, for example
 `https://zepay-api.<account>.workers.dev`. Record it: the dashboard, checkout and
-PSP webhook URLs point at it.
+PSP webhook URLs point at it. No `routes` entry is checked in, so that
+workers.dev URL is what a deploy as checked in answers on. The
+`zepay.zecreator.com` host in ADR 0005 is a proposal awaiting the human, and
+nothing here assumes it.
 
 A dry run that bundles without uploading is available, and is what
 `pnpm --filter @zepay/api build` runs:
@@ -133,7 +139,9 @@ API URL at build time.
 
 ## 6. Smoke test (human gate)
 
-Run these against the deployed URL. Replace `API` with it.
+For a human who chose to run step 5. Nothing in this program deploys and no line
+below is an instruction to deploy. Run these against the deployed URL. Replace
+`API` with it.
 
 ```sh
 API=https://zepay-api.<account>.workers.dev
@@ -141,8 +149,8 @@ API=https://zepay-api.<account>.workers.dev
 curl -sS "$API/health"
 # {"ok":true,"version":"0.0.0"}
 
-curl -sS "$API/v1/errors" | head -c 200
-# the taxonomy; it needs no key
+curl -sS "$API/v1/errors"
+# 200 with no Authorization header: the published taxonomy, {"errors":[...]}
 
 curl -sS "$API/v1/payments" -H "Authorization: Bearer sk_live_bogus" -i | head -1
 # HTTP/2 401, with a trace_id in the body
@@ -222,7 +230,8 @@ dashboard when you need to see the archive history.
 ## 7. Decisions before real traffic (human gate)
 
 These are open product calls, not deploy steps. Each one is also recorded in
-`apps/api/NOTES.md`.
+`apps/api/NOTES.md`. The deploy target and the defaults this repository shipped
+around are in `docs/adr/0005-deploy-and-gate-decisions.md`.
 
 1. **The simulator connector is part of the registry.** On a live worker any
    merchant can create a `simulator` account and mark payments succeeded without
