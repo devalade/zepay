@@ -142,11 +142,14 @@ export const OverviewNoDeps = Html.component({
             counts.set(payment.amount.currency, (counts.get(payment.amount.currency) ?? 0) + 1)
           }
           const volumeByCurrency = new Map(overview.volume.map((entry) => [entry.currency, entry.amount]))
-          const currencies: ReadonlyArray<CurrencyRow> = Array.from(counts, ([currency, count]) => ({
-            currency,
-            volume: volumeByCurrency.get(currency),
-            count
-          }))
+          const currencies: ReadonlyArray<CurrencyRow> = Array.from(
+            new Set<CurrencyCode>([...volumeByCurrency.keys(), ...counts.keys()])
+          )
+            .map((currency) => ({
+              currency,
+              volume: volumeByCurrency.get(currency),
+              count: counts.get(currency) ?? 0
+            }))
             .sort((left, right) => {
               const leftVolume = left.volume ?? 0n
               const rightVolume = right.volume ?? 0n
@@ -155,7 +158,6 @@ export const OverviewNoDeps = Html.component({
               }
               return leftVolume > rightVolume ? -1 : 1
             })
-            .slice(0, 4)
 
           const primaryRow = currencies[0]
           const primary = primaryRow ?? { currency: "NGN", volume: 0n, count: 0 }
