@@ -140,6 +140,46 @@ export const MoneyField = <M>(
   )
 }
 
+export interface FileDropOptions<M> {
+  readonly name: string
+  readonly label: string
+  readonly hint?: string
+  readonly disabled?: boolean
+  readonly multiple?: boolean
+  readonly onFiles: (files: ReadonlyArray<File>) => M
+}
+
+/**
+ * A drop zone that is also a button: the whole box takes a dragged file and
+ * opens the file picker when pressed. Choosing the same file twice reports it
+ * twice, because the input forgets its value after each choice.
+ */
+export const FileDrop = <M>(h: Html.H<M>, options: FileDropOptions<M>) =>
+  h.label
+    .class("ds-drop", options.disabled === true && "is-disabled")
+    .attr("for", options.name)
+    .dropTarget({ accepts: ["Files"], dropEffect: "copy" })
+    .on("drop", ({ files }) => options.onFiles(files))
+    .children(
+      h.input
+        .class("ds-sr")
+        .attrs({
+          id: options.name,
+          name: options.name,
+          type: "file",
+          accept: "image/jpeg,image/png,image/webp",
+          multiple: options.multiple === true ? "true" : undefined,
+          value: "",
+          disabled: options.disabled === true ? "true" : undefined
+        })
+        .on("change", ({ files }) => options.onFiles(files)),
+      h.span.class("ds-drop-icon").children(Icon(h, { name: "image", size: 20 })),
+      h.span.class("ds-drop-copy").children(
+        h.span.class("ds-drop-title").children(options.label),
+        h.span.class("ds-drop-hint").children(options.hint ?? "JPEG, PNG or WebP, up to 5 MB each.")
+      )
+    )
+
 export const SecretFieldMessage = UiSchema.TaggedEnum({
   ToggledSecretReveal: {},
   UpdatedSecretInput: { value: Schema.String }

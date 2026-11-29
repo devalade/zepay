@@ -2,6 +2,7 @@ import { Dialog as KitDialog } from "@effect/ui-kit"
 import { Component, Mount, UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
+import type { DialogDismissReason } from "@effect/ui-kit"
 import { Effect, Schema, Stream } from "effect"
 import { Icon } from "./Icon.ts"
 import type { IconName } from "./Icon.ts"
@@ -88,6 +89,61 @@ export const Tabs = <M, V extends string>(
       ? undefined
       : h.div.class("ds-tabpanel").attr("role", "tabpanel").children(options.panels)
   )
+
+export interface DrawerOptions<M, B, F> {
+  readonly open: boolean
+  readonly title: string
+  readonly subtitle?: string | undefined
+  /** Why the sheet is asked to close, so a form can confirm losing an edit. */
+  readonly onClose: (reason: DialogDismissReason) => M
+  readonly onOpen: () => M
+  readonly onSettled: () => M
+  readonly body: B
+  readonly footer?: F
+}
+
+/**
+ * A panel that slides in from the right over the page, with a title bar, a
+ * scrolling body and a footer that stays put. It is a dialog underneath, so
+ * Escape, an outside press and focus behave the way the kit describes.
+ */
+export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
+  h: Html.H<M>,
+  options: DrawerOptions<M, B, F>
+) =>
+  KitDialog(h, {
+    props: { open: options.open },
+    onEmit: {
+      RequestedOpen: () => options.onOpen(),
+      RequestedClose: ({ reason }) => options.onClose(reason),
+      Settled: () => options.onSettled()
+    },
+    view: (dialog) =>
+      h.div.children(
+        dialog.portal(h.dialog)?.children(
+          dialog.backdrop(h.div.class("ds-sheet-backdrop")),
+          dialog.viewport(h.div.class("ds-sheet-viewport")).children(
+            dialog.popup(h.div.class("ds-sheet")).children(
+              h.header.class("ds-sheet-head").children(
+                h.div.class("ds-sheet-copy").children(
+                  dialog.title(h.h2.class("ds-sheet-title")).children(options.title),
+                  options.subtitle === undefined
+                    ? undefined
+                    : dialog.description(h.p.class("ds-sheet-subtitle")).children(options.subtitle)
+                ),
+                dialog.close(h.button.class("ds-sheet-close")).attr("aria-label", "Close").children(
+                  Icon(h, { name: "close", size: 18 })
+                )
+              ),
+              h.div.class("ds-sheet-body").children(options.body),
+              options.footer === undefined
+                ? undefined
+                : h.footer.class("ds-sheet-foot").children(options.footer)
+            )
+          )
+        )
+      )
+  })
 
 export const DialogMessage = UiSchema.TaggedEnum({
   RequestedOpenDialog: {},

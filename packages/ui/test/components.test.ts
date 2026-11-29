@@ -2,9 +2,12 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
-import { DateTime, Effect } from "effect"
+import { UiSchema } from "@effect/ui"
+import { Html } from "@effect/ui/html"
+import { DateTime, Effect, Schema } from "effect"
 import { presetRange, isoDay } from "../src/date.ts"
 import { CopyToClipboard, IdChip, IdChipMessage } from "../src/id.ts"
+import { Drawer } from "../src/overlays.ts"
 
 it.effect("copies an id and shows the confirmation toast", () =>
   Effect.gen(function*() {
@@ -15,6 +18,48 @@ it.effect("copies an id and shows the confirmation toast", () =>
       .expectExact(CopyToClipboard.make({ text: value }))
       .resolve(CopyToClipboard, IdChipMessage.CopiedId())
     s.expect(Locator.text("Copied id")).toExist()
+  }))
+
+const DrawerMessage = UiSchema.TaggedEnum({
+  OpenedDrawer: {},
+  ClosedDrawer: {},
+  SettledDrawer: {}
+})
+
+type DrawerMessage = typeof DrawerMessage.Type
+
+const DrawerHarness = Html.component({
+  name: "DrawerHarness",
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: DrawerMessage
+}).make({
+  init: () => ({ open: true }),
+  update: ($, message) =>
+    DrawerMessage.match(message, {
+      OpenedDrawer: () => $.evolve({ open: true }),
+      ClosedDrawer: () => $.evolve({ open: false }),
+      SettledDrawer: () => $.model
+    }),
+  view: (h, model) =>
+    Drawer(h, {
+      open: model.open,
+      title: "Product details",
+      subtitle: "Saved in the console",
+      onOpen: () => DrawerMessage.OpenedDrawer(),
+      onClose: () => DrawerMessage.ClosedDrawer(),
+      onSettled: () => DrawerMessage.SettledDrawer(),
+      body: h.p.class("ds-hint").children("The body scrolls."),
+      footer: h.button.class("ds-btn ds-btn-primary").attr("type", "button").on("click", DrawerMessage.ClosedDrawer()).children("Save")
+    })
+})
+
+it.effect("opens a sheet with a title, a body and a closing footer", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(DrawerHarness, {})
+    s.expect(Locator.text("Product details")).toExist()
+      .expect(Locator.text("The body scrolls.")).toExist()
+      .click(HtmlLocator.role("button", { name: "Save" }))
+      .expect(Locator.text("Product details")).toBeAbsent()
   }))
 
 it.effect("computes each range preset from a fixed day", () =>

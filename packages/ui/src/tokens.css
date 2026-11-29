@@ -1369,6 +1369,186 @@ button {
   }
 }
 
+/* Sheets: a dialog pinned to the right edge, with a still footer. */
+
+.ds-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgb(20 26 22 / 28%);
+  animation: ds-fade-in var(--dur-slow) var(--ease);
+}
+
+.ds-sheet-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 81;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.ds-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100vw);
+  height: 100dvh;
+  pointer-events: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -24px 0 48px rgb(25 30 27 / 12%);
+  animation: ds-sheet-in 220ms var(--ease);
+}
+
+@keyframes ds-sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.ds-sheet[data-ending-style] {
+  animation: ds-sheet-out 160ms var(--ease) forwards;
+}
+
+@keyframes ds-sheet-out {
+  to {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.ds-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ds-sheet-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ds-sheet-title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ds-sheet-subtitle {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.ds-sheet-close {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.ds-sheet-close:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.ds-sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.ds-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+@media (max-width: 520px) {
+  .ds-sheet {
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .ds-sheet-head,
+  .ds-sheet-body,
+  .ds-sheet-foot {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+
+/* A file drop: the whole box takes a dragged file and opens the picker. */
+
+.ds-drop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.ds-drop:hover,
+.ds-drop:focus-within {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.ds-drop.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ds-drop-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--accent);
+}
+
+.ds-drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-drop-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ds-drop-hint {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+
 /* Calendar */
 
 .ds-calendar {

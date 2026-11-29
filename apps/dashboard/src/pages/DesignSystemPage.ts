@@ -11,8 +11,10 @@ import {
   DateField,
   DateRangePicker,
   Dialog,
+  Drawer,
   EmptyState,
   Facts,
+  FileDrop,
   Icon,
   IconButton,
   IdChip,
@@ -50,7 +52,11 @@ export const DesignSystemMessage = UiSchema.TaggedEnum({
   PickedDemoTab: { tab: Schema.Literals(["events", "ledger"]) },
   PickedDemoSegment: { value: Schema.Literals(["card", "mobile", "bank"]) },
   ToggledDemoCheckbox: { checked: Schema.Boolean },
-  ToggledDemoSwitch: { checked: Schema.Boolean }
+  ToggledDemoSwitch: { checked: Schema.Boolean },
+  OpenedDemoSheet: {},
+  ClosedDemoSheet: {},
+  SettledDemoSheet: {},
+  PickedDemoFiles: { names: Schema.String }
 })
 
 const statusItems = [
@@ -81,7 +87,9 @@ export const DesignSystemPageNoDeps = Html.component({
     tab: Schema.Literals(["events", "ledger"]),
     segment: Schema.Literals(["card", "mobile", "bank"]),
     checked: Schema.Boolean,
-    notified: Schema.Boolean
+    notified: Schema.Boolean,
+    sheet: Schema.Boolean,
+    files: Schema.String
   }),
   message: DesignSystemMessage
 }).make({
@@ -99,7 +107,9 @@ export const DesignSystemPageNoDeps = Html.component({
     tab: "events" as const,
     segment: "card" as const,
     checked: true,
-    notified: false
+    notified: false,
+    sheet: false,
+    files: ""
   }),
   update: ($, message) =>
     DesignSystemMessage.match(message, {
@@ -115,7 +125,11 @@ export const DesignSystemPageNoDeps = Html.component({
       PickedDemoTab: ({ tab }) => $.evolve({ tab }),
       PickedDemoSegment: ({ value }) => $.evolve({ segment: value }),
       ToggledDemoCheckbox: ({ checked }) => $.evolve({ checked }),
-      ToggledDemoSwitch: ({ checked }) => $.evolve({ notified: checked })
+      ToggledDemoSwitch: ({ checked }) => $.evolve({ notified: checked }),
+      OpenedDemoSheet: () => $.evolve({ sheet: true }),
+      ClosedDemoSheet: () => $.evolve({ sheet: false }),
+      SettledDemoSheet: () => $.model,
+      PickedDemoFiles: ({ names }) => $.evolve({ files: names })
     }),
   head: () => [Head.title("Design system")],
   view: (h, model) =>
@@ -380,11 +394,28 @@ export const DesignSystemPageNoDeps = Html.component({
                   trigger: "Disable account",
                   confirm: "Disable"
                 }
-              })
+              }),
+              Button(h, { label: "Open a sheet", size: "sm", icon: "image" }).on(
+                "click",
+                DesignSystemMessage.OpenedDemoSheet()
+              )
             )
           )
         })
       ),
+      Section(h, {
+        title: "Pictures",
+        subtitle: "Drop or choose a file",
+        children: FileDrop(h, {
+          name: "demo-pictures",
+          label: "Add pictures",
+          multiple: true,
+          onFiles: (files) =>
+            DesignSystemMessage.PickedDemoFiles({
+              names: files.map((file) => file.name).join(", ")
+            })
+        })
+      }),
       Section(h, {
         title: "Table",
         subtitle: "44px rows, sticky header, right-aligned amounts",
@@ -480,6 +511,35 @@ export const DesignSystemPageNoDeps = Html.component({
             ["Merchant", IdChip(h, { key: "detail-mer", props: { value: "mer_01J00000000000000000000009", href: "" } })],
             ["Trace", "trace_9f8e7d6c5b4a"]
           ])
+        )
+      }),
+      Drawer(h, {
+        open: model.sheet,
+        title: "Product details",
+        subtitle: "Over the list, beside it",
+        onOpen: () => DesignSystemMessage.OpenedDemoSheet(),
+        onClose: () => DesignSystemMessage.ClosedDemoSheet(),
+        onSettled: () => DesignSystemMessage.SettledDemoSheet(),
+        body: h.div.class("ds-form").children(
+          TextField(h, {
+            name: "demo-sheet-name",
+            label: "Name",
+            value: model.text,
+            onInput: (value) => DesignSystemMessage.UpdatedDemoText({ value })
+          }),
+          h.p.class("ds-hint").children(
+            "This sheet keeps its own scroll. The header and the footer stay put."
+          )
+        ),
+        footer: h.div.class("ds-demo-row").children(
+          Button(h, { label: "Cancel", variant: "ghost" }).on(
+            "click",
+            DesignSystemMessage.ClosedDemoSheet()
+          ),
+          Button(h, { label: "Save", variant: "primary" }).on(
+            "click",
+            DesignSystemMessage.ClosedDemoSheet()
+          )
         )
       })
     )
