@@ -84,9 +84,9 @@ const printKeys = (baseUrl: string): void =>
   writeAll([
     "dashboard: pnpm dev:dashboard with",
     `  VITE_ZEPAY_BASE_URL=${baseUrl}`,
-    `  VITE_ZEPAY_API_KEY=${devSecretKey}`,
-    "checkout: VITE_ZEPAY_MERCHANT_KEY (secret) and VITE_ZEPAY_PUBLISHABLE_KEY (publishable)",
+    "  then open the console and paste this secret key on its sign-in screen:",
     `  ${devSecretKey}`,
+    "checkout: VITE_ZEPAY_PUBLISHABLE_KEY (publishable only) and a session link",
     `  ${devPublishableKey}`,
     `merchant: ${devMerchant.id}`
   ])

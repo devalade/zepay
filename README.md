@@ -113,22 +113,30 @@ pnpm seed --help
 Then the console:
 
 ```sh
-VITE_ZEPAY_BASE_URL=http://127.0.0.1:8787 \
-VITE_ZEPAY_API_KEY=sk_test_seed_local_dev_key_0001 \
-pnpm dev:dashboard
+VITE_ZEPAY_BASE_URL=http://127.0.0.1:8787 pnpm dev:dashboard
 ```
 
-Without a base URL and key the console renders its labelled mock dataset, and
-`?mock=1` forces that. The hosted checkout runs from fixture data with:
+Open the console and paste the secret key the seed printed on its sign-in
+screen. Nothing is built into the bundle: the key stays in that tab's session
+storage, and `?mock=1` opens labelled demo data without one.
+
+The live hosted checkout needs a publishable key and a session link the merchant
+mints with its secret key:
+
+```sh
+VITE_ZEPAY_PUBLISHABLE_KEY=pk_test_seed_local_dev_key_0001 pnpm dev:checkout
+
+curl -sS -X POST http://127.0.0.1:8787/v1/checkout_sessions \
+  -H "Authorization: Bearer sk_test_seed_local_dev_key_0001" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: link-1" \
+  -d '{"paymentId":"pay_…"}'
+```
+
+Open the `checkoutUrl` the API answers with. The fixture pages still run with:
 
 ```sh
 VITE_CHECKOUT_FIXTURE=1 pnpm dev:checkout
 ```
-
-The live checkout gateway is wired to the SDK but cannot complete a payment yet:
-the API has no route that attaches a payment method to an existing payment, and
-confirm requires the token the payment already carries. Treat the live path as
-the next unit of work, not as a broken command.
 
 Reset local data at any time; the seed is built to be re-run.
 
