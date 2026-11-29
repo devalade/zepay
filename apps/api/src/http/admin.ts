@@ -54,9 +54,11 @@ import {
 } from "../db/webhooks.ts"
 import { decodeSnapshot, encodeAccountIds } from "../payments/protocol.ts"
 import type { RouterStatsStub } from "../payments/protocol.ts"
+import { overview } from "../analytics/overview.ts"
 
 const decodeAccountId = Schema.decodeUnknownSync(ConnectorAccountIdSchema)
 const decodeWebhookId = Schema.decodeUnknownSync(WebhookIdSchema)
+const encodeTimestamp = Schema.encodeSync(TimestampSchema)
 
 const vaultKey = (env: Env): Effect.Effect<string> =>
   Option.match(vaultKeyOf(env), {
@@ -433,17 +435,12 @@ export const AnalyticsLive = HttpApiBuilder.group(ZepayApi, "analytics", (handle
   handlers.handle("overview", ({ query }) =>
     run(
       Effect.gen(function* () {
+        const env = yield* Bindings
+        const merchantId = yield* CurrentMerchant
         const to = query.to ?? (yield* DateTime.now)
         const from = query.from ?? DateTime.subtract(to, { days: 30 })
-        return {
-          window: { from, to },
-          payments: 0,
-          authorized: 0,
-          authorizationRate: 0,
-          volume: [],
-          byConnector: [],
-          byErrorClass: []
-        }
+        const window = { from: encodeTimestamp(from), to: encodeTimestamp(to) }
+        return { window: { from, to }, ...(yield* overview(env.DB, merchantId, window)) }
       })
     )
   )
