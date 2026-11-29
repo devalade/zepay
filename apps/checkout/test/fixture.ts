@@ -1,0 +1,171 @@
+import type { PaymentId, PaymentIntent } from "@zepay/domain"
+import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, TokenId } from "@zepay/domain"
+import { ApiError } from "@zepay/sdk"
+import { Effect, Layer, Option, Schema } from "effect"
+import { CheckoutGateway } from "../src/api/Gateway.ts"
+import type { CheckoutGatewayShape } from "../src/api/Gateway.ts"
+
+type EncodedIntent = typeof PaymentIntentSchema.Encoded
+type EncodedAttempt = EncodedIntent["attempts"][number]
+
+const decodeIntent = Schema.decodeUnknownSync(PaymentIntentSchema)
+
+const merchantId = Schema.decodeSync(MerchantId)("mer_0BJS07ENW3AHRZ6DMV29GQY5CK")
+const connectorAccountId = Schema.decodeSync(ConnectorAccountId)("ca_08FPX4BJS07ENW3AHRZ6DMV29G")
+const at = "2026-11-29T09:12:00.000Z"
+
+const pay = (id: string): PaymentId => Schema.decodeSync(PaymentIdSchema)(id)
+const tok = (id: string) => Schema.decodeSync(TokenId)(id)
+const att = (id: string) => Schema.decodeSync(AttemptId)(id)
+
+// Fixtures are decoded by the domain schema, so a wrong shape fails the test
+// suite and the dev page instead of rendering a half-built payment.
+const payment = (
+  fields: Omit<EncodedIntent, "merchantId" | "metadata" | "createdAt" | "updatedAt">
+): PaymentIntent =>
+  decodeIntent({
+    merchantId,
+    metadata: { order: "A-1042" },
+    createdAt: at,
+    updatedAt: at,
+    ...fields
+  })
+
+const amount = { currency: "NGN", amount: "105000" } as const
+
+const attempt = (id: string, intentId: PaymentId, nextAction: NonNullable<EncodedAttempt["nextAction"]>): EncodedAttempt => ({
+  id: att(id),
+  intentId,
+  connectorAccountId,
+  result: "pending",
+  nextAction,
+  createdAt: at,
+  updatedAt: at
+})
+
+const card = pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")
+const otp = pay("pay_0MV29GQY5CKT18FPX4BJS07ENW")
+const redirect = pay("pay_0PX4BJS07ENW3AHRZ6DMV29GQY")
+const mobile = pay("pay_0W3AHRZ6DMV29GQY5CKT18FPX4")
+
+export const fixturePayments = {
+  card: payment({
+    id: card,
+    amount,
+    captureMode: "automatic",
+    state: "requires_payment_method",
+    attempts: [],
+    description: "A-1042, two bags of coffee"
+  }),
+  preset: payment({
+    id: pay("pay_0HRZ6DMV29GQY5CKT18FPX4BJS"),
+    amount,
+    captureMode: "automatic",
+    state: "requires_confirmation",
+    attempts: [],
+    paymentMethod: { _tag: "mobile_money", provider: "mtn", phoneNumber: "024 555 0101" }
+  }),
+  otp: payment({
+    id: otp,
+    amount,
+    captureMode: "automatic",
+    state: "requires_action",
+    paymentMethod: { _tag: "card", token: tok("tok_0GQY5CKT18FPX4BJS07ENW3AHR") },
+    attempts: [
+      attempt("att_0Z6DMV29GQY5CKT18FPX4BJS07", otp, {
+        _tag: "display_otp",
+        message: "Your bank sent a 6 digit code to the phone ending 0101."
+      })
+    ]
+  }),
+  redirect: payment({
+    id: redirect,
+    amount,
+    captureMode: "automatic",
+    state: "requires_action",
+    paymentMethod: { _tag: "card", token: tok("tok_0KT18FPX4BJS07ENW3AHRZ6DMV") },
+    attempts: [
+      attempt("att_05CKT18FPX4BJS07ENW3AHRZ6D", redirect, {
+        _tag: "redirect_to_url",
+        url: "https://bank.example.com/verify/3ds?state=fixture",
+        returnUrl: "http://localhost:5199/?payment=pay_0PX4BJS07ENW3AHRZ6DMV29GQY&returned=1"
+      })
+    ]
+  }),
+  mobile: payment({
+    id: mobile,
+    amount,
+    captureMode: "automatic",
+    state: "requires_action",
+    paymentMethod: { _tag: "mobile_money", provider: "mtn", phoneNumber: "024 555 0101" },
+    attempts: [
+      attempt("att_029GQY5CKT18FPX4BJS07ENW3A", mobile, {
+        _tag: "await_mobile_confirmation",
+        message: "Approve the payment in the MTN Mobile Money prompt on 024 555 0101."
+      })
+    ]
+  }),
+  paid: payment({
+    id: pay("pay_0Z6DMV29GQY5CKT18FPX4BJS07"),
+    amount,
+    captureMode: "automatic",
+    state: "succeeded",
+    attempts: [],
+    paymentMethod: { _tag: "card", token: tok("tok_0PX4BJS07ENW3AHRZ6DMV29GQY") }
+  })
+}
+
+const decline = new ApiError({
+  type: "ConnectorDeclined",
+  code: "payment_declined",
+  message: "The payment was declined by the connector (insufficient_funds).",
+  retryable: false,
+  declineCode: Option.some("insufficient_funds"),
+  attemptId: Option.none(),
+  traceId: "trc_01J8Z3K4M5N6P7Q8R9S0T1V2W",
+  docUrl: "https://zepay.dev/docs/errors#payment_declined"
+})
+
+export const tokenizedCard = tok("tok_0S07ENW3AHRZ6DMV29GQY5CKT1")
+
+const fixtureScenarios = ["card", "decline", "otp", "redirect", "mobile", "preset", "paid"] as const
+
+type FixtureScenario = (typeof fixtureScenarios)[number]
+
+const scenarioOf = (params: URLSearchParams): FixtureScenario => {
+  const raw = params.get("scenario")
+  const found = fixtureScenarios.find((scenario) => scenario === raw)
+  return found ?? "card"
+}
+
+const fixturePayment = (scenario: FixtureScenario): PaymentIntent => {
+  switch (scenario) {
+    case "card":
+    case "decline":
+      return fixturePayments.card
+    case "otp":
+      return fixturePayments.otp
+    case "redirect":
+      return fixturePayments.redirect
+    case "mobile":
+      return fixturePayments.mobile
+    case "preset":
+      return fixturePayments.preset
+    case "paid":
+      return fixturePayments.paid
+    default:
+      return fixturePayments.card
+  }
+}
+
+export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<CheckoutGateway> => {
+  const scenario = scenarioOf(params)
+  const loaded = fixturePayment(scenario)
+  const gateway: CheckoutGatewayShape = {
+    loadPayment: () => Effect.succeed(loaded),
+    refreshPayment: () => Effect.succeed(fixturePayments.paid),
+    tokenizeCard: () => Effect.succeed(tokenizedCard),
+    confirmPayment: () => (scenario === "decline" ? Effect.fail(decline) : Effect.succeed(fixturePayments.paid))
+  }
+  return Layer.succeed(CheckoutGateway, gateway)
+}
