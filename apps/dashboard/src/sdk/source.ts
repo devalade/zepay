@@ -11,6 +11,7 @@ export interface DataSource {
   readonly country: string
   readonly keyHint: string
   readonly mode: "test" | "live"
+  readonly emailSession: boolean
   readonly layer: Layer.Layer<Zepay>
 }
 
@@ -33,15 +34,17 @@ export const demoSource = (): DataSource => ({
   country: mockMerchant.country,
   keyHint: "Demo data",
   mode: "test",
+  emailSession: false,
   layer: layerMock
 })
 
 // A live session takes its name and mode from the API's answer for the key, so
 // the greeting, the avatar initials and the Test/Live badge never come from the
-// host or the key's own prefix.
+// host or the key's own prefix. Without a key, the browser's session cookie is
+// the credential and every call carries it.
 export const liveSource = (
   baseUrl: string,
-  apiKey: string,
+  apiKey: string | undefined,
   profile: MerchantProfile,
   keyHint: string
 ): DataSource => ({
@@ -51,5 +54,9 @@ export const liveSource = (
   country: profile.country,
   keyHint,
   mode: profile.mode,
-  layer: layerHttp({ baseUrl, apiKey })
+  emailSession: apiKey === undefined,
+  layer:
+    apiKey === undefined
+      ? layerHttp({ baseUrl, credentials: "include" })
+      : layerHttp({ baseUrl, apiKey })
 })

@@ -14,6 +14,7 @@ const seed = mockSeed()
 
 const auth = Layer.succeed(AuthSession, {
   signIn: () => Effect.void,
+  sendLink: () => Effect.void,
   signOut: () => Effect.void
 })
 
@@ -27,7 +28,8 @@ const props = {
   merchant: "Ogunlesi & Sons Trading Company",
   merchantId: "mer_01J00000000000000000000001",
   country: "NG",
-  keyHint: "Demo data"
+  keyHint: "Demo data",
+  emailSession: false
 }
 
 const search = HtmlLocator.role("combobox", { name: "Search" })

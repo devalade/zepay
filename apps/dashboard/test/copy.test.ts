@@ -211,7 +211,8 @@ it.effect("the shell and the not-found page stay about the console", () =>
       merchant: "Ogunlesi & Sons Trading Company",
       merchantId: "mer_01J00000000000000000000001",
       country: "NG",
-      keyHint: "Demo data"
+      keyHint: "Demo data",
+  emailSession: false
     })
     expectClean("not found", s.root)
   }))

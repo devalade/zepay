@@ -5,7 +5,13 @@ import { it } from "@effect/vitest"
 import { Effect, Option, Redacted } from "effect"
 import { ApiError } from "@zepay/sdk"
 import { SecretField, SecretFieldEvents } from "@zepay/ui"
-import { SignInMessage, SignInNoDeps, SubmitSecretKey } from "../src/auth/SignIn.ts"
+import {
+  SendEmailLink,
+  SignInMessage,
+  SignInNoDeps,
+  SubmitSecretKey
+} from "../src/auth/SignIn.ts"
+import { emailProblem, normalizeEmail } from "../src/auth/email.ts"
 import {
   clearStoredKey,
   isSecretKey,
@@ -64,9 +70,50 @@ it.effect("checks a pasted key's shape and keeps it in session storage only", ()
     })
   }))
 
-it.effect("refuses a malformed key before any request and shows a wrong key's typed error", () =>
+it.effect("checks an email address before asking the API to send a link", () =>
+  Effect.gen(function* () {
+    yield* Effect.sync(() => {
+      if (emailProblem("") === undefined) {
+        throw new Error("an empty address must be refused")
+      }
+      if (emailProblem("ada") === undefined) {
+        throw new Error("an address without a domain must be refused")
+      }
+      if (emailProblem("ada@example") === undefined) {
+        throw new Error("an address without a suffix must be refused")
+      }
+      if (emailProblem("ada@example.com") !== undefined) {
+        throw new Error("a complete address must be accepted")
+      }
+      if (normalizeEmail("  ada@example.com ") !== "ada@example.com") {
+        throw new Error("an address is trimmed before it is sent")
+      }
+    })
+  }))
+
+it.effect("asks the API for a sign-in link from the email form", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SignInNoDeps, {})
+
+    s.expect(HtmlLocator.role("button", { name: "Email me a sign-in link" })).toBeDisabled()
+    s.type(HtmlLocator.label("Email"), "ada@example.com")
+    s.click(HtmlLocator.role("button", { name: "Email me a sign-in link" }))
+      .expectExact(SendEmailLink.make({ email: "ada@example.com" }))
+      .resolve(SendEmailLink, SignInMessage.SucceededEmailLink())
+
+    s.expect(Locator.text("Check your inbox.")).toExist()
+    s.expect(Locator.text("ada@example.com")).toExist()
+    s.expect(Locator.text("expires in 15 minutes")).toExist()
+  }))
+
+it.effect("keeps the key form one click away and shows a wrong key's typed error", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(SignInNoDeps, {})
+
+    s.expect(Locator.text("Sign in with an email link. No password to remember.")).toExist()
+    s.click(HtmlLocator.role("button", { name: "Use a secret key instead" }))
+    s.expect(Locator.text("Paste your secret key to sign in.")).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Sign in" })).toBeDisabled()
 
     s.childEmit(SecretField, "secret", SecretFieldEvents.Updated({ value: "sk_live_" }))
     s.expect(HtmlLocator.role("button", { name: "Sign in" })).toBeDisabled()

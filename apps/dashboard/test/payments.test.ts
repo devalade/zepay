@@ -37,6 +37,7 @@ const countsOfSeed = () => {
 
 const auth = Layer.succeed(AuthSession, {
   signIn: () => Effect.void,
+  sendLink: () => Effect.void,
   signOut: () => Effect.void
 })
 
@@ -121,7 +122,8 @@ it.effect("raises the current tab's total above the Payments title", () =>
       merchant: "Ogunlesi & Sons Trading Company",
       merchantId: "mer_01J00000000000000000000001",
       country: "NG",
-      keyHint: "Demo data"
+      keyHint: "Demo data",
+  emailSession: false
     })
     const title = Locator.inside(
       Locator.attr("class", "topbar-title"),

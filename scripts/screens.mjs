@@ -231,6 +231,14 @@ try {
         await page.waitForTimeout(180)
       }
 
+      if (entry.name === "signin") {
+        await page.getByRole("button", { name: "Use a secret key instead" }).click()
+        await page.waitForTimeout(220)
+        await shoot(page, `signin-key-${viewport.suffix}`)
+        await page.getByRole("button", { name: "Use an email link instead" }).click()
+        await page.waitForTimeout(160)
+      }
+
       if (entry.name === "overview") {
         await page.getByRole("button", { name: "Search" }).first().click()
         await page.waitForTimeout(320)

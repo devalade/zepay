@@ -64,7 +64,8 @@ export const AccountMenuNoDeps = Html.component({
     country: Schema.String,
     mode: Schema.Literals(["test", "live"]),
     demo: Schema.Boolean,
-    keyHint: Schema.String
+    keyHint: Schema.String,
+    emailSession: Schema.Boolean
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: AccountMenuMessage,
@@ -126,7 +127,9 @@ export const AccountMenuNoDeps = Html.component({
                     Icon(h, { name: "lock", size: 16 }),
                     h.props.demo ? "Sample data" : h.props.keyHint
                   ),
-                  h.span.class("ds-inline-meta").children("Only kept in this tab."),
+                  h.span.class("ds-inline-meta").children(
+                    h.props.emailSession ? "This browser only. Sign out to end it." : "Only kept in this tab."
+                  ),
                   IdChip(h, {
                     key: "account-merchant",
                     props: { value: h.props.merchantId, href: "" }

@@ -1,16 +1,18 @@
 import { makeZepayClient } from "@zepay/sdk"
 import { Context, Effect, Layer } from "effect"
 import type { ZepayFailure } from "#sdk/Zepay"
+import { normalizeEmail } from "./email.ts"
 import { clearStoredKey, normalizeKey, storeKey } from "./key.ts"
 
 export interface AuthSessionShape {
   readonly signIn: (candidate: string) => Effect.Effect<void, ZepayFailure>
+  readonly sendLink: (email: string) => Effect.Effect<void, ZepayFailure>
   readonly signOut: () => Effect.Effect<void>
 }
 
-// The console's only source of a secret key. Sign-in proves the pasted key
-// against an authenticated read before keeping it, then reloads so every page
-// boots with a client built for that key.
+// The console's only source of a session, either way in: a pasted secret key
+// kept in this tab, or an email link that leaves an HttpOnly cookie behind.
+// Signing in or out reloads so every page boots with a client built for it.
 export class AuthSession extends Context.Service<AuthSession, AuthSessionShape>()(
   "@zepay/dashboard/AuthSession"
 ) {}
@@ -39,10 +41,25 @@ export const authSessionLayer = (options: AuthSessionOptions): Layer.Layer<AuthS
               options.leave()
             })
           }),
+        sendLink: (email) =>
+          Effect.gen(function* () {
+            const client = yield* makeZepayClient({
+              baseUrl: options.baseUrl,
+              credentials: "include"
+            })
+            yield* client.auth.requestEmailLink(normalizeEmail(email))
+          }),
         signOut: () =>
-          Effect.sync(() => {
-            clearStoredKey(options.storage)
-            options.leave()
+          Effect.gen(function* () {
+            const client = yield* makeZepayClient({
+              baseUrl: options.baseUrl,
+              credentials: "include"
+            })
+            yield* client.auth.signOut().pipe(Effect.ignore)
+            yield* Effect.sync(() => {
+              clearStoredKey(options.storage)
+              options.leave()
+            })
           })
       })
     )

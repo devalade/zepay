@@ -44,20 +44,22 @@ if (root !== null) {
         merchant: source.merchant,
         merchantId: source.merchantId,
         country: source.country,
-        keyHint: source.keyHint
+        keyHint: source.keyHint,
+        emailSession: source.emailSession
       }))
     ), root).pipe(
       Layer.provide([BrowserRouter.layer({ routes: AppRoute }), source.layer, session])
     )
 
   const key = readStoredKey(window.sessionStorage)
-  const signInScreen = (): Layer.Layer<never> => BrowserHost.mount(SignIn, {}, root).pipe(Layer.provide(session))
+  const signInScreen = (): Layer.Layer<never> =>
+    BrowserHost.mount(SignIn, { linkInvalid: search.get("link") === "invalid" }, root).pipe(
+      Layer.provide(session)
+    )
 
   if (wantsDemo) {
     launch(consoleFor(demoSource()))
-  } else if (key === undefined) {
-    launch(signInScreen())
-  } else {
+  } else if (key !== undefined) {
     // The console asks the API who the key belongs to before it paints, so the
     // greeting, the avatar initials and the Test/Live badge are the merchant's
     // own name and the key's real mode. A failed read falls back to sign-in
@@ -66,6 +68,16 @@ if (root !== null) {
       Effect.gen(function* () {
         const client = yield* makeZepayClient({ baseUrl, apiKey: key })
         return liveSource(baseUrl, key, yield* client.merchant.get(), keyHint(key))
+      }).pipe(Effect.orElseSucceed(() => undefined))
+    )
+    launch(source === undefined ? signInScreen() : consoleFor(source))
+  } else {
+    // No key in this tab: an email sign-in may still have left a session
+    // cookie, and the same read proves it before the console paints.
+    const source = await Effect.runPromise(
+      Effect.gen(function* () {
+        const client = yield* makeZepayClient({ baseUrl, credentials: "include" })
+        return liveSource(baseUrl, undefined, yield* client.merchant.get(), "Signed in by email")
       }).pipe(Effect.orElseSucceed(() => undefined))
     )
     launch(source === undefined ? signInScreen() : consoleFor(source))

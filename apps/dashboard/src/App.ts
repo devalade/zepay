@@ -132,7 +132,8 @@ export const AppNoDeps = Html.component({
     merchant: Schema.String,
     merchantId: Schema.String,
     country: Schema.String,
-    keyHint: Schema.String
+    keyHint: Schema.String,
+    emailSession: Schema.Boolean
   }),
   model: Schema.Struct({
     route: AppRoute,
@@ -277,7 +278,8 @@ export const AppNoDeps = Html.component({
             country: h.props.country,
             mode: h.props.mode,
             demo: h.props.demo,
-            keyHint: h.props.keyHint
+            keyHint: h.props.keyHint,
+            emailSession: h.props.emailSession
           },
           onEmit: {
             RequestedSignOut: () => AppMessage.ClickedSignOut()
