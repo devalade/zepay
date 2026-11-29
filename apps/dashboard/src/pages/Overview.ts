@@ -296,7 +296,10 @@ export const OverviewNoDeps = Html.component({
                   h.a.class("quick-tile").attr("href", AppRoute.print(paymentsRoute)).children(
                     h.span.class("quick-icon").children(Icon(h, { name: "link", size: 18 })),
                     h.span.class("quick-copy").children(
-                      h.span.class("quick-title").children("Create payment link"),
+                      h.span.class("quick-title").children(
+                        h.span.class("quick-label-full").children("Create payment link"),
+                        h.span.class("quick-label-short").children("Payment link")
+                      ),
                       h.span.class("quick-hint").children("Start a payment and share its checkout link.")
                     )
                   ),
@@ -306,7 +309,10 @@ export const OverviewNoDeps = Html.component({
                     .children(
                       h.span.class("quick-icon").children(Icon(h, { name: "providers", size: 18 })),
                       h.span.class("quick-copy").children(
-                        h.span.class("quick-title").children("Add provider account"),
+                        h.span.class("quick-title").children(
+                          h.span.class("quick-label-full").children("Add provider account"),
+                          h.span.class("quick-label-short").children("Add provider")
+                        ),
                         h.span.class("quick-hint").children("Connect another provider to widen routing.")
                       )
                     ),
@@ -316,7 +322,10 @@ export const OverviewNoDeps = Html.component({
                     .children(
                       h.span.class("quick-icon").children(Icon(h, { name: "chart", size: 18 })),
                       h.span.class("quick-copy").children(
-                        h.span.class("quick-title").children("Simulate routing"),
+                        h.span.class("quick-title").children(
+                          h.span.class("quick-label-full").children("Simulate routing"),
+                          h.span.class("quick-label-short").children("Simulate")
+                        ),
                         h.span.class("quick-hint").children("See where a payment lands before you ship a rule.")
                       )
                     ),
@@ -326,7 +335,10 @@ export const OverviewNoDeps = Html.component({
                     .children(
                       h.span.class("quick-icon").children(Icon(h, { name: "reload", size: 18 })),
                       h.span.class("quick-copy").children(
-                        h.span.class("quick-title").children("Replay webhook"),
+                        h.span.class("quick-title").children(
+                          h.span.class("quick-label-full").children("Replay webhook"),
+                          h.span.class("quick-label-short").children("Replay webhook")
+                        ),
                         h.span.class("quick-hint").children("Send a delivery again from its id.")
                       )
                     )
@@ -433,16 +445,24 @@ export const OverviewNoDeps = Html.component({
                         )
                   )
                 }),
-                Section(h, {
-                  title: "Need a hand?",
-                  children: h.div.class("help-copy").children(
-                    h.p.class("help-hint").children("Every error code has its own next step."),
-                    h.a.class("help-link").attr("href", AppRoute.print(AppRoute.Errors())).children(
-                      "Open the error guide",
-                      Icon(h, { name: "arrowUpRight", size: 16 })
+                h.section.class("ds-card", "help-card").children(
+                  h.header.class("ds-section-head").children(
+                    h.div.class("ds-section-copy").children(
+                      h.h2.class("ds-section-title").children("Need a hand?")
+                    )
+                  ),
+                  h.div.class("ds-card-body").children(
+                    h.div.class("help-copy").children(
+                      h.span.class("help-icon").children(Icon(h, { name: "help", size: 16 })),
+                      h.p.class("help-hint").children("Every error code has its own next step."),
+                      h.span.class("help-label").children("Need a hand?"),
+                      h.a.class("help-link").attr("href", AppRoute.print(AppRoute.Errors())).children(
+                        "Open the error guide",
+                        Icon(h, { name: "arrowUpRight", size: 16 })
+                      )
                     )
                   )
-                })
+                )
               )
             )
           )
