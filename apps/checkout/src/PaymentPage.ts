@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { PublicCheckoutRequest, PublicQuote } from "@zepay/api-spec"
 import type { PublicQuotePrice } from "@zepay/api-spec"
 import { CurrencyCode, PriceId, ProductId } from "@zepay/domain"
-import { Button, Icon, SelectField, TextField, Tooltip } from "@zepay/ui"
+import { Button, Checkbox, Icon, SelectField, TextField, Tooltip } from "@zepay/ui"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { PaymentPageGateway } from "./api/PageGateway.ts"
 import { CheckoutFailure } from "./domain/Failure.ts"
@@ -49,6 +49,7 @@ export const PaymentPageMessage = UiSchema.TaggedEnum({
   PickedCurrency: { value: Schema.String },
   PickedPrice: { value: Schema.String },
   UpdatedEmail: { value: Schema.String },
+  ToggledConsent: { checked: Schema.Boolean },
   SubmittedPayment: {},
   StartedPayment: { checkoutUrl: Schema.String },
   FailedPayment: { failure: CheckoutFailure }
@@ -128,6 +129,8 @@ export const PaymentPageNoDeps = Html.component({
     currency: Schema.Option(CurrencyCode),
     email: Schema.String,
     emailProblem: Schema.Option(Schema.String),
+    consent: Schema.Boolean,
+    consentProblem: Schema.Option(Schema.String),
     paying: Schema.Boolean,
     failure: Schema.Option(CheckoutFailure),
     requestKey: Schema.String
@@ -141,6 +144,8 @@ export const PaymentPageNoDeps = Html.component({
       currency: $.props.currency,
       email: "",
       emailProblem: Option.none(),
+      consent: false,
+      consentProblem: Option.none(),
       paying: false,
       failure: Option.none(),
       requestKey: requestKeyOf()
@@ -186,6 +191,8 @@ export const PaymentPageNoDeps = Html.component({
       },
       UpdatedEmail: ({ value }) =>
         $.set({ ...$.model, email: value, emailProblem: Option.none() }),
+      ToggledConsent: ({ checked }) =>
+        $.set({ ...$.model, consent: checked, consentProblem: Option.none() }),
       SubmittedPayment: () => {
         if ($.model.paying) {
           return $.model
@@ -207,11 +214,18 @@ export const PaymentPageNoDeps = Html.component({
             emailProblem: Option.some("Add an email so the merchant can send each renewal.")
           })
         }
+        if (price.type === "recurring" && !$.model.consent) {
+          return $.set({
+            ...$.model,
+            consentProblem: Option.some("Accept the renewal consent to continue.")
+          })
+        }
         const request: typeof PublicCheckoutRequest.Type = {
           priceId: selected,
           currency,
           requestKey: $.model.requestKey,
-          ...(email === "" ? undefined : { email })
+          ...(email === "" ? undefined : { email }),
+          ...(price.type === "recurring" ? { consentToSaveCard: true } : undefined)
         }
         return $.set({ ...$.model, paying: true, failure: Option.none() }).run(
           StartPayment.make({ productId: $.props.productId, request })
@@ -320,6 +334,28 @@ export const PaymentPageNoDeps = Html.component({
                         ? { invalid: model.emailProblem.value }
                         : { hint: "The merchant sends each renewal here." }),
                       onInput: (value) => PaymentPageMessage.UpdatedEmail({ value })
+                    })
+                  : undefined,
+                selected?.type === "recurring"
+                  ? Checkbox(h, {
+                      key: "consent",
+                      props: {
+                        name: "save-card-consent",
+                        label: `I agree to be charged ${moneyText(selected)} every ${
+                          selected.interval === "year" ? "year" : "month"
+                        } until I cancel, and to Zepay saving my payment method for these renewals.`,
+                        checked: model.consent,
+                        disabled: false
+                      },
+                      onEmit: ({ checked }) =>
+                        PaymentPageMessage.ToggledConsent({ checked })
+                    })
+                  : undefined,
+                selected?.type === "recurring"
+                  ? Option.match(model.consentProblem, {
+                      onNone: () => undefined,
+                      onSome: (problem) =>
+                        h.p.class("ds-field-error").attr("role", "alert").children(problem)
                     })
                   : undefined,
                 failure === undefined ? undefined : FailureView(h, failure),

@@ -62,6 +62,10 @@ cpSync(checkout, path.join(site, "checkout"), { recursive: true })
 mkdirSync(path.join(site, "p"), { recursive: true })
 cpSync(path.join(checkout, "index.html"), path.join(site, "p", "index.html"))
 
+// A subscriber's page lives at /s/:token and reuses the same checkout shell.
+mkdirSync(path.join(site, "s"), { recursive: true })
+cpSync(path.join(checkout, "index.html"), path.join(site, "s", "index.html"))
+
 // Second line of defence: something the guard cannot see (a plugin, a JSON
 // fixture, a hard-coded literal) may still have put a key in the output.
 const leaked = findSecretsInTree(site).map((finding) => ({

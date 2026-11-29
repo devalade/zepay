@@ -236,6 +236,24 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     advice: "Ask the merchant for a new payment link.",
     next: "new_link"
   },
+  SubscriptionNotFound: {
+    title: "This subscription could not be found",
+    body: "No subscription matches this link. It may have been removed.",
+    advice: "Ask the merchant to send the link again.",
+    next: "new_link"
+  },
+  InvalidSubscriptionTransition: {
+    title: "This subscription cannot make that change",
+    body: "The subscription has already ended, or the change is not available in its current state.",
+    advice: "Reload the page to see the current state.",
+    next: "check_status"
+  },
+  SubscriptionLinkInvalid: {
+    title: "This subscription link is not valid",
+    body: "The link is unknown or has expired.",
+    advice: "Ask the merchant to send the link again.",
+    next: "new_link"
+  },
   RateLimited: {
     title: "Too many attempts",
     body: "Too many attempts in a short time.",

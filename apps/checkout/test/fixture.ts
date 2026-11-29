@@ -1,6 +1,8 @@
 import type { PaymentId, PaymentIntent } from "@zepay/domain"
-import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, TokenId } from "@zepay/domain"
+import { SubscriptionId } from "@zepay/domain"
+import { AttemptId, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, Timestamp, TokenId } from "@zepay/domain"
 import { PublicQuote } from "@zepay/api-spec"
+import type { SubscriberView } from "@zepay/api-spec"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Layer, Option, Schema } from "effect"
 import { CheckoutGateway } from "../src/api/Gateway.ts"
@@ -213,12 +215,52 @@ const pageQuote = Schema.decodeSync(PublicQuote)({
   ]
 })
 
+const fixtureSubscriber: SubscriberView = {
+  subscription: {
+    id: Schema.decodeSync(SubscriptionId)("sub_01J00000000000000000000001"),
+    merchantId,
+    productId: Schema.decodeSync(ProductId)("prod_01J00000000000000000000001"),
+    priceId: Schema.decodeSync(PriceId)("price_01J00000000000000000000001"),
+    subscriberEmail: "ada@example.test",
+    state: "past_due",
+    amount: { currency: "NGN", amount: 8_000_000n },
+    interval: "month",
+    anchorAt: Schema.decodeSync(Timestamp)("2026-10-01T00:00:00.000Z"),
+    currentPeriodStart: Schema.decodeSync(Timestamp)("2026-11-01T00:00:00.000Z"),
+    currentPeriodEnd: Schema.decodeSync(Timestamp)("2026-12-01T00:00:00.000Z"),
+    periodIndex: 2,
+    cancelAtPeriodEnd: false,
+    methodKind: "mobile_money",
+    firstPaymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP"),
+    graceEndsAt: Schema.decodeSync(Timestamp)("2026-12-08T00:00:00.000Z"),
+    createdAt: Schema.decodeSync(Timestamp)("2026-10-01T00:00:00.000Z"),
+    updatedAt: Schema.decodeSync(Timestamp)("2026-12-01T00:00:00.000Z")
+  },
+  canPayRenewal: true
+}
+
 export const fixturePageGatewayLayer = (): Layer.Layer<PaymentPageGateway> =>
   Layer.succeed(
     PaymentPageGateway,
     {
       loadQuote: (_id, _currency) => Effect.succeed(pageQuote),
       pay: () =>
+        Effect.succeed({
+          checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
+          paymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")
+        }),
+      loadSubscription: () => Effect.succeed(fixtureSubscriber),
+      cancelSubscription: () =>
+        Effect.succeed({
+          ...fixtureSubscriber,
+          subscription: {
+            ...fixtureSubscriber.subscription,
+            state: "canceling",
+            cancelAtPeriodEnd: true
+          },
+          canPayRenewal: false
+        }),
+      startRenewal: () =>
         Effect.succeed({
           checkoutUrl: "/checkout/?session=cs_0BJS07ENW3AHRZ6DMV29GQY5CK",
           paymentId: pay("pay_0ENW3AHRZ6DMV29GQY5CKT18FP")

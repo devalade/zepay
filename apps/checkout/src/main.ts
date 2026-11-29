@@ -8,6 +8,7 @@ import { pageGatewayLayer } from "./api/page.ts"
 import type { PaymentPageGateway } from "./api/PageGateway.ts"
 import { paymentPageComponent } from "./PaymentPage.ts"
 import { PaymentResultNoDeps } from "./PaymentResult.ts"
+import { subscriptionStatusComponent } from "./SubscriptionStatus.ts"
 import "@zepay/ui/tokens.css"
 import "./styles.css"
 
@@ -17,6 +18,7 @@ const baseUrl = import.meta.env.VITE_ZEPAY_BASE_URL ?? window.location.origin
 const root = document.getElementById("app")
 
 const path = window.location.pathname.replace(/\/+$/u, "")
+const subscriberMatch = /^\/s\/([^/]+)$/u.exec(path)
 const pageMatch = /^\/p\/([^/]+)(?:\/(success|failure))?$/u.exec(path)
 const productParam = pageMatch?.[1] ?? params.get("product")
 const decodedProduct = Schema.decodeUnknownOption(ProductId)(productParam ?? "")
@@ -76,7 +78,22 @@ const mountPaymentPage = (): void => {
   ).pipe(Effect.runFork)
 }
 
-if (productParam !== null) {
+const mountSubscriber = (token: string): void => {
+  if (root === null) {
+    return
+  }
+  const gateway =
+    import.meta.env.DEV && import.meta.env.VITE_CHECKOUT_FIXTURE === "1" && fixturePageGateway !== undefined
+      ? fixturePageGateway
+      : pageGatewayLayer({ baseUrl })
+  Layer.launch(
+    BrowserHost.mount(subscriptionStatusComponent(gateway), { token }, root)
+  ).pipe(Effect.runFork)
+}
+
+if (subscriberMatch?.[1] !== undefined) {
+  mountSubscriber(subscriberMatch[1])
+} else if (productParam !== null) {
   mountPaymentPage()
 } else {
   await mountCheckout()

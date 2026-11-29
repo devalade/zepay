@@ -3,6 +3,7 @@ import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
 import { PublicCheckoutRequest, PublicQuote } from "@zepay/api-spec"
+import { Checkbox, CheckboxEvents } from "@zepay/ui"
 import { ProductId } from "@zepay/domain"
 import { Effect, Option, Schema } from "effect"
 import { LoadQuote, PaymentPageMessage, PaymentPageNoDeps, StartPayment } from "../src/PaymentPage.ts"
@@ -98,6 +99,7 @@ it.effect("starts one payment for the picked price and currency", () =>
     s.expectExact(LoadQuote)
       .resolve(LoadQuote, PaymentPageMessage.LoadedQuote({ quote: quote({ recurring: true }) }))
       .type(HtmlLocator.label("Email"), "ada@example.test")
+      .childEmit(Checkbox, "consent", CheckboxEvents.Toggled({ checked: true }))
       .click(HtmlLocator.role("button", { name: "Pay ₦80,000.00" }))
       .expectExact(StartPayment)
     const pending = s.pending[0]?.command

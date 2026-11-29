@@ -19,7 +19,11 @@ export const pageGatewayLayer = (config: PageLiveConfig): Layer.Layer<PaymentPag
       const gateway: PaymentPageGatewayShape = {
         loadQuote: (productId, currency) =>
           client.publicProducts.quote(productId, currency === undefined ? {} : { currency }),
-        pay: (productId, request) => client.publicProducts.pay(productId, request)
+        pay: (productId, request) => client.publicProducts.pay(productId, request),
+        loadSubscription: (token) => client.publicSubscriptions.get(token),
+        cancelSubscription: (token) => client.publicSubscriptions.cancel(token),
+        startRenewal: (token, requestKey) =>
+          client.publicSubscriptions.renewal(token, { requestKey })
       }
       return gateway
     })
