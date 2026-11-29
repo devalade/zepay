@@ -1,0 +1,85 @@
+import { Option } from "effect"
+import type { ConnectorError, MobileMoneyProvider, NextAction, PaymentIntent, PaymentMethod } from "@zepay/domain"
+import { shortId } from "./Money.ts"
+
+export const phases = ["loading", "load_failed", "collect", "submitting", "awaiting", "paid", "closed", "declined"] as const
+
+export type Phase = (typeof phases)[number]
+
+export const phaseOf = (intent: PaymentIntent): Phase => {
+  switch (intent.state) {
+    case "requires_payment_method":
+    case "requires_confirmation":
+      return "collect"
+    case "requires_action":
+    case "processing":
+      return "awaiting"
+    case "requires_capture":
+    case "succeeded":
+    case "partially_captured":
+      return "paid"
+    case "failed":
+    case "canceled":
+      return "closed"
+    default:
+      return assertNever(intent.state)
+  }
+}
+
+const assertNever = (value: never): never => value
+
+export const lastOf = <A>(items: ReadonlyArray<A>, accept: (item: A) => boolean): Option.Option<A> => {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]
+    if (item !== undefined && accept(item)) {
+      return Option.some(item)
+    }
+  }
+  return Option.none()
+}
+
+export const actionOf = (intent: PaymentIntent): Option.Option<NextAction> =>
+  Option.flatMap(
+    lastOf(intent.attempts, (attempt) => attempt.nextAction !== undefined),
+    (attempt) => Option.fromUndefinedOr(attempt.nextAction)
+  )
+
+export const errorOf = (intent: PaymentIntent): Option.Option<ConnectorError> =>
+  Option.flatMap(
+    lastOf(intent.attempts, (attempt) => attempt.error !== undefined),
+    (attempt) => Option.fromUndefinedOr(attempt.error)
+  )
+
+export const providerName = (provider: MobileMoneyProvider): string => {
+  switch (provider) {
+    case "mtn":
+      return "MTN Mobile Money"
+    case "orange":
+      return "Orange Money"
+    case "mpesa":
+      return "M-Pesa"
+    default:
+      return assertNever(provider)
+  }
+}
+
+export const methodName = (method: PaymentMethod): string => {
+  switch (method._tag) {
+    case "card":
+      return `Card · ${shortId(method.token)}`
+    case "mobile_money":
+      return `${providerName(method.provider)} · ${method.phoneNumber}`
+    case "bank_transfer":
+      return "Bank transfer"
+    case "wallet_redirect":
+      return `Wallet · ${method.provider}`
+    default:
+      return assertNever(method)
+  }
+}
+
+export const pollLimit = 15
+
+export const pollInterval = "2 seconds"
+
+export const secondsLeft = (attempts: number): number => Math.max(0, (pollLimit - attempts) * 2)
