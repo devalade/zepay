@@ -48,6 +48,13 @@ const encodeRefund = (refund: Refund): string => JSON.stringify(Schema.encodeSyn
 
 const respond = (status: number, body: string): DoResult => ({ ok: true, status, body })
 
+/**
+ * A refund's PSP handle lives in the same reference table as an attempt's,
+ * under a key that cannot collide with an attempt id. The payment's own
+ * reference is kept by the attempt, so this row holds only the refund side.
+ */
+const refundReferenceKey = (refundId: string): string => `refund:${refundId}`
+
 const fail = (error: DomainError): DoResult => ({ ok: false, error: encodeError(error) })
 
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -312,12 +319,22 @@ const refund = (
       refundId,
       reference: connectorReference(reference.value.reference.reference),
       amount,
-      idempotencyKey: command.idempotencyKey
+      // The PSP dedupes on this key, so a reconciliation that has to ask again
+      // for a refund the PSP already holds gets that refund back instead of a
+      // second one.
+      idempotencyKey: refundReferenceKey(refundId)
     }
     if (command.reason !== undefined) {
       refundRequest.reason = command.reason
     }
     const settled = yield* Effect.result(connector.refund(refundRequest))
+    if (settled._tag === "Success") {
+      deps.store.putReference({
+        attemptId: refundReferenceKey(refundId),
+        connectorAccountId: reference.value.attempt.connectorAccountId,
+        reference: settled.success.refundReference
+      })
+    }
     const state: "succeeded" | "failed" = settled._tag === "Success" ? "succeeded" : "failed"
     const final = yield* apply(deps, requestedRefund, at, (base) => ({
       _tag: "settle_refund",
@@ -334,6 +351,97 @@ const refund = (
     }
     return { status: 201, body: encodeRefund(stored) }
   }))
+
+/**
+ * Reconciles a refund the payment recorded but never settled. The PSP's refund
+ * handle decides the branch: when the handle is known the status is asked for,
+ * and when it is not (the original request timed out, or the process died
+ * between the request and the reply) the refund is requested again under the
+ * refund's own idempotency key. Either way a terminal answer settles the refund
+ * through the same state machine and ledger as the first attempt.
+ */
+const syncRefund = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "syncRefund" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(
+    deps,
+    command,
+    Effect.gen(function* () {
+      const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+      const refundId = yield* decode(RefundIdSchema, command.refundId)
+      const at = yield* timestamp(command.now)
+      const payment = yield* requirePayment(deps, paymentId)
+      const refund = payment.refunds.find((entry) => entry.id === refundId)
+      if (refund === undefined) {
+        return yield* new ValidationFailed({
+          issues: [{ path: ["refundId"], message: "refund not found on the payment" }]
+        })
+      }
+      // A refund that already reached an end state is terminal. Asking the PSP
+      // again could only contradict what was recorded.
+      if (refund.state !== "pending") {
+        return { status: 200, body: encodeRefund(refund) }
+      }
+      const attempt = referenceAttempt(deps, payment)
+      if (Option.isNone(attempt)) {
+        return yield* new ValidationFailed({
+          issues: [{ path: ["refundId"], message: "the payment has no captured attempt to reconcile against" }]
+        })
+      }
+      const paymentReference = connectorReference(attempt.value.reference.reference)
+      const stored = deps.store
+        .references()
+        .find((entry) => entry.attemptId === refundReferenceKey(refundId))
+
+      let state: "pending" | "succeeded" | "failed"
+      if (stored === undefined) {
+        const connector = yield* connectorFor(deps, payment, attempt.value.attempt.connectorAccountId)
+        const request: Mutable<RefundRequest> = {
+          paymentId,
+          refundId,
+          reference: paymentReference,
+          amount: refund.amount,
+          idempotencyKey: refundReferenceKey(refundId)
+        }
+        if (refund.reason !== undefined) {
+          request.reason = refund.reason
+        }
+        const accepted = yield* connector.refund(request)
+        deps.store.putReference({
+          attemptId: refundReferenceKey(refundId),
+          connectorAccountId: attempt.value.attempt.connectorAccountId,
+          reference: accepted.refundReference
+        })
+        // A PSP that answered the refund request accepted it; there is no later
+        // verdict to poll for.
+        state = "succeeded"
+      } else {
+        const connector = yield* connectorFor(deps, payment, stored.connectorAccountId)
+        const status = yield* connector.syncRefund({
+          refundId,
+          reference: paymentReference,
+          refundReference: connectorReference(stored.reference)
+        })
+        state = status._tag
+      }
+
+      if (state === "pending") {
+        return { status: 200, body: encodeRefund(refund) }
+      }
+      const next = yield* apply(deps, payment, at, (base) => ({
+        _tag: "settle_refund",
+        ...base,
+        refundId,
+        state
+      }))
+      const final = next.refunds.find((entry) => entry.id === refundId)
+      if (final === undefined) {
+        return yield* Effect.die(new Error("settle_refund did not record the refund"))
+      }
+      return { status: 200, body: encodeRefund(final) }
+    })
+  )
 
 export const execute = (
   deps: PaymentDeps,
@@ -359,6 +467,8 @@ export const execute = (
       return cancel(deps, command)
     case "refund":
       return refund(deps, command)
+    case "syncRefund":
+      return syncRefund(deps, command)
     default: {
       const unreachable: never = command
       return Effect.sync(() => fail(new ValidationFailed({ issues: [{ path: [], message: String(unreachable) }] })))

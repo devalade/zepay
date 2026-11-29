@@ -43,6 +43,11 @@ export const DoCommandSchema = Schema.Union([
     amount: Schema.optionalKey(Schema.String),
     reason: Schema.optionalKey(Schema.String),
     ...stamp
+  }),
+  Schema.TaggedStruct("syncRefund", {
+    paymentId: Schema.String,
+    refundId: Schema.String,
+    ...stamp
   })
 ])
 
