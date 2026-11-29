@@ -15,6 +15,7 @@ import {
 import { MerchantAuth } from "./auth.ts"
 import { EmailAddress } from "./auth-api.ts"
 import {
+  productImageErrors,
   productReadErrors,
   productWriteErrors,
   publicCheckoutErrors,
@@ -67,6 +68,33 @@ export const CurrencyPricesReplaceRequest = Schema.Struct({
 export type CurrencyPricesReplaceRequest = typeof CurrencyPricesReplaceRequest.Type
 
 export const ProductParams = Schema.Struct({ id: ProductId })
+
+/**
+ * A product's gallery: the seller's own pictures, cover first. The API returns
+ * paths the Worker serves, never storage keys.
+ */
+export const ProductImages = Schema.Struct({
+  data: Schema.Array(Schema.String)
+})
+
+export type ProductImages = typeof ProductImages.Type
+
+/** One uploaded picture: the path the Worker serves it on. */
+export const ProductImageUpload = Schema.Struct({
+  url: Schema.String
+})
+
+export type ProductImageUpload = typeof ProductImageUpload.Type
+
+/**
+ * The order after a drag, or the gallery minus a removed picture, sent as the
+ * whole list so a reader never sees it half-applied.
+ */
+export const ProductImagesReplaceRequest = Schema.Struct({
+  urls: Schema.Array(Schema.String)
+})
+
+export type ProductImagesReplaceRequest = typeof ProductImagesReplaceRequest.Type
 
 export const PriceParams = Schema.Struct({ id: PriceId })
 
@@ -196,6 +224,18 @@ export const ProductsGroup = HttpApiGroup.make("products")
       query: cursorQuery,
       success: PricePage,
       error: productReadErrors
+    }),
+    HttpApiEndpoint.get("listImages", "/products/:id/images", {
+      params: ProductParams,
+      success: ProductImages,
+      error: productReadErrors
+    }),
+    HttpApiEndpoint.put("replaceImages", "/products/:id/images", {
+      params: ProductParams,
+      headers: IdempotentHeaders,
+      payload: ProductImagesReplaceRequest.pipe(HttpApiSchema.asJson()),
+      success: ProductImages,
+      error: productImageErrors
     })
   )
   .prefix("/v1")

@@ -47,6 +47,8 @@ Product, price and currency failures on the seller and payment page surfaces.
 | `PriceNotFound` | `price_not_found` | 404 | no |
 | `CurrencyNotOffered` | `currency_not_offered` | 422 | no |
 | `RatesUnavailable` | `rates_unavailable` | 503 | yes |
+| `ImageTooLarge` | `image_too_large` | 413 | no |
+| `ImageTypeNotAllowed` | `image_type_not_allowed` | 415 | no |
 | `CheckoutSessionNotFound` | `checkout_session_not_found` | 404 | no |
 | `CheckoutSessionExpired` | `checkout_session_expired` | 410 | no |
 

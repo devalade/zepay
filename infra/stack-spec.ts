@@ -64,6 +64,7 @@ export interface StackSpec {
     readonly consumers: ReadonlyArray<QueueConsumerSpec>
   }
   readonly r2: { readonly binding: string; readonly name: string }
+  readonly media: { readonly binding: string; readonly name: string }
   readonly email: {
     readonly binding: string
     readonly sender: string
@@ -101,6 +102,7 @@ const runWorkerFirst: ReadonlyArray<string> = [
   "/openapi.json",
   "/health",
   "/docs/*",
+  "/media/*",
   "/p/*",
   "/s/*"
 ]
@@ -165,6 +167,7 @@ export const stackSpecFor = (stage: DeploymentStage): StackSpec => {
       ]
     },
     r2: { binding: "EVENTS", name: physicalName("zepay-events", stage) },
+    media: { binding: "MEDIA", name: physicalName("zepay-media", stage) },
     email: {
       binding: "EMAIL",
       sender: "no-reply@zepay.zecreator.com",

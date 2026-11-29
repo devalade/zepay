@@ -119,6 +119,14 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "No live exchange rate is available",
     action: "Try again in a few minutes. A seller-set currency price does not need a rate."
   },
+  ImageTooLarge: {
+    title: "That picture is too large",
+    action: "Pick a picture under 5 MB."
+  },
+  ImageTypeNotAllowed: {
+    title: "That file is not a picture Zepay can show",
+    action: "Upload a JPEG, PNG or WebP picture."
+  },
   CheckoutSessionNotFound: {
     title: "That checkout link is not valid",
     action: "Ask the shopper to open the link again, or send a new one."

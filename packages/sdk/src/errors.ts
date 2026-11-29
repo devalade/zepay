@@ -27,6 +27,8 @@ export const apiErrorTags = [
   "PriceNotFound",
   "CurrencyNotOffered",
   "RatesUnavailable",
+  "ImageTooLarge",
+  "ImageTypeNotAllowed",
   "SubscriptionNotFound",
   "InvalidSubscriptionTransition",
   "SubscriptionLinkInvalid",

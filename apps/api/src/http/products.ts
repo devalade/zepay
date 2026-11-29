@@ -55,6 +55,7 @@ import {
   findActiveProduct,
   findPrice,
   findProduct,
+  imageRowsOf,
   insertPriceWithCurrencies,
   insertProduct,
   listProducts,
@@ -62,6 +63,7 @@ import {
   priceRowsOf,
   productOf,
   replaceCurrencyPrices,
+  replaceProductImages,
   updatePrice,
   updateProduct
 } from "../db/catalog.ts"
@@ -377,6 +379,46 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           return remaining.length > limit && last !== undefined
             ? { data, hasMore: true, nextCursor: last.id }
             : { data, hasMore: false }
+        })
+      )
+    )
+    .handle("listImages", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const product = yield* findProduct(env.DB, merchantId, params.id)
+          if (product === undefined) {
+            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
+          }
+          const rows = yield* imageRowsOf(env.DB, params.id)
+          return { data: rows.map((row) => row.url) }
+        })
+      )
+    )
+    .handle("replaceImages", ({ params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const product = yield* findProduct(env.DB, merchantId, params.id)
+          if (product === undefined) {
+            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
+          }
+          const rows = yield* imageRowsOf(env.DB, params.id)
+          const known = new Set(rows.map((row) => row.url))
+          const owned = payload.urls.every((url) => known.has(url))
+          if (!owned || new Set(payload.urls).size !== payload.urls.length) {
+            return yield* Effect.fail(
+              new ValidationFailed({
+                issues: [
+                  { path: ["urls"], message: "must be pictures this product already has, once each" }
+                ]
+              })
+            )
+          }
+          yield* replaceProductImages(env.DB, params.id, payload.urls, yield* nowIso)
+          return { data: payload.urls }
         })
       )
     )

@@ -143,9 +143,13 @@ await describe("the prod Alchemy stack matches the vitest-pool-workers wrangler 
   })
 
   await it("declares the same bucket, dataset and workflow", () => {
-    assert.deepEqual(wrangler.r2_buckets, [
-      { binding: spec.r2.binding, bucket_name: spec.r2.name }
-    ])
+    assert.deepEqual(
+      [...wrangler.r2_buckets].sort(byKey((entry) => entry.binding)),
+      [
+        { binding: spec.media.binding, bucket_name: spec.media.name },
+        { binding: spec.r2.binding, bucket_name: spec.r2.name }
+      ].sort(byKey((entry) => entry.binding))
+    )
     assert.deepEqual(
       wrangler.send_email.map((entry) => entry.name),
       [spec.email.binding]

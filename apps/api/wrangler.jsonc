@@ -74,6 +74,10 @@
     {
       "binding": "EVENTS",
       "bucket_name": "zepay-events"
+    },
+    {
+      "binding": "MEDIA",
+      "bucket_name": "zepay-media"
     }
   ],
   "send_email": [

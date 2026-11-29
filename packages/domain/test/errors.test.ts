@@ -50,6 +50,8 @@ const expected = {
   PriceNotFound: { code: "price_not_found", status: 404, retryable: false },
   CurrencyNotOffered: { code: "currency_not_offered", status: 422, retryable: false },
   RatesUnavailable: { code: "rates_unavailable", status: 503, retryable: true },
+  ImageTooLarge: { code: "image_too_large", status: 413, retryable: false },
+  ImageTypeNotAllowed: { code: "image_type_not_allowed", status: 415, retryable: false },
   SubscriptionNotFound: { code: "subscription_not_found", status: 404, retryable: false },
   InvalidSubscriptionTransition: {
     code: "invalid_subscription_transition",

@@ -25,6 +25,8 @@ export type PublicCode =
   | "price_not_found"
   | "currency_not_offered"
   | "rates_unavailable"
+  | "image_too_large"
+  | "image_type_not_allowed"
   | "subscription_not_found"
   | "invalid_subscription_transition"
   | "subscription_link_invalid"
@@ -40,6 +42,8 @@ export type HttpStatus =
   | 404
   | 409
   | 410
+  | 413
+  | 415
   | 422
   | 429
   | 500
@@ -79,6 +83,8 @@ export const isRetryable = (error: DomainError): boolean => {
     case "ProductNotFound":
     case "PriceNotFound":
     case "CurrencyNotOffered":
+    case "ImageTooLarge":
+    case "ImageTypeNotAllowed":
     case "SubscriptionNotFound":
     case "InvalidSubscriptionTransition":
     case "SubscriptionLinkInvalid":
@@ -138,6 +144,10 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "currency_not_offered"
     case "RatesUnavailable":
       return "rates_unavailable"
+    case "ImageTooLarge":
+      return "image_too_large"
+    case "ImageTypeNotAllowed":
+      return "image_type_not_allowed"
     case "SubscriptionNotFound":
       return "subscription_not_found"
     case "InvalidSubscriptionTransition":
@@ -203,6 +213,10 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 422
     case "RatesUnavailable":
       return 503
+    case "ImageTooLarge":
+      return 413
+    case "ImageTypeNotAllowed":
+      return 415
     case "SubscriptionNotFound":
       return 404
     case "InvalidSubscriptionTransition":

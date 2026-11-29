@@ -664,6 +664,7 @@ const unsupported = (name: string): RequestFailed =>
 interface Store {
   products: Array<Product>
   prices: Array<Price>
+  images: Record<string, Array<string>>
   payments: Array<PaymentIntent>
   events: Array<PaymentEvent>
   accounts: Array<ConnectorAccount>
@@ -693,6 +694,7 @@ const seedStore = (): Store => {
   return {
     products: seedProducts(),
     prices: seedPrices(),
+    images: {},
     payments,
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
     accounts: seedAccounts().slice(),
@@ -1456,6 +1458,28 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           Effect.succeed({
             data: store.prices.filter((price) => price.productId === id).slice(0, query?.limit ?? 100),
             hasMore: false
+          }),
+        listImages: (id: ProductId): Effect.Effect<{ readonly data: ReadonlyArray<string> }> =>
+          Effect.succeed({ data: store.images[id] ?? [] }),
+        replaceImages: (id: ProductId, request: { readonly urls: ReadonlyArray<string> }) => {
+          store.images = { ...store.images, [id]: [...request.urls] }
+          return Effect.succeed({ data: request.urls })
+        }
+      },
+      media: {
+        uploadProductImage: (_id: ProductId, file: File) =>
+          Effect.tryPromise({
+            try: async () => {
+              const url = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader()
+                reader.addEventListener("load", () => resolve(String(reader.result)))
+                reader.addEventListener("error", () => reject(new Error("the picture could not be read")))
+                reader.readAsDataURL(file)
+              })
+              return { url }
+            },
+            catch: () =>
+              new RequestFailed({ reason: "transport", message: "The picture could not be read." })
           })
       },
       prices: {

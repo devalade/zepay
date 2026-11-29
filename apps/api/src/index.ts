@@ -10,6 +10,7 @@ import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 import { deliverPageShell } from "./page-shell.ts"
+import { handleMediaRead, handleProductImageUpload } from "./http/media.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -47,6 +48,14 @@ export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(validateVaultKey(env))
+    const uploaded = await handleProductImageUpload(request, env)
+    if (uploaded !== undefined) {
+      return uploaded
+    }
+    const media = await handleMediaRead(request, env)
+    if (media !== undefined) {
+      return media
+    }
     const shell = await deliverPageShell(request, env.ASSETS)
     if (shell !== undefined) {
       return shell

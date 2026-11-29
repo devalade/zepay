@@ -54,6 +54,7 @@ export const resetData = async (): Promise<void> => {
     "connector_accounts",
     "currency_prices",
     "prices",
+    "product_images",
     "products",
     "exchange_rates",
     "api_keys",

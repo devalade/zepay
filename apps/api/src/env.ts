@@ -31,6 +31,7 @@ export const AppBindings = Schema.Struct({
   DB: binding("DB", isD1Database),
   CACHE: binding("CACHE", isKvNamespace),
   EVENTS: binding("EVENTS", isR2Bucket),
+  MEDIA: binding("MEDIA", isR2Bucket),
   METRICS: binding("METRICS", isAnalyticsDataset),
   WEBHOOKS_OUT: binding("WEBHOOKS_OUT", isQueue),
   PSP_EVENTS: binding("PSP_EVENTS", isQueue),

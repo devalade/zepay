@@ -48,6 +48,10 @@ export default Stack(
       name: spec.r2.name
     })
 
+    const media = yield* R2.Bucket("Media", {
+      name: spec.media.name
+    })
+
     const metrics = yield* AnalyticsEngine.Dataset("Metrics", {
       dataset: spec.analytics.dataset
     })
@@ -84,6 +88,7 @@ export default Stack(
         DB: database,
         CACHE: cache,
         EVENTS: events,
+        MEDIA: media,
         METRICS: metrics,
         WEBHOOKS_OUT: webhooksOut,
         PSP_EVENTS: pspEvents,

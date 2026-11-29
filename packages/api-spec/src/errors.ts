@@ -94,6 +94,10 @@ const messageFor = (error: DomainError): string => {
       return `This price is not offered in ${error.currency}.`
     case "RatesUnavailable":
       return "No exchange rate newer than 24 hours is available."
+    case "ImageTooLarge":
+      return `The image is ${error.bytes} bytes; the limit is ${error.maxBytes} bytes.`
+    case "ImageTypeNotAllowed":
+      return `Images must be JPEG, PNG or WebP; this one is ${error.kind}.`
     case "SubscriptionNotFound":
       return `The subscription ${error.subscriptionId} was not found.`
     case "InvalidSubscriptionTransition":
@@ -191,6 +195,11 @@ export const CurrencyNotOfferedError = wireErrorCase(
   sellingErrorSamples.CurrencyNotOffered
 )
 export const RatesUnavailableError = wireErrorCase("RatesUnavailable", sellingErrorSamples.RatesUnavailable)
+export const ImageTooLargeError = wireErrorCase("ImageTooLarge", sellingErrorSamples.ImageTooLarge)
+export const ImageTypeNotAllowedError = wireErrorCase(
+  "ImageTypeNotAllowed",
+  sellingErrorSamples.ImageTypeNotAllowed
+)
 export const SubscriptionNotFoundError = wireErrorCase(
   "SubscriptionNotFound",
   subscriptionErrorSamples.SubscriptionNotFound
@@ -240,6 +249,8 @@ export const apiErrorCases = {
   PriceNotFound: PriceNotFoundError,
   CurrencyNotOffered: CurrencyNotOfferedError,
   RatesUnavailable: RatesUnavailableError,
+  ImageTooLarge: ImageTooLargeError,
+  ImageTypeNotAllowed: ImageTypeNotAllowedError,
   SubscriptionNotFound: SubscriptionNotFoundError,
   InvalidSubscriptionTransition: InvalidSubscriptionTransitionError,
   SubscriptionLinkInvalid: SubscriptionLinkInvalidError,
@@ -313,6 +324,14 @@ export const productReadErrors: ReadonlyArray<WireErrorCase> = [
   ValidationFailedError,
   ProductNotFoundError,
   PriceNotFoundError,
+  ...requestErrors
+]
+
+export const productImageErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  ProductNotFoundError,
+  ImageTooLargeError,
+  ImageTypeNotAllowedError,
   ...requestErrors
 ]
 

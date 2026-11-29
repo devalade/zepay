@@ -30,7 +30,7 @@ import {
   VaultTokenInvalid
 } from "./payment.ts"
 import type { PaymentError } from "./payment.ts"
-import { CurrencyNotOffered, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired } from "./selling.ts"
+import { CurrencyNotOffered, ImageTooLarge, ImageTypeNotAllowed, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired } from "./selling.ts"
 import type { SellingError } from "./selling.ts"
 import {
   InvalidSubscriptionTransition,
@@ -93,6 +93,8 @@ export const sellingErrorSamples = {
   PriceNotFound: new PriceNotFound({ priceId: samplePriceId }),
   CurrencyNotOffered: new CurrencyNotOffered({ currency: "NGN" }),
   RatesUnavailable: new RatesUnavailable({}),
+  ImageTooLarge: new ImageTooLarge({ bytes: 6_291_456, maxBytes: 5_242_880 }),
+  ImageTypeNotAllowed: new ImageTypeNotAllowed({ kind: "GIF" }),
   CheckoutSessionNotFound: new CheckoutSessionNotFound({ sessionId: sampleCheckoutSessionId }),
   CheckoutSessionExpired: new CheckoutSessionExpired({ sessionId: sampleCheckoutSessionId })
 } satisfies Record<SellingError["_tag"], SellingError>

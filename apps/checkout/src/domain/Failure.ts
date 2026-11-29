@@ -279,6 +279,18 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     advice: "Switch to a currency the merchant set, or try again in a moment.",
     next: "retry"
   },
+  ImageTooLarge: {
+    title: "That picture is too large",
+    body: "The picture is over the upload limit.",
+    advice: "Choose a picture under 5 MB.",
+    next: "new_link"
+  },
+  ImageTypeNotAllowed: {
+    title: "That file is not a picture",
+    body: "Only JPEG, PNG and WebP pictures are accepted.",
+    advice: "Choose another file.",
+    next: "new_link"
+  },
   InternalError: {
     title: "Something on our side failed",
     body: "The payment did not go through and your bank was not charged by this attempt.",

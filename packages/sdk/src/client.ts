@@ -6,6 +6,7 @@ import {
   IdempotencyKey,
   MerchantAuth,
   OperatorAuth,
+  ProductImageUpload,
   PublishableKeyAuth,
   ZepayApi
 } from "@zepay/api-spec"
@@ -51,6 +52,8 @@ import type {
   PricePage,
   PriceUpdateRequest,
   ProductCreateRequest,
+  ProductImages,
+  ProductImagesReplaceRequest,
   ProductPage,
   ProductUpdateRequest,
   PublicCheckout,
@@ -283,6 +286,19 @@ export interface ZepayClient {
       idempotencyKey?: string
     ) => Effect.Effect<Price, ZepayFailure>
     readonly listPrices: (id: ProductId, query?: CursorQuery) => Effect.Effect<PricePageBody, ZepayFailure>
+    readonly listImages: (id: ProductId) => Effect.Effect<ProductImages, ZepayFailure>
+    readonly replaceImages: (
+      id: ProductId,
+      request: ProductImagesReplaceRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<ProductImages, ZepayFailure>
+  }
+  readonly media: {
+    /**
+     * Sends one picture as form data. The API reads its format from the bytes,
+     * so the file's name and type are never trusted.
+     */
+    readonly uploadProductImage: (id: ProductId, file: File) => Effect.Effect<ProductImageUpload, ZepayFailure>
   }
   readonly prices: {
     readonly update: (
@@ -358,6 +374,35 @@ const satisfiedRequirements = Context.makeUnsafe<unknown>(new Map())
 
 const call = <A, E>(effect: Effect.Effect<A, E, unknown>): Effect.Effect<A, ZepayFailure> =>
   effect.pipe(Effect.mapError(toZepayFailure), Effect.provideContext(satisfiedRequirements))
+
+const imageUpload = (
+  baseUrl: string | URL,
+  id: ProductId,
+  file: File,
+  apiKey: string,
+  credentials: RequestCredentials | undefined
+): Effect.Effect<ProductImageUpload, ZepayFailure> =>
+  Effect.tryPromise({
+    try: async () => {
+      const body = new FormData()
+      body.set("file", file)
+      const init: RequestInit = apiKey === ""
+        ? { method: "POST", body, credentials: credentials ?? "same-origin" }
+        : {
+            method: "POST",
+            body,
+            credentials: credentials ?? "same-origin",
+            headers: { authorization: `Bearer ${apiKey}` }
+          }
+      const response = await fetch(new URL(`/v1/products/${id}/images`, baseUrl), init)
+      const payload: unknown = await response.json()
+      if (!response.ok) {
+        throw payload
+      }
+      return Schema.decodeUnknownSync(ProductImageUpload)(payload)
+    },
+    catch: toZepayFailure
+  })
 
 export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
   options: ZepayClientOptions
@@ -484,7 +529,19 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         call(client.products.remove({ params: { id }, headers: keyOf(idempotencyKey) })),
       createPrice: (id, price, idempotencyKey) =>
         call(client.products.createPrice({ params: { id }, payload: price, headers: keyOf(idempotencyKey) })),
-      listPrices: (id, query) => call(client.products.listPrices({ params: { id }, query: query ?? {} }))
+      listPrices: (id, query) => call(client.products.listPrices({ params: { id }, query: query ?? {} })),
+      listImages: (id) => call(client.products.listImages({ params: { id } })),
+      replaceImages: (id, request, idempotencyKey) =>
+        call(
+          client.products.replaceImages({
+            params: { id },
+            payload: request,
+            headers: keyOf(idempotencyKey)
+          })
+        )
+    },
+    media: {
+      uploadProductImage: (id, file) => imageUpload(options.baseUrl, id, file, apiKey, options.credentials)
     },
     prices: {
       update: (id, price, idempotencyKey) =>

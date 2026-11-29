@@ -47,6 +47,13 @@ export interface CurrencyPriceRow {
 
 export type CurrencyPriceWrite = CurrencyPriceDraft
 
+export interface ProductImageRow {
+  readonly product_id: string
+  readonly position: number
+  readonly url: string
+  readonly created_at: string
+}
+
 /** Throws only on a value this module itself wrote, so decoding is a defect. */
 export const decodeProductId = Schema.decodeUnknownSync(ProductId)
 export const decodePaymentId = Schema.decodeUnknownSync(PaymentId)
@@ -161,6 +168,51 @@ export const updateProduct = (db: D1Database, row: ProductRow): Effect.Effect<vo
       row.updated_at,
       row.id
     ).run()
+  )
+
+export const imageRowsOf = (
+  db: D1Database,
+  productId: ProductId
+): Effect.Effect<ReadonlyArray<ProductImageRow>> =>
+  all<ProductImageRow>("product_images.byProduct", () =>
+    statement(
+      db,
+      "SELECT * FROM product_images WHERE product_id = ? ORDER BY position ASC",
+      productId
+    ).all<ProductImageRow>()
+  )
+
+/**
+ * The whole set in one batch, cover first: a reader never sees a half-ordered
+ * gallery, and `products.image_url` stays the cover the payment page shows.
+ */
+export const replaceProductImages = (
+  db: D1Database,
+  productId: ProductId,
+  urls: ReadonlyArray<string>,
+  at: string
+): Effect.Effect<void> =>
+  run("product_images.replace", () =>
+    db.batch([
+      statement(db, "DELETE FROM product_images WHERE product_id = ?", productId),
+      ...urls.map((url, position) =>
+        statement(
+          db,
+          "INSERT INTO product_images (product_id, position, url, created_at) VALUES (?, ?, ?, ?)",
+          productId,
+          position,
+          url,
+          at
+        )
+      ),
+      statement(
+        db,
+        "UPDATE products SET image_url = ?, updated_at = ? WHERE id = ?",
+        urls[0] ?? null,
+        at,
+        productId
+      )
+    ])
   )
 
 export const findPrice = (

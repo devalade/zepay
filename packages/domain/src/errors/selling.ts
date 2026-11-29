@@ -25,6 +25,24 @@ export class CurrencyNotOffered extends Schema.TaggedError<CurrencyNotOffered>()
 export class RatesUnavailable extends Schema.TaggedError<RatesUnavailable>()("RatesUnavailable", {}) {}
 
 /**
+ * The seller's picture is bigger than the marketplace accepts, so it is
+ * refused before it reaches storage.
+ */
+export class ImageTooLarge extends Schema.TaggedError<ImageTooLarge>()("ImageTooLarge", {
+  bytes: Schema.Int,
+  maxBytes: Schema.Int
+}) {}
+
+/**
+ * The picture is not a JPEG, PNG or WebP, whatever its name says. The format
+ * is read from the bytes themselves.
+ */
+export class ImageTypeNotAllowed extends Schema.TaggedError<ImageTypeNotAllowed>()(
+  "ImageTypeNotAllowed",
+  { kind: Schema.String }
+) {}
+
+/**
  * The hosted checkout was opened with an id that names no session. The page
  * treats it like a link that was never valid.
  */
@@ -47,6 +65,8 @@ export const SellingError = Schema.Union([
   PriceNotFound,
   CurrencyNotOffered,
   RatesUnavailable,
+  ImageTooLarge,
+  ImageTypeNotAllowed,
   CheckoutSessionNotFound,
   CheckoutSessionExpired
 ])
