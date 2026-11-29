@@ -19,6 +19,9 @@ import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
 import { KeysPage } from "./pages/keys/KeysPage.ts"
 import { Overview } from "./pages/Overview.ts"
+import { NewProductPage } from "./pages/products/NewProductPage.ts"
+import { ProductPage } from "./pages/products/ProductPage.ts"
+import { ProductsPage } from "./pages/products/ProductsPage.ts"
 import { PaymentPage } from "./pages/payments/PaymentPage.ts"
 import { PaymentsPage } from "./pages/payments/PaymentsPage.ts"
 import { RefundPage } from "./pages/refunds/RefundPage.ts"
@@ -87,6 +90,10 @@ const titleOf = (route: AppRoute): string => {
   switch (route._tag) {
     case "Overview":
       return "Overview"
+    case "Products":
+    case "NewProduct":
+    case "Product":
+      return "Products"
     case "Payments":
       return "Payments"
     case "Payment":
@@ -328,6 +335,9 @@ export const AppNoDeps = Html.component({
                 key: "Overview",
                 props: { merchant: h.props.merchant, mode: h.props.mode, demo: h.props.demo }
               }),
+            Products: (route) => ProductsPage(h, { key: "Products", props: { route } }),
+            NewProduct: () => NewProductPage(h, { key: "NewProduct" }),
+            Product: (route) => ProductPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Payments: (route) => PaymentsPage(h, { key: "Payments", props: { route } }),
             Payment: (route) => PaymentPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Refunds: (route) => RefundsPage(h, { key: "Refunds", props: { route } }),

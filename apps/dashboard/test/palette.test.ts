@@ -69,6 +69,7 @@ it.effect("moves with the arrow keys and opens the highlighted page", () =>
     yield* openPalette(play)
     yield* play.keydown(search, "ArrowDown")
     yield* play.keydown(search, "ArrowDown")
+    yield* play.keydown(search, "ArrowDown")
     yield* play.keydown(search, "Enter")
     yield* play.expect(search).toBeAbsent()
     yield* play.expect(Locator.text("Order 1042")).toExist()

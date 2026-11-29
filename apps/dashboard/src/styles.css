@@ -2168,3 +2168,82 @@ body {
     padding: 6px 8px 16px;
   }
 }
+
+/* Products: one card per price, one row per currency price. */
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.price-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.price-card:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.price-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.price-card-head .ds-cell-stack {
+  min-width: 180px;
+  flex: 1 1 220px;
+}
+
+.price-card-head > .ds-btn {
+  margin-left: auto;
+}
+
+.price-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.price-editor > .ds-label {
+  margin: 0;
+}
+
+.price-editor > .ds-seg {
+  align-self: flex-start;
+}
+
+.currency-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.currency-row {
+  display: grid;
+  grid-template-columns: minmax(104px, 132px) minmax(0, 1fr) 40px;
+  align-items: end;
+  gap: 10px;
+}
+
+.currency-row .ds-btn-icon {
+  margin-bottom: 1px;
+}
+
+@media (max-width: 520px) {
+  .page-actions {
+    gap: 8px;
+  }
+
+  .currency-row {
+    grid-template-columns: minmax(92px, 112px) minmax(0, 1fr) 32px;
+    gap: 8px;
+  }
+}

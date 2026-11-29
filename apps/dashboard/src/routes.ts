@@ -5,6 +5,7 @@ import {
   ConnectorAccountId,
   CurrencyCode,
   PaymentId,
+  ProductId,
   RefundId,
   RefundState
 } from "@zepay/domain"
@@ -24,6 +25,11 @@ const RefundFilter = {
 
 export const AppRoute = Route.union({
   Overview: Route.make("/"),
+  Products: Route.make("/products", {
+    search: { tab: Schema.optional(Schema.Literals(["active", "archived"])) }
+  }),
+  NewProduct: Route.make("/products/new"),
+  Product: Route.make("/products/:id", { params: { id: ProductId } }),
   Payments: Route.make("/payments", { search: PaymentFilter }),
   Payment: Route.make("/payments/:id", { params: { id: PaymentId } }),
   Refunds: Route.make("/refunds", { search: RefundFilter }),
@@ -40,6 +46,10 @@ export const AppRoute = Route.union({
 
 export type AppRoute = typeof AppRoute.Type
 
+export const ProductsRoute = AppRoute.subset(["Products"])
+
+export type ProductsRouteValue = typeof ProductsRoute.Type
+
 export const PaymentsRoute = AppRoute.subset(["Payments"])
 
 export type PaymentsRouteValue = typeof PaymentsRoute.Type
@@ -49,6 +59,9 @@ export const RefundsRoute = AppRoute.subset(["Refunds"])
 export type RefundsRouteValue = typeof RefundsRoute.Type
 
 export const overviewRoute = AppRoute.Overview()
+export const productsRoute = AppRoute.Products()
+export const newProductRoute = AppRoute.NewProduct()
+export const productRoute = (id: ProductId) => AppRoute.Product({ params: { id } })
 export const paymentsRoute = AppRoute.Payments()
 export const paymentRoute = (id: PaymentId) => AppRoute.Payment({ params: { id } })
 export const refundsRoute = AppRoute.Refunds()
@@ -64,6 +77,7 @@ export const designSystemRoute = AppRoute.DesignSystem()
 // The one list of console pages: the rail draws it, and the palette searches it.
 export const navItems = [
   { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview", icon: "overview", route: overviewRoute },
+  { label: "Products", href: AppRoute.print(productsRoute), match: "Products", icon: "money", route: productsRoute },
   { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments", icon: "payments", route: paymentsRoute },
   { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds", icon: "refunds", route: refundsRoute },
   { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors", icon: "providers", route: connectorsRoute },
