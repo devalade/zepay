@@ -231,29 +231,6 @@ const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
     }
   })
 
-  const codeInput = h.form.attr("novalidate", "").class("form").on(
-    "submit",
-    CheckoutMessage.SubmittedCode()
-  ).children(
-    h.div.class("field").children(
-      h.label.attr("for", "verification-code").children("Verification code"),
-      h.input.attrs({
-        id: "verification-code",
-        name: "verification-code",
-        type: "text",
-        inputmode: "numeric",
-        autocomplete: "one-time-code",
-        maxlength: "8",
-        "aria-invalid": Option.isSome(model.codeProblem) ? "true" : undefined
-      }).value(model.code).on("input", ({ value }) => CheckoutMessage.UpdatedCode({ code: value })),
-      Option.match(model.codeProblem, {
-        onNone: () => null,
-        onSome: (problem) => h.p.class("field-errors").children(problem)
-      })
-    ),
-    h.button.attr("type", "submit").class("button primary").children("Verify code")
-  )
-
   const panel = Option.match(action, {
     onNone: () => h.div.class("stack").children(
       h.h2.class("panel-title").children("Waiting for the bank"),
@@ -277,9 +254,11 @@ const ActionPanel = (h: H, model: CheckoutModel, payment: PaymentIntent) => {
           )
         case "display_otp":
           return h.div.class("stack").children(
-            h.h2.class("panel-title").children("Enter the code from your bank"),
+            h.h2.class("panel-title").children("Confirm the payment with your bank"),
             h.p.class("panel-body").children(value.message),
-            codeInput,
+            h.p.class("panel-advice").children(
+              "Enter the code where your bank asked for it. This page only waits for the bank to answer."
+            ),
             inline,
             PollLine(h, model),
             CheckStatusButton(h)

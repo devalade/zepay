@@ -116,18 +116,18 @@ it.effect("renders a decline from its decline code", () =>
       )
   }))
 
-it.effect("renders the one time code step and polls after a full code is entered", () =>
+it.effect("waits for the bank's one time code instead of collecting it", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.otp.id, true))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.otp }))
-      .expect(Locator.text("Enter the code from your bank")).toExist()
+      .expect(Locator.text("Confirm the payment with your bank")).toExist()
       .expect(Locator.text("Your bank sent a 6 digit code to the phone ending 0101.")).toExist()
-      .type(cardLabel("Verification code"), "123")
-      .click(HtmlLocator.role("button", { name: "Verify code" }))
-      .expect(Locator.text("Enter the 6 digit code your bank sent")).toExist()
-      .type(cardLabel("Verification code"), "123456")
-      .click(HtmlLocator.role("button", { name: "Verify code" }))
+      .expect(
+        Locator.text("Enter the code where your bank asked for it. This page only waits for the bank to answer.")
+      ).toExist()
+      .expect(cardLabel("Verification code")).toBeAbsent()
+      .click(HtmlLocator.role("button", { name: "Check payment status" }))
       .expectExact(RefreshPayment)
       .resolve(RefreshPayment, CheckoutMessage.SucceededRefreshPayment({ payment: fixturePayments.paid }))
       .expect(Locator.text("Payment complete")).toExist()

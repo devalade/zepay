@@ -24,8 +24,6 @@ export const CheckoutMessage = UiSchema.TaggedEnum({
   FailedTokenizeCard: { failure: CheckoutFailure },
   SucceededConfirmPayment: { payment: PaymentIntent },
   FailedConfirmPayment: { failure: CheckoutFailure },
-  UpdatedCode: { code: Schema.String },
-  SubmittedCode: {},
   TickedPoll: {},
   ClickedCheckStatus: {},
   SucceededRefreshPayment: { payment: PaymentIntent },

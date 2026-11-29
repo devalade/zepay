@@ -18,8 +18,6 @@ export const CheckoutModel = Schema.Struct({
   provider: MobileMoneyProvider,
   phone: Schema.String,
   phoneProblem: Schema.Option(Schema.String),
-  code: Schema.String,
-  codeProblem: Schema.Option(Schema.String),
   attempts: Schema.Int,
   polling: Schema.Boolean,
   today: TodaySchema
@@ -37,8 +35,6 @@ export const emptyModel = (today: Today): CheckoutModel => ({
   provider: "mtn",
   phone: "",
   phoneProblem: Option.none(),
-  code: "",
-  codeProblem: Option.none(),
   attempts: 0,
   polling: false,
   today

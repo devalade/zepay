@@ -177,23 +177,6 @@ const submitPreset = CheckoutDef.update("SubmittedPayment", ($) => {
     )
 })
 
-const submitCode = CheckoutDef.update("SubmittedCode", ($) => {
-  if ($.model.phase !== "awaiting") {
-    return $.model
-  }
-  const digits = $.model.code.replaceAll(/\D/g, "")
-  if (digits.length !== 6) {
-    return $.set({ ...$.model, codeProblem: Option.some("Enter the 6 digit code your bank sent") })
-  }
-  return Option.match($.model.payment, {
-    onNone: () => $.model,
-    onSome: (payment) =>
-      $.set({ ...$.model, codeProblem: Option.none(), polling: true, attempts: 0, failure: Option.none() }).run(
-        RefreshPayment.make({ id: payment.id })
-      )
-  })
-})
-
 const tick = CheckoutDef.update("TickedPoll", ($) => {
   if ($.model.phase !== "awaiting" || !$.model.polling) {
     return $.model
@@ -283,8 +266,6 @@ export const CheckoutNoDeps = CheckoutDef.make({
     SucceededConfirmPayment: ($, { payment }) => $.set(withIntent($.model, payment, true)),
     FailedConfirmPayment: ($, { failure }) =>
       $.set({ ...$.model, phase: "declined", failure: Option.some(failure), polling: false }),
-    UpdatedCode: ($, { code }) => $.set({ ...$.model, code, codeProblem: Option.none() }),
-    SubmittedCode: submitCode,
     TickedPoll: tick,
     ClickedCheckStatus: checkStatus,
     SucceededRefreshPayment: ($, { payment }) => $.set(withIntent($.model, payment, $.model.polling)),
