@@ -1573,7 +1573,8 @@ body {
     display: none;
   }
 
-  .payments-table td.cell-provider {
+  .payments-table td.cell-provider,
+  .subscriptions-table .cell-renews {
     display: none;
   }
 

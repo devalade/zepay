@@ -92,12 +92,12 @@ export const SubscriptionsPageNoDeps = Html.component({
                           : "Subscriptions that reach this state appear here.",
                       icon: "calendar"
                     })
-                  : h.table.class("ds-table").children(
+                  : h.table.class("ds-table", "subscriptions-table").children(
                       h.thead.children(
                         h.tr.children(
                           h.th.children("Subscriber"),
                           h.th.class("num").children("Amount"),
-                          h.th.children("Renews"),
+                          h.th.class("cell-renews").children("Renews"),
                           h.th.children("State")
                         )
                       ),
@@ -126,7 +126,9 @@ export const SubscriptionsPageNoDeps = Html.component({
                               )
                             ),
                             h.td.class("num").children(formatMoney(subscription.amount)),
-                            h.td.children(RelativeTime(h, subscription.currentPeriodEnd)),
+                            h.td.class("cell-renews").children(
+                              RelativeTime(h, subscription.currentPeriodEnd)
+                            ),
                             h.td.children(
                               Badge(
                                 h,
