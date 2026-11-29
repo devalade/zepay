@@ -19,6 +19,7 @@ const WranglerConfig = Schema.Struct({
   compatibility_flags: Schema.Array(Schema.String),
   observability: Schema.Struct({ enabled: Schema.Boolean }),
   triggers: Schema.Struct({ crons: Schema.Array(Schema.String) }),
+  vars: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   d1_databases: Schema.Array(
     Schema.Struct({
       binding: Schema.String,
@@ -94,6 +95,11 @@ await describe("the prod Alchemy stack matches the vitest-pool-workers wrangler 
     assert.equal(wrangler.observability.enabled, spec.observability.enabled)
     assert.equal(spec.host, "zepay.zecreator.com")
     assert.equal(stackSpecFor("dev").host, null)
+  })
+
+  await it("binds every worker secret the test configuration overrides", () => {
+    assert.deepEqual([...spec.secrets].sort(), ["OPERATOR_TOKEN", "VAULT_KEK", "VAULT_KEY"])
+    assert.deepEqual(Object.keys(wrangler.vars ?? {}).sort(), [...spec.secrets].sort())
   })
 
   await it("declares the same D1 database and cache binding", () => {

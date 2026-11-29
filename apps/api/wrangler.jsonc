@@ -10,6 +10,11 @@
   "triggers": {
     "crons": ["10 0 * * *", "*/5 * * * *"]
   },
+  "vars": {
+    "VAULT_KEY": "",
+    "VAULT_KEK": "",
+    "OPERATOR_TOKEN": ""
+  },
   "d1_databases": [
     {
       "binding": "DB",

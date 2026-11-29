@@ -20,11 +20,12 @@ it("documents the fixed error schema every endpoint can return", () => {
   expect(doc.components.schemas.InternalError).toBeDefined()
 })
 
-it("declares the merchant and publishable bearer schemes", () => {
+it("declares the merchant, publishable and operator bearer schemes", () => {
   const schemes = doc.components.securitySchemes
 
   expect(schemes.merchantKey).toEqual({ type: "http", scheme: "Bearer" })
   expect(schemes.publishableKey).toEqual({ type: "http", scheme: "Bearer" })
+  expect(schemes.operatorToken).toEqual({ type: "http", scheme: "Bearer" })
 })
 
 // Two routes answer without a bearer key. The taxonomy is published, and the
@@ -63,6 +64,18 @@ it("requires auth on every v1 route except the published taxonomy and the checko
 
   expect(tokens?.security.some((requirement) => "publishableKey" in requirement)).toBe(true)
   expect(tokens?.security.some((requirement) => "merchantKey" in requirement)).toBe(false)
+})
+
+it("requires the operator token on every admin route and nothing else", () => {
+  const admin = declaredEndpoints().filter(({ endpoint }) => endpoint.path.startsWith("/admin/v1/"))
+
+  expect(admin.length).toBeGreaterThan(0)
+  for (const { endpoint } of admin) {
+    const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
+
+    expect(operation?.security.some((requirement) => "operatorToken" in requirement)).toBe(true)
+    expect(operation?.security.some((requirement) => "merchantKey" in requirement)).toBe(false)
+  }
 })
 
 it("documents a 500 for every operation", () => {

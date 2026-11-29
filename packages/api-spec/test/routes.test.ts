@@ -3,6 +3,12 @@ import { ZepayApi } from "@zepay/api-spec"
 import { declaredEndpoints, routeOf } from "./support.ts"
 
 const specRoutes = [
+  "POST /admin/v1/merchants",
+  "GET /admin/v1/merchants",
+  "GET /admin/v1/merchants/:id",
+  "POST /admin/v1/merchants/:id/keys",
+  "GET /admin/v1/merchants/:id/keys",
+  "POST /admin/v1/keys/:id/revoke",
   "POST /v1/payments",
   "GET /v1/payments",
   "GET /v1/payments/:id",
@@ -49,6 +55,7 @@ it("declares the expected groups", () => {
 
   expect([...byGroup.keys()].sort()).toEqual(
     [
+      "admin",
       "analytics",
       "checkoutSessions",
       "connectorAccounts",
@@ -63,6 +70,7 @@ it("declares the expected groups", () => {
     ].sort()
   )
   expect(byGroup.get("payments")).toHaveLength(6)
+  expect(byGroup.get("admin")).toHaveLength(6)
   expect(byGroup.get("checkoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
@@ -70,10 +78,10 @@ it("declares the expected groups", () => {
 
 const unversioned = (path: string): boolean => path === "/health" || path.startsWith("/webhooks/")
 
-it("keeps every route either versioned or on the two documented unversioned paths", () => {
+it("keeps every route either versioned or on the operator and unversioned paths", () => {
   for (const { endpoint } of declaredEndpoints()) {
     if (!unversioned(endpoint.path)) {
-      expect(endpoint.path.startsWith("/v1/")).toBe(true)
+      expect(endpoint.path.startsWith("/v1/") || endpoint.path.startsWith("/admin/v1/")).toBe(true)
     }
   }
 })
@@ -87,6 +95,8 @@ it("gives every endpoint a success and at least one typed error", () => {
 })
 
 const creationRoutes = [
+  "admin.createMerchant",
+  "admin.createKey",
   "payments.create",
   "checkoutSessions.create",
   "refunds.create",

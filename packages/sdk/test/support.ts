@@ -3,8 +3,8 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import type { HttpClientRequest } from "effect/http"
 import { IdempotencyKey, ZepayApi } from "@zepay/api-spec"
 import type { HttpApiClient } from "effect/http-api"
-import { makeZepayClient } from "../src/index.ts"
-import type { ZepayClient } from "../src/index.ts"
+import { makeOperatorClient, makeZepayClient } from "../src/index.ts"
+import type { OperatorClient, ZepayClient } from "../src/index.ts"
 
 export type DefinitionClient = HttpApiClient.ForApi<typeof ZepayApi>
 
@@ -60,6 +60,25 @@ export const testClient = (
   const client = makeZepayClient({
     baseUrl: "https://api.test",
     apiKey: options?.apiKey ?? "sk_test_123",
+    idempotencyKey: fixedKey(options?.idempotencyKey ?? "generated-key"),
+    httpClient: transport.client
+  })
+  return { client, requests: transport.requests }
+}
+
+export interface TestOperatorClient {
+  readonly client: Effect.Effect<OperatorClient>
+  readonly requests: Array<RecordedRequest>
+}
+
+export const testOperatorClient = (
+  respond: (request: RecordedRequest) => Reply,
+  options?: { readonly idempotencyKey?: string; readonly operatorToken?: string }
+): TestOperatorClient => {
+  const transport = recordingClient(respond)
+  const client = makeOperatorClient({
+    baseUrl: "https://api.test",
+    operatorToken: options?.operatorToken ?? "operator-test-token",
     idempotencyKey: fixedKey(options?.idempotencyKey ?? "generated-key"),
     httpClient: transport.client
   })

@@ -102,8 +102,7 @@ export default Stack(
           workflowName: spec.workflow.name,
           className: spec.workflow.className
         }),
-        VAULT_KEY: Redacted("VAULT_KEY"),
-        VAULT_KEK: Redacted("VAULT_KEK")
+        ...Object.fromEntries(spec.secrets.map((name) => [name, Redacted(name)]))
       }
     }
     if (spec.host !== null) {

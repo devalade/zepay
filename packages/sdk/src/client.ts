@@ -2,8 +2,23 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import type { HttpClientError, HttpClientResponse } from "effect/http"
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
-import { IdempotencyKey, MerchantAuth, PublishableKeyAuth, ZepayApi } from "@zepay/api-spec"
+import {
+  IdempotencyKey,
+  MerchantAuth,
+  OperatorAuth,
+  PublishableKeyAuth,
+  ZepayApi
+} from "@zepay/api-spec"
 import type {
+  AdminApiKey,
+  AdminApiKeyCreateRequest,
+  AdminApiKeyCreated,
+  AdminApiKeyPage,
+  AdminKeyListQuery,
+  AdminMerchant,
+  AdminMerchantCreateRequest,
+  AdminMerchantListQuery,
+  AdminMerchantPage,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
   ConnectorAccount,
@@ -36,7 +51,16 @@ import type {
   WebhookEndpointCreated,
   WebhookEndpointPage
 } from "@zepay/api-spec"
-import type { CheckoutSessionId, ConnectorAccountId, PaymentId, PaymentIntent, Refund, RefundId } from "@zepay/domain"
+import type {
+  ApiKeyId,
+  CheckoutSessionId,
+  ConnectorAccountId,
+  MerchantId,
+  PaymentId,
+  PaymentIntent,
+  Refund,
+  RefundId
+} from "@zepay/domain"
 import { toZepayFailure } from "./errors.ts"
 import type { ZepayFailure } from "./errors.ts"
 
@@ -46,9 +70,39 @@ type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
 
 export interface ZepayClientOptions {
   readonly baseUrl: string | URL
-  readonly apiKey: string
+  readonly apiKey?: string
   readonly idempotencyKey?: () => IdempotencyKey
   readonly httpClient?: HttpClient.HttpClient
+}
+
+export interface AdminClient {
+  readonly createMerchant: (
+    request: AdminMerchantCreateRequest,
+    idempotencyKey?: string
+  ) => Effect.Effect<AdminMerchant, ZepayFailure>
+  readonly listMerchants: (query?: AdminMerchantListQuery) => Effect.Effect<AdminMerchantPage, ZepayFailure>
+  readonly getMerchant: (id: MerchantId) => Effect.Effect<AdminMerchant, ZepayFailure>
+  readonly createKey: (
+    merchantId: MerchantId,
+    request: AdminApiKeyCreateRequest,
+    idempotencyKey?: string
+  ) => Effect.Effect<AdminApiKeyCreated, ZepayFailure>
+  readonly listKeys: (
+    merchantId: MerchantId,
+    query?: AdminKeyListQuery
+  ) => Effect.Effect<AdminApiKeyPage, ZepayFailure>
+  readonly revokeKey: (id: ApiKeyId, idempotencyKey?: string) => Effect.Effect<AdminApiKey, ZepayFailure>
+}
+
+export interface OperatorClientOptions {
+  readonly baseUrl: string | URL
+  readonly operatorToken: string
+  readonly idempotencyKey?: () => IdempotencyKey
+  readonly httpClient?: HttpClient.HttpClient
+}
+
+export interface OperatorClient {
+  readonly admin: AdminClient
 }
 
 export interface ZepayClient {
@@ -178,13 +232,15 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
   const generateKey = options.idempotencyKey ?? newIdempotencyKey
   const keyOf = (candidate: string | undefined) => idempotencyHeaders(candidate, generateKey)
 
+  const apiKey = options.apiKey ?? ""
   const client = yield* HttpApiClient.make(ZepayApi, { baseUrl: options.baseUrl }).pipe(
-    // One key fills both schemes. Each endpoint accepts one kind of key, so a publishable key
-    // sent to a merchant route comes back as the typed `Unauthorized` error.
+    // One merchant key fills both schemes. Each endpoint accepts one kind of key, so a publishable
+    // key sent to a merchant route comes back as the typed `Unauthorized` error.
     Effect.provide(
       Layer.mergeAll(
-        HttpApiMiddleware.layerClient(MerchantAuth, bearer(options.apiKey)),
-        HttpApiMiddleware.layerClient(PublishableKeyAuth, bearer(options.apiKey))
+        HttpApiMiddleware.layerClient(MerchantAuth, bearer(apiKey)),
+        HttpApiMiddleware.layerClient(PublishableKeyAuth, bearer(apiKey)),
+        HttpApiMiddleware.layerClient(OperatorAuth, bearer(""))
       )
     ),
     Effect.provide(transport(options.httpClient))
@@ -257,6 +313,45 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     pspWebhooks: {
       receive: (connector, connectorAccountId, body) =>
         call(client.pspWebhooks.receive({ params: { connector, connectorAccountId }, payload: body }))
+    }
+  }
+})
+
+export const makeOperatorClient = Effect.fn("makeOperatorClient")(function*(
+  options: OperatorClientOptions
+): Effect.fn.Return<OperatorClient> {
+  const generateKey = options.idempotencyKey ?? newIdempotencyKey
+  const keyOf = (candidate: string | undefined) => idempotencyHeaders(candidate, generateKey)
+
+  const client = yield* HttpApiClient.make(ZepayApi, { baseUrl: options.baseUrl }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        HttpApiMiddleware.layerClient(MerchantAuth, bearer("")),
+        HttpApiMiddleware.layerClient(PublishableKeyAuth, bearer("")),
+        HttpApiMiddleware.layerClient(OperatorAuth, bearer(options.operatorToken))
+      )
+    ),
+    Effect.provide(transport(options.httpClient))
+  )
+
+  return {
+    admin: {
+      createMerchant: (request, idempotencyKey) =>
+        call(client.admin.createMerchant({ payload: request, headers: keyOf(idempotencyKey) })),
+      listMerchants: (query) => call(client.admin.listMerchants({ query: query ?? {} })),
+      getMerchant: (id) => call(client.admin.getMerchant({ params: { id } })),
+      createKey: (merchantId, request, idempotencyKey) =>
+        call(
+          client.admin.createKey({
+            params: { id: merchantId },
+            payload: request,
+            headers: keyOf(idempotencyKey)
+          })
+        ),
+      listKeys: (merchantId, query) =>
+        call(client.admin.listKeys({ params: { id: merchantId }, query: query ?? {} })),
+      revokeKey: (id, idempotencyKey) =>
+        call(client.admin.revokeKey({ params: { id }, headers: keyOf(idempotencyKey) }))
     }
   }
 })

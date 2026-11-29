@@ -13,7 +13,7 @@ import {
 import type { ConnectorName } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "../src/index.ts"
 import type { ZepayFailure } from "../src/index.ts"
-import { groupIdentifiers, testClient } from "./support.ts"
+import { groupIdentifiers, testClient, testOperatorClient } from "./support.ts"
 import type { RecordedRequest } from "./support.ts"
 
 const paymentId = Schema.decodeSync(PaymentId)("pay_01ARZ3NDEKTSV4RRFFQ69G5FAV")
@@ -65,15 +65,47 @@ const expectApiError = (failure: ZepayFailure): void => {
 }
 
 describe("surface", () => {
-  it("exposes one accessor per group declared in the definition", async () => {
+  it("exposes one accessor per merchant group declared in the definition", async () => {
     const { client } = testClient(reply(200, { ok: true, version: "0.0.0" }))
     const zepay = await Effect.runPromise(client)
 
-    expect(Object.keys(zepay).sort()).toEqual([...groupIdentifiers].sort())
+    expect(Object.keys(zepay).sort()).toEqual(groupIdentifiers.filter((group) => group !== "admin").sort())
+  })
+
+  it("exposes the operator group on the operator client", async () => {
+    const { client } = testOperatorClient(reply(200, { data: [], hasMore: false }))
+    const operator = await Effect.runPromise(client)
+
+    expect(Object.keys(operator)).toEqual(["admin"])
   })
 })
 
 describe("requests", () => {
+  it("creates a merchant with the operator token", async () => {
+    const merchantBody = {
+      id: merchantId,
+      name: "Acme",
+      country: "NG",
+      status: "active",
+      createdAt,
+      updatedAt: createdAt
+    }
+    const { client, requests } = testOperatorClient(reply(201, merchantBody), { operatorToken: "op_test" })
+    const operator = await Effect.runPromise(client)
+
+    const created = await Effect.runPromise(
+      operator.admin.createMerchant({ name: "Acme", country: "NG" }, "merchant-key")
+    )
+
+    expect(created.id).toBe(merchantId)
+    const request = single(requests)
+    expect(request?.method).toBe("POST")
+    expect(request?.url).toBe("https://api.test/admin/v1/merchants")
+    expect(request?.headers.authorization).toBe("Bearer op_test")
+    expect(request?.headers["idempotency-key"]).toBe("merchant-key")
+    expect(JSON.parse(request?.body ?? "")).toEqual({ name: "Acme", country: "NG" })
+  })
+
   it("creates a payment with the injected idempotency key", async () => {
     const { client, requests } = testClient(reply(201, paymentBody), { idempotencyKey: "generated-key" })
     const zepay = await Effect.runPromise(client)

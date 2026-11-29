@@ -31,10 +31,15 @@ export interface QueueConsumerSpec {
   readonly deadLetterQueue?: string
 }
 
+export type WorkerSecret = "VAULT_KEY" | "VAULT_KEK" | "OPERATOR_TOKEN"
+
+export const workerSecrets: ReadonlyArray<WorkerSecret> = ["VAULT_KEY", "VAULT_KEK", "OPERATOR_TOKEN"]
+
 export interface StackSpec {
   readonly stage: DeploymentStage
   readonly host: string | null
   readonly workerName: string
+  readonly secrets: ReadonlyArray<WorkerSecret>
   readonly compatibility: {
     readonly date: string
     readonly flags: ReadonlyArray<"nodejs_compat">
@@ -84,6 +89,7 @@ const durableObjects: ReadonlyArray<DurableObjectSpec> = [
 
 const runWorkerFirst: ReadonlyArray<string> = [
   "/v1/*",
+  "/admin/v1/*",
   "/webhooks/*",
   "/openapi.json",
   "/health",
@@ -109,6 +115,7 @@ export const stackSpecFor = (stage: DeploymentStage): StackSpec => {
     stage,
     host: stage === "prod" ? "zepay.zecreator.com" : null,
     workerName: physicalName("zepay-api", stage),
+    secrets: workerSecrets,
     compatibility: { date: compatibilityDate, flags: ["nodejs_compat"] },
     crons,
     observability: { enabled: true },

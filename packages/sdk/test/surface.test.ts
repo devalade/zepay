@@ -1,19 +1,28 @@
 import { expect, it } from "@effect/vitest"
 import { ZepayApi } from "@zepay/api-spec"
 import type { DomainErrorTag } from "@zepay/domain"
-import type { ApiErrorTag, ZepayClient } from "../src/index.ts"
+import type { ApiErrorTag, OperatorClient, ZepayClient } from "../src/index.ts"
 import type { DefinitionClient } from "./support.ts"
 
-type Methods<Group extends keyof DefinitionClient> = keyof DefinitionClient[Group]
+type MerchantGroup = Exclude<keyof DefinitionClient, "admin">
 
-type Missing<Group extends keyof DefinitionClient> = Exclude<Methods<Group>, keyof ZepayClient[Group]>
+type Methods<Group extends MerchantGroup> = keyof DefinitionClient[Group]
 
-type Extra<Group extends keyof DefinitionClient> = Exclude<keyof ZepayClient[Group], Methods<Group>>
+type Missing<Group extends MerchantGroup> = Exclude<Methods<Group>, keyof ZepayClient[Group]>
 
-type SameMethods<Group extends keyof DefinitionClient> = [Missing<Group>, Extra<Group>] extends [never, never] ? true
+type Extra<Group extends MerchantGroup> = Exclude<keyof ZepayClient[Group], Methods<Group>>
+
+type SameMethods<Group extends MerchantGroup> = [Missing<Group>, Extra<Group>] extends [never, never] ? true
   : false
 
-type Parity = { readonly [Group in keyof DefinitionClient]: SameMethods<Group> }
+type Parity = { readonly [Group in MerchantGroup]: SameMethods<Group> }
+
+type SameNames<Left extends string, Right extends string> = [Exclude<Left, Right>, Exclude<Right, Left>] extends [
+  never,
+  never
+]
+  ? true
+  : false
 
 // Compile-time only: an endpoint or group added to or removed from the definition stops this
 // literal from satisfying `Parity`, and a tag missing from the client error union stops it from
@@ -31,6 +40,8 @@ const parity = {
   pspWebhooks: true,
   checkoutSessions: true
 } satisfies Parity
+
+const adminParity: SameNames<keyof DefinitionClient["admin"], keyof OperatorClient["admin"]> = true
 
 const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "ConnectorDeclined",
@@ -63,7 +74,11 @@ type SameTags<Left extends string, Right extends string> = [Left] extends [Right
 const tagsMatch: SameTags<ApiErrorTag, DomainErrorTag | "InternalError"> = true
 
 it("covers every group of the definition", () => {
-  expect(Object.keys(parity).sort()).toEqual(Object.keys(ZepayApi.groups).sort())
+  expect([...Object.keys(parity), "admin"].sort()).toEqual(Object.keys(ZepayApi.groups).sort())
+})
+
+it("covers every admin endpoint in the operator client", () => {
+  expect(adminParity).toBe(true)
 })
 
 it("covers every error tag the API can return", () => {
