@@ -1893,6 +1893,12 @@ body {
 .palette-control:focus-within {
   border-color: var(--accent-mid);
   background: var(--surface);
+  box-shadow: var(--ring);
+}
+
+/* The input's own focus ring would draw a second box inside the bar. */
+.palette-control .palette-input:focus-visible {
+  box-shadow: none;
 }
 
 .palette-control .icon {
