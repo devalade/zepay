@@ -517,7 +517,7 @@ export const RoutingPageNoDeps = Html.component({
     return h.div.class("page").children(
       PageHead(h, {
         title: "Routing",
-        subtitle: "Rules first, then the weighted split, then success-rate learning. Every save is validated."
+        subtitle: "Rules, split and success-rate learning."
       }),
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.saveFailure === null ? undefined : FailureBlock(h, model.saveFailure),

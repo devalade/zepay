@@ -41,7 +41,7 @@ export const ErrorsPageNoDeps = Html.component({
     h.div.class("page").children(
       PageHead(h, {
         title: "Errors",
-        subtitle: "The API's closed error taxonomy, with the copy the console renders."
+        subtitle: "The closed error taxonomy and its console copy."
       }),
       h.div.class("ds-toolbar").attr("aria-label", "Error filters").children(
         SelectField(h, {
