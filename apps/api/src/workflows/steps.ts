@@ -6,8 +6,9 @@ import { intentOf, refundOf, requestHash, send } from "../payments/client.ts"
 import { nowIso } from "../time.ts"
 
 /**
- * How long an authorization may sit uncaptured before the sweep voids it. Seven
- * days is the window the five supported PSPs quote for a card hold.
+ * How long an authorization may sit uncaptured before the sweep releases it.
+ * Seven days is the house default: long enough for a delayed capture run to
+ * land, short enough that a forgotten hold does not sit on a customer's limit.
  */
 export const authorizationWindowMs = 7 * 24 * 60 * 60 * 1000
 
