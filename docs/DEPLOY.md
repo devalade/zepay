@@ -44,15 +44,16 @@ For CI, skip the profile and export `CLOUDFLARE_ACCOUNT_ID` and
 
 ## 2. Set the secrets
 
-Two secrets are bound to the Worker as `secret_text` on every deploy:
+Three secrets are bound to the Worker as `secret_text` on every deploy:
 
 | Name | What it is |
 | --- | --- |
 | `VAULT_KEY` | Passphrase for connector credentials sealed before they reach D1. |
 | `VAULT_KEK` | Base64 of exactly 32 bytes, the card vault KEK. |
+| `OPERATOR_TOKEN` | The platform operator's credential for `/admin/v1`. An unset or empty value refuses every admin call. |
 
 `VAULT_KEK` is checked on every request, so `/health` refuses to boot without
-it. Put both in a local `.env` (git-ignored) or export them:
+it. Put all three in a local `.env` (git-ignored) or export them:
 
 ```sh
 cp .env.example .env
@@ -81,8 +82,8 @@ Vite base `/checkout/`, then assembles both into `dist/site`:
 - checkout at `/checkout/`
 
 Alchemy hashes `dist/site` and uploads it as the Worker's static assets. The
-Worker runs first for API paths (`/v1/*`, `/webhooks/*`, `/openapi.json`,
-`/health`, `/docs/*`); everything else is served from the asset layer, with a
+Worker runs first for API paths (`/v1/*`, `/admin/v1/*`, `/webhooks/*`,
+`/openapi.json`, `/health`, `/docs/*`); everything else is served from the asset layer, with a
 `single-page-application` fallback for dashboard deep links.
 
 The dashboard and the hosted checkout are served from the API host, so both
@@ -151,6 +152,9 @@ curl -sS "$API/v1/errors"
 curl -sS "$API/v1/payments" -H "Authorization: Bearer sk_live_bogus" -i | head -1
 # HTTP/2 401 with a trace_id in the body
 
+curl -sS "$API/admin/v1/merchants" -i | head -1
+# HTTP/2 401: the operator surface refuses every call without OPERATOR_TOKEN
+
 curl -sS "$API/" | head -5
 # the dashboard HTML
 
@@ -158,17 +162,25 @@ curl -sS "$API/checkout/" | head -5
 # the checkout HTML
 ```
 
-A first end-to-end payment needs a merchant and an API key. There is no admin
-API for either, so this is still SQL against D1. Use `alchemy state` to find
-the deployed database, or run the statement through a one-off Worker/script;
-the shape is the same as the old checklist:
+A first end-to-end payment needs a merchant and a secret key. Create both with
+the operator CLI; it reads `ZEPAY_BASE_URL` and `OPERATOR_TOKEN` from the
+environment or a `.env`, and never touches D1:
 
 ```sh
-HASH=$(printf %s "$KEY" | shasum -a 256 | cut -d" " -f1)
+export ZEPAY_BASE_URL=https://zepay.zecreator.com
+export OPERATOR_TOKEN=... # the same secret the Worker was bound with
+
+pnpm admin create-merchant --name "Smoke Merchant" --country NG
+# prints mer_…
+
+pnpm admin create-key --merchant mer_… --kind secret --mode test
+# prints sk_test_… once; the server stores only its hash
 ```
 
-Then create the simulator connector account, a successful payment, and the
-decline that proves the error taxonomy survived the deploy:
+Use the printed key as `KEY`. A `--mode live` key is refused for the simulator,
+and a live-key payment never routes to it. Then create the simulator connector
+account, a successful payment, and the decline that proves the error taxonomy
+survived the deploy:
 
 ```sh
 curl -sS -X POST "$API/v1/connector_accounts" \
@@ -224,9 +236,12 @@ There is no undo.
 
 These are product calls, not deploy steps:
 
-1. The simulator connector is part of the registry. On a live worker a merchant
-   can create one and mark payments succeeded without money moving.
-2. There is no admin surface for merchants, API keys or connector onboarding.
+1. The simulator connector is part of the registry. A test key can still create
+   one and mark payments succeeded without money moving, so a deployed worker
+   only proves the wiring, never a real provider.
+2. The operator surface creates merchants and keys only. Connector onboarding is
+   still a merchant-key API call, and there is no operator view of a merchant's
+   payments.
 3. API key hashes have no pepper.
 4. A checkout session lives for one hour and names one payment. There is no way
    to revoke one early and no route to list a merchant's sessions.
