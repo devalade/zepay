@@ -410,12 +410,6 @@ try {
         await shoot(page, `${entry.name}-${viewport.suffix}`)
         await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
 
-        if (entry.name === "checkout-card" && viewport.width <= 400) {
-          await page.getByRole("button", { name: "Mobile money" }).click()
-          await page.waitForTimeout(220)
-          await shoot(page, "state-checkout-mobile-form-390x844")
-        }
-
         if (entry.name === "checkout-card") {
           await page.getByLabel("Card number").fill("4242 4242 4242 4242")
           await page.getByLabel("Expiry (MM/YY)").fill("12/29")
@@ -423,6 +417,12 @@ try {
           await page.getByLabel("Name on card").fill("Ada Lovelace")
           await page.waitForTimeout(180)
           await shoot(page, `checkout-filled-card-${viewport.suffix}`)
+        }
+
+        if (entry.name === "checkout-card" && viewport.width <= 400) {
+          await page.getByRole("button", { name: "Mobile money" }).click()
+          await page.waitForTimeout(220)
+          await shoot(page, "state-checkout-mobile-form-390x844")
         }
 
         if (entry.name === "checkout-card" && viewport.width > 400) {
