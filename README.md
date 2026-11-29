@@ -116,9 +116,10 @@ Then the console:
 VITE_ZEPAY_BASE_URL=http://127.0.0.1:8787 pnpm dev:dashboard
 ```
 
-Open the console and paste the secret key the seed printed on its sign-in
-screen. Nothing is built into the bundle: the key stays in that tab's session
-storage, and `?mock=1` opens labelled demo data without one.
+Open the console and either ask for an email sign-in link or paste the secret
+key the seed printed. Nothing is built into the bundle: the key stays in that
+tab's session storage, the email link leaves a session cookie, and `?mock=1`
+opens labelled demo data without either.
 
 The live hosted checkout needs a publishable key and a session link the merchant
 mints with its secret key:

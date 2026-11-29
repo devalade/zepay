@@ -3,7 +3,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
 import type { EmailLinkSent, SignedOut } from "@zepay/api-spec"
-import { RateLimited } from "@zepay/domain"
+import { RateLimited, sellerCountryFrom } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { claimSignInLink, bumpAuthAttempt, findSignInLink, insertSignInLink } from "../db/sessions.ts"
 import { signUpSeller } from "../auth/sellers.ts"
@@ -16,7 +16,6 @@ import {
   sessionLifetimeMs
 } from "../auth/sessions.ts"
 import { hashApiKey } from "../auth/keys.ts"
-import { countryFrom } from "../auth/country.ts"
 import { Mailer } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
 import { run } from "./payments.ts"
@@ -38,7 +37,7 @@ const RequestMeta = Schema.Struct({
 
 const countryOf = (request: HttpServerRequest.HttpServerRequest): string => {
   const decoded = Schema.decodeUnknownOption(RequestMeta)(request.source)
-  return countryFrom(Option.isSome(decoded) ? decoded.value.cf?.country : undefined)
+  return sellerCountryFrom(Option.isSome(decoded) ? decoded.value.cf?.country : undefined)
 }
 
 const addressOf = (request: HttpServerRequest.HttpServerRequest): string =>

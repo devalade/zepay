@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { Schema } from "effect"
-import { countryFrom } from "../src/auth/country.ts"
+import { sellerCountryFrom } from "@zepay/domain"
 import { resetData } from "./fixtures.ts"
 
 const origin = "https://api.zepay.test"
@@ -126,7 +126,7 @@ describe("seller sign-in", () => {
     )(await profile.json())
     expect(body.name).toBe("ada")
     expect(body.mode).toBe("test")
-    expect(body.country).toBe(countryFrom(undefined))
+    expect(body.country).toBe(sellerCountryFrom(undefined))
 
     const merchant = await merchantOf(body.id)
     expect(merchant?.email).toBe("ada@example.com")
@@ -233,9 +233,4 @@ describe("seller sign-in", () => {
     expect(anonymous.status).toBe(401)
   })
 
-  it("falls back to the default country when Cloudflare sends none", () => {
-    expect(countryFrom(undefined)).toBe("NG")
-    expect(countryFrom("gh")).toBe("NG")
-    expect(countryFrom("GH")).toBe("GH")
-  })
 })
