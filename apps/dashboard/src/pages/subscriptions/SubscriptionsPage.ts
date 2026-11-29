@@ -17,12 +17,14 @@ export const SubscriptionsPageMessage = UiSchema.TaggedEnum({
   PickedTab: { value: Schema.String }
 })
 
-const tabOf = (value: string | undefined): SubscriptionTab =>
-  value === "past_due" || value === "canceling" || value === "ended" ? value : "active"
+type TabValue = "" | SubscriptionTab
 
-const patch = (route: SubscriptionsRouteValue, tab: SubscriptionTab) =>
+const tabOf = (value: string | undefined): TabValue =>
+  value === "past_due" || value === "canceling" || value === "ended" ? value : ""
+
+const patch = (route: SubscriptionsRouteValue, tab: TabValue) =>
   Router.patchSearch(AppRoute, route, {
-    tab: tab === "active" ? undefined : tab
+    tab: tab === "" ? undefined : tab
   }).pipe(Command.asNoop)
 
 const labels: Record<SubscriptionTab, string> = {
@@ -41,7 +43,13 @@ export const SubscriptionsPageNoDeps = Html.component({
     counts: { query: GetSubscriptionCounts, args: () => ({}) },
     subscriptions: {
       query: ListSubscriptions,
-      args: ({ props }) => ({ state: tabOf(props.route.search.tab), limit: 100 })
+      args: ({ props }) => {
+        const state = tabOf(props.route.search.tab)
+        return {
+          ...(state === "" ? undefined : { state }),
+          limit: 100
+        }
+      }
     }
   }
 }).make({
@@ -54,7 +62,8 @@ export const SubscriptionsPageNoDeps = Html.component({
   view: (h) => {
     const activeTab = tabOf(h.props.route.search.tab)
     const counts = AsyncResult.isSuccess(h.queries.counts) ? h.queries.counts.value : undefined
-    const items: ReadonlyArray<TabItem<SubscriptionTab>> = [
+    const items: ReadonlyArray<TabItem<TabValue>> = [
+      { value: "", label: "All" },
       { value: "active", label: labels.active, count: counts?.active ?? 0 },
       { value: "past_due", label: labels.past_due, count: counts?.pastDue ?? 0 },
       { value: "canceling", label: labels.canceling, count: counts?.canceling ?? 0 },
@@ -81,11 +90,11 @@ export const SubscriptionsPageNoDeps = Html.component({
               rows.length === 0
                 ? EmptyState(h, {
                     title:
-                      activeTab === "active"
-                        ? "No active subscriptions"
+                      activeTab === ""
+                        ? "No subscriptions yet"
                         : `No ${labels[activeTab].toLowerCase()} subscriptions`,
                     hint:
-                      activeTab === "active"
+                      activeTab === ""
                         ? "A subscription appears here once a shopper pays a recurring price."
                         : "Subscriptions that reach this state appear here.",
                     icon: "calendar"

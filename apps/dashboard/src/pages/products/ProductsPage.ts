@@ -2,7 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, EmptyState, Icon, IdChip, RelativeTime, Section, TabBar } from "@zepay/ui"
+import { Badge, EmptyState, Icon, IdChip, RelativeTime, TabBar } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import type { Product } from "@zepay/domain"
 import { ProductId } from "@zepay/domain"
@@ -64,7 +64,7 @@ export const ProductsPageNoDeps = Html.component({
             { value: "archived", label: "Archived", count: archived.length }
           ]
           return h.div.children(
-            h.div.class("stack").children(
+            h.section.class("ds-card", "list-card").children(
               h.div.class("list-bar").children(
                 TabBar(h, {
                   label: "Product state",
@@ -77,63 +77,60 @@ export const ProductsPageNoDeps = Html.component({
                   .attr("href", AppRoute.print(newProductRoute(tab)))
                   .children(Icon(h, { name: "plus", size: 16 }), "New product")
               ),
-              Section(h, {
-                title: activeTab === "active" ? "Active products" : "Archived products",
-                flush: true,
-                children:
-                  rows.length === 0
-                    ? activeTab === "active"
-                      ? EmptyState(h, {
-                          title: "No active products",
-                          hint: "Create a product to start selling it.",
-                          icon: "money",
-                          action: h.a
-                            .class("ds-btn ds-btn-sm ds-btn-secondary")
-                            .attr("href", AppRoute.print(newProductRoute(tab)))
-                            .children("Create a product")
-                        })
-                      : EmptyState(h, {
-                          title: "No archived products",
-                          hint: "A product you archive appears here.",
-                          icon: "money"
-                        })
-                    : h.table.class("ds-table").children(
-                        h.thead.children(
-                          h.tr.children(
-                            h.th.children("Product"),
-                            h.th.children("State"),
-                            h.th.children("Updated")
-                          )
-                        ),
-                        h.tbody.children(
-                          rows.map((product) =>
-                            h.tr.key(product.id).class("is-clickable").children(
-                              h.td.children(
-                                h.div.class("ds-cell-stack").children(
-                                  h.span.class("ds-cell-title").children(
-                                    h.a
-                                      .class("row-link")
-                                      .attr("href", AppRoute.print(productRoute(product.id, tab)))
-                                      .attr("aria-label", `Edit ${product.name}`)
-                                      .children(product.name)
-                                  ),
-                                  h.span.class("ds-cell-meta").children(
-                                    IdChip(h, {
-                                      key: product.id,
-                                      props: { value: product.id, href: "" }
-                                    })
-                                  )
+              h.div.class("ds-table-scroll").children(
+                rows.length === 0
+                  ? activeTab === "active"
+                    ? EmptyState(h, {
+                        title: "No active products",
+                        hint: "Create a product to start selling it.",
+                        icon: "money",
+                        action: h.a
+                          .class("ds-btn ds-btn-sm ds-btn-secondary")
+                          .attr("href", AppRoute.print(newProductRoute(tab)))
+                          .children("Create a product")
+                      })
+                    : EmptyState(h, {
+                        title: "No archived products",
+                        hint: "A product you archive appears here.",
+                        icon: "money"
+                      })
+                  : h.table.class("ds-table").children(
+                      h.thead.children(
+                        h.tr.children(
+                          h.th.children("Product"),
+                          h.th.children("State"),
+                          h.th.children("Updated")
+                        )
+                      ),
+                      h.tbody.children(
+                        rows.map((product) =>
+                          h.tr.key(product.id).class("is-clickable").children(
+                            h.td.children(
+                              h.div.class("ds-cell-stack").children(
+                                h.span.class("ds-cell-title").children(
+                                  h.a
+                                    .class("row-link")
+                                    .attr("href", AppRoute.print(productRoute(product.id, tab)))
+                                    .attr("aria-label", `Edit ${product.name}`)
+                                    .children(product.name)
+                                ),
+                                h.span.class("ds-cell-meta").children(
+                                  IdChip(h, {
+                                    key: product.id,
+                                    props: { value: product.id, href: "" }
+                                  })
                                 )
-                              ),
-                              h.td.children(
-                                Badge(h, stateOf(product), product.active ? "ok" : "neutral")
-                              ),
-                              h.td.children(RelativeTime(h, product.updatedAt))
-                            )
+                              )
+                            ),
+                            h.td.children(
+                              Badge(h, stateOf(product), product.active ? "ok" : "neutral")
+                            ),
+                            h.td.children(RelativeTime(h, product.updatedAt))
                           )
                         )
                       )
-              })
+                    )
+              )
             ),
             sheetOpen
               ? ProductSheet(h, {

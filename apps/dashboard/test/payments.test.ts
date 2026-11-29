@@ -111,7 +111,7 @@ it.effect("appends the next page when the end sentinel comes into view", () =>
     s.expect(Locator.text("That's everything.")).toExist()
   }))
 
-it.effect("raises the current tab's total above the Payments title", () =>
+it.effect("keeps the total of every payment above the title while a tab is picked", () =>
   Effect.gen(function*() {
     const counts = countsOfSeed()
     const play = yield* HtmlPlay.make(App, {
@@ -131,7 +131,7 @@ it.effect("raises the current tab's total above the Payments title", () =>
     )
     yield* play.expect(title).toHaveText(String(counts.all))
     yield* play.click(HtmlLocator.role("tab", { name: `Declined, ${counts.declined}` }))
-    yield* play.expect(title).toHaveText(String(counts.declined))
+    yield* play.expect(title).toHaveText(String(counts.all))
   }).pipe(Effect.provide(shellLayers)))
 
 it.effect("renders the typed failure for a refused list read", () =>

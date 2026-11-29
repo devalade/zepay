@@ -2,14 +2,12 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html, HtmlHead, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { PaymentCounts, PaymentStatusGroup, RefundCounts } from "@zepay/api-spec"
 import { Timestamp } from "@zepay/domain"
-import type { RefundState } from "@zepay/domain"
 import { Icon, IdChip } from "@zepay/ui"
 import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
 import { GetPaymentCounts } from "#queries/payments"
-import { GetProduct } from "#queries/products"
+import { GetProduct, ListProducts } from "#queries/products"
 import { GetRefundCounts } from "#queries/refunds"
 import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListWebhookEndpoints } from "#queries/webhooks"
@@ -57,36 +55,6 @@ const shortcutLabel = (): string =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"
 
 const decodeTimestamp = Schema.decodeUnknownOption(Timestamp)
-
-const paymentCountOf = (counts: PaymentCounts, group: PaymentStatusGroup | undefined): number => {
-  switch (group) {
-    case "succeeded":
-      return counts.succeeded
-    case "declined":
-      return counts.declined
-    case "failed":
-      return counts.failed
-    case "needs_action":
-      return counts.needsAction
-    case "canceled":
-      return counts.canceled
-    case undefined:
-      return counts.all
-  }
-}
-
-const refundCountOf = (counts: RefundCounts, state: RefundState | undefined): number => {
-  switch (state) {
-    case "succeeded":
-      return counts.succeeded
-    case "pending":
-      return counts.pending
-    case "failed":
-      return counts.failed
-    case undefined:
-      return counts.all
-  }
-}
 
 const titleOf = (route: AppRoute): string => {
   switch (route._tag) {
@@ -188,6 +156,10 @@ export const AppNoDeps = Html.component({
       query: GetProduct,
       args: ({ model }) => (model.route._tag === "Product" ? { id: model.route.params.id } : undefined)
     },
+    products: {
+      query: ListProducts,
+      args: ({ model }) => (model.route._tag === "Products" ? { limit: 100 } : undefined)
+    },
     endpoints: {
       query: ListWebhookEndpoints,
       args: ({ model }) => (model.route._tag === "Webhooks" ? { limit: 50 } : undefined)
@@ -232,11 +204,15 @@ export const AppNoDeps = Html.component({
       switch (model.route._tag) {
         case "Payments":
           return AsyncResult.isSuccess(h.queries.paymentsCounts)
-            ? paymentCountOf(h.queries.paymentsCounts.value, model.route.search.group)
+            ? h.queries.paymentsCounts.value.all
+            : undefined
+        case "Products":
+          return AsyncResult.isSuccess(h.queries.products)
+            ? h.queries.products.value.data.length
             : undefined
         case "Refunds":
           return AsyncResult.isSuccess(h.queries.refundsCounts)
-            ? refundCountOf(h.queries.refundsCounts.value, model.route.search.state)
+            ? h.queries.refundsCounts.value.all
             : undefined
         case "Connectors":
           return AsyncResult.isSuccess(h.queries.connectors)
@@ -441,6 +417,7 @@ export const App = AppNoDeps.pipe(
     GetRefundCounts.layer,
     GetSubscriptionCounts.layer,
     GetProduct.layer,
+    ListProducts.layer,
     ListConnectors.layer,
     ListWebhookEndpoints.layer
   ])
