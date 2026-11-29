@@ -36,6 +36,7 @@ import {
   LinkSquare02Icon,
   Loading03Icon,
   LockKeyIcon,
+  Logout01Icon,
   Mail01Icon,
   Menu01Icon,
   MoneyBag02Icon,
@@ -123,6 +124,7 @@ const icons = {
   tradeDown: TradeDownIcon,
   time: Time04Icon,
   lock: LockKeyIcon,
+  logout: Logout01Icon,
   activity: Activity01Icon,
   spinner: Loading03Icon
 } satisfies Record<string, ReadonlyArray<Shape>>

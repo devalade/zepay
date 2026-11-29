@@ -146,6 +146,9 @@ export const AppNoDeps = Html.component({
             .attr("href", AppRoute.print(AppRoute.Routing()))
             .children("Open simulator", Icon(h, { name: "arrowUpRight", size: 16 }))
         ),
+        Button(h, { label: "Sign out", variant: "ghost", icon: "logout" })
+          .class("sidebar-signout")
+          .on("click", AppMessage.ClickedSignOut()),
         h.a.class("sidebar-foot-link").attr("href", AppRoute.print(designSystemRoute)).children(
           Icon(h, { name: "settingsSliders", size: 16 }),
           "Design system"
@@ -205,7 +208,7 @@ export const AppNoDeps = Html.component({
                 label: "Sign out",
                 variant: "ghost",
                 size: "sm"
-              }).on("click", AppMessage.ClickedSignOut())
+              }).class("topbar-signout").on("click", AppMessage.ClickedSignOut())
             )
           )
         ),

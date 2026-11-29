@@ -191,6 +191,14 @@ body {
   color: var(--ink-faint);
 }
 
+.sidebar-signout {
+  display: none;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0 9px;
+  color: var(--ink-soft);
+}
+
 .main-column {
   min-width: 0;
   display: flex;
@@ -1197,8 +1205,13 @@ body {
     display: flex;
   }
 
-  .topbar-left .brand {
+  .topbar-signout {
     display: none;
+  }
+
+  .sidebar-signout {
+    display: flex;
+    height: 40px;
   }
 
   .topbar-search {
@@ -1231,6 +1244,42 @@ body {
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "lead right"
+      "search search";
+    row-gap: 6px;
+    height: auto;
+    padding: 8px 16px;
+  }
+
+  .topbar-left {
+    grid-area: lead;
+    gap: 8px;
+  }
+
+  .topbar-search {
+    grid-area: search;
+    width: 100%;
+  }
+
+  .topbar-search .ds-control {
+    height: 32px;
+  }
+
+  .topbar-right {
+    grid-area: right;
+    margin-left: 0;
+    gap: 8px;
+  }
+
+  .mode-badge {
+    height: 24px;
+    padding: 0 8px;
+  }
+
   .ds-page-head {
     flex-direction: column;
     align-items: flex-start;
@@ -1287,10 +1336,20 @@ body {
   .nav-link,
   .menu-button {
     position: relative;
+  }
+
+  .nav-link {
     height: 38px;
   }
 
   .menu-button {
+    height: 40px;
+  }
+
+  .sidebar-close {
+    position: absolute;
+    top: 12px;
+    right: 10px;
     height: 40px;
   }
 
@@ -1426,10 +1485,6 @@ body {
 
   .attempt-table th:nth-child(3),
   .attempt-table td:nth-child(3) {
-    display: none;
-  }
-
-  .mode-badge {
     display: none;
   }
 
