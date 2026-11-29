@@ -217,12 +217,15 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
           const ids = yield* IdGenerator
           const refundId = yield* ids.refundId()
           const body = JSON.stringify(Schema.encodeSync(RefundCreateRequest)(payload))
+          // The hash covers what the caller sent, never the id this request
+          // minted: a retry of the same body has to hash the same, and the DO
+          // answers that retry with the stored refund before it uses this id.
           const refundCommand: Mutable<Extract<DoCommand, { readonly _tag: "refund" }>> = {
             _tag: "refund",
             paymentId: payload.paymentId,
             refundId,
             idempotencyKey: headers["Idempotency-Key"],
-            requestHash: yield* requestHash(`refund:${refundId}:${body}`),
+            requestHash: yield* requestHash(`refund:${payload.paymentId}:${body}`),
             now: yield* nowIso
           }
           if (payload.amount !== undefined) {
