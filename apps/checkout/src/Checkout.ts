@@ -1,6 +1,6 @@
 import { Command, Component, Subscription } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { PaymentId, PaymentMethod } from "@zepay/domain"
+import { CheckoutSessionId, PaymentMethod } from "@zepay/domain"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
 import { CheckoutGateway } from "./api/Gateway.ts"
 import { cardDigits, cardPayload, cardValidation, phoneProblem } from "./domain/Card.ts"
@@ -17,7 +17,7 @@ const expiryOf = (value: string): string => {
 }
 
 export class LoadPayment extends Command.Service<LoadPayment>()("checkout/LoadPayment", {
-  args: { id: PaymentId },
+  args: { id: CheckoutSessionId },
   success: CheckoutMessage
 }) {
   static readonly layer = this.toLayer(
@@ -70,7 +70,7 @@ export class TokenizeCard extends Command.Service<TokenizeCard>()("checkout/Toke
 }
 
 export class ConfirmPayment extends Command.Service<ConfirmPayment>()("checkout/ConfirmPayment", {
-  args: { id: PaymentId, method: PaymentMethod },
+  args: { id: CheckoutSessionId, method: PaymentMethod },
   success: CheckoutMessage
 }) {
   static readonly layer = this.toLayer(
@@ -88,7 +88,7 @@ export class ConfirmPayment extends Command.Service<ConfirmPayment>()("checkout/
 }
 
 export class RefreshPayment extends Command.Service<RefreshPayment>()("checkout/RefreshPayment", {
-  args: { id: PaymentId },
+  args: { id: CheckoutSessionId },
   success: CheckoutMessage
 }) {
   static readonly layer = this.toLayer(
@@ -105,10 +105,12 @@ export class RefreshPayment extends Command.Service<RefreshPayment>()("checkout/
   )
 }
 
+const sessionIdOf = (model: CheckoutModel): CheckoutSessionId | undefined => Option.getOrUndefined(model.session)
+
 const CheckoutDef = Html.component({
   name: "Checkout",
   props: Schema.Struct({
-    paymentId: Schema.String,
+    sessionId: Schema.String,
     returned: Schema.Boolean,
     today: Schema.Struct({ year: Schema.Int, month: Schema.Int })
   }),
@@ -146,7 +148,8 @@ const submitMobile = CheckoutDef.update("SubmittedMobilePayment", ($) => {
     return $.model
   }
   const payment = Option.getOrUndefined($.model.payment)
-  if (payment === undefined) {
+  const session = sessionIdOf($.model)
+  if (payment === undefined || session === undefined) {
     return $.model
   }
   return Option.match(phoneProblem($.model.phone), {
@@ -154,7 +157,7 @@ const submitMobile = CheckoutDef.update("SubmittedMobilePayment", ($) => {
     onNone: () =>
       $.set({ ...$.model, phoneProblem: Option.none(), phase: "submitting" }).run(
         ConfirmPayment.make({
-          id: payment.id,
+          id: session,
           method: {
             _tag: "mobile_money",
             provider: $.model.provider,
@@ -167,13 +170,14 @@ const submitMobile = CheckoutDef.update("SubmittedMobilePayment", ($) => {
 
 const submitPreset = CheckoutDef.update("SubmittedPayment", ($) => {
   const payment = Option.getOrUndefined($.model.payment)
-  if ($.model.phase !== "collect" || payment === undefined) {
+  const session = sessionIdOf($.model)
+  if ($.model.phase !== "collect" || payment === undefined || session === undefined) {
     return $.model
   }
   return payment.paymentMethod === undefined
     ? $.model
     : $.set({ ...$.model, phase: "submitting" }).run(
-      ConfirmPayment.make({ id: payment.id, method: payment.paymentMethod })
+      ConfirmPayment.make({ id: session, method: payment.paymentMethod })
     )
 })
 
@@ -184,34 +188,30 @@ const tick = CheckoutDef.update("TickedPoll", ($) => {
   if ($.model.attempts >= pollLimit) {
     return $.set({ ...$.model, polling: false })
   }
-  return Option.match($.model.payment, {
-    onNone: () => $.model,
-    onSome: (payment) =>
-      $.set({ ...$.model, attempts: $.model.attempts + 1 }).run(RefreshPayment.make({ id: payment.id }))
-  })
+  const session = sessionIdOf($.model)
+  if (session === undefined) {
+    return $.model
+  }
+  return $.set({ ...$.model, attempts: $.model.attempts + 1 }).run(RefreshPayment.make({ id: session }))
 })
 
 const checkStatus = CheckoutDef.update("ClickedCheckStatus", ($) => {
-  const fromPayment = Option.map($.model.payment, (payment) => payment.id)
-  const id = Option.isSome(fromPayment)
-    ? fromPayment
-    : Schema.decodeUnknownOption(PaymentId)($.props.paymentId)
-  return Option.match(id, {
-    onNone: () => $.model,
-    onSome: (paymentId) =>
-      $.set({ ...$.model, polling: true, attempts: 0, failure: Option.none() }).run(
-        RefreshPayment.make({ id: paymentId })
-      )
-  })
+  const session = sessionIdOf($.model)
+  return session === undefined
+    ? $.model
+    : $.set({ ...$.model, polling: true, attempts: 0, failure: Option.none() }).run(
+      RefreshPayment.make({ id: session })
+    )
 })
 
 export const CheckoutNoDeps = CheckoutDef.make({
   init: ($) => {
     const model = emptyModel($.props.today)
-    return Option.match(Schema.decodeUnknownOption(PaymentId)($.props.paymentId), {
+    const session = Schema.decodeUnknownOption(CheckoutSessionId)($.props.sessionId)
+    return Option.match(session, {
       onNone: () =>
         $.set({ ...model, phase: "load_failed", failure: Option.some(new BadPaymentLink()) }),
-      onSome: (id) => $.set(model).run(LoadPayment.make({ id }))
+      onSome: (id) => $.set({ ...model, session }).run(LoadPayment.make({ id }))
     })
   },
   update: {
@@ -253,14 +253,14 @@ export const CheckoutNoDeps = CheckoutDef.make({
     SubmittedCardPayment: submitCard,
     SubmittedMobilePayment: submitMobile,
     SubmittedPayment: submitPreset,
-    SucceededTokenizeCard: ($, { token }) =>
-      Option.match($.model.payment, {
-        onNone: () => $.model,
-        onSome: (payment) =>
-          $.set({ ...$.model, phase: "submitting" }).run(
-            ConfirmPayment.make({ id: payment.id, method: { _tag: "card", token } })
-          )
-      }),
+    SucceededTokenizeCard: ($, { token }) => {
+      const session = sessionIdOf($.model)
+      return session === undefined
+        ? $.model
+        : $.set({ ...$.model, phase: "submitting" }).run(
+          ConfirmPayment.make({ id: session, method: { _tag: "card", token } })
+        )
+    },
     FailedTokenizeCard: ($, { failure }) =>
       $.set({ ...$.model, phase: "declined", failure: Option.some(failure) }),
     SucceededConfirmPayment: ($, { payment }) => $.set(withIntent($.model, payment, true)),

@@ -27,9 +27,20 @@ it("declares the merchant and publishable bearer schemes", () => {
   expect(schemes.publishableKey).toEqual({ type: "http", scheme: "Bearer" })
 })
 
-it("requires auth on every v1 route except the published taxonomy", () => {
+// Two routes answer without a bearer key. The taxonomy is published, and the
+// hosted checkout holds a session id that names one payment instead of a key.
+const publicRoutes = [
+  { path: "/v1/errors", method: "GET" },
+  { path: "/v1/checkout_sessions/:id", method: "GET" },
+  { path: "/v1/checkout_sessions/:id/confirm", method: "POST" }
+] as const
+
+const isPublic = (path: string, method: string): boolean =>
+  publicRoutes.some((route) => route.path === path && route.method === method)
+
+it("requires auth on every v1 route except the published taxonomy and the checkout session", () => {
   for (const { endpoint } of declaredEndpoints()) {
-    if (!endpoint.path.startsWith("/v1/") || endpoint.path === "/v1/errors") {
+    if (!endpoint.path.startsWith("/v1/") || isPublic(endpoint.path, endpoint.method)) {
       continue
     }
     const operation = operationFor(doc, toOpenApiPath(endpoint.path), endpoint.method)
@@ -37,9 +48,16 @@ it("requires auth on every v1 route except the published taxonomy", () => {
     expect(operation?.security.length).toBeGreaterThan(0)
   }
 
-  const taxonomy = operationFor(doc, "/v1/errors", "GET")
+  for (const route of publicRoutes) {
+    const operation = operationFor(doc, toOpenApiPath(route.path), route.method)
 
-  expect(taxonomy?.security ?? []).toEqual([])
+    expect(operation?.security ?? []).toEqual([])
+  }
+
+  // Minting a session is a merchant write and stays behind the secret key.
+  const create = operationFor(doc, "/v1/checkout_sessions", "POST")
+
+  expect(create?.security.some((requirement) => "merchantKey" in requirement)).toBe(true)
 
   const tokens = operationFor(doc, "/v1/tokens", "POST")
 

@@ -8,15 +8,17 @@ import "./styles.css"
 const params = new URLSearchParams(window.location.search)
 const now = new Date()
 
+// The page is opened with a checkout session the merchant minted server-side
+// with its secret key. The session id is the only credential in the URL, and
+// the publishable key only mints vault tokens.
 const props = {
-  paymentId: params.get("payment") ?? "",
+  sessionId: params.get("session") ?? "",
   returned: params.get("returned") === "1",
   today: { year: now.getFullYear(), month: now.getMonth() + 1 }
 }
 
 const live = liveGatewayLayer({
-  baseUrl: import.meta.env.VITE_ZEPAY_BASE_URL ?? "http://127.0.0.1:8787",
-  merchantKey: import.meta.env.VITE_ZEPAY_MERCHANT_KEY ?? "",
+  baseUrl: import.meta.env.VITE_ZEPAY_BASE_URL ?? window.location.origin,
   publishableKey: import.meta.env.VITE_ZEPAY_PUBLISHABLE_KEY ?? ""
 })
 

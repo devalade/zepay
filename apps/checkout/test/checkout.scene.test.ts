@@ -6,10 +6,10 @@ import { ApiError } from "@zepay/sdk"
 import { Effect, Option } from "effect"
 import { CheckoutMessage } from "../src/Messages.ts"
 import { CheckoutNoDeps, ConfirmPayment, LoadPayment, RefreshPayment, TokenizeCard } from "../src/Checkout.ts"
-import { fixturePayments, tokenizedCard } from "./fixture.ts"
+import { fixturePayments, fixtureSessionId, tokenizedCard } from "./fixture.ts"
 
-const props = (paymentId: string, returned = false) => ({
-  paymentId,
+const props = (sessionId: string, returned = false) => ({
+  sessionId,
   returned,
   today: { year: 2026, month: 11 }
 })
@@ -38,7 +38,7 @@ const fillCard = (s: Cursor, number = "4242424242424242") =>
 
 it.effect("renders the amount, the reference and both methods for a card payment", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
       .expect(amount).toExist()
@@ -52,7 +52,7 @@ it.effect("renders the amount, the reference and both methods for a card payment
 
 it.effect("rejects a mistyped card number without asking the vault", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
     fillCard(s, "4242 4242 4242 4241")
@@ -63,7 +63,7 @@ it.effect("rejects a mistyped card number without asking the vault", () =>
 
 it.effect("rejects an expired card", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
       .type(cardLabel("Card number"), "4242424242424242")
@@ -75,7 +75,7 @@ it.effect("rejects an expired card", () =>
 
 it.effect("asks for a usable mobile number before confirming", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
       .click(HtmlLocator.role("button", { name: "Mobile money" }))
@@ -86,7 +86,7 @@ it.effect("asks for a usable mobile number before confirming", () =>
 
 it.effect("tokenizes the card before it confirms the payment", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
     fillCard(s)
@@ -101,7 +101,7 @@ it.effect("tokenizes the card before it confirms the payment", () =>
 
 it.effect("renders a decline from its decline code", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.card.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.card }))
     fillCard(s)
@@ -118,7 +118,7 @@ it.effect("renders a decline from its decline code", () =>
 
 it.effect("waits for the bank's one time code instead of collecting it", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.otp.id, true))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.otp }))
       .expect(Locator.text("Confirm the payment with your bank")).toExist()
@@ -135,7 +135,7 @@ it.effect("waits for the bank's one time code instead of collecting it", () =>
 
 it.effect("shows the bank redirect link and checks the status by itself on return", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.redirect.id, true))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.redirect }))
       .expect(Locator.text("Your bank needs to verify this payment")).toExist()
@@ -152,7 +152,7 @@ it.effect("shows the bank redirect link and checks the status by itself on retur
 
 it.effect("waits for a mobile money confirmation with a countdown", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.mobile.id, true))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId, true))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.mobile }))
       .expect(Locator.text("Confirm the payment on your phone")).toExist()
@@ -166,7 +166,7 @@ it.effect("waits for a mobile money confirmation with a countdown", () =>
 
 it.effect("confirms a payment that already carries its method", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixturePayments.preset.id))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props(fixtureSessionId))
     s.expectExact(LoadPayment)
       .resolve(LoadPayment, CheckoutMessage.SucceededLoadPayment({ payment: fixturePayments.preset }))
       .expect(Locator.text("MTN Mobile Money · 024 555 0101")).toExist()
@@ -178,7 +178,7 @@ it.effect("confirms a payment that already carries its method", () =>
 
 it.effect("reports an unreadable payment link without calling the API", () =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(CheckoutNoDeps, props("not-a-payment-id"))
+    const s = yield* HtmlScene.make(CheckoutNoDeps, props("not-a-session"))
     s.expect(Locator.text("This payment link is not valid")).toExist()
     assert.strictEqual(s.pending.length, 0)
   }))

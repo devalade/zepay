@@ -12,6 +12,9 @@ const specRoutes = [
   "POST /v1/refunds",
   "GET /v1/refunds/:id",
   "POST /v1/tokens",
+  "POST /v1/checkout_sessions",
+  "GET /v1/checkout_sessions/:id",
+  "POST /v1/checkout_sessions/:id/confirm",
   "GET /v1/connector_accounts",
   "POST /v1/connector_accounts",
   "PATCH /v1/connector_accounts/:id",
@@ -47,6 +50,7 @@ it("declares the expected groups", () => {
   expect([...byGroup.keys()].sort()).toEqual(
     [
       "analytics",
+      "checkoutSessions",
       "connectorAccounts",
       "errors",
       "payments",
@@ -59,6 +63,7 @@ it("declares the expected groups", () => {
     ].sort()
   )
   expect(byGroup.get("payments")).toHaveLength(6)
+  expect(byGroup.get("checkoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(4)
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
 })
@@ -83,6 +88,7 @@ it("gives every endpoint a success and at least one typed error", () => {
 
 const creationRoutes = [
   "payments.create",
+  "checkoutSessions.create",
   "refunds.create",
   "tokens.create",
   "connectorAccounts.create",

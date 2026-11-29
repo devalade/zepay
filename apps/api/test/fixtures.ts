@@ -34,6 +34,7 @@ export const seedMerchant = async (id: string, key: string): Promise<void> => {
 
 export const resetData = async (): Promise<void> => {
   for (const table of [
+    "checkout_sessions",
     "webhook_deliveries",
     "webhook_endpoints",
     "payment_references",

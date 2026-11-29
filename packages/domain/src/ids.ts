@@ -30,7 +30,7 @@ const encodeUlid = (time: bigint, entropy: bigint): string => {
   return encoded
 }
 
-export const idPrefixes = ["pay_", "att_", "ref_", "mer_", "ca_", "tok_", "evt_", "whk_", "key_"] as const
+export const idPrefixes = ["pay_", "att_", "ref_", "mer_", "ca_", "tok_", "evt_", "whk_", "key_", "cs_"] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
 
@@ -95,6 +95,15 @@ export const ApiKeyId = Schema.String.pipe(
 )
 export type ApiKeyId = typeof ApiKeyId.Type
 
+// A hosted checkout's capability id. It names one payment, it is handed to the
+// customer in the checkout URL, and it is the only credential that page holds
+// besides a publishable key. The ULID's 80 random bits make it unguessable.
+export const CheckoutSessionId = Schema.String.pipe(
+  Schema.check(prefixedUlid("cs_")),
+  Schema.brand("CheckoutSessionId")
+)
+export type CheckoutSessionId = typeof CheckoutSessionId.Type
+
 export type Id =
   | PaymentId
   | AttemptId
@@ -105,6 +114,7 @@ export type Id =
   | EventId
   | WebhookId
   | ApiKeyId
+  | CheckoutSessionId
 
 const mint = <S extends Schema.Constraint & { readonly "DecodingServices": never }>(
   prefix: string,
@@ -139,6 +149,7 @@ export interface IdGeneratorShape {
   readonly eventId: () => Effect.Effect<EventId>
   readonly webhookId: () => Effect.Effect<WebhookId>
   readonly apiKeyId: () => Effect.Effect<ApiKeyId>
+  readonly checkoutSessionId: () => Effect.Effect<CheckoutSessionId>
 }
 
 export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>()(
@@ -176,7 +187,12 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
         }),
         apiKeyId: Effect.fn("IdGenerator.apiKeyId")(function*(): Effect.fn.Return<ApiKeyId> {
           return yield* mint("key_", ApiKeyId)
-        })
+        }),
+        checkoutSessionId: Effect.fn("IdGenerator.checkoutSessionId")(
+          function*(): Effect.fn.Return<CheckoutSessionId> {
+            return yield* mint("cs_", CheckoutSessionId)
+          }
+        )
       })
     )
   )

@@ -1,18 +1,21 @@
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import type { ApiErrorTag, RequestFailureReason } from "@zepay/sdk"
-import { PaymentId } from "@zepay/domain"
 import type { ConnectorError, DeclineCode } from "@zepay/domain"
 import { Option, Schema } from "effect"
 
 export class BadPaymentLink extends Schema.TaggedError<BadPaymentLink>()("BadPaymentLink", {}) {}
 
-export class MethodNotAttachable extends Schema.TaggedError<MethodNotAttachable>()("MethodNotAttachable", {
-  paymentId: PaymentId
-}) {}
+// The page itself is misconfigured, not the payment: the build baked a key that
+// is not publishable, or no key at all. Nothing is sent and no card is asked
+// for, because a secret key must never travel to a browser.
+export class CheckoutNotConfigured extends Schema.TaggedError<CheckoutNotConfigured>()(
+  "CheckoutNotConfigured",
+  { detail: Schema.String }
+) {}
 
-export const CheckoutFailure = Schema.Union([ApiError, RequestFailed, BadPaymentLink, MethodNotAttachable])
+export const CheckoutFailure = Schema.Union([ApiError, RequestFailed, BadPaymentLink, CheckoutNotConfigured])
 
-export type CheckoutFailure = ApiError | RequestFailed | BadPaymentLink | MethodNotAttachable
+export type CheckoutFailure = ApiError | RequestFailed | BadPaymentLink | CheckoutNotConfigured
 
 export type NextStep = "retry" | "check_status" | "new_link" | "none"
 
@@ -323,12 +326,12 @@ export const failureGuidance = (
         advice: "Open the link the merchant sent you, or ask them to send it again.",
         next: "new_link"
       }
-    case "MethodNotAttachable":
+    case "CheckoutNotConfigured":
       return {
-        title: "This payment cannot take new card details",
-        body: "The merchant's payment is missing the method it needs to be charged.",
-        advice: "Ask the merchant for a new payment link for this card.",
-        next: "new_link"
+        title: "This checkout is not configured",
+        body: failure.detail,
+        advice: "Contact the merchant and give them the reference below. No card details were sent.",
+        next: "none"
       }
     default:
       return assertNever(failure)

@@ -23,6 +23,7 @@ import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   PaymentIntent as PaymentIntentSchema,
   PaymentId as PaymentIdSchema,
+  PaymentMethod as PaymentMethodSchema,
   MerchantId as MerchantIdSchema,
   Refund as RefundSchema,
   RefundId as RefundIdSchema,
@@ -214,6 +215,29 @@ const confirm = (
     const confirmed = yield* apply(deps, payment, at, (base) => ({ _tag: "confirm_payment", ...base }))
     const authorized = yield* authorize(deps, confirmed, at, command.idempotencyKey)
     return { status: 200, body: encodeIntent(authorized.intent) }
+  }))
+
+/**
+ * The hosted checkout hands the customer's method to the payment it was opened
+ * for. Attaching and confirming stay two commands: a payment can be created
+ * without a method, and the state machine only accepts a method while it is
+ * waiting for one.
+ */
+const attach = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "attach" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const method = yield* decodeJson(PaymentMethodSchema, command.paymentMethod)
+    const at = yield* timestamp(command.now)
+    const payment = yield* requirePayment(deps, paymentId)
+    const next = yield* apply(deps, payment, at, (base) => ({
+      _tag: "attach_payment_method",
+      ...base,
+      paymentMethod: method
+    }))
+    return { status: 200, body: encodeIntent(next.intent) }
   }))
 
 const capture = (
@@ -459,6 +483,8 @@ export const execute = (
         Effect.catchTag("ValidationFailed", (error) => Effect.succeed(fail(error))),
         Effect.catchTag("PaymentNotFound", (error) => Effect.succeed(fail(error)))
       )
+    case "attach":
+      return attach(deps, command)
     case "confirm":
       return confirm(deps, command)
     case "capture":

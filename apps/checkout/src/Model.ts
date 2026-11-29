@@ -1,4 +1,4 @@
-import { MobileMoneyProvider, NextAction, PaymentIntent } from "@zepay/domain"
+import { CheckoutSessionId, MobileMoneyProvider, NextAction, PaymentIntent } from "@zepay/domain"
 import { Option, Schema } from "effect"
 import { CardState, emptyCard } from "./domain/Card.ts"
 import type { Today } from "./domain/Card.ts"
@@ -9,6 +9,9 @@ import { MethodKind } from "./Messages.ts"
 export const TodaySchema = Schema.Struct({ year: Schema.Int, month: Schema.Int })
 
 export const CheckoutModel = Schema.Struct({
+  // The capability the page was opened with. Every command addresses it, not
+  // the payment id, so nothing else is needed to read or confirm the payment.
+  session: Schema.Option(CheckoutSessionId),
   phase: Schema.Literals(phases),
   payment: Schema.Option(PaymentIntent),
   failure: Schema.Option(CheckoutFailure),
@@ -26,6 +29,7 @@ export const CheckoutModel = Schema.Struct({
 export type CheckoutModel = typeof CheckoutModel.Type
 
 export const emptyModel = (today: Today): CheckoutModel => ({
+  session: Option.none(),
   phase: "loading",
   payment: Option.none(),
   failure: Option.none(),

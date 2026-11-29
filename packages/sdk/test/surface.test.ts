@@ -28,7 +28,8 @@ const parity = {
   webhooks: true,
   errors: true,
   analytics: true,
-  pspWebhooks: true
+  pspWebhooks: true,
+  checkoutSessions: true
 } satisfies Parity
 
 const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [

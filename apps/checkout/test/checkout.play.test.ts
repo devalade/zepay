@@ -6,13 +6,13 @@ import { Effect, Layer } from "effect"
 import { CheckoutGateway } from "../src/api/Gateway.ts"
 import type { CheckoutGatewayShape } from "../src/api/Gateway.ts"
 import { checkoutComponent } from "../src/Checkout.ts"
-import { fixturePayments, tokenizedCard } from "./fixture.ts"
+import { fixturePayments, fixtureSessionId, tokenizedCard } from "./fixture.ts"
 
 const pan = "4242424242424242"
 const securityCode = "987"
 
 const props = {
-  paymentId: fixturePayments.card.id,
+  sessionId: fixtureSessionId,
   returned: false,
   today: { year: 2026, month: 11 }
 }

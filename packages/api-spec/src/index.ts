@@ -1,6 +1,7 @@
 export * from "./analytics.ts"
 export * from "./api.ts"
 export * from "./auth.ts"
+export * from "./checkout-sessions.ts"
 export * from "./connector-accounts.ts"
 export * from "./errors.ts"
 export * from "./payments.ts"

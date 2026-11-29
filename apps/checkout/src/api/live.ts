@@ -1,15 +1,12 @@
-import type { PaymentId, PaymentIntent, PaymentMethod } from "@zepay/domain"
 import { makeZepayClient } from "@zepay/sdk"
-import { Effect, Equal, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import type { CardPayload } from "../domain/Card.ts"
-import { MethodNotAttachable } from "../domain/Failure.ts"
-import type { CheckoutFailure } from "../domain/Failure.ts"
+import { CheckoutNotConfigured } from "../domain/Failure.ts"
 import { CheckoutGateway } from "./Gateway.ts"
 import type { CheckoutGatewayShape } from "./Gateway.ts"
 
 export interface LiveConfig {
   readonly baseUrl: string
-  readonly merchantKey: string
   readonly publishableKey: string
 }
 
@@ -18,33 +15,45 @@ const cardDetails = (card: CardPayload) =>
     ? { number: card.number, expMonth: card.expMonth, expYear: card.expYear, cvc: card.cvc }
     : { number: card.number, expMonth: card.expMonth, expYear: card.expYear, cvc: card.cvc, holderName: card.holderName }
 
-// Only /v1/tokens accepts a publishable key, so the vault gets its own client
-// and the payment routes keep the merchant key.
+const publishableKeyProblem = (key: string): string | undefined => {
+  if (key.trim() === "") {
+    return "This checkout was built without a publishable key, so it cannot send card details to the vault."
+  }
+  return key.trim().startsWith("pk_")
+    ? undefined
+    : "This checkout was built with a key that is not publishable. Only a pk_ key may reach the browser, so the card form is disabled."
+}
+
+/**
+ * The page holds a publishable key and a checkout session, and nothing else.
+ * The key only mints vault tokens; every read and confirmation goes through the
+ * session, which the merchant minted with its secret key server-side.
+ */
 export const liveGatewayLayer = (config: LiveConfig): Layer.Layer<CheckoutGateway> =>
   Layer.effect(
     CheckoutGateway,
     Effect.gen(function* () {
-      const merchant = yield* makeZepayClient({ baseUrl: config.baseUrl, apiKey: config.merchantKey })
-      const vault = yield* makeZepayClient({ baseUrl: config.baseUrl, apiKey: config.publishableKey })
+      const problem = publishableKeyProblem(config.publishableKey)
+      if (problem !== undefined) {
+        const refused = Effect.fail(new CheckoutNotConfigured({ detail: problem }))
+        const gateway: CheckoutGatewayShape = {
+          loadPayment: () => refused,
+          refreshPayment: () => refused,
+          tokenizeCard: () => refused,
+          confirmPayment: () => refused
+        }
+        return gateway
+      }
 
-      const confirm = (id: PaymentId, method: PaymentMethod): Effect.Effect<PaymentIntent, CheckoutFailure> =>
-        merchant.payments.get(id).pipe(
-          Effect.flatMap((intent): Effect.Effect<PaymentIntent, CheckoutFailure> =>
-            intent.paymentMethod !== undefined && Equal.equals(intent.paymentMethod, method)
-              ? merchant.payments.confirm(id)
-              : Effect.fail(new MethodNotAttachable({ paymentId: id }))
-          )
-        )
+      const client = yield* makeZepayClient({ baseUrl: config.baseUrl, apiKey: config.publishableKey.trim() })
 
       const gateway: CheckoutGatewayShape = {
-        loadPayment: (id) => merchant.payments.get(id),
-        refreshPayment: (id) => merchant.payments.get(id),
+        loadPayment: (session) => client.checkoutSessions.get(session).pipe(Effect.map((view) => view.payment)),
+        refreshPayment: (session) => client.checkoutSessions.get(session).pipe(Effect.map((view) => view.payment)),
         tokenizeCard: (card) =>
-          vault.tokens.create({ card: cardDetails(card) }).pipe(Effect.map((response) => response.id)),
-        // The API has no route that attaches a method to a payment created
-        // without one, so a method the payment does not already carry is
-        // refused here instead of being silently dropped from the request.
-        confirmPayment: confirm
+          client.tokens.create({ card: cardDetails(card) }).pipe(Effect.map((response) => response.id)),
+        confirmPayment: (session, method) =>
+          client.checkoutSessions.confirm(session, method === undefined ? {} : { paymentMethod: method })
       }
 
       return gateway

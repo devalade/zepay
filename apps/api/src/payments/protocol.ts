@@ -26,6 +26,11 @@ export const DoCommandSchema = Schema.Union([
     ...stamp
   }),
   Schema.TaggedStruct("get", { paymentId: Schema.String }),
+  Schema.TaggedStruct("attach", {
+    paymentId: Schema.String,
+    paymentMethod: Schema.String,
+    ...stamp
+  }),
   Schema.TaggedStruct("confirm", { paymentId: Schema.String, ...stamp }),
   Schema.TaggedStruct("capture", {
     paymentId: Schema.String,

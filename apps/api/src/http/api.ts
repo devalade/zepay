@@ -8,6 +8,7 @@ import { PaymentsLive, RefundsLive } from "./payments.ts"
 import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, RoutingLive, WebhooksLive } from "./admin.ts"
 import { TokensLive } from "../vault/http.ts"
 import { PspWebhooksLive, SystemLive } from "./system.ts"
+import { CheckoutSessionsLive } from "./checkout.ts"
 
 const Groups = Layer.mergeAll(
   SystemLive,
@@ -19,7 +20,8 @@ const Groups = Layer.mergeAll(
   WebhooksLive,
   ErrorsLive,
   AnalyticsLive,
-  PspWebhooksLive
+  PspWebhooksLive,
+  CheckoutSessionsLive
 )
 
 const Handlers = Groups.pipe(Layer.provide(Layer.mergeAll(MerchantAuthLive, PublishableKeyAuthLive)))

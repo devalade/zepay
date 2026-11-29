@@ -12,6 +12,9 @@ import type {
   ConnectorAccountTestResult,
   ConnectorAccountUpdateRequest,
   ConnectorName,
+  CheckoutSessionConfirmRequest,
+  CheckoutSessionCreateRequest,
+  CheckoutSessionView,
   CursorQuery,
   ErrorTaxonomyResponse,
   HealthResponse,
@@ -33,7 +36,7 @@ import type {
   WebhookEndpointCreated,
   WebhookEndpointPage
 } from "@zepay/api-spec"
-import type { ConnectorAccountId, PaymentId, PaymentIntent, Refund, RefundId } from "@zepay/domain"
+import type { CheckoutSessionId, ConnectorAccountId, PaymentId, PaymentIntent, Refund, RefundId } from "@zepay/domain"
 import { toZepayFailure } from "./errors.ts"
 import type { ZepayFailure } from "./errors.ts"
 
@@ -80,6 +83,18 @@ export interface ZepayClient {
       token: TokenCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<TokenCreateResponse, ZepayFailure>
+  }
+  readonly checkoutSessions: {
+    readonly create: (
+      request: CheckoutSessionCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<CheckoutSessionView, ZepayFailure>
+    readonly get: (id: CheckoutSessionId) => Effect.Effect<CheckoutSessionView, ZepayFailure>
+    readonly confirm: (
+      id: CheckoutSessionId,
+      request?: CheckoutSessionConfirmRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<PaymentIntent, ZepayFailure>
   }
   readonly connectorAccounts: {
     readonly list: () => Effect.Effect<ConnectorAccountPageBody, ZepayFailure>
@@ -196,6 +211,19 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     tokens: {
       create: (token, idempotencyKey) => call(client.tokens.create({ payload: token, headers: keyOf(idempotencyKey) }))
+    },
+    checkoutSessions: {
+      create: (request, idempotencyKey) =>
+        call(client.checkoutSessions.create({ payload: request, headers: keyOf(idempotencyKey) })),
+      get: (id) => call(client.checkoutSessions.get({ params: { id } })),
+      confirm: (id, request, idempotencyKey) =>
+        call(
+          client.checkoutSessions.confirm({
+            params: { id },
+            payload: request ?? {},
+            headers: keyOf(idempotencyKey)
+          })
+        )
     },
     connectorAccounts: {
       list: () => call(client.connectorAccounts.list()),
