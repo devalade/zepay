@@ -387,7 +387,7 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
-          const rows = yield* listEvents(env.DB, merchantId, limit, query.cursor)
+          const rows = yield* listEvents(env.DB, merchantId, limit, query.cursor, query.q)
           const visible = rows.slice(0, limit)
           const last = visible.at(-1)
           const data = visible.map((row) =>

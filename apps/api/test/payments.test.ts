@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { PaymentIntent, Refund } from "@zepay/domain"
+import { PaymentEvent, PaymentIntent, Refund } from "@zepay/domain"
 import {
   addSimulator,
   apiKey,
@@ -20,6 +20,11 @@ const Page = Schema.Struct({
   data: Schema.Array(PaymentIntent),
   hasMore: Schema.Boolean,
   nextCursor: Schema.optionalKey(Schema.String)
+})
+
+const EventPage = Schema.Struct({
+  data: Schema.Array(PaymentEvent),
+  hasMore: Schema.Boolean
 })
 
 const Counts = Schema.Struct({
@@ -300,6 +305,46 @@ describe("payments", () => {
       pending: 0,
       failed: 0
     })
+  })
+
+  it("searches payments by id, description and amount", async () => {
+    await addSimulator()
+    const created = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("1234"), description: "Order 7788" })).json()
+    )
+
+    const byId = decode(Page, await (await get(`/v1/payments?q=${created.id.slice(0, 12)}`)).json())
+    expect(byId.data.map((payment) => payment.id)).toContain(created.id)
+
+    const byDescription = decode(Page, await (await get("/v1/payments?q=7788")).json())
+    expect(byDescription.data.map((payment) => payment.id)).toContain(created.id)
+
+    const byAmount = decode(Page, await (await get("/v1/payments?q=12.34")).json())
+    expect(byAmount.data.map((payment) => payment.id)).toContain(created.id)
+
+    const none = decode(Page, await (await get("/v1/payments?q=no-such-payment")).json())
+    expect(none.data).toEqual([])
+  })
+
+  it("searches the event feed by event and refund id", async () => {
+    await addSimulator()
+    const payment = decode(PaymentIntent, await (await post("/v1/payments", cardPayment())).json())
+    const refund = decode(
+      Refund,
+      await (await post("/v1/refunds", { paymentId: payment.id })).json()
+    )
+
+    const feed = decode(EventPage, await (await get("/v1/events?limit=1")).json())
+    const eventId = feed.data[0]?.eventId
+    expect(eventId).toBeDefined()
+    const byEvent = decode(EventPage, await (await get(`/v1/events?q=${eventId ?? ""}`)).json())
+    expect(byEvent.data.map((event) => event.eventId)).toContain(eventId)
+
+    const byRefund = decode(EventPage, await (await get(`/v1/events?q=${refund.id}`)).json())
+    expect(byRefund.data.some((event) => event._tag === "refund_recorded" && event.refund.id === refund.id)).toBe(
+      true
+    )
   })
 
   it("lists the merchant's payments behind a cursor", async () => {

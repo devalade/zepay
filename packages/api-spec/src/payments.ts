@@ -48,6 +48,7 @@ export type PaymentStatusGroup = typeof PaymentStatusGroup.Type
 
 export const PaymentListQuery = Schema.Struct({
   ...cursorFields,
+  q: Schema.optionalKey(Schema.String),
   state: Schema.optionalKey(PaymentState),
   group: Schema.optionalKey(PaymentStatusGroup),
   currency: Schema.optionalKey(CurrencyCode),

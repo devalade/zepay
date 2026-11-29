@@ -61,6 +61,7 @@ const encodeEvent = Schema.encodeSync(PaymentEventSchema)
 export interface PaymentListFilter {
   readonly limit: number
   readonly cursor?: string | undefined
+  readonly q?: string | undefined
   readonly state?: PaymentState | undefined
   readonly group?: string | undefined
   readonly currency?: string | undefined
@@ -83,6 +84,26 @@ export interface PaymentCountRow {
   readonly failed: number
   readonly needs_action: number
   readonly canceled: number
+}
+
+// `%`, `_` and the escape character itself have to reach SQLite escaped, or a
+// search for an id tail would read them as wildcards.
+const escapeLike = (value: string): string =>
+  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`)
+
+// The console shows a formatted amount ("1,250.00"), while the row stores
+// minor units ("125000"). Searching the digits the shopper typed covers both.
+const likeTerms = (query: string): ReadonlyArray<string> => {
+  const trimmed = query.trim()
+  const terms = new Set<string>()
+  if (trimmed !== "") {
+    terms.add(trimmed)
+  }
+  const digits = trimmed.replaceAll(/[.,\s]/gu, "")
+  if (digits !== "" && digits !== trimmed && /^\d+$/u.test(digits)) {
+    terms.add(digits)
+  }
+  return Array.from(terms)
 }
 
 // A failed payment is a decline when its last attempt carries the provider's
@@ -149,6 +170,14 @@ export const listPayments = (
   if (filter.cursor !== undefined) {
     where.push("id < ?")
     params.push(filter.cursor)
+  }
+  const searchClauses = likeTerms(filter.q ?? "").flatMap((term) => {
+    const needle = `%${escapeLike(term)}%`
+    params.push(needle, needle)
+    return [String.raw`id LIKE ? ESCAPE '\'`, String.raw`intent_json LIKE ? ESCAPE '\'`]
+  })
+  if (searchClauses.length > 0) {
+    where.push(`(${searchClauses.join(" OR ")})`)
   }
   if (filter.state !== undefined) {
     where.push("state = ?")
@@ -246,18 +275,33 @@ export const listEvents = (
   db: D1Database,
   merchantId: MerchantId,
   limit: number,
-  cursor?: string
+  cursor?: string,
+  q?: string
 ): Effect.Effect<ReadonlyArray<EventRow>> => {
   const params: Array<unknown> = [merchantId]
-  const cursorClause = cursor === undefined ? "" : " AND event_id < ?"
+  const clauses: Array<string> = []
   if (cursor !== undefined) {
+    clauses.push("event_id < ?")
     params.push(cursor)
   }
+  const search = likeTerms(q ?? "").flatMap((term) => {
+    const needle = `%${escapeLike(term)}%`
+    params.push(needle, needle, needle)
+    return [
+      String.raw`event_id LIKE ? ESCAPE '\'`,
+      String.raw`intent_id LIKE ? ESCAPE '\'`,
+      String.raw`event_json LIKE ? ESCAPE '\'`
+    ]
+  })
+  if (search.length > 0) {
+    clauses.push(`(${search.join(" OR ")})`)
+  }
+  const where = clauses.map((clause) => ` AND ${clause}`).join("")
   params.push(limit + 1)
   return all<EventRow>("payment_events.list", () =>
     statement(
       db,
-      `SELECT * FROM payment_events WHERE merchant_id = ?${cursorClause} ORDER BY event_id DESC LIMIT ?`,
+      `SELECT * FROM payment_events WHERE merchant_id = ?${where} ORDER BY event_id DESC LIMIT ?`,
       ...params
     ).all<EventRow>()
   )

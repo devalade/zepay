@@ -3,7 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { EventId, PaymentEvent, Timestamp, WebhookId } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import { requestErrors, writeErrors } from "./errors.ts"
-import { IdempotentHeaders, cursorFields, cursorQuery, pageOf } from "./wire.ts"
+import { IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
 
 export const webhookEventNames = [
   "payment.succeeded",
@@ -69,6 +69,13 @@ export const PaymentEventPage = pageOf(PaymentEvent)
 
 export type PaymentEventPage = typeof PaymentEventPage.Type
 
+export const EventListQuery = Schema.Struct({
+  ...cursorFields,
+  q: Schema.optionalKey(Schema.String)
+})
+
+export type EventListQuery = typeof EventListQuery.Type
+
 export const WebhookDeliveryParams = Schema.Struct({ id: Schema.String })
 
 export const WebhooksGroup = HttpApiGroup.make("webhooks")
@@ -85,7 +92,7 @@ export const WebhooksGroup = HttpApiGroup.make("webhooks")
       error: writeErrors
     }),
     HttpApiEndpoint.get("listEvents", "/events", {
-      query: cursorQuery,
+      query: EventListQuery,
       success: PaymentEventPage,
       error: requestErrors
     }),

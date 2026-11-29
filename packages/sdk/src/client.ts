@@ -32,6 +32,7 @@ import type {
   CheckoutSessionView,
   CursorQuery,
   ErrorTaxonomyResponse,
+  EventListQuery,
   HealthResponse,
   MerchantProfile,
   PaymentCancelRequest,
@@ -189,7 +190,7 @@ export interface ZepayClient {
       endpoint: WebhookEndpointCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<WebhookEndpointCreated, ZepayFailure>
-    readonly listEvents: (query?: CursorQuery) => Effect.Effect<PaymentEventPage, ZepayFailure>
+    readonly listEvents: (query?: EventListQuery) => Effect.Effect<PaymentEventPage, ZepayFailure>
     readonly replayDelivery: (id: string, idempotencyKey?: string) => Effect.Effect<WebhookDelivery, ZepayFailure>
   }
   readonly errors: {

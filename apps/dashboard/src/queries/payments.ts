@@ -88,7 +88,7 @@ export class GetPayment extends Query.Service<GetPayment>()("dashboard/GetPaymen
 // there is no per-payment event endpoint, so pages filter a page of the feed
 // by `intentId`.
 export class ListEvents extends Query.Service<ListEvents>()("dashboard/ListEvents", {
-  args: { limit: Schema.optionalKey(Schema.Int) },
+  args: { limit: Schema.optionalKey(Schema.Int), q: Schema.optionalKey(Schema.String) },
   success: PaymentEventPage,
   error: ZepayFailure,
   staleTime: "10 seconds",
@@ -97,7 +97,11 @@ export class ListEvents extends Query.Service<ListEvents>()("dashboard/ListEvent
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const zepay = yield* Zepay
-      return ({ limit }) => zepay.webhooks.listEvents(limit === undefined ? {} : { limit })
+      return ({ limit, q }) =>
+        zepay.webhooks.listEvents({
+          ...(limit === undefined ? undefined : { limit }),
+          ...(q === undefined ? undefined : { q })
+        })
     })
   )
 }

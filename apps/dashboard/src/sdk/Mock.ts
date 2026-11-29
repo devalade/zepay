@@ -61,6 +61,7 @@ import type {
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
+import { formatAmount } from "#domain/money"
 import { Zepay } from "./Zepay.ts"
 
 // A deterministic stand-in for the API, for `?mock=1` and for the page tests.
@@ -693,12 +694,49 @@ const countsOfRefunds = (refunds: ReadonlyArray<Refund>): RefundCounts => ({
   failed: refunds.filter((refund) => refund.state === "failed").length
 })
 
+const searchText = (payment: PaymentIntent): string =>
+  [
+    payment.id,
+    payment.description ?? "",
+    `${payment.amount.currency} ${formatAmount(payment.amount.amount, payment.amount.currency)}`,
+    payment.amount.amount.toString(),
+    JSON.stringify(payment.metadata)
+  ]
+    .join("\n")
+    .toLowerCase()
+
+const matchesPaymentQuery = (payment: PaymentIntent, q: string | undefined): boolean => {
+  const needle = (q ?? "").trim().toLowerCase()
+  if (needle === "") {
+    return true
+  }
+  const digits = needle.replaceAll(/[.,\s]/gu, "")
+  return searchText(payment).includes(needle) ||
+    (digits !== needle && digits !== "" && searchText(payment).includes(digits))
+}
+
+const eventSearchText = (event: PaymentEvent): string => {
+  const parts: Array<string> = [event.eventId, event.intentId, event._tag]
+  if (event._tag === "refund_recorded") {
+    parts.push(
+      event.refund.id,
+      event.refund.reason ?? "",
+      event.refund.amount.currency,
+      event.refund.amount.amount.toString()
+    )
+  }
+  return parts.join("\n").toLowerCase()
+}
+
 const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentListQuery): PaymentPage => {
   const sorted = payments.slice().sort((left, right) => {
     const byDate = DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt)
     return byDate === 0 ? compareDescending(left.id, right.id) : byDate
   })
   const filtered = sorted.filter((payment) => {
+    if (!matchesPaymentQuery(payment, query.q)) {
+      return false
+    }
     if (query.state !== undefined && payment.state !== query.state) {
       return false
     }
@@ -1030,8 +1068,13 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           }
           return Effect.succeed(result)
         },
-        listEvents: () => {
-          const page: PaymentEventPage = { data: store.events.slice().reverse(), hasMore: false }
+        listEvents: (query) => {
+          const needle = (query?.q ?? "").trim().toLowerCase()
+          const events =
+            needle === ""
+              ? store.events
+              : store.events.filter((event) => eventSearchText(event).includes(needle))
+          const page: PaymentEventPage = { data: events.slice().reverse(), hasMore: false }
           return Effect.succeed(page)
         },
         replayDelivery: (id) => {

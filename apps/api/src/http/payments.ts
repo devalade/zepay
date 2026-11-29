@@ -148,6 +148,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const rows = yield* listPayments(env.DB, merchantId, {
             limit,
             cursor: query.cursor,
+            q: query.q,
             state: query.state,
             group: query.group,
             currency: query.currency,
