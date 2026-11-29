@@ -1,10 +1,15 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html, HtmlHead, HtmlSubscription } from "@effect/ui/html"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { PaymentCounts, PaymentStatusGroup, RefundCounts } from "@zepay/api-spec"
+import { Timestamp } from "@zepay/domain"
+import type { RefundState } from "@zepay/domain"
 import { Icon, IdChip } from "@zepay/ui"
 import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
+import { GetPaymentCounts } from "#queries/payments"
+import { GetRefundCounts } from "#queries/refunds"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AccountMenu } from "./components/AccountMenu.ts"
 import { CommandPalette, PaletteItem } from "./components/CommandPalette.ts"
@@ -45,6 +50,38 @@ export class SignOut extends Command.Service<SignOut>()("dashboard/SignOut") {
 
 const shortcutLabel = (): string =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"
+
+const decodeTimestamp = Schema.decodeUnknownOption(Timestamp)
+
+const paymentCountOf = (counts: PaymentCounts, group: PaymentStatusGroup | undefined): number => {
+  switch (group) {
+    case "succeeded":
+      return counts.succeeded
+    case "declined":
+      return counts.declined
+    case "failed":
+      return counts.failed
+    case "needs_action":
+      return counts.needsAction
+    case "canceled":
+      return counts.canceled
+    case undefined:
+      return counts.all
+  }
+}
+
+const refundCountOf = (counts: RefundCounts, state: RefundState | undefined): number => {
+  switch (state) {
+    case "succeeded":
+      return counts.succeeded
+    case "pending":
+      return counts.pending
+    case "failed":
+      return counts.failed
+    case undefined:
+      return counts.all
+  }
+}
 
 const titleOf = (route: AppRoute): string => {
   switch (route._tag) {
@@ -105,6 +142,27 @@ export const AppNoDeps = Html.component({
   }),
   message: AppMessage,
   queries: {
+    paymentsCounts: {
+      query: GetPaymentCounts,
+      args: ({ model }) => {
+        if (model.route._tag !== "Payments") {
+          return undefined
+        }
+        const { connectorAccountId, currency, from, to } = model.route.search
+        const createdAfter = from === undefined ? undefined : Option.getOrUndefined(decodeTimestamp(from))
+        const createdBefore = to === undefined ? undefined : Option.getOrUndefined(decodeTimestamp(to))
+        return {
+          ...(currency === undefined ? undefined : { currency }),
+          ...(connectorAccountId === undefined ? undefined : { connectorAccountId }),
+          ...(createdAfter === undefined ? undefined : { createdAfter }),
+          ...(createdBefore === undefined ? undefined : { createdBefore })
+        }
+      }
+    },
+    refundsCounts: {
+      query: GetRefundCounts,
+      args: ({ model }) => (model.route._tag === "Refunds" ? {} : undefined)
+    },
     connectors: {
       query: ListConnectors,
       args: ({ model }) => (model.route._tag === "Connectors" ? {} : undefined)
@@ -151,6 +209,14 @@ export const AppNoDeps = Html.component({
   view: (h, model) => {
     const count = ((): number | undefined => {
       switch (model.route._tag) {
+        case "Payments":
+          return AsyncResult.isSuccess(h.queries.paymentsCounts)
+            ? paymentCountOf(h.queries.paymentsCounts.value, model.route.search.group)
+            : undefined
+        case "Refunds":
+          return AsyncResult.isSuccess(h.queries.refundsCounts)
+            ? refundCountOf(h.queries.refundsCounts.value, model.route.search.state)
+            : undefined
         case "Connectors":
           return AsyncResult.isSuccess(h.queries.connectors)
             ? h.queries.connectors.value.data.length
@@ -300,5 +366,11 @@ export const AppNoDeps = Html.component({
 })
 
 export const App = AppNoDeps.pipe(
-  Component.provide([SignOut.layer, ListConnectors.layer, ListWebhookEndpoints.layer])
+  Component.provide([
+    SignOut.layer,
+    GetPaymentCounts.layer,
+    GetRefundCounts.layer,
+    ListConnectors.layer,
+    ListWebhookEndpoints.layer
+  ])
 )

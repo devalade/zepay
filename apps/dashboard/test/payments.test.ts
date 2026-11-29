@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
-import { Locator } from "@effect/ui/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
+import { Locator, TestHost } from "@effect/ui/testing"
 import { Router } from "@effect/ui"
 import { TabScrollIntoView } from "@zepay/ui"
 import { it } from "@effect/vitest"
 import { ApiError } from "@zepay/sdk"
-import { Effect, Option } from "effect"
+import { Effect, Layer, Option } from "effect"
+import { App } from "../src/App.ts"
+import { AuthSession } from "../src/auth/Session.ts"
 import { PaymentsPageNoDeps, ReachedEnd } from "../src/pages/payments/PaymentsPage.ts"
 import { AppRoute } from "../src/routes.ts"
-import { mockSeed } from "../src/sdk/Mock.ts"
+import { layerMock, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
 
@@ -32,6 +34,18 @@ const countsOfSeed = () => {
     canceled: seed.payments.filter((payment) => payment.state === "canceled").length
   }
 }
+
+const auth = Layer.succeed(AuthSession, {
+  signIn: () => Effect.void,
+  signOut: () => Effect.void
+})
+
+const shellLayers = Layer.mergeAll(
+  TestHost.layer(),
+  Router.memory({ routes: AppRoute, url: "/payments" }),
+  layerMock,
+  auth
+)
 
 it.effect("gives a declined row's method icon the same tone as its badge", () =>
   Effect.gen(function*() {
@@ -95,6 +109,28 @@ it.effect("appends the next page when the end sentinel comes into view", () =>
 
     s.expect(Locator.text("That's everything.")).toExist()
   }))
+
+it.effect("raises the current tab's total above the Payments title", () =>
+  Effect.gen(function*() {
+    const counts = countsOfSeed()
+    const play = yield* HtmlPlay.make(App, {
+      route: AppRoute.Payments(),
+      dataSource: "Demo data",
+      demo: true,
+      mode: "test",
+      merchant: "Ogunlesi & Sons Trading Company",
+      merchantId: "mer_01J00000000000000000000001",
+      country: "NG",
+      keyHint: "Demo data"
+    })
+    const title = Locator.inside(
+      Locator.attr("class", "topbar-title"),
+      Locator.attr("class", "topbar-count")
+    )
+    yield* play.expect(title).toHaveText(String(counts.all))
+    yield* play.click(HtmlLocator.role("tab", { name: `Declined, ${counts.declined}` }))
+    yield* play.expect(title).toHaveText(String(counts.declined))
+  }).pipe(Effect.provide(shellLayers)))
 
 it.effect("renders the typed failure for a refused list read", () =>
   Effect.gen(function*() {
