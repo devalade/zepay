@@ -68,6 +68,7 @@ export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M
         ),
         h.div.class("order-compact").children(
           h.span.class("order-compact-name").children(order.productName),
+          h.span.class("order-compact-sep").attr("aria-hidden", "true").children("·"),
           h.span.class("order-compact-price").children(order.total)
         ),
         h.div.class("order-detail", options.detailsOpen && "is-open").children(

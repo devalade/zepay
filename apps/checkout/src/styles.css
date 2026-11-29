@@ -74,18 +74,20 @@ body {
 .order-compact {
   display: none;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  font-size: 14px;
 }
 
 .order-compact-name {
-  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 
+.order-compact-sep {
+  color: var(--ink-faint);
+}
+
 .order-compact-price {
-  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
