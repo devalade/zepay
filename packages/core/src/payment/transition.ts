@@ -91,6 +91,13 @@ const intentState = (payment: Payment, state: PaymentState, at: PaymentCommandEn
   updatedAt: at.occurredAt
 })
 
+const ensureSettleable = (payment: Payment): Effect.Effect<void, InvalidTransition> => {
+  const captured = payment.intent.state === "succeeded" || payment.intent.state === "partially_captured"
+  return captured && payment.captured.amount > 0n
+    ? Effect.void
+    : Effect.fail(new InvalidTransition({ from: payment.intent.state, to: "succeeded" }))
+}
+
 const settleRefund = (
   payment: Payment,
   command: SettleRefundCommand
@@ -305,6 +312,7 @@ export const transition = Effect.fn("Payment.transition")(
       }
       case "settle_refund": {
         const payment = yield* ensureExisting(current, command.intentId)
+        yield* ensureSettleable(payment)
         const refund = yield* settleRefund(payment, command)
         const refunds = upsertRefund(payment.refunds, refund)
         const sequence = sequenceAfter(payment)

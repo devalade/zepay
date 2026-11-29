@@ -283,6 +283,10 @@ const refundCommand = (
 }
 
 const settleCommand = (h: Harness, payment: Payment, step: Step): Option.Option<PaymentCommand> => {
+  const state = payment.intent.state
+  if (state !== "succeeded" && state !== "partially_captured") {
+    return Option.none()
+  }
   const pending = payment.refunds.find((refund) => refund.state === "pending")
   if (pending === undefined) {
     return Option.none()

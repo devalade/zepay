@@ -1,5 +1,5 @@
 import type { PaymentError, PaymentState } from "@zepay/domain"
-import { paymentStates } from "@zepay/domain"
+import { paymentStates, zero } from "@zepay/domain"
 import { it } from "@effect/vitest"
 import { Effect, Option } from "effect"
 import { expect } from "vitest"
@@ -91,7 +91,7 @@ const errorFor: Record<PaymentCommandTag, PaymentError["_tag"]> = {
   complete_action: "InvalidTransition",
   capture_payment: "InvalidTransition",
   request_refund: "InvalidTransition",
-  settle_refund: "ValidationFailed",
+  settle_refund: "InvalidTransition",
   cancel_payment: "InvalidTransition",
   fail_payment: "InvalidTransition"
 }
@@ -304,6 +304,47 @@ it.effect("settles a refund once", () =>
     expect(settled.refunds[0]?.state).toBe("succeeded")
     const error = yield* Effect.flip(transition(Option.some(settled), h.settle(refundIdAt(908), "failed")))
     expect(error).toMatchObject({ _tag: "InvalidTransition", from: "succeeded", to: "failed" })
+  })
+)
+
+it.effect("settles a refund on a partially captured payment", () =>
+  Effect.gen(function* () {
+    const h = harness()
+    const payment = yield* build("partially_captured", h, false)
+    const [pending] = yield* transition(Option.some(payment), h.refund(1000n, refundIdAt(909)))
+    const [settled, events] = yield* transition(Option.some(pending), h.settle(refundIdAt(909), "succeeded"))
+    expect(settled.refunds[0]?.state).toBe("succeeded")
+    expect(events[0]?._tag).toBe("refund_recorded")
+  })
+)
+
+it.effect("rejects settling a refund on a payment that was never captured", () =>
+  Effect.gen(function* () {
+    const h = harness()
+    const payment = yield* build("requires_capture", h, false)
+    const error = yield* Effect.flip(transition(Option.some(payment), h.settle(pendingRefundId, "succeeded")))
+    expect(error).toMatchObject({ _tag: "InvalidTransition", from: "requires_capture", to: "succeeded" })
+  })
+)
+
+it.effect("rejects settling a refund after the payment was canceled", () =>
+  Effect.gen(function* () {
+    const h = harness()
+    const payment = yield* build("canceled", h, false)
+    const [pending] = yield* transition(Option.some(payment), h.refund(1000n, refundIdAt(910)))
+    const error = yield* Effect.flip(transition(Option.some(pending), h.settle(refundIdAt(910), "succeeded")))
+    expect(error).toMatchObject({ _tag: "InvalidTransition", from: "canceled", to: "succeeded" })
+  })
+)
+
+it.effect("rejects settling a refund when the aggregate has no captured amount", () =>
+  Effect.gen(function* () {
+    const h = harness()
+    const payment = yield* build("succeeded", h, false)
+    const [pending] = yield* transition(Option.some(payment), h.refund(1000n, refundIdAt(911)))
+    const uncaptured = { ...pending, captured: zero(pending.intent.amount.currency) }
+    const error = yield* Effect.flip(transition(Option.some(uncaptured), h.settle(refundIdAt(911), "succeeded")))
+    expect(error._tag).toBe("InvalidTransition")
   })
 )
 
