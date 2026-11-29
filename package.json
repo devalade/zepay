@@ -28,6 +28,7 @@
     "types:worker": "node scripts/worker-types.mjs",
     "types:worker:check": "node scripts/worker-types.mjs check",
     "errors:docs": "node packages/domain/scripts/generate-errors-docs.ts",
+    "screens": "node scripts/screens.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
