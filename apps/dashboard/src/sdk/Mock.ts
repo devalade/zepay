@@ -613,7 +613,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(1),
     kind: "secret",
     mode: "test",
-    prefix: "sk_test_9f2a",
+    prefix: "sk_test_…9f2a",
     status: "active",
     createdAt: momentAt(720)
   },
@@ -629,7 +629,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(3),
     kind: "secret",
     mode: "live",
-    prefix: "sk_live_4c71",
+    prefix: "sk_live_…4c71",
     status: "active",
     createdAt: momentAt(168)
   },
