@@ -88,6 +88,15 @@ importers:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
+      '@zepay/api-spec':
+        specifier: workspace:*
+        version: link:../../packages/api-spec
+      '@zepay/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@zepay/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       effect:
         specifier: 4.1.7
         version: 4.1.7

@@ -1,0 +1,9 @@
+import { Query } from "@effect/ui"
+
+export const PaymentsTag = Query.Tag("dashboard/payments")
+export const RefundsTag = Query.Tag("dashboard/refunds")
+export const ConnectorsTag = Query.Tag("dashboard/connectors")
+export const RoutingTag = Query.Tag("dashboard/routing")
+export const WebhooksTag = Query.Tag("dashboard/webhooks")
+export const AnalyticsTag = Query.Tag("dashboard/analytics")
+export const TaxonomyTag = Query.Tag("dashboard/taxonomy")

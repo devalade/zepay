@@ -1,0 +1,883 @@
+import {
+  AttemptId,
+  ConnectorAccountId,
+  ConnectorDeclined,
+  EventId,
+  MerchantId,
+  PaymentId,
+  RefundId,
+  Timestamp,
+  TokenId,
+  WebhookId,
+  toPublicCode
+} from "@zepay/domain"
+import type {
+  CaptureMode,
+  DeclineCode,
+  Money,
+  PaymentAttempt,
+  PaymentEvent,
+  PaymentIntent,
+  PaymentMethod,
+  PaymentState,
+  Refund,
+  RoutingCandidate,
+  RoutingDecision
+} from "@zepay/domain"
+import { taxonomyResponse } from "@zepay/api-spec"
+import type {
+  AnalyticsOverview,
+  ConnectorAccount,
+  ConnectorAccountCreateRequest,
+  ConnectorAccountPage,
+  ConnectorAccountStatus,
+  ConnectorAccountTestResult,
+  ConnectorAccountUpdateRequest,
+  ConnectorName,
+  ErrorTaxonomyResponse,
+  HealthResponse,
+  PaymentEventPage,
+  PaymentListQuery,
+  PaymentPage,
+  RefundCreateRequest,
+  RoutingConfig,
+  RoutingSimulation,
+  RoutingSimulationRequest,
+  TokenCreateRequest,
+  TokenCreateResponse,
+  WebhookDelivery,
+  WebhookEndpoint,
+  WebhookEndpointCreateRequest,
+  WebhookEndpointCreated,
+  WebhookEndpointPage
+} from "@zepay/api-spec"
+import { ApiError, RequestFailed } from "@zepay/sdk"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
+import { Zepay } from "./Zepay.ts"
+
+// A deterministic stand-in for the API, for `?mock=1` and for the page tests.
+// One seed serves both, so a screenshot and a test look at the same numbers.
+
+type ConnectorAccountPageBody = typeof ConnectorAccountPage.Type
+type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
+
+const ulid = (n: number): string => "01J" + String(n).padStart(23, "0")
+
+const paymentIdOf = (n: number): PaymentId => Schema.decodeSync(PaymentId)(`pay_${ulid(n)}`)
+const attemptIdOf = (n: number): AttemptId => Schema.decodeSync(AttemptId)(`att_${ulid(n)}`)
+const eventIdOf = (n: number): EventId => Schema.decodeSync(EventId)(`evt_${ulid(n)}`)
+const refundIdOf = (n: number): RefundId => Schema.decodeSync(RefundId)(`ref_${ulid(n)}`)
+const accountIdOf = (n: number): ConnectorAccountId => Schema.decodeSync(ConnectorAccountId)(`ca_${ulid(n)}`)
+const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_${ulid(n)}`)
+const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
+const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
+
+const epoch = Date.UTC(2026, 10, 20, 8, 0, 0)
+
+const momentAt = (hours: number): DateTime.Utc =>
+  Schema.decodeSync(Timestamp)(new Date(epoch + hours * 3_600_000).toISOString())
+
+const money = (currency: Money["currency"], amount: bigint): Money => ({ amount, currency })
+
+const accountPlan = [
+  { connector: "simulator", label: "Sandbox simulator", status: "enabled" },
+  { connector: "stripe", label: "Stripe · NG cards", status: "enabled" },
+  { connector: "paystack", label: "Paystack · NGN", status: "enabled" },
+  { connector: "flutterwave", label: "Flutterwave · XOF/XAF", status: "disabled" }
+] as const satisfies ReadonlyArray<{
+  readonly connector: ConnectorName
+  readonly label: string
+  readonly status: ConnectorAccountStatus
+}>
+
+interface PaymentSpec {
+  readonly state: PaymentState
+  readonly currency: Money["currency"]
+  readonly amount: bigint
+  readonly account: 1 | 2 | 3 | 4
+  readonly method: PaymentMethod
+  readonly description: string
+  readonly hour: number
+  readonly decline: DeclineCode | undefined
+}
+
+const card = (n: number): PaymentMethod => ({ _tag: "card", token: tokenIdOf(n) })
+
+const specs: ReadonlyArray<PaymentSpec> = [
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 2_450_000n,
+    account: 2,
+    method: card(1),
+    description: "Order 1042",
+    hour: 1,
+    decline: undefined
+  },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 890_000n,
+    account: 1,
+    method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348012345678" },
+    description: "Order 1043",
+    hour: 2,
+    decline: undefined
+  },
+  {
+    state: "failed",
+    currency: "GHS",
+    amount: 15_000n,
+    account: 3,
+    method: card(2),
+    description: "Order 1044",
+    hour: 3,
+    decline: "insufficient_funds"
+  },
+  {
+    state: "requires_capture",
+    currency: "XOF",
+    amount: 4_200_000n,
+    account: 4,
+    method: { _tag: "wallet_redirect", provider: "wave" },
+    description: "Order 1045",
+    hour: 4,
+    decline: undefined
+  },
+  {
+    state: "requires_action",
+    currency: "EUR",
+    amount: 7990n,
+    account: 2,
+    method: card(3),
+    description: "Order 1046",
+    hour: 5,
+    decline: undefined
+  },
+  {
+    state: "canceled",
+    currency: "KES",
+    amount: 250_000n,
+    account: 1,
+    method: { _tag: "bank_transfer", bankCode: "01" },
+    description: "Order 1047",
+    hour: 6,
+    decline: undefined
+  },
+  {
+    state: "succeeded",
+    currency: "ZAR",
+    amount: 125_000n,
+    account: 2,
+    method: card(4),
+    description: "Order 1048",
+    hour: 7,
+    decline: undefined
+  },
+  {
+    state: "failed",
+    currency: "USD",
+    amount: 42_000n,
+    account: 2,
+    method: card(5),
+    description: "Order 1049",
+    hour: 8,
+    decline: "do_not_honor"
+  },
+  {
+    state: "processing",
+    currency: "NGN",
+    amount: 1_500_000n,
+    account: 3,
+    method: { _tag: "mobile_money", provider: "orange", phoneNumber: "+2348098765432" },
+    description: "Order 1050",
+    hour: 9,
+    decline: undefined
+  },
+  {
+    state: "partially_captured",
+    currency: "NGN",
+    amount: 6_000_000n,
+    account: 2,
+    method: card(6),
+    description: "Order 1051",
+    hour: 10,
+    decline: undefined
+  },
+  {
+    state: "requires_payment_method",
+    currency: "GBP",
+    amount: 3200n,
+    account: 1,
+    method: { _tag: "bank_transfer" },
+    description: "Order 1052",
+    hour: 11,
+    decline: undefined
+  },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 340_000n,
+    account: 3,
+    method: card(7),
+    description: "Order 1053",
+    hour: 12,
+    decline: undefined
+  }
+]
+
+const strategies = ["rule", "volume_split", "bandit"] as const
+
+const strategyOf = (index: number): RoutingDecision["strategy"] => strategies[index % strategies.length] ?? "bandit"
+
+const candidatesOf = (
+  winner: ConnectorAccountId,
+  accounts: ReadonlyArray<ConnectorAccountId>
+): readonly [RoutingCandidate, ...Array<RoutingCandidate>] => {
+  const winnerCandidate: RoutingCandidate = {
+    connectorAccountId: winner,
+    score: 0.92,
+    reason: "highest posterior success rate for this key"
+  }
+  const rest = accounts.flatMap((account, index): ReadonlyArray<RoutingCandidate> => {
+    if (account === winner) {
+      return []
+    }
+    const candidate: RoutingCandidate = {
+      connectorAccountId: account,
+      score: index === 0 ? 0.81 : 0.7,
+      reason: index === 0 ? "next in the cascade on a retryable failure" : "eligible, below the cascade budget"
+    }
+    return [candidate]
+  })
+  return [winnerCandidate, ...rest]
+}
+
+const decisionOf = (winner: ConnectorAccountId, index: number): RoutingDecision => {
+  const strategy = strategyOf(index)
+  return {
+    strategy,
+    ...(strategy === "rule" ? { ruleId: "rule_ngn_cards" } : undefined),
+    reason:
+      strategy === "rule"
+        ? "matched rule rule_ngn_cards on currency NGN and card"
+        : strategy === "volume_split"
+          ? "weighted split, 60/30/10 across enabled accounts"
+          : "bandit draw from the posterior for card · NGN · NG",
+    candidates: candidatesOf(winner, [accountIdOf(1), accountIdOf(2), accountIdOf(3)])
+  }
+}
+
+interface BuiltPayment {
+  readonly intent: PaymentIntent
+  readonly events: ReadonlyArray<PaymentEvent>
+}
+
+const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
+  const id = paymentIdOf(index + 1)
+  const account = accountIdOf(spec.account)
+  const createdAt = momentAt(spec.hour)
+  const updatedAt = momentAt(spec.hour + 1)
+  const declineOf = (): ConnectorDeclined | undefined =>
+    spec.decline === undefined
+      ? undefined
+      : new ConnectorDeclined({
+          declineCode: spec.decline,
+          rawCode: "51",
+          rawMessage: "Declined by the issuer"
+        })
+
+  const result: PaymentAttempt["result"] =
+    spec.state === "failed"
+      ? "declined"
+      : spec.state === "succeeded"
+        ? "captured"
+        : spec.state === "processing"
+          ? "pending"
+          : "authorized"
+
+  const attemptError = declineOf()
+
+  const attempts: ReadonlyArray<PaymentAttempt> =
+    spec.state === "requires_payment_method"
+      ? []
+      : [
+          {
+            id: attemptIdOf(index * 2 + 1),
+            intentId: id,
+            connectorAccountId: account,
+            result,
+            routingDecision: decisionOf(account, index),
+            ...(attemptError === undefined ? undefined : { error: attemptError }),
+            createdAt,
+            updatedAt
+          }
+        ]
+
+  const captureMode: CaptureMode = spec.state === "requires_capture" ? "manual" : "automatic"
+
+  const intent: PaymentIntent = {
+    id,
+    merchantId,
+    amount: money(spec.currency, spec.amount),
+    captureMode,
+    state: spec.state,
+    paymentMethod: spec.method,
+    attempts,
+    description: spec.description,
+    metadata: { order: spec.description.replace("Order ", "") },
+    createdAt,
+    updatedAt
+  }
+
+  const sequence = (n: number): number => index * 10 + n
+  const eventError = declineOf()
+  const events: ReadonlyArray<PaymentEvent> = [
+    {
+      _tag: "payment_created",
+      eventId: eventIdOf(sequence(1)),
+      intentId: id,
+      sequence: 1,
+      occurredAt: createdAt,
+      merchantId,
+      amount: intent.amount,
+      captureMode,
+      paymentMethod: spec.method,
+      description: spec.description,
+      metadata: intent.metadata
+    },
+    ...attempts.map(
+      (attempt, at): PaymentEvent => ({
+        _tag: "attempt_recorded",
+        eventId: eventIdOf(sequence(2 + at)),
+        intentId: id,
+        sequence: 2 + at,
+        occurredAt: updatedAt,
+        attempt
+      })
+    ),
+    ...(spec.state === "succeeded"
+      ? [
+          {
+            _tag: "payment_authorized" as const,
+            eventId: eventIdOf(sequence(3)),
+            intentId: id,
+            sequence: 3,
+            occurredAt: updatedAt,
+            amount: intent.amount
+          },
+          {
+            _tag: "payment_captured" as const,
+            eventId: eventIdOf(sequence(4)),
+            intentId: id,
+            sequence: 4,
+            occurredAt: updatedAt,
+            amount: intent.amount
+          }
+        ]
+      : []),
+    ...(eventError === undefined
+      ? []
+      : [
+          {
+            _tag: "payment_failed" as const,
+            eventId: eventIdOf(sequence(3)),
+            intentId: id,
+            sequence: 3,
+            occurredAt: updatedAt,
+            error: eventError
+          }
+        ])
+  ]
+
+  return { intent, events }
+}
+
+const seedRouting = (): RoutingConfig => ({
+  rules: [
+    {
+      id: "rule_ngn_cards",
+      when: { currency: "NGN", method: "card" },
+      accounts: [accountIdOf(2), accountIdOf(3)]
+    },
+    {
+      id: "rule_xof_wallets",
+      when: { currency: "XOF", method: "wallet_redirect" },
+      accounts: [accountIdOf(4), accountIdOf(1)]
+    }
+  ],
+  split: {
+    weights: [
+      { connectorAccountId: accountIdOf(1), weight: 60 },
+      { connectorAccountId: accountIdOf(2), weight: 30 },
+      { connectorAccountId: accountIdOf(3), weight: 10 }
+    ]
+  },
+  bandit: { explorationFloor: 0.05, decay: 0.98 },
+  maxAttempts: 3
+})
+
+const seedAccounts = (): ReadonlyArray<ConnectorAccount> =>
+  accountPlan.map((plan, index) => ({
+    id: accountIdOf(index + 1),
+    connector: plan.connector,
+    label: plan.label,
+    status: plan.status,
+    createdAt: momentAt(0),
+    updatedAt: momentAt(0)
+  }))
+
+const seedRefunds = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Refund> => {
+  const target = payments[0]
+  if (target === undefined) {
+    return []
+  }
+  return [
+    {
+      id: refundIdOf(1),
+      intentId: target.id,
+      amount: money(target.amount.currency, target.amount.amount / 4n),
+      state: "succeeded",
+      reason: "Customer returned one item",
+      createdAt: momentAt(30),
+      updatedAt: momentAt(31)
+    },
+    {
+      id: refundIdOf(2),
+      intentId: target.id,
+      amount: money(target.amount.currency, 100_000n),
+      state: "pending",
+      reason: "Partial goodwill refund",
+      createdAt: momentAt(32),
+      updatedAt: momentAt(33)
+    }
+  ]
+}
+
+const seedEndpoints = (): ReadonlyArray<WebhookEndpoint> => [
+  {
+    id: webhookIdOf(1),
+    url: "https://merchant.example/webhooks/zepay",
+    description: "Production listener",
+    events: ["payment.succeeded", "payment.failed", "payment.refunded"],
+    status: "enabled",
+    createdAt: momentAt(0)
+  },
+  {
+    id: webhookIdOf(2),
+    url: "https://staging.merchant.example/hooks",
+    description: "Staging listener",
+    events: ["payment.succeeded"],
+    status: "disabled",
+    createdAt: momentAt(2)
+  }
+]
+
+const deliveryId = "whd_01J00000000000000000000AA"
+
+const seedDeliveries = (): ReadonlyArray<WebhookDelivery> => [
+  {
+    id: deliveryId,
+    endpointId: webhookIdOf(1),
+    eventId: eventIdOf(1),
+    status: "succeeded",
+    attempts: 1,
+    createdAt: momentAt(40),
+    updatedAt: momentAt(40)
+  }
+]
+
+const apiError = (type: ApiError["type"], code: string, message: string): ApiError =>
+  new ApiError({
+    type,
+    code,
+    message,
+    retryable: false,
+    declineCode: Option.none(),
+    attemptId: Option.none(),
+    traceId: `trace_mock_${code}`,
+    docUrl: `https://zepay.dev/docs/errors#${code}`
+  })
+
+const notFound = (id: string): ApiError =>
+  apiError("PaymentNotFound", "payment_not_found", `No payment with id ${id}.`)
+
+const unsupported = (name: string): RequestFailed =>
+  new RequestFailed({ reason: "status", message: `The mock layer does not implement ${name}.` })
+
+interface Store {
+  payments: Array<PaymentIntent>
+  events: Array<PaymentEvent>
+  accounts: Array<ConnectorAccount>
+  refunds: Array<Refund>
+  endpoints: Array<WebhookEndpoint>
+  deliveries: Array<WebhookDelivery>
+  routing: RoutingConfig
+  simulations: number
+}
+
+const seedStore = (): Store => {
+  const built = specs.map(buildPayment)
+  const payments = built.map((entry) => entry.intent)
+  const refunds = seedRefunds(payments).slice()
+  const refundEvents: ReadonlyArray<PaymentEvent> = refunds.map((refund, index) => ({
+    _tag: "refund_recorded",
+    eventId: eventIdOf(500 + index),
+    intentId: refund.intentId,
+    sequence: 5 + index,
+    occurredAt: refund.createdAt,
+    refund
+  }))
+  return {
+    payments,
+    events: [...built.flatMap((entry) => entry.events), ...refundEvents],
+    accounts: seedAccounts().slice(),
+    refunds,
+    endpoints: seedEndpoints().slice(),
+    deliveries: seedDeliveries().slice(),
+    routing: seedRouting(),
+    simulations: 0
+  }
+}
+
+const compareDescending = (left: string, right: string): number => (left < right ? 1 : left > right ? -1 : 0)
+
+const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentListQuery): PaymentPage => {
+  const sorted = payments.slice().sort((left, right) => compareDescending(left.id, right.id))
+  const filtered = sorted.filter((payment) => {
+    if (query.state !== undefined && payment.state !== query.state) {
+      return false
+    }
+    if (
+      query.connectorAccountId !== undefined &&
+      payment.attempts[0]?.connectorAccountId !== query.connectorAccountId
+    ) {
+      return false
+    }
+    if (
+      query.createdAfter !== undefined &&
+      DateTime.toEpochMillis(payment.createdAt) < DateTime.toEpochMillis(query.createdAfter)
+    ) {
+      return false
+    }
+    if (
+      query.createdBefore !== undefined &&
+      DateTime.toEpochMillis(payment.createdAt) > DateTime.toEpochMillis(query.createdBefore)
+    ) {
+      return false
+    }
+    return true
+  })
+  const limit = query.limit ?? 8
+  const cursorIndex =
+    query.cursor === undefined ? -1 : filtered.findIndex((payment) => payment.id === query.cursor)
+  const start = query.cursor === undefined ? 0 : cursorIndex + 1
+  const slice = filtered.slice(start, start + limit)
+  const last = slice.at(-1)
+  const hasMore = start + slice.length < filtered.length
+  return {
+    data: slice,
+    hasMore,
+    ...(hasMore && last !== undefined ? { nextCursor: last.id } : undefined)
+  }
+}
+
+const sumVolume = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Money> => {
+  const totals = new Map<Money["currency"], bigint>()
+  for (const payment of payments) {
+    totals.set(payment.amount.currency, (totals.get(payment.amount.currency) ?? 0n) + payment.amount.amount)
+  }
+  return Array.from(totals, ([currency, amount]) => money(currency, amount)).sort((left, right) =>
+    left.currency < right.currency ? -1 : 1
+  )
+}
+
+const isAuthorized = (state: PaymentState): boolean =>
+  state === "succeeded" || state === "requires_capture" || state === "partially_captured"
+
+const overviewOf = (store: Store): AnalyticsOverview => {
+  const payments = store.payments
+  const authorized = payments.filter((payment) => isAuthorized(payment.state))
+  const byAccount = new Map<ConnectorAccountId, { readonly payments: number; readonly authorized: number }>()
+  for (const payment of payments) {
+    const account = payment.attempts[0]?.connectorAccountId
+    if (account === undefined) {
+      continue
+    }
+    const current = byAccount.get(account) ?? { payments: 0, authorized: 0 }
+    byAccount.set(account, {
+      payments: current.payments + 1,
+      authorized: current.authorized + (isAuthorized(payment.state) ? 1 : 0)
+    })
+  }
+  const errorCounts = new Map<string, number>()
+  for (const payment of payments) {
+    for (const attempt of payment.attempts) {
+      if (attempt.error !== undefined) {
+        const code = toPublicCode(attempt.error)
+        errorCounts.set(code, (errorCounts.get(code) ?? 0) + 1)
+      }
+    }
+  }
+  const first = payments[0]
+  const last = payments.at(-1)
+  return {
+    window: {
+      from: first?.createdAt ?? momentAt(0),
+      to: last?.updatedAt ?? momentAt(1)
+    },
+    payments: payments.length,
+    authorized: authorized.length,
+    authorizationRate: payments.length === 0 ? 0 : authorized.length / payments.length,
+    volume: sumVolume(authorized),
+    byConnector: Array.from(byAccount, ([connectorAccountId, value]) => ({
+      connectorAccountId,
+      payments: value.payments,
+      authorizationRate: value.payments === 0 ? 0 : value.authorized / value.payments
+    })),
+    byErrorClass: Array.from(errorCounts, ([code, count]) => ({ code, count })).sort(
+      (left, right) => right.count - left.count
+    )
+  }
+}
+
+const matchesRule = (when: RoutingConfig["rules"][number]["when"], request: RoutingSimulationRequest): boolean =>
+  (when.currency === undefined || when.currency === request.currency) &&
+  (when.method === undefined || when.method === request.method) &&
+  (when.country === undefined || when.country === request.country) &&
+  (when.captureMode === undefined || when.captureMode === "automatic") &&
+  (when.amount?.minMinor === undefined || request.amount.amount >= when.amount.minMinor) &&
+  (when.amount?.maxMinor === undefined || request.amount.amount <= when.amount.maxMinor)
+
+const noise = (seed: number): number => {
+  const value = Math.sin(seed * 12.9898) * 43_758.5453
+  return value - Math.floor(value)
+}
+
+const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSimulation => {
+  store.simulations += 1
+  const seed = store.simulations
+  const enabled = store.accounts.filter((account) => account.status === "enabled").map((account) => account.id)
+  const rule = store.routing.rules.find((candidate) => matchesRule(candidate.when, request))
+  const split = store.routing.split
+  const weights: ReadonlyArray<{ readonly id: ConnectorAccountId; readonly weight: number }> =
+    rule === undefined
+      ? split === undefined
+        ? enabled.map((id) => ({ id, weight: 1 }))
+        : split.weights
+            .filter((entry) => enabled.includes(entry.connectorAccountId))
+            .map((entry) => ({ id: entry.connectorAccountId, weight: entry.weight }))
+      : rule.accounts.filter((id) => enabled.includes(id)).map((id) => ({ id, weight: 1 }))
+
+  if (weights.length === 0) {
+    return { sampleSize: request.sampleSize, results: [] }
+  }
+
+  const jittered = weights.map((entry, index) => ({
+    id: entry.id,
+    weight: entry.weight * (0.85 + 0.3 * noise(seed * 31 + index))
+  }))
+  const total = jittered.reduce((sum, entry) => sum + entry.weight, 0)
+  const results = jittered.map((entry) => ({
+    connectorAccountId: entry.id,
+    selections: Math.floor((entry.weight / total) * request.sampleSize),
+    share: 0
+  }))
+  const remainder = request.sampleSize - results.reduce((sum, entry) => sum + entry.selections, 0)
+  const ordered = results.slice().sort((left, right) => right.selections - left.selections)
+  for (let index = 0; index < remainder; index += 1) {
+    const target = ordered[index % ordered.length]
+    if (target !== undefined) {
+      target.selections += 1
+    }
+  }
+  return {
+    sampleSize: request.sampleSize,
+    results: results.map((entry) => ({
+      ...entry,
+      share: request.sampleSize === 0 ? 0 : entry.selections / request.sampleSize
+    }))
+  }
+}
+
+export interface MockSeed {
+  readonly payments: ReadonlyArray<PaymentIntent>
+  readonly events: ReadonlyArray<PaymentEvent>
+  readonly accounts: ReadonlyArray<ConnectorAccount>
+  readonly refunds: ReadonlyArray<Refund>
+  readonly endpoints: ReadonlyArray<WebhookEndpoint>
+  readonly routing: RoutingConfig
+  readonly overview: AnalyticsOverview
+  readonly paymentPage: PaymentPage
+  readonly eventPage: PaymentEventPage
+  readonly accountPage: ConnectorAccountPageBody
+  readonly endpointPage: WebhookEndpointPageBody
+  readonly taxonomy: ErrorTaxonomyResponse
+}
+
+export const mockSeed = (): MockSeed => {
+  const store = seedStore()
+  return {
+    payments: store.payments,
+    events: store.events,
+    accounts: store.accounts,
+    refunds: store.refunds,
+    endpoints: store.endpoints,
+    routing: store.routing,
+    overview: overviewOf(store),
+    paymentPage: pageOfPayments(store.payments, {}),
+    eventPage: { data: store.events.slice().reverse(), hasMore: false },
+    accountPage: { data: store.accounts, hasMore: false },
+    endpointPage: { data: store.endpoints, hasMore: false },
+    taxonomy: taxonomyResponse
+  }
+}
+
+export const mockAccountIds = {
+  simulator: accountIdOf(1),
+  stripe: accountIdOf(2),
+  paystack: accountIdOf(3),
+  flutterwave: accountIdOf(4)
+}
+
+export const mockIds = {
+  payment: paymentIdOf(1),
+  failedPayment: paymentIdOf(3),
+  refund: refundIdOf(1),
+  endpoint: webhookIdOf(1)
+}
+
+const buildClient = (store: Store): Layer.Layer<Zepay> =>
+  Layer.sync(Zepay, () => {
+    return Zepay.of({
+      system: {
+        health: () => Effect.succeed<HealthResponse>({ ok: true, version: "mock" })
+      },
+      payments: {
+        create: () => Effect.fail(unsupported("payments.create")),
+        get: (id): Effect.Effect<PaymentIntent, ApiError> => {
+          const payment = store.payments.find((candidate) => candidate.id === id)
+          return payment === undefined ? Effect.fail(notFound(id)) : Effect.succeed(payment)
+        },
+        list: (query) => Effect.succeed(pageOfPayments(store.payments, query ?? {})),
+        confirm: () => Effect.fail(unsupported("payments.confirm")),
+        capture: () => Effect.fail(unsupported("payments.capture")),
+        cancel: () => Effect.fail(unsupported("payments.cancel"))
+      },
+      refunds: {
+        create: (_refund: RefundCreateRequest) => Effect.fail(unsupported("refunds.create")),
+        get: (id) => {
+          const refund = store.refunds.find((candidate) => candidate.id === id)
+          return refund === undefined
+            ? Effect.fail(apiError("PaymentNotFound", "refund_not_found", `No refund with id ${id}.`))
+            : Effect.succeed(refund)
+        }
+      },
+      tokens: {
+        create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
+      },
+      connectorAccounts: {
+        list: () => Effect.succeed<ConnectorAccountPageBody>({ data: store.accounts, hasMore: false }),
+        create: (account: ConnectorAccountCreateRequest) => {
+          const created: ConnectorAccount = {
+            id: accountIdOf(store.accounts.length + 1),
+            connector: account.connector,
+            ...(account.label === undefined ? undefined : { label: account.label }),
+            status: account.enabled === false ? "disabled" : "enabled",
+            createdAt: momentAt(50),
+            updatedAt: momentAt(50)
+          }
+          store.accounts.push(created)
+          return Effect.succeed(created)
+        },
+        update: (id, account: ConnectorAccountUpdateRequest) => {
+          const current = store.accounts.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(apiError("ValidationFailed", "connector_not_found", `No connector account ${id}.`))
+          }
+          const next: ConnectorAccount = {
+            ...current,
+            ...(account.label === undefined ? undefined : { label: account.label }),
+            ...(account.status === undefined ? undefined : { status: account.status }),
+            updatedAt: momentAt(51)
+          }
+          store.accounts = store.accounts.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        },
+        test: (id) => {
+          const current = store.accounts.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(apiError("ValidationFailed", "connector_not_found", `No connector account ${id}.`))
+          }
+          const result: ConnectorAccountTestResult = {
+            ok: current.status === "enabled",
+            connector: current.connector,
+            latencyMs: current.connector === "simulator" ? 12 : 240,
+            message:
+              current.status === "enabled"
+                ? "Authorization accepted by the connector."
+                : "The account is disabled, so the test did not reach the connector."
+          }
+          return Effect.succeed(result)
+        }
+      },
+      routing: {
+        get: () => Effect.succeed(store.routing),
+        put: (config) => {
+          store.routing = config
+          return Effect.succeed(config)
+        },
+        simulate: (request) => Effect.succeed(simulateRun(store, request))
+      },
+      webhooks: {
+        listEndpoints: () => Effect.succeed<WebhookEndpointPageBody>({ data: store.endpoints, hasMore: false }),
+        createEndpoint: (endpoint: WebhookEndpointCreateRequest) => {
+          const created: WebhookEndpoint = {
+            id: webhookIdOf(store.endpoints.length + 1),
+            url: endpoint.url,
+            ...(endpoint.description === undefined ? undefined : { description: endpoint.description }),
+            events: endpoint.events,
+            status: "enabled",
+            createdAt: momentAt(52)
+          }
+          store.endpoints.push(created)
+          const result: WebhookEndpointCreated = {
+            endpoint: created,
+            secret: `whsec_mock_${ulid(store.endpoints.length)}`
+          }
+          return Effect.succeed(result)
+        },
+        listEvents: () => {
+          const page: PaymentEventPage = { data: store.events.slice().reverse(), hasMore: false }
+          return Effect.succeed(page)
+        },
+        replayDelivery: (id) => {
+          const delivery = store.deliveries.find((candidate) => candidate.id === id)
+          if (delivery === undefined) {
+            return Effect.fail(apiError("ValidationFailed", "delivery_not_found", `No delivery with id ${id}.`))
+          }
+          const replayed: WebhookDelivery = {
+            ...delivery,
+            status: "succeeded",
+            attempts: delivery.attempts + 1,
+            updatedAt: momentAt(53)
+          }
+          store.deliveries = store.deliveries.map((candidate) => (candidate.id === id ? replayed : candidate))
+          return Effect.succeed(replayed)
+        }
+      },
+      errors: {
+        taxonomy: () => Effect.succeed<ErrorTaxonomyResponse>(taxonomyResponse)
+      },
+      analytics: {
+        overview: () => Effect.succeed(overviewOf(store))
+      },
+      pspWebhooks: {
+        receive: () => Effect.fail(unsupported("pspWebhooks.receive"))
+      }
+    })
+  })
+
+// One store per Layer build: two pages mounted together share it, as the live
+// API would, and a rebuilt layer starts from the seed again.
+export const layerMock = Layer.suspend(() => buildClient(seedStore()))

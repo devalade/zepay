@@ -1,0 +1,54 @@
+import { Route } from "@effect/ui"
+import { ConnectorAccountId, CurrencyCode, PaymentId, PaymentState, RefundId } from "@zepay/domain"
+import { Schema } from "effect"
+
+const Filter = {
+  state: Schema.optional(PaymentState),
+  currency: Schema.optional(CurrencyCode),
+  connectorAccountId: Schema.optional(ConnectorAccountId),
+  from: Schema.optional(Schema.String),
+  to: Schema.optional(Schema.String),
+  cursor: Schema.optional(Schema.String)
+}
+
+export const AppRoute = Route.union({
+  Overview: Route.make("/"),
+  Payments: Route.make("/payments", { search: Filter }),
+  Payment: Route.make("/payments/:id", { params: { id: PaymentId } }),
+  Refunds: Route.make("/refunds", { search: Filter }),
+  Refund: Route.make("/refunds/:id", { params: { id: RefundId } }),
+  Connectors: Route.make("/connectors"),
+  Routing: Route.make("/routing"),
+  Webhooks: Route.make("/webhooks"),
+  Errors: Route.make("/errors"),
+  Keys: Route.make("/keys"),
+  NotFound: Route.make("/*")
+})
+
+export type AppRoute = typeof AppRoute.Type
+
+export const PaymentsRoute = AppRoute.subset(["Payments"])
+
+export type PaymentsRouteValue = typeof PaymentsRoute.Type
+
+export const overviewRoute = AppRoute.Overview()
+export const paymentsRoute = AppRoute.Payments()
+export const paymentRoute = (id: PaymentId) => AppRoute.Payment({ params: { id } })
+export const refundsRoute = AppRoute.Refunds()
+export const refundRoute = (id: RefundId) => AppRoute.Refund({ params: { id } })
+export const connectorsRoute = AppRoute.Connectors()
+export const routingRoute = AppRoute.Routing()
+export const webhooksRoute = AppRoute.Webhooks()
+export const errorsRoute = AppRoute.Errors()
+export const keysRoute = AppRoute.Keys()
+
+export const navItems = [
+  { label: "Overview", href: AppRoute.print(overviewRoute), match: "Overview" },
+  { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments" },
+  { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds" },
+  { label: "Connectors", href: AppRoute.print(connectorsRoute), match: "Connectors" },
+  { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing" },
+  { label: "Webhooks", href: AppRoute.print(webhooksRoute), match: "Webhooks" },
+  { label: "Errors", href: AppRoute.print(errorsRoute), match: "Errors" },
+  { label: "API keys", href: AppRoute.print(keysRoute), match: "Keys" }
+] as const

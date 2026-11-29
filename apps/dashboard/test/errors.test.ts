@@ -1,0 +1,29 @@
+// @vitest-environment happy-dom
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
+import { Locator } from "@effect/ui/testing"
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ErrorsPageNoDeps } from "../src/pages/errors/ErrorsPage.ts"
+import { mockSeed } from "../src/sdk/Mock.ts"
+
+const seed = mockSeed()
+const connectorErrors = seed.taxonomy.errors.filter((entry) => entry.kind === "connector").length
+
+it.effect("browses the taxonomy and filters by class", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ErrorsPageNoDeps, {})
+    s.loaded("taxonomy", seed.taxonomy)
+    s.expect(Locator.text(`${seed.taxonomy.errors.length} of ${seed.taxonomy.errors.length} errors`)).toExist()
+    // Every row carries the console's own copy, not a generic message.
+    s.expect(
+      Locator.text("The connector declined the payment. Read the decline code before retrying. Another connector may authorize the same payment.")
+    ).toExist()
+
+    s.change(HtmlLocator.role("combobox", { name: "Error kind filter" }), "connector")
+    s.expect(Locator.text(`${connectorErrors} of ${seed.taxonomy.errors.length} errors`)).toExist()
+    s.expect(Locator.text("PaymentNotFound")).toBeAbsent()
+
+    s.type(HtmlLocator.role("searchbox", { name: "Search errors" }), "timeout")
+    s.expect(Locator.text("ConnectorTimeout")).toExist()
+    s.expect(Locator.text("ConnectorDeclined")).toBeAbsent()
+  }))

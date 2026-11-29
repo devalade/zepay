@@ -1,0 +1,32 @@
+import { fromMinor } from "@zepay/domain"
+import type { CurrencyCode } from "@zepay/domain"
+import type { Money } from "@zepay/domain"
+import { DateTime } from "effect"
+
+export const formatAmount = (amount: bigint, currency: CurrencyCode): string => {
+  const text = fromMinor(amount, currency)
+  const negative = text.startsWith("-")
+  const magnitude = negative ? text.slice(1) : text
+  const [whole, fraction] = magnitude.split(".")
+  const grouped = (whole ?? "").replaceAll(/\B(?=(\d{3})+(?!\d))/gu, ",")
+  const decimals = fraction === undefined ? "" : `.${fraction}`
+  return `${negative ? "-" : ""}${grouped}${decimals}`
+}
+
+export const formatMoney = (money: Money): string => `${money.currency} ${formatAmount(money.amount, money.currency)}`
+
+export const formatRate = (rate: number): string => `${(rate * 100).toFixed(1)}%`
+
+export const formatCount = (value: number): string => value.toLocaleString("en-US")
+
+export const formatShare = (share: number): string => `${(share * 100).toFixed(1)}%`
+
+export const formatScore = (score: number): string => score.toFixed(3)
+
+export const shortId = (id: string): string => {
+  const parts = id.split("_")
+  const body = parts[1] ?? id
+  return body.length > 8 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body
+}
+
+export const formatMoment = (moment: DateTime.Utc): string => DateTime.formatIso(moment).slice(0, 16).replace("T", " ") + " UTC"
