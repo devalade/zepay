@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import {
   CurrencyCode,
   Money,
+  PaymentId,
   Price,
   PriceId,
   PriceInterval,
@@ -12,7 +13,13 @@ import {
   Timestamp
 } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
-import { productReadErrors, productWriteErrors, publicQuoteErrors } from "./errors.ts"
+import { EmailAddress } from "./auth-api.ts"
+import {
+  productReadErrors,
+  productWriteErrors,
+  publicCheckoutErrors,
+  publicQuoteErrors
+} from "./errors.ts"
 import { IdempotentHeaders, cursorQuery, pageOf } from "./wire.ts"
 
 export const ProductPage = pageOf(Product)
@@ -94,6 +101,13 @@ export const PublicQuotePrice = Schema.Struct({
 
 export type PublicQuotePrice = typeof PublicQuotePrice.Type
 
+export const PublicCurrencyOption = Schema.Struct({
+  currency: CurrencyCode,
+  source: QuoteAmountSource
+})
+
+export type PublicCurrencyOption = typeof PublicCurrencyOption.Type
+
 /**
  * One product priced for one shopper's currency. A price whose currency the
  * seller set comes before one that was converted at the live rate.
@@ -102,10 +116,35 @@ export const PublicQuote = Schema.Struct({
   product: PublicProduct,
   currency: CurrencyCode,
   ratesAsOf: Schema.optionalKey(Timestamp),
+  currencies: Schema.NonEmptyArray(PublicCurrencyOption),
   prices: Schema.NonEmptyArray(PublicQuotePrice)
 })
 
 export type PublicQuote = typeof PublicQuote.Type
+
+/**
+ * A shopper starts a payment from the payment page. `requestKey` is minted by
+ * the page when it opens, so a double click or a retry replays one payment
+ * instead of charging twice.
+ */
+export const PublicCheckoutRequest = Schema.Struct({
+  priceId: PriceId,
+  currency: CurrencyCode,
+  email: Schema.optionalKey(EmailAddress),
+  requestKey: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(8)),
+    Schema.check(Schema.isMaxLength(200))
+  )
+})
+
+export type PublicCheckoutRequest = typeof PublicCheckoutRequest.Type
+
+export const PublicCheckout = Schema.Struct({
+  checkoutUrl: Schema.String,
+  paymentId: PaymentId
+})
+
+export type PublicCheckout = typeof PublicCheckout.Type
 
 /**
  * A seller's catalog. Every call needs a merchant key, except the quote, which
@@ -192,6 +231,12 @@ export const PublicProductsGroup = HttpApiGroup.make("publicProducts")
       query: PublicQuoteQuery,
       success: PublicQuote,
       error: publicQuoteErrors
+    }),
+    HttpApiEndpoint.post("pay", "/public/products/:id/pay", {
+      params: ProductParams,
+      payload: PublicCheckoutRequest.pipe(HttpApiSchema.asJson()),
+      success: PublicCheckout.pipe(HttpApiSchema.status(201)),
+      error: publicCheckoutErrors
     })
   )
   .prefix("/v1")

@@ -1,4 +1,4 @@
-import type { Effect } from "effect"
+import { Effect } from "effect"
 import type { ApiKeyId, MerchantId } from "@zepay/domain"
 import { all, first, run, statement } from "./d1.ts"
 
@@ -26,6 +26,23 @@ export interface ApiKeyRow {
 export const findKeyByHash = (db: D1Database, keyHash: string): Effect.Effect<ApiKeyRow | undefined> =>
   first<ApiKeyRow>("api_keys.byHash", () =>
     statement(db, "SELECT * FROM api_keys WHERE key_hash = ? AND status = 'active'", keyHash).all<ApiKeyRow>()
+  )
+
+/**
+ * A seller's public payment page takes live money only once the platform
+ * operator has issued a live secret key. Without one it runs in test mode, so
+ * the simulator stays reachable.
+ */
+export const hasLiveSecretKey = (db: D1Database, merchantId: MerchantId): Effect.Effect<boolean> =>
+  Effect.map(
+    first<{ readonly id: string }>("api_keys.liveSecret", () =>
+      statement(
+        db,
+        "SELECT id FROM api_keys WHERE merchant_id = ? AND kind = 'secret' AND mode = 'live' AND status = 'active' LIMIT 1",
+        merchantId
+      ).all<{ readonly id: string }>()
+    ),
+    (row) => row !== undefined
   )
 
 export const findMerchant = (db: D1Database, id: MerchantId): Effect.Effect<MerchantRow | undefined> =>

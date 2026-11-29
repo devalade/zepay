@@ -47,7 +47,7 @@ const page = (rows: ReadonlyArray<{ readonly id: string; readonly intent_json: s
     : { data, hasMore: false }
 }
 
-const storedIntent = (row: IdempotencyRow): Effect.Effect<PaymentIntent> =>
+export const storedIntent = (row: IdempotencyRow): Effect.Effect<PaymentIntent> =>
   Schema.decodeUnknownEffect(PaymentIntentSchema)(JSON.parse(row.response_json)).pipe(Effect.orDie)
 
 /**
@@ -55,7 +55,7 @@ const storedIntent = (row: IdempotencyRow): Effect.Effect<PaymentIntent> =>
  * payment id is minted before the claim so the row names the one payment both
  * requests will address, even if the claimer dies before the side effect.
  */
-const claimIdempotency = (
+export const claimIdempotency = (
   db: D1Database,
   merchantId: MerchantId,
   key: string,

@@ -36,6 +36,7 @@ const publicRoutes = [
   { path: "/v1/checkout_sessions/:id", method: "GET" },
   { path: "/v1/checkout_sessions/:id/confirm", method: "POST" },
   { path: "/v1/public/products/:id/quote", method: "GET" },
+  { path: "/v1/public/products/:id/pay", method: "POST" },
   { path: "/v1/auth/email-link", method: "POST" },
   { path: "/v1/auth/sign-out", method: "POST" }
 ] as const
@@ -100,7 +101,8 @@ it("requires the idempotency header on every POST except the inbound PSP webhook
       (parameter) => parameter.name === "Idempotency-Key" && parameter.in === "header"
     )
 
-    if (endpoint.path.startsWith("/webhooks/")) {
+    const carriesRequestKey = endpoint.path === "/v1/public/products/:id/pay"
+    if (endpoint.path.startsWith("/webhooks/") || carriesRequestKey) {
       expect(header).toBeUndefined()
       continue
     }

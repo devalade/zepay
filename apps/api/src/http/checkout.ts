@@ -34,13 +34,13 @@ const decodePaymentId = Schema.decodeUnknownSync(PaymentIdSchema)
 const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
 const encodePaymentMethod = Schema.encodeSync(PaymentMethodSchema)
 
-const expiresAtOf = (createdAt: string): string =>
+export const expiresAtOf = (createdAt: string): string =>
   new Date(Date.parse(createdAt) + sessionLifetimeMs).toISOString()
 
 // `HttpServerRequest.url` is the path without the host, so the public origin
 // comes from the request's own host header. Without one, the merchant gets the
 // path and prepends its site origin.
-const checkoutUrlOf = (origin: string | undefined, id: string): string =>
+export const checkoutUrlOf = (origin: string | undefined, id: string): string =>
   origin === undefined ? `/checkout/?session=${id}` : `${origin}/checkout/?session=${id}`
 
 // The session id is the page's capability: an unknown or expired id is refused

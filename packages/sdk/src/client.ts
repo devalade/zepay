@@ -53,6 +53,8 @@ import type {
   ProductCreateRequest,
   ProductPage,
   ProductUpdateRequest,
+  PublicCheckout,
+  PublicCheckoutRequest,
   PublicQuote,
   PublicQuoteQuery,
   CurrencyPricesReplaceRequest,
@@ -268,6 +270,10 @@ export interface ZepayClient {
   }
   readonly publicProducts: {
     readonly quote: (id: ProductId, query?: PublicQuoteQuery) => Effect.Effect<PublicQuote, ZepayFailure>
+    readonly pay: (
+      id: ProductId,
+      request: PublicCheckoutRequest
+    ) => Effect.Effect<PublicCheckout, ZepayFailure>
   }
 }
 
@@ -435,7 +441,8 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         )
     },
     publicProducts: {
-      quote: (id, query) => call(client.publicProducts.quote({ params: { id }, query: query ?? {} }))
+      quote: (id, query) => call(client.publicProducts.quote({ params: { id }, query: query ?? {} })),
+      pay: (id, request) => call(client.publicProducts.pay({ params: { id }, payload: request }))
     }
   }
 })

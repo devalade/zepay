@@ -1,15 +1,17 @@
-import { Effect, Option, Predicate, Result } from "effect"
+import { DateTime, Effect, Option, Predicate, Result, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, ZepayApi } from "@zepay/api-spec"
+import { CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
 import type {
   PriceCreateRequest,
+  PublicCheckout,
   PublicQuote,
   PublicQuotePrice,
   ProductUpdateRequest
 } from "@zepay/api-spec"
 import {
   CurrencyNotOffered,
+  IdempotencyConflict,
   IdGenerator,
   PriceNotFound,
   ProductNotFound,
@@ -19,6 +21,7 @@ import {
 import type { CurrencyCode, Price } from "@zepay/domain"
 import type { DisplayedAmount, PriceDraft, RateSnapshot } from "@zepay/core"
 import {
+  currencyOffers,
   displayAmount,
   displayCurrencyFor,
   mainCurrencyOf,
@@ -29,11 +32,24 @@ import {
 import { Bindings } from "../env.ts"
 import { RatesService } from "../rates/service.ts"
 import { nowIso } from "../time.ts"
-import { run } from "./payments.ts"
+import { claimIdempotency, run } from "./payments.ts"
+import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
+import { originOf } from "./origin.ts"
+import { intentOf, requestHash, send } from "../payments/client.ts"
+import { hasLiveSecretKey } from "../db/merchants.ts"
+import { findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
+import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
+import {
+  completeIdempotency,
+  findIdempotency,
+  reservedStatusCode
+} from "../db/idempotency.ts"
 import {
   currencyPriceRowsOf,
   currencyPricesOf,
   decodeCurrency,
+  decodeMerchantId,
+  decodePaymentId,
   decodePriceId,
   decodeProductId,
   findActiveProduct,
@@ -174,11 +190,14 @@ const quote = (
   Effect.gen(function* () {
     const productId = decodeProductId(product.id)
     const rows = (yield* priceRowsOf(db, productId)).filter((row) => row.active === 1)
+    const prices: Array<Price> = []
+    for (const row of rows) {
+      prices.push(priceOf(row, currencyPricesOf(yield* currencyPriceRowsOf(db, decodePriceId(row.id)))))
+    }
     const set: Array<PublicQuotePrice> = []
     const converted: Array<PublicQuotePrice> = []
     let ratesMissing = false
-    for (const row of rows) {
-      const price = priceOf(row, currencyPricesOf(yield* currencyPriceRowsOf(db, decodePriceId(row.id))))
+    for (const price of prices) {
       const displayed = displayAmount(price, currency, rates)
       if (Result.isFailure(displayed)) {
         if (displayed.failure._tag === "RatesUnavailable") {
@@ -199,7 +218,16 @@ const quote = (
         ratesMissing ? new RatesUnavailable() : new CurrencyNotOffered({ currency })
       )
     }
-    const base: PublicQuote = { product: publicProductOf(product), currency, prices: [first, ...rest] }
+    const [offer, ...otherOffers] = currencyOffers(prices, rates)
+    if (offer === undefined) {
+      return yield* Effect.fail(new CurrencyNotOffered({ currency }))
+    }
+    const base: PublicQuote = {
+      product: publicProductOf(product),
+      currency,
+      currencies: [offer, ...otherOffers],
+      prices: [first, ...rest]
+    }
     const convertedAt = converted.find((entry) => entry.rateAsOf !== undefined)?.rateAsOf
     return convertedAt === undefined ? base : { ...base, ratesAsOf: convertedAt }
   })
@@ -427,22 +455,151 @@ export const PricesLive = HttpApiBuilder.group(ZepayApi, "prices", (handlers) =>
 )
 
 export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts", (handlers) =>
-  handlers.handle("quote", ({ params, query }) =>
-    run(
-      Effect.gen(function* () {
-        const env = yield* Bindings
-        const request = yield* HttpServerRequest.HttpServerRequest
-        const product = yield* findActiveProduct(env.DB, params.id)
-        if (product === undefined) {
-          return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-        }
-        const currency = yield* displayCurrencyOf(request, query.currency)
-        const rates = yield* RatesService.pipe(
-          Effect.flatMap((service) => service.snapshot()),
-          Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
-        )
-        return yield* quote(env.DB, product, currency, rates)
-      })
+  handlers
+    .handle("quote", ({ params, query }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const product = yield* findActiveProduct(env.DB, params.id)
+          if (product === undefined) {
+            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
+          }
+          const currency = yield* displayCurrencyOf(request, query.currency)
+          const rates = yield* RatesService.pipe(
+            Effect.flatMap((service) => service.snapshot()),
+            Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
+          )
+          return yield* quote(env.DB, product, currency, rates)
+        })
+      )
     )
-  )
+    .handle("pay", ({ params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const ids = yield* IdGenerator
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const product = yield* findActiveProduct(env.DB, params.id)
+          if (product === undefined) {
+            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
+          }
+          const row = (yield* priceRowsOf(env.DB, decodeProductId(product.id))).find(
+            (candidate) => candidate.id === payload.priceId
+          )
+          if (row === undefined || row.active !== 1) {
+            return yield* Effect.fail(new PriceNotFound({ priceId: payload.priceId }))
+          }
+          const price = priceOf(
+            row,
+            currencyPricesOf(yield* currencyPriceRowsOf(env.DB, decodePriceId(row.id)))
+          )
+          const rates = yield* RatesService.pipe(
+            Effect.flatMap((service) => service.snapshot()),
+            Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
+          )
+          const displayed = displayAmount(price, payload.currency, rates)
+          if (Result.isFailure(displayed)) {
+            return yield* Effect.fail(displayed.failure)
+          }
+          const email = payload.email?.trim()
+          if (price.type === "recurring" && (email === undefined || email.length === 0)) {
+            return yield* Effect.fail(
+              new ValidationFailed({
+                issues: [{ path: ["email"], message: "is needed to renew a subscription" }]
+              })
+            )
+          }
+          const merchantId = decodeMerchantId(product.merchant_id)
+          const keyMode = (yield* hasLiveSecretKey(env.DB, merchantId)) ? "live" : "test"
+          const selection = [
+            product.id,
+            price.id,
+            payload.currency,
+            email ?? "",
+            payload.requestKey
+          ].join(":")
+          const key = `public_${yield* requestHash(`page:${selection}`)}`
+          const hash = yield* requestHash(`public_pay:${selection}`)
+          const metadata = {
+            product_id: product.id,
+            price_id: price.id,
+            price_type: price.type,
+            amount_source: displayed.success.source,
+            amount_currency: displayed.success.amount.currency,
+            price_interval: price.interval ?? "",
+            exchange_rate: displayed.success.rate ?? "",
+            rate_as_of:
+              displayed.success.rateAsOf === undefined
+                ? ""
+                : DateTime.formatIso(displayed.success.rateAsOf),
+            subscriber_email: email ?? "",
+            subscription_intent: price.type === "recurring" ? "pending" : ""
+          }
+          const body = JSON.stringify(
+            Schema.encodeSync(PaymentCreateRequest)({
+              amount: displayed.success.amount,
+              description: product.name,
+              metadata
+            })
+          )
+
+          const replay = (row: CheckoutSessionRow): PublicCheckout => {
+            const url = checkoutUrlOf(originOf(request), row.id)
+            return { checkoutUrl: url, paymentId: decodePaymentId(row.payment_id) }
+          }
+          const stored = yield* findCheckoutSessionByKey(env.DB, merchantId, key)
+          if (stored !== undefined) {
+            return replay(stored)
+          }
+
+          const seen = yield* findIdempotency(env.DB, merchantId, key)
+          if (seen !== undefined && seen.request_hash !== hash) {
+            return yield* Effect.fail(new IdempotencyConflict({ key }))
+          }
+          const reserved =
+            seen === undefined || seen.status_code === reservedStatusCode
+              ? seen ?? (yield* claimIdempotency(env.DB, merchantId, key, hash))
+              : seen
+          if (reserved.request_hash !== hash) {
+            return yield* Effect.fail(new IdempotencyConflict({ key }))
+          }
+          if (reserved.status_code === reservedStatusCode) {
+            const result = yield* send(env, decodePaymentId(reserved.payment_id), {
+              _tag: "create",
+              paymentId: reserved.payment_id,
+              merchantId,
+              request: body,
+              keyMode,
+              idempotencyKey: key,
+              requestHash: hash,
+              now: yield* nowIso
+            })
+            yield* intentOf(result)
+            yield* completeIdempotency(env.DB, merchantId, key, result.status, result.body)
+          }
+
+          const at = yield* nowIso
+          const session: CheckoutSessionRow = {
+            id: yield* ids.checkoutSessionId(),
+            merchant_id: merchantId,
+            payment_id: reserved.payment_id,
+            key_mode: keyMode,
+            idempotency_key: key,
+            request_hash: hash,
+            created_at: at,
+            expires_at: expiresAtOf(at)
+          }
+          const inserted = yield* insertCheckoutSession(env.DB, session)
+          if (inserted === "created") {
+            return replay(session)
+          }
+          const existing = yield* findCheckoutSessionByKey(env.DB, merchantId, key)
+          if (existing === undefined) {
+            return yield* Effect.die(new Error(`checkout session ${key} is missing after a lost insert`))
+          }
+          return replay(existing)
+        })
+      )
+    )
 )

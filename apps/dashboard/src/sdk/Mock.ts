@@ -7,6 +7,8 @@ import {
   EventId,
   MerchantId,
   PaymentId,
+  PriceId,
+  ProductId,
   RefundId,
   Timestamp,
   TokenId,
@@ -23,6 +25,8 @@ import type {
   PaymentIntent,
   PaymentMethod,
   PaymentState,
+  Price,
+  Product,
   Refund,
   RoutingCandidate,
   RoutingDecision
@@ -46,6 +50,10 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PriceCreateRequest,
+  ProductCreateRequest,
+  ProductUpdateRequest,
+  PriceUpdateRequest,
   RefundCounts,
   RefundCreateRequest,
   RoutingConfig,
@@ -57,7 +65,10 @@ import type {
   WebhookEndpoint,
   WebhookEndpointCreateRequest,
   WebhookEndpointCreated,
-  WebhookEndpointPage
+  WebhookEndpointPage,
+  CurrencyPricesReplaceRequest,
+  PublicQuote,
+  PublicQuoteQuery
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
@@ -79,6 +90,8 @@ const refundIdOf = (n: number): RefundId => Schema.decodeSync(RefundId)(`ref_${u
 const accountIdOf = (n: number): ConnectorAccountId => Schema.decodeSync(ConnectorAccountId)(`ca_${ulid(n)}`)
 const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_${ulid(n)}`)
 const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
+const productIdOf = (n: number): ProductId => Schema.decodeSync(ProductId)(`prod_${ulid(n)}`)
+const priceIdOf = (n: number): PriceId => Schema.decodeSync(PriceId)(`price_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
 
 const demoNow = Date.UTC(2026, 10, 28, 18, 0, 0)
@@ -600,6 +613,8 @@ const unsupported = (name: string): RequestFailed =>
   new RequestFailed({ reason: "status", message: `The mock layer does not implement ${name}.` })
 
 interface Store {
+  products: Array<Product>
+  prices: Array<Price>
   payments: Array<PaymentIntent>
   events: Array<PaymentEvent>
   accounts: Array<ConnectorAccount>
@@ -623,6 +638,8 @@ const seedStore = (): Store => {
     refund
   }))
   return {
+    products: seedProducts(),
+    prices: seedPrices(),
     payments,
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
     accounts: seedAccounts().slice(),
@@ -633,6 +650,56 @@ const seedStore = (): Store => {
     simulations: 0
   }
 }
+
+const seedProducts = (): Array<Product> => [
+  {
+    id: productIdOf(1),
+    merchantId,
+    name: "Ledger for small shops",
+    description: "A double-entry ledger that closes the month in minutes.",
+    active: true,
+    createdAt: momentAt(220),
+    updatedAt: momentAt(30)
+  },
+  {
+    id: productIdOf(2),
+    merchantId,
+    name: "Yearly bookkeeping review",
+    description: "A one-hour review of last year's books.",
+    active: false,
+    createdAt: momentAt(400),
+    updatedAt: momentAt(90)
+  }
+]
+
+const seedPrices = (): Array<Price> => [
+  {
+    id: priceIdOf(1),
+    productId: productIdOf(1),
+    type: "recurring",
+    interval: "month",
+    mainCurrency: "NGN",
+    convertOtherCurrencies: true,
+    active: true,
+    currencyPrices: [
+      { priceId: priceIdOf(1), amount: money("NGN", 800_000n) },
+      { priceId: priceIdOf(1), amount: money("USD", 500n) }
+    ],
+    createdAt: momentAt(220),
+    updatedAt: momentAt(30)
+  },
+  {
+    id: priceIdOf(2),
+    productId: productIdOf(1),
+    type: "one_time",
+    mainCurrency: "NGN",
+    convertOtherCurrencies: false,
+    active: true,
+    currencyPrices: [{ priceId: priceIdOf(2), amount: money("NGN", 2_500_000n) }],
+    createdAt: momentAt(200),
+    updatedAt: momentAt(31)
+  }
+]
 
 const compareDescending = (left: string, right: string): number => (left < right ? 1 : left > right ? -1 : 0)
 
@@ -1106,21 +1173,146 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         receive: () => Effect.fail(unsupported("pspWebhooks.receive"))
       },
       products: {
-        create: () => Effect.fail(unsupported("products.create")),
-        list: () => Effect.succeed({ data: [], hasMore: false }),
-        get: () => Effect.fail(unsupported("products.get")),
-        update: () => Effect.fail(unsupported("products.update")),
-        remove: () => Effect.fail(unsupported("products.remove")),
-        createPrice: () => Effect.fail(unsupported("products.createPrice")),
-        listPrices: () => Effect.succeed({ data: [], hasMore: false })
+        create: (request: ProductCreateRequest) => {
+          const product: Product = {
+            id: productIdOf(store.products.length + 10),
+            merchantId,
+            name: request.name,
+            ...(request.description === undefined ? undefined : { description: request.description }),
+            ...(request.imageUrl === undefined ? undefined : { imageUrl: request.imageUrl }),
+            active: request.active ?? true,
+            createdAt: momentAt(1),
+            updatedAt: momentAt(1)
+          }
+          store.products = [product, ...store.products]
+          return Effect.succeed(product)
+        },
+        list: (): Effect.Effect<{ readonly data: ReadonlyArray<Product>; readonly hasMore: boolean }> =>
+          Effect.succeed({
+            data: store.products.slice().sort((left, right) => compareDescending(left.id, right.id)),
+            hasMore: false
+          }),
+        get: (id): Effect.Effect<Product, ApiError> => {
+          const product = store.products.find((candidate) => candidate.id === id)
+          return product === undefined ? Effect.fail(notFound(id)) : Effect.succeed(product)
+        },
+        update: (id: ProductId, request: ProductUpdateRequest) => {
+          const current = store.products.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const next: Product = {
+            ...current,
+            name: request.name === undefined ? current.name : request.name,
+            ...(request.description === undefined
+              ? current.description === undefined
+                ? undefined
+                : { description: current.description }
+              : request.description === null
+                ? undefined
+                : { description: request.description }),
+            ...(request.imageUrl === undefined
+              ? current.imageUrl === undefined
+                ? undefined
+                : { imageUrl: current.imageUrl }
+              : request.imageUrl === null
+                ? undefined
+                : { imageUrl: request.imageUrl }),
+            active: request.active ?? current.active,
+            updatedAt: momentAt(1)
+          }
+          store.products = store.products.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        },
+        remove: (id: ProductId) => {
+          const current = store.products.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const next: Product = { ...current, active: false, updatedAt: momentAt(1) }
+          store.products = store.products.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        },
+        createPrice: (id: ProductId, request: PriceCreateRequest) => {
+          if (!store.products.some((candidate) => candidate.id === id)) {
+            return Effect.fail(notFound(id))
+          }
+          const [first] = request.currencyPrices
+          if (first === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const priceId = priceIdOf(store.prices.length + 10)
+          const price: Price = {
+            id: priceId,
+            productId: id,
+            type: request.type,
+            ...(request.interval === undefined ? undefined : { interval: request.interval }),
+            mainCurrency: first.currency,
+            convertOtherCurrencies: request.convertOtherCurrencies ?? true,
+            active: true,
+            currencyPrices: request.currencyPrices.map((entry) => ({ priceId, amount: entry })),
+            createdAt: momentAt(1),
+            updatedAt: momentAt(1)
+          }
+          store.prices = [...store.prices, price]
+          return Effect.succeed(price)
+        },
+        listPrices: (id: ProductId, query?: { readonly limit?: number }): Effect.Effect<{
+          readonly data: ReadonlyArray<Price>
+          readonly hasMore: boolean
+        }> =>
+          Effect.succeed({
+            data: store.prices.filter((price) => price.productId === id).slice(0, query?.limit ?? 100),
+            hasMore: false
+          })
       },
       prices: {
-        update: () => Effect.fail(unsupported("prices.update")),
-        remove: () => Effect.fail(unsupported("prices.remove")),
-        replaceCurrencyPrices: () => Effect.fail(unsupported("prices.replaceCurrencyPrices"))
+        update: (id: PriceId, request: PriceUpdateRequest) => {
+          const current = store.prices.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const next: Price = {
+            ...current,
+            convertOtherCurrencies: request.convertOtherCurrencies ?? current.convertOtherCurrencies,
+            active: request.active ?? current.active,
+            updatedAt: momentAt(1)
+          }
+          store.prices = store.prices.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        },
+        remove: (id: PriceId) => {
+          const current = store.prices.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const next: Price = { ...current, active: false, updatedAt: momentAt(1) }
+          store.prices = store.prices.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        },
+        replaceCurrencyPrices: (id: PriceId, request: CurrencyPricesReplaceRequest) => {
+          const current = store.prices.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const [first] = request.currencyPrices
+          if (first === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const next: Price = {
+            ...current,
+            mainCurrency: first.currency,
+            currencyPrices: request.currencyPrices.map((entry) => ({ priceId: id, amount: entry })),
+            updatedAt: momentAt(1)
+          }
+          store.prices = store.prices.map((candidate) => (candidate.id === id ? next : candidate))
+          return Effect.succeed(next)
+        }
       },
       publicProducts: {
-        quote: () => Effect.fail(unsupported("publicProducts.quote"))
+        quote: (_id: ProductId, _query?: PublicQuoteQuery): Effect.Effect<PublicQuote, RequestFailed> =>
+          Effect.fail(unsupported("publicProducts.quote")),
+        pay: () => Effect.fail(unsupported("publicProducts.pay"))
       }
     })
   })

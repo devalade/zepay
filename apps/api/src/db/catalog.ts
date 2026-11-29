@@ -3,6 +3,7 @@ import type { Effect } from "effect"
 import {
   CurrencyCode,
   MerchantId,
+  PaymentId,
   PriceId,
   PriceInterval,
   PriceType,
@@ -48,12 +49,13 @@ export type CurrencyPriceWrite = CurrencyPriceDraft
 
 /** Throws only on a value this module itself wrote, so decoding is a defect. */
 export const decodeProductId = Schema.decodeUnknownSync(ProductId)
+export const decodePaymentId = Schema.decodeUnknownSync(PaymentId)
 export const decodePriceId = Schema.decodeUnknownSync(PriceId)
 export const decodeCurrency = Schema.decodeUnknownSync(CurrencyCode)
 const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
 const decodePriceType = Schema.decodeUnknownSync(PriceType)
 const decodeInterval = Schema.decodeUnknownSync(PriceInterval)
-const decodeMerchantId = Schema.decodeUnknownSync(MerchantId)
+export const decodeMerchantId = Schema.decodeUnknownSync(MerchantId)
 
 export const productOf = (row: ProductRow): Product => {
   const base = {

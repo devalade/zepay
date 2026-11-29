@@ -280,6 +280,16 @@ export const publicQuoteErrors: ReadonlyArray<WireErrorCase> = [
   ...requestErrors
 ]
 
+export const publicCheckoutErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  IdempotencyConflictError,
+  ProductNotFoundError,
+  PriceNotFoundError,
+  CurrencyNotOfferedError,
+  RatesUnavailableError,
+  ...requestErrors
+]
+
 export interface WireErrorContext {
   readonly traceId: string
   readonly attemptId?: AttemptId

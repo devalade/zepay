@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { DateTime, Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { PublicQuote } from "@zepay/api-spec"
+import { PublicCheckout, PublicQuote } from "@zepay/api-spec"
 import { Price, Product } from "@zepay/domain"
 import type { Price as PriceBody, Product as ProductBody } from "@zepay/domain"
 import { writeRates, ratesKey } from "../src/rates/store.ts"
@@ -25,6 +25,7 @@ const PricePageBody = Schema.Struct({ data: Schema.Array(Price), hasMore: Schema
 const decodeProduct = Schema.decodeUnknownSync(Product)
 const decodePrice = Schema.decodeUnknownSync(Price)
 const decodeQuote = Schema.decodeUnknownSync(PublicQuote)
+const decodeCheckout = Schema.decodeUnknownSync(PublicCheckout)
 const decodeProductPage = Schema.decodeUnknownSync(ProductPageBody)
 const decodePricePage = Schema.decodeUnknownSync(PricePageBody)
 
@@ -44,6 +45,13 @@ const quote = (productId: string, currency?: string) =>
   SELF.fetch(
     `https://api.zepay.test/v1/public/products/${productId}/quote${currency === undefined ? "" : `?currency=${currency}`}`
   )
+
+const publicPay = (productId: string, body: unknown) =>
+  SELF.fetch(`https://api.zepay.test/v1/public/products/${productId}/pay`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  })
 
 const seedRates = async (): Promise<void> => {
   const at = DateTime.fromDateUnsafe(new Date())
@@ -304,5 +312,133 @@ describe("the public quote", () => {
   it("does not quote an inactive product", async () => {
     const product = await createProduct({ name: "Ledger", active: false })
     await expectErrorCode(await quote(product.id), 404, "product_not_found")
+  })
+})
+
+describe("the payment page", () => {
+  it("shows a shopper in Nigeria the naira price the seller set", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+
+    const response = await SELF.fetch(
+      `https://api.zepay.test/v1/public/products/${product.id}/quote`,
+      { cf: { country: "NG" } }
+    )
+    const body = decodeQuote(await response.json())
+    expect(body.currency).toBe("NGN")
+    expect(body.prices[0]?.amount).toEqual({ currency: "NGN", amount: 8_000_000n })
+  })
+
+  it("lists set currencies before converted ones", async () => {
+    await seedRates()
+    const product = await createProduct({ name: "Ledger" })
+    await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [
+        { currency: "NGN", amount: "8000000" },
+        { currency: "GHS", amount: "12000" }
+      ]
+    })
+
+    const body = decodeQuote(await (await quote(product.id, "USD")).json())
+    const set = body.currencies.filter((entry) => entry.source === "set")
+    expect(set.map((entry) => entry.currency).sort()).toEqual(["GHS", "NGN"])
+    expect(body.currencies.slice(0, 2).every((entry) => entry.source === "set")).toBe(true)
+    expect(body.currencies.find((entry) => entry.currency === "USD")?.source).toBe("converted")
+  })
+
+  it("charges the amount the quote showed, with a currency price winning over a rate", async () => {
+    await seedRates()
+    const product = await createProduct({ name: "Ledger" })
+    const price = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [
+        { currency: "NGN", amount: "8000000" },
+        { currency: "USD", amount: "4321" }
+      ]
+    })
+
+    const quoted = decodeQuote(await (await quote(product.id, "USD")).json())
+    const checkout = decodeCheckout(
+      await (
+        await publicPay(product.id, {
+          priceId: price.id,
+          currency: "USD",
+          requestKey: "test-page-request-key"
+        })
+      ).json()
+    )
+
+    const sessionId = new URL(checkout.checkoutUrl, "https://api.zepay.test").searchParams.get("session")
+    expect(sessionId).not.toBeNull()
+    const view = await SELF.fetch(
+      `https://api.zepay.test/v1/checkout_sessions/${sessionId ?? ""}`
+    )
+    expect(view.status).toBe(200)
+    const body = Schema.decodeUnknownSync(
+      Schema.Struct({ payment: Schema.Struct({ amount: Schema.Any }) })
+    )(await view.json())
+    const amount = Schema.decodeUnknownSync(
+      Schema.Struct({ currency: Schema.String, amount: Schema.BigIntFromString })
+    )(body.payment.amount)
+    expect(amount).toEqual({
+      currency: quoted.prices[0]?.amount.currency,
+      amount: quoted.prices[0]?.amount.amount
+    })
+    expect(amount).toEqual({ currency: "USD", amount: 4321n })
+  })
+
+  it("asks for an email on a recurring price and refuses an archived product", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    const monthly = await createPrice(product.id, {
+      type: "recurring",
+      interval: "month",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+
+    await expectErrorCode(
+      await publicPay(product.id, {
+        priceId: monthly.id,
+        currency: "NGN",
+        requestKey: "test-page-request-key"
+      }),
+      422,
+      "validation_failed"
+    )
+
+    const archived = await createProduct({ name: "Old ledger", active: false })
+    await createPrice(archived.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+    await expectErrorCode(
+      await publicPay(archived.id, {
+        priceId: monthly.id,
+        currency: "NGN",
+        requestKey: "test-page-request-key"
+      }),
+      404,
+      "product_not_found"
+    )
+  })
+
+  it("replays one payment for one page request key", async () => {
+    const product = await createProduct({ name: "Ledger" })
+    const price = await createPrice(product.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "8000000" }]
+    })
+    const request = {
+      priceId: price.id,
+      currency: "NGN",
+      requestKey: "test-page-request-key"
+    }
+
+    const first = decodeCheckout(await (await publicPay(product.id, request)).json())
+    const second = decodeCheckout(await (await publicPay(product.id, request)).json())
+    expect(second).toEqual(first)
   })
 })

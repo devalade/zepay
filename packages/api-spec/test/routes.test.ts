@@ -39,6 +39,7 @@ const specRoutes = [
   "DELETE /v1/prices/:id",
   "PUT /v1/prices/:id/currency_prices",
   "GET /v1/public/products/:id/quote",
+  "POST /v1/public/products/:id/pay",
   "GET /v1/connector_accounts",
   "POST /v1/connector_accounts",
   "PATCH /v1/connector_accounts/:id",
@@ -102,7 +103,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("webhooks")).toHaveLength(4)
   expect(byGroup.get("products")).toHaveLength(7)
   expect(byGroup.get("prices")).toHaveLength(3)
-  expect(byGroup.get("publicProducts")).toHaveLength(1)
+  expect(byGroup.get("publicProducts")).toHaveLength(2)
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
 })
 
@@ -136,7 +137,8 @@ const creationRoutes = [
   "connectorAccounts.create",
   "webhooks.createEndpoint",
   "products.create",
-  "products.createPrice"
+  "products.createPrice",
+  "publicProducts.pay"
 ] as const
 
 it("answers creations with 201 and everything else with 200", () => {
