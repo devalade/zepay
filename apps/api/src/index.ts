@@ -9,6 +9,7 @@ import { startScheduledFlows } from "./workflows/start.ts"
 import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
+import { deliverPageShell } from "./page-shell.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
@@ -42,29 +43,13 @@ export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
 export { SubscriptionDO } from "./subscriptions/durable-object.ts"
 export { ZepayWorkflow } from "./workflows/entry.ts"
 
-// `/p/:productId` and `/s/:token` each need one page shell for every id; the
-// assets runtime has no per-prefix fallback, so the worker hands it the shell
-// it would serve at that prefix.
-const pageShellRequest = (request: Request, env: Env): Request | undefined => {
-  const url = new URL(request.url)
-  if (request.method !== "GET" || env.ASSETS === undefined) {
-    return undefined
-  }
-  const shell = url.pathname.startsWith("/s/")
-    ? "/s/index.html"
-    : url.pathname.startsWith("/p/")
-      ? "/p/index.html"
-      : undefined
-  return shell === undefined ? undefined : new Request(new URL(shell, url), request)
-}
-
 export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(validateVaultKey(env))
-    const shell = pageShellRequest(request, env)
-    if (shell !== undefined && env.ASSETS !== undefined) {
-      return env.ASSETS.fetch(shell)
+    const shell = await deliverPageShell(request, env.ASSETS)
+    if (shell !== undefined) {
+      return shell
     }
     return appFor(env).handler(request)
   },
