@@ -44,3 +44,7 @@ v3 APIs and docs are wrong here.
   Paste the tail of `pnpm check` in your report.
 - UI work also needs screenshots at 390 and 1440 wide, reviewed before you call it done.
 - Deploy: `pnpm deploy:dev` / `pnpm deploy` (Alchemy). See `docs/DEPLOY.md`.
+
+## UI copy
+
+Write for the merchant or the shopper, never about the implementation. No subtitles that explain URLs, paging, schemas, the API/SDK, sessions or storage. Most section headers need no subtitle. Errors say what happened and what to do next, plus a trace ID for support. Empty states are one line and one action.
