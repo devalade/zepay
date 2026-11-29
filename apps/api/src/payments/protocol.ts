@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ApiKeyMode } from "@zepay/api-spec"
 import { DomainError } from "@zepay/domain"
 import type { DomainError as DomainErrorType } from "@zepay/domain"
 import { BreakerState, RoutingStat } from "@zepay/core"
@@ -23,6 +24,7 @@ export const DoCommandSchema = Schema.Union([
     paymentId: Schema.String,
     merchantId: Schema.String,
     request: Schema.String,
+    keyMode: Schema.optionalKey(ApiKeyMode),
     ...stamp
   }),
   Schema.TaggedStruct("get", { paymentId: Schema.String }),
@@ -31,7 +33,11 @@ export const DoCommandSchema = Schema.Union([
     paymentMethod: Schema.String,
     ...stamp
   }),
-  Schema.TaggedStruct("confirm", { paymentId: Schema.String, ...stamp }),
+  Schema.TaggedStruct("confirm", {
+    paymentId: Schema.String,
+    keyMode: Schema.optionalKey(ApiKeyMode),
+    ...stamp
+  }),
   Schema.TaggedStruct("capture", {
     paymentId: Schema.String,
     amount: Schema.optionalKey(Schema.String),

@@ -1,5 +1,5 @@
 import type { Effect } from "effect"
-import type { ApiKeyId, MerchantId, Timestamp } from "@zepay/domain"
+import type { ApiKeyId, MerchantId } from "@zepay/domain"
 import { all, first, run, statement } from "./d1.ts"
 
 export interface MerchantRow {
@@ -16,6 +16,7 @@ export interface ApiKeyRow {
   readonly id: string
   readonly merchant_id: string
   readonly kind: string
+  readonly mode: string
   readonly key_hash: string
   readonly prefix: string
   readonly status: string
@@ -32,14 +33,26 @@ export const findMerchant = (db: D1Database, id: MerchantId): Effect.Effect<Merc
     statement(db, "SELECT * FROM merchants WHERE id = ?", id).all<MerchantRow>()
   )
 
+export const listMerchants = (
+  db: D1Database,
+  limit: number,
+  cursor: string | undefined
+): Effect.Effect<ReadonlyArray<MerchantRow>> =>
+  all<MerchantRow>("merchants.list", () =>
+    (cursor === undefined
+      ? statement(db, "SELECT * FROM merchants ORDER BY id DESC LIMIT ?", limit)
+      : statement(db, "SELECT * FROM merchants WHERE id < ? ORDER BY id DESC LIMIT ?", cursor, limit)
+    ).all<MerchantRow>()
+  )
+
 export const insertMerchant = (
   db: D1Database,
   merchant: {
     readonly id: MerchantId
     readonly name: string
-    readonly email?: string
-    readonly country?: string
-    readonly at: Timestamp
+    readonly email: string | undefined
+    readonly country: string
+    readonly at: string
   }
 ): Effect.Effect<void> =>
   run("merchants.insert", () =>
@@ -49,7 +62,7 @@ export const insertMerchant = (
       merchant.id,
       merchant.name,
       merchant.email ?? null,
-      merchant.country ?? "NG",
+      merchant.country,
       merchant.at,
       merchant.at
     ).run()
@@ -61,25 +74,56 @@ export const insertApiKey = (
     readonly id: ApiKeyId
     readonly merchantId: MerchantId
     readonly kind: "secret" | "publishable"
+    readonly mode: "test" | "live"
     readonly keyHash: string
     readonly prefix: string
-    readonly at: Timestamp
+    readonly at: string
   }
 ): Effect.Effect<void> =>
   run("api_keys.insert", () =>
     statement(
       db,
-      "INSERT INTO api_keys (id, merchant_id, kind, key_hash, prefix, status, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)",
+      "INSERT INTO api_keys (id, merchant_id, kind, mode, key_hash, prefix, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)",
       key.id,
       key.merchantId,
       key.kind,
+      key.mode,
       key.keyHash,
       key.prefix,
       key.at
     ).run()
   )
 
-export const listApiKeys = (db: D1Database, merchantId: MerchantId): Effect.Effect<ReadonlyArray<ApiKeyRow>> =>
+export const listApiKeys = (
+  db: D1Database,
+  merchantId: MerchantId,
+  limit: number,
+  cursor: string | undefined
+): Effect.Effect<ReadonlyArray<ApiKeyRow>> =>
   all<ApiKeyRow>("api_keys.byMerchant", () =>
-    statement(db, "SELECT * FROM api_keys WHERE merchant_id = ? ORDER BY created_at", merchantId).all<ApiKeyRow>()
+    (cursor === undefined
+      ? statement(
+          db,
+          "SELECT * FROM api_keys WHERE merchant_id = ? ORDER BY id DESC LIMIT ?",
+          merchantId,
+          limit
+        )
+      : statement(
+          db,
+          "SELECT * FROM api_keys WHERE merchant_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+          merchantId,
+          cursor,
+          limit
+        )
+    ).all<ApiKeyRow>()
+  )
+
+export const findApiKey = (db: D1Database, id: ApiKeyId): Effect.Effect<ApiKeyRow | undefined> =>
+  first<ApiKeyRow>("api_keys.byId", () =>
+    statement(db, "SELECT * FROM api_keys WHERE id = ?", id).all<ApiKeyRow>()
+  )
+
+export const revokeApiKey = (db: D1Database, id: ApiKeyId): Effect.Effect<void> =>
+  run("api_keys.revoke", () =>
+    statement(db, "UPDATE api_keys SET status = 'revoked' WHERE id = ?", id).run()
   )

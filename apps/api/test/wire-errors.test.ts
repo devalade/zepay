@@ -148,7 +148,7 @@ describe("fixed error bodies", () => {
     expect(body.error.trace_id).toBe("trace-wire-errors")
   })
 
-  it("publishes forbidden in the taxonomy, which no route answers yet", async () => {
+  it("publishes forbidden in the taxonomy a live key reaches", async () => {
     const taxonomy = decode(ErrorTaxonomyResponse, await (await get("/v1/errors")).json())
     expect(taxonomy.errors.filter((entry) => entry.code === "forbidden")).toEqual([
       { tag: "Forbidden", kind: "payment", code: "forbidden", httpStatus: 403, retryable: false }

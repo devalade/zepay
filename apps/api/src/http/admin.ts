@@ -14,6 +14,7 @@ import type {
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   EventId as EventIdSchema,
+  Forbidden,
   IdGenerator,
   PaymentEvent as PaymentEventSchema,
   Timestamp as TimestampSchema,
@@ -31,7 +32,7 @@ import {
 import type { RoutingAccount, RoutingConfig } from "@zepay/core"
 import { ConnectorCapabilities } from "@zepay/connectors"
 import { Bindings } from "../env.ts"
-import { CurrentMerchant } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant } from "@zepay/api-spec"
 import { run } from "./payments.ts"
 import { nowIso } from "../time.ts"
 import { capabilitiesOf, connectorOf } from "../connectors/registry.ts"
@@ -129,6 +130,10 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
+          const keyMode = yield* CurrentKeyMode
+          if (keyMode === "live" && payload.connector === "simulator") {
+            return yield* Effect.fail(new Forbidden())
+          }
           const ids = yield* IdGenerator
           const at = yield* nowIso
           const key = yield* vaultKey(env)

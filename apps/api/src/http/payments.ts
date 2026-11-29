@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest, RefundCreateRequest, ZepayApi } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant, PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest, RefundCreateRequest, ZepayApi } from "@zepay/api-spec"
 import type { PaymentPage } from "@zepay/api-spec"
 import {
   IdempotencyConflict,
@@ -89,6 +89,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
+          const keyMode = yield* CurrentKeyMode
           const body = JSON.stringify(Schema.encodeSync(PaymentCreateRequest)(payload))
           const key = headers["Idempotency-Key"]
           const hash = yield* requestHash(`create:${body}`)
@@ -113,6 +114,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             paymentId: row.payment_id,
             merchantId,
             request: body,
+            keyMode,
             idempotencyKey: key,
             requestHash: hash,
             now: yield* nowIso
@@ -161,9 +163,11 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
+          const keyMode = yield* CurrentKeyMode
           const result = yield* send(env, decodePaymentId(params.id), {
             _tag: "confirm",
             paymentId: params.id,
+            keyMode,
             idempotencyKey: headers["Idempotency-Key"],
             requestHash: yield* requestHash(`confirm:${params.id}`),
             now: yield* nowIso

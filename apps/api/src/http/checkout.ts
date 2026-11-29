@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, ZepayApi } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant, ZepayApi } from "@zepay/api-spec"
 import type { CheckoutSessionView } from "@zepay/api-spec"
 import {
   CheckoutSessionId as CheckoutSessionIdSchema,
@@ -105,6 +105,7 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
+          const keyMode = yield* CurrentKeyMode
           const ids = yield* IdGenerator
           const request = yield* HttpServerRequest.HttpServerRequest
           const payment = yield* intentOf(
@@ -118,6 +119,7 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
             id: yield* ids.checkoutSessionId(),
             merchant_id: merchantId,
             payment_id: payload.paymentId,
+            key_mode: keyMode,
             idempotency_key: headers["Idempotency-Key"],
             request_hash: yield* requestHash(`checkout_session:${payload.paymentId}`),
             created_at: createdAt,
@@ -176,6 +178,7 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
           const result = yield* send(env, paymentId, {
             _tag: "confirm",
             paymentId,
+            keyMode: row.key_mode === "live" ? "live" : "test",
             idempotencyKey: headers["Idempotency-Key"],
             requestHash: yield* requestHash(`checkout_confirm:${paymentId}:${method}`),
             now: at

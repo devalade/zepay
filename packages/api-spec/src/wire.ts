@@ -32,3 +32,11 @@ export const connectorNames = ["simulator", "stripe", "adyen", "checkout", "pays
 export const ConnectorName = Schema.Literals(connectorNames)
 
 export type ConnectorName = typeof ConnectorName.Type
+
+export const ApiKeyMode = Schema.Literals(["test", "live"])
+
+export type ApiKeyMode = typeof ApiKeyMode.Type
+
+export const ApiKeyStatus = Schema.Literals(["active", "revoked"])
+
+export type ApiKeyStatus = typeof ApiKeyStatus.Type

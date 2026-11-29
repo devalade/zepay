@@ -5,6 +5,7 @@ export interface CheckoutSessionRow {
   readonly id: string
   readonly merchant_id: string
   readonly payment_id: string
+  readonly key_mode: string
   readonly idempotency_key: string
   readonly request_hash: string
   readonly created_at: string
@@ -40,12 +41,13 @@ export const insertCheckoutSession = (
     changes("checkout_sessions.insert", () =>
       statement(
         db,
-        `INSERT INTO checkout_sessions (id, merchant_id, payment_id, idempotency_key, request_hash, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO checkout_sessions (id, merchant_id, payment_id, key_mode, idempotency_key, request_hash, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (merchant_id, idempotency_key) DO NOTHING`,
         row.id,
         row.merchant_id,
         row.payment_id,
+        row.key_mode,
         row.idempotency_key,
         row.request_hash,
         row.created_at,

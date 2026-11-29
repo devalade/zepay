@@ -200,7 +200,13 @@ const create = (
       _tag: "confirm_payment",
       ...envelopeBase
     }))
-    const authorized = yield* authorize(deps, confirmed, at, command.idempotencyKey)
+    const authorized = yield* authorize(
+      deps,
+      confirmed,
+      at,
+      command.idempotencyKey,
+      command.keyMode ?? "test"
+    )
     return { status: 201, body: encodeIntent(authorized.intent) }
   }))
 
@@ -213,7 +219,13 @@ const confirm = (
     const at = yield* timestamp(command.now)
     const payment = yield* requirePayment(deps, paymentId)
     const confirmed = yield* apply(deps, payment, at, (base) => ({ _tag: "confirm_payment", ...base }))
-    const authorized = yield* authorize(deps, confirmed, at, command.idempotencyKey)
+    const authorized = yield* authorize(
+      deps,
+      confirmed,
+      at,
+      command.idempotencyKey,
+      command.keyMode ?? "test"
+    )
     return { status: 200, body: encodeIntent(authorized.intent) }
   }))
 

@@ -165,7 +165,8 @@ export const authorize = (
   deps: PaymentDeps,
   payment: Payment,
   at: Timestamp,
-  idempotencyKey: string
+  idempotencyKey: string,
+  keyMode: "test" | "live"
 ): Effect.Effect<Payment, DomainError, HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const merchantId = payment.intent.merchantId
@@ -179,7 +180,8 @@ export const authorize = (
         issues: [{ path: ["paymentMethod"], message: "a payment method is required to confirm" }]
       })
     }
-    const rows = yield* enabledAccounts(deps.db, merchantId)
+    const enabled = yield* enabledAccounts(deps.db, merchantId)
+    const rows = enabled.filter((row) => keyMode === "test" || row.connector !== "simulator")
     if (rows.length === 0) {
       return yield* new NoEligibleConnector()
     }
