@@ -977,6 +977,87 @@ body {
   color: var(--ink-faint);
 }
 
+.route-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.route-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+
+.route-row:last-child {
+  border-bottom: 0;
+}
+
+.route-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.route-currency {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.route-method {
+  font-size: 11px;
+  color: var(--ink-faint);
+  text-transform: capitalize;
+}
+
+.route-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.route-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.route-account.is-out {
+  color: var(--ink-faint);
+}
+
+.route-rank {
+  width: 16px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.route-name {
+  font-weight: 550;
+}
+
+.route-meta {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.route-account.is-out .route-meta {
+  color: var(--ink-faint);
+}
+
+.route-optimize {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
 .ds-est {
   margin-left: 3px;
   font-size: 9px;
@@ -1735,55 +1816,44 @@ body {
     line-height: 1.15;
   }
 
-  .rules-table thead {
-    display: none;
+  .route-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 16px;
   }
 
-  .rules-table,
-  .rules-table tbody {
-    display: block;
+  .route-pair {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
   }
 
-  .rules-table tr {
+  .route-account {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
     gap: 2px 8px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--line);
+    align-items: center;
   }
 
-  .rules-table tbody tr:last-child {
-    border-bottom: 0;
-  }
-
-  .rules-table td {
-    display: block;
-    height: auto;
-    padding: 0;
-    border: 0;
-  }
-
-  .rules-table td:nth-child(1) {
+  .route-rank {
     grid-column: 1;
-    font-size: 12px;
+    grid-row: 1;
   }
 
-  .rules-table td:nth-child(2) {
-    grid-column: 1;
-    font-size: 11px;
-    color: var(--ink-faint);
-  }
-
-  .rules-table td:nth-child(3) {
-    grid-column: 1;
-    font-size: 11px;
-    color: var(--ink-soft);
-  }
-
-  .rules-table td:nth-child(4) {
+  .route-name {
     grid-column: 2;
-    grid-row: 1 / span 3;
-    align-self: center;
+    grid-row: 1;
+  }
+
+  .route-account .ds-badge {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .route-meta {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
 
   .attempt-table th:nth-child(3),

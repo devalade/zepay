@@ -37,9 +37,10 @@ subscribers get a renewal link by email. A missed renewal gets a 7-day grace
 period with retries, and subscribers cancel from a link in every email.
 
 **Orchestrate payments.** One API in front of Stripe, Adyen, Checkout.com,
-Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa and KkiaPay (plus a built-in simulator). Every payment is routed by
-your rules, a fixed split and success-rate learning, fails over only when that
-is safe, and records why it went where it went.
+Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa and KkiaPay (plus a built-in simulator). Every payment is routed automatically:
+Zepay ranks the accounts that can take it by success-rate learning (and by
+cost when you choose Balanced), fails over only when that is safe, and records
+why it went where it went.
 
 **Use network tokens where a provider accepts them.** A saved card can be
 turned into a network token by a tokenization provider, and the card number

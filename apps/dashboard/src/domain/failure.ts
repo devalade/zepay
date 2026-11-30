@@ -57,7 +57,7 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
   },
   NoEligibleConnector: {
     title: "No provider account can take this payment",
-    action: "Turn on a provider account, or widen the routing rules for this currency, method and country."
+    action: "Turn on a provider account that supports this currency, method and country."
   },
   AllConnectorsFailed: {
     title: "Every provider attempt failed",

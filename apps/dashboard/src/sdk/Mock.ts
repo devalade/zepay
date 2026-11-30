@@ -458,7 +458,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
   }
 ]
 
-const strategies = ["rule", "volume_split", "bandit"] as const
+const strategies = ["bandit", "balanced"] as const
 
 const strategyOf = (index: number): RoutingDecision["strategy"] => strategies[index % strategies.length] ?? "bandit"
 
@@ -489,13 +489,10 @@ const decisionOf = (winner: ConnectorAccountId, index: number): RoutingDecision 
   const strategy = strategyOf(index)
   return {
     strategy,
-    ...(strategy === "rule" ? { ruleId: "rule_ngn_cards" } : undefined),
     reason:
-      strategy === "rule"
-        ? "matched rule rule_ngn_cards for NGN cards"
-        : strategy === "volume_split"
-          ? "weighted split across enabled accounts"
-          : "best recent approvals for card · NGN · NG",
+      strategy === "balanced"
+        ? "lower cost at similar approval"
+        : "best recent approvals for card · NGN · NG",
     candidates: candidatesOf(winner, [accountIdOf(1), accountIdOf(2), accountIdOf(3)])
   }
 }
@@ -710,26 +707,6 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
 }
 
 const seedRouting = (): RoutingConfig => ({
-  rules: [
-    {
-      id: "rule_ngn_cards",
-      when: { currency: "NGN", method: "card" },
-      accounts: [accountIdOf(2), accountIdOf(3)]
-    },
-    {
-      id: "rule_xof_wallets",
-      when: { currency: "XOF", method: "wallet_redirect" },
-      accounts: [accountIdOf(4), accountIdOf(1)]
-    }
-  ],
-  split: {
-    weights: [
-      { connectorAccountId: accountIdOf(1), weight: 60 },
-      { connectorAccountId: accountIdOf(2), weight: 30 },
-      { connectorAccountId: accountIdOf(3), weight: 10 }
-    ]
-  },
-  bandit: { explorationFloor: 0.05, decay: 0.98 },
   maxAttempts: 3,
   optimize: "approval"
 })
@@ -1738,14 +1715,6 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
   }
 }
 
-const matchesRule = (when: RoutingConfig["rules"][number]["when"], request: RoutingSimulationRequest): boolean =>
-  (when.currency === undefined || when.currency === request.currency) &&
-  (when.method === undefined || when.method === request.method) &&
-  (when.country === undefined || when.country === request.country) &&
-  (when.captureMode === undefined || when.captureMode === "automatic") &&
-  (when.amount?.minMinor === undefined || request.amount.amount >= when.amount.minMinor) &&
-  (when.amount?.maxMinor === undefined || request.amount.amount <= when.amount.maxMinor)
-
 const noise = (seed: number): number => {
   const value = Math.sin(seed * 12.9898) * 43_758.5453
   return value - Math.floor(value)
@@ -1755,8 +1724,6 @@ const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSi
   store.simulations += 1
   const seed = store.simulations
   const enabled = store.accounts.filter((account) => account.status === "enabled").map((account) => account.id)
-  const rule = store.routing.rules.find((candidate) => matchesRule(candidate.when, request))
-  const split = store.routing.split
   const expectedFee = (id: ConnectorAccountId): bigint => {
     const account = store.accounts.find((candidate) => candidate.id === id)
     const schedule = account?.feeSchedule
@@ -1771,15 +1738,9 @@ const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSi
     return difference === 0n ? (left < right ? -1 : 1) : difference < 0n ? -1 : 1
   })[0]
   const weights: ReadonlyArray<{ readonly id: ConnectorAccountId; readonly weight: number }> =
-    rule === undefined
-      ? store.routing.optimize === "balanced" && cheapest !== undefined
-        ? [{ id: cheapest, weight: 1 }]
-        : split === undefined
-          ? enabled.map((id) => ({ id, weight: 1 }))
-          : split.weights
-              .filter((entry) => enabled.includes(entry.connectorAccountId))
-              .map((entry) => ({ id: entry.connectorAccountId, weight: entry.weight }))
-      : rule.accounts.filter((id) => enabled.includes(id)).map((id) => ({ id, weight: 1 }))
+    store.routing.optimize === "balanced" && cheapest !== undefined
+      ? [{ id: cheapest, weight: 1 }]
+      : enabled.map((id) => ({ id, weight: 1 }))
 
   if (weights.length === 0) {
     return { sampleSize: request.sampleSize, results: [] }

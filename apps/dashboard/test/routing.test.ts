@@ -4,7 +4,7 @@ import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import type { RoutingSimulation } from "@zepay/api-spec"
 import { Effect } from "effect"
-import { OrderedMultiSelect, OrderedMultiSelectEvents, SelectField, SelectFieldEvents } from "@zepay/ui"
+import { SelectField, SelectFieldEvents } from "@zepay/ui"
 import {
   RoutingPageMessage,
   RoutingPageNoDeps,
@@ -24,12 +24,22 @@ const slice = (): typeof RoutingSimulation.Type => ({
   ]
 })
 
-it.effect("runs the simulator in slices and moves the split", () =>
+it.effect("shows how payments are routed without a rule builder", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
     s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
-    s.expect(Locator.text("Rules (2)")).toExist()
-    s.expect(Locator.text("rule_ngn_cards")).toExist()
+    s.expect(Locator.text("How payments are routed")).toExist()
+    s.expect(Locator.text("Optimize for")).toExist()
+    s.expect(Locator.text("Approval", { exact: true })).toExist()
+    s.expect(Locator.text("Sandbox simulator", { exact: false })).toExist()
+    s.expect(Locator.text("Rule id")).toBeAbsent()
+    s.expect(Locator.text("Weighted split")).toBeAbsent()
+  }))
+
+it.effect("runs the simulator in slices", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
+    s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
 
     s.click(HtmlLocator.role("button", { name: "Run 1,000 payments" }))
       .expectExact(RunRoutingSimulation)
@@ -39,35 +49,24 @@ it.effect("runs the simulator in slices and moves the split", () =>
     for (let completed = 1; completed < 10; completed += 1) {
       s.resolve(RunRoutingSimulation, RoutingPageMessage.CompletedRoutingSlice({ result: slice() }))
     }
-    s.expect(Locator.text("After (1,000 payments)")).toExist()
+    s.expect(Locator.text("Simulated share (1,000 payments)")).toExist()
     s.expect(Locator.text("600 · 60.0%")).toExist()
     s.expect(HtmlLocator.role("button", { name: "Run 1,000 payments" })).toExist()
   }))
 
-it.effect("saves the balanced cost setting", () =>
+it.effect("saves the balanced cost setting from its sheet", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
     s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
+
+    s.click(HtmlLocator.role("button", { name: "Edit" }))
     s.childEmit(SelectField, "optimize", SelectFieldEvents.Picked({ value: "balanced" }))
-    s.click(HtmlLocator.role("button", { name: "Save cost setting" }))
+    s.click(HtmlLocator.role("button", { name: "Save" }))
       .expectExact(SaveRoutingConfig)
       .resolve(
         SaveRoutingConfig,
         RoutingPageMessage.CompletedSaveRouting({ config: { ...seed.routing, optimize: "balanced" } })
       )
-    s.expect(Locator.text("Saved · Balanced", { exact: true })).toExist()
-  }))
-
-it.effect("saves a rule through the API schema", () =>
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
-    s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
-    s.type(HtmlLocator.label("Rule id"), "rule_eur")
-    s.childEmit(SelectField, "rule-currency", SelectFieldEvents.Picked({ value: "EUR" }))
-    s.childEmit(OrderedMultiSelect, "rule-accounts", OrderedMultiSelectEvents.Added({ value: mockAccountIds.simulator }))
-    s.childEmit(OrderedMultiSelect, "rule-accounts", OrderedMultiSelectEvents.Added({ value: mockAccountIds.stripe }))
-    s.click(HtmlLocator.role("button", { name: "Add rule" }))
-      .expectExact(SaveRoutingConfig)
-      .resolve(SaveRoutingConfig, RoutingPageMessage.CompletedSaveRouting({ config: seed.routing }))
+    s.expect(Locator.text("Balanced (approval and cost)")).toExist()
     s.expect(Locator.text("Saved.", { exact: true })).toExist()
   }))

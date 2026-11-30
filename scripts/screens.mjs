@@ -75,7 +75,7 @@ const pages = [
     path: "/payments/pay_01J00000000000000000000020?mock=1",
     ready: "Fraud check"
   },
-  { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
+  { name: "routing", path: "/routing?mock=1", ready: "How payments are routed" },
   { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
   { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Subscriber" },
   {

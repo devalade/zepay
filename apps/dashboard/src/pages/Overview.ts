@@ -323,7 +323,7 @@ export const OverviewNoDeps = Html.component({
                           h.span.class("quick-label-full").children("Simulate routing"),
                           h.span.class("quick-label-short").children("Simulate")
                         ),
-                        h.span.class("quick-hint").children("See where a payment lands before you ship a rule.")
+                        h.span.class("quick-hint").children("See where a payment lands before you turn an account off.")
                       )
                     ),
                   h.a

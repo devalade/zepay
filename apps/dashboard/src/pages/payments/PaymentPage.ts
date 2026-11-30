@@ -30,14 +30,20 @@ import { GetPayment, ListEvents } from "#queries/payments"
 import { PaymentsTag } from "#domain/tags"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
+// Attempts stored before routing became automatic still carry a rule or split
+// reason. They stay readable, but the label says the mechanism is gone.
 const strategyLabel = (strategy: string): string => {
   switch (strategy) {
     case "rule":
-      return "rule"
+      return "Routed by a rule (no longer used)"
     case "volume_split":
-      return "weighted split"
+      return "Routed by a fixed split (no longer used)"
+    case "only_eligible":
+      return "Only eligible account"
     case "bandit":
-      return "success-rate learning"
+      return "Success-rate learning"
+    case "balanced":
+      return "Balanced approval and cost"
     default:
       return strategy.replaceAll("_", " ")
   }
@@ -279,10 +285,10 @@ export const PaymentPageNoDeps = Html.component({
                                     attempt.routingDecision.reason
                                   ),
                                   h.p.class("ds-inline-meta").children(
-                                    `Strategy ${strategyLabel(attempt.routingDecision.strategy)}`,
-                                    attempt.routingDecision.ruleId === undefined
-                                      ? ""
-                                      : ` · ${attempt.routingDecision.ruleId}`
+                                    attempt.routingDecision.strategy === "rule" ||
+                                      attempt.routingDecision.strategy === "volume_split"
+                                      ? strategyLabel(attempt.routingDecision.strategy)
+                                      : `Strategy: ${strategyLabel(attempt.routingDecision.strategy)}`
                                   ),
                                   h.table.class("ds-table ds-table-sm attempt-table").children(
                                     h.thead.children(

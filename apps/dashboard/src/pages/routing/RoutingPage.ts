@@ -1,26 +1,36 @@
-import { ConnectorAccountId, CurrencyCode, currencyCodes, toMinor } from "@zepay/domain"
+import { CurrencyCode, currencyCodes, toMinor } from "@zepay/domain"
 import type { Money } from "@zepay/domain"
-import { PaymentMethodKind, RoutingConfig, RoutingOptimization, RoutingSimulation, RoutingSimulationRequest, paymentMethodKinds } from "@zepay/api-spec"
+import {
+  PaymentMethodKind,
+  RoutingConfig,
+  RoutingOptimization,
+  RoutingSimulation,
+  RoutingSimulationRequest,
+  paymentMethodKinds
+} from "@zepay/api-spec"
+import { definitionOf } from "@zepay/connectors"
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+  Badge,
   BarList,
   Button,
   Checkbox,
   countLabel,
+  Drawer,
   EmptyState,
   Icon,
   MoneyField,
   NumberField,
-  OrderedMultiSelect,
   Section,
   SelectField,
   TextField
 } from "@zepay/ui"
+import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { formatAmount, formatCount, formatMoney, formatRate, formatShare, shortRef } from "#domain/money"
+import { formatAmount, formatCount, formatMoney, formatRate, formatShare } from "#domain/money"
 import { ConnectorsTag, RoutingTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
 import { ListConnectors } from "#queries/connectors"
@@ -29,46 +39,19 @@ import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 const slices = 10
 
-import type { RoutingCondition, RoutingRule } from "@zepay/api-spec"
-
-const decodeConfig = Schema.decodeUnknownOption(RoutingConfig)
-const decodeAccount = Schema.decodeUnknownOption(ConnectorAccountId)
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 const decodeMethod = Schema.decodeUnknownOption(PaymentMethodKind)
 const decodeOptimization = Schema.decodeUnknownOption(RoutingOptimization)
 
-const conditionLabel = (condition: RoutingCondition): string => {
-  const amount = (minor: bigint): string =>
-    condition.currency === undefined
-      ? `amount ${formatCount(Number(minor))}`
-      : formatAmount(minor, condition.currency)
-  const parts = [
-    condition.currency,
-    condition.method === undefined ? undefined : condition.method.replaceAll("_", " "),
-    condition.country,
-    condition.captureMode === undefined ? undefined : `${condition.captureMode} capture`,
-    condition.amount?.minMinor === undefined ? undefined : `from ${amount(condition.amount.minMinor)}`,
-    condition.amount?.maxMinor === undefined ? undefined : `up to ${amount(condition.amount.maxMinor)}`
-  ].filter((part): part is string => part !== undefined)
-  return parts.length === 0 ? "any payment" : parts.join(" · ")
-}
-
 const sum = (values: ReadonlyArray<number>): number => values.reduce((total, value) => total + value, 0)
 
+const optimizeLabel = (optimize: RoutingOptimization): string =>
+  optimize === "balanced" ? "Balanced (approval and cost)" : "Approval"
+
 export const RoutingPageMessage = UiSchema.TaggedEnum({
-  UpdatedRuleId: { value: Schema.String },
-  UpdatedRuleCurrency: { value: Schema.String },
-  UpdatedRuleMethod: { value: Schema.String },
-  AddedRuleAccount: { value: Schema.String },
-  RemovedRuleAccount: { value: Schema.String },
-  MovedRuleAccount: { value: Schema.String, direction: Schema.Literals(["up", "down"]) },
-  ClickedAddRule: {},
-  ClickedRemoveRule: { id: Schema.String },
-  UpdatedWeight: { id: Schema.String, value: Schema.String },
-  ClickedSaveSplit: {},
-  UpdatedExplorationFloor: { value: Schema.String },
-  UpdatedBanditDecay: { value: Schema.String },
-  ClickedSaveBandit: {},
+  OpenedOptimizeSheet: {},
+  ClosedOptimizeSheet: {},
+  SettledOptimizeSheet: {},
   UpdatedOptimize: { value: Schema.String },
   ClickedSaveOptimize: {},
   UpdatedAmount: { value: Schema.String },
@@ -140,8 +123,6 @@ const RunState = Schema.Struct({
   index: Schema.Int,
   selections: Schema.Record(Schema.String, Schema.Int),
   total: Schema.Int,
-  previous: Schema.Array(Schema.Struct({ id: Schema.String, selections: Schema.Int })),
-  previousTotal: Schema.Int,
   failure: Schema.NullOr(ZepayFailure)
 })
 
@@ -152,19 +133,11 @@ const emptyRunState: RunState = {
   index: 0,
   selections: {},
   total: 0,
-  previous: [],
-  previousTotal: 0,
   failure: null
 }
 
 const RoutingPageModel = Schema.Struct({
-  ruleId: Schema.String,
-  ruleCurrency: Schema.String,
-  ruleMethod: Schema.String,
-  ruleAccounts: Schema.Array(Schema.String),
-  weights: Schema.Record(Schema.String, Schema.String),
-  explorationFloor: Schema.String,
-  banditDecay: Schema.String,
+  sheetOpen: Schema.Boolean,
   optimize: Schema.NullOr(RoutingOptimization),
   run: RunForm,
   runState: RunState,
@@ -197,13 +170,11 @@ const sliceRequest = (request: RoutingSimulationRequest): RoutingSimulationReque
   sampleSize: Math.max(1, Math.floor(request.sampleSize / slices))
 })
 
-const startRun = (run: RunState): RunState => ({
+const startRun = (): RunState => ({
   phase: "running",
   index: 0,
   selections: {},
   total: 0,
-  previous: Object.entries(run.selections).map(([id, selections]) => ({ id, selections })),
-  previousTotal: run.total,
   failure: null
 })
 
@@ -235,7 +206,7 @@ const entriesOf = (selections: Record<string, number>, total: number): ReadonlyA
     .sort((left, right) => right.selections - left.selections)
 
 // The v1 simulate request has no outage or chaos field, so chaos is a
-// projection over the server's own split.
+// projection over the server's own result.
 const chaosProjection = (entries: ReadonlyArray<Share>) => {
   const down = entries.at(-1)
   if (down === undefined || entries.length < 2) {
@@ -272,50 +243,122 @@ const projectedRate = (
   return covered === 0 ? undefined : projected / covered
 }
 
-const ruleOf = (model: RoutingPageModel): RoutingRule | undefined => {
-  const id = model.ruleId.trim()
-  const accounts = model.ruleAccounts.flatMap((part) => {
-    const decoded = decodeAccount(part)
-    return Option.isNone(decoded) ? [] : [decoded.value]
-  })
-  const [firstAccount, ...rest] = accounts
-  if (id === "" || firstAccount === undefined) {
-    return undefined
+interface AccountRoute {
+  readonly id: string
+  readonly name: string
+  readonly enabled: boolean
+  readonly breakerOpen: boolean
+  readonly rate: number | undefined
+  readonly cost: Money | undefined
+  readonly payments: number
+}
+
+interface RouteRow {
+  readonly key: string
+  readonly currency: CurrencyCode
+  readonly method: PaymentMethodKind
+  readonly accounts: ReadonlyArray<AccountRoute>
+}
+
+const methodLabel = (method: PaymentMethodKind): string => method.replaceAll("_", " ")
+
+const isEligible = (account: AccountRoute): boolean => account.enabled && !account.breakerOpen
+
+const routeRank = (account: AccountRoute): number => {
+  if (isEligible(account)) {
+    return 0
   }
-  const currency = decodeCurrency(model.ruleCurrency)
-  const method = decodeMethod(model.ruleMethod)
-  return {
-    id,
-    when: {
-      ...(Option.isNone(currency) ? undefined : { currency: currency.value }),
-      ...(Option.isNone(method) ? undefined : { method: method.value })
-    },
-    accounts: [firstAccount, ...rest]
+  return account.enabled ? 1 : 2
+}
+
+const byApproval = (left: AccountRoute, right: AccountRoute): number =>
+  (right.rate ?? -1) - (left.rate ?? -1) || left.name.localeCompare(right.name)
+
+const byCost = (left: AccountRoute, right: AccountRoute): number =>
+  Number((left.cost?.amount ?? BigInt(Number.MAX_SAFE_INTEGER)) - (right.cost?.amount ?? BigInt(Number.MAX_SAFE_INTEGER))) ||
+  byApproval(left, right)
+
+const orderForOptimization = (
+  accounts: ReadonlyArray<AccountRoute>,
+  optimize: RoutingOptimization
+): ReadonlyArray<AccountRoute> => {
+  const eligible = accounts.filter(isEligible)
+  if (optimize === "approval") {
+    return eligible.toSorted(byApproval)
   }
+  const best = Math.max(...eligible.map((account) => account.rate ?? 0))
+  const band = best - 0.05
+  const inside = eligible.filter((account) => account.rate !== undefined && account.rate >= band)
+  const outside = eligible.filter((account) => account.rate === undefined || account.rate < band)
+  return [...inside.toSorted(byCost), ...outside.toSorted(byApproval)]
+}
+
+const routesOf = (
+  accounts: ReadonlyArray<{ readonly id: string; readonly connector: string; readonly label?: string; readonly status: "enabled" | "disabled" }>,
+  byConnector: ReadonlyArray<{
+    readonly connectorAccountId: string
+    readonly authorizationRate: number
+    readonly costPerApproval: Money
+    readonly payments: number
+  }>,
+  optimize: RoutingOptimization
+): ReadonlyArray<RouteRow> => {
+  const analytics = new Map(byConnector.map((row) => [row.connectorAccountId, row]))
+  const grouped = new Map<string, { currency: CurrencyCode; method: PaymentMethodKind; accounts: Array<AccountRoute> }>()
+  for (const account of accounts) {
+    const definition = definitionOf(account.connector)
+    if (definition === undefined) {
+      continue
+    }
+    const row = analytics.get(account.id)
+    const route: AccountRoute = {
+      id: account.id,
+      name: account.label ?? definition.label,
+      enabled: account.status === "enabled",
+      breakerOpen: row !== undefined && row.payments >= 3 && row.authorizationRate < 0.5,
+      rate: row?.authorizationRate,
+      cost: row?.costPerApproval,
+      payments: row?.payments ?? 0
+    }
+    for (const method of definition.capabilities.methods) {
+      for (const currency of definition.capabilities.currencies) {
+        const key = `${currency}|${method}`
+        const bucket = grouped.get(key) ?? { currency, method, accounts: [] }
+        bucket.accounts.push(route)
+        grouped.set(key, bucket)
+      }
+    }
+  }
+  return [...grouped.values()]
+    .map((row) => {
+      const eligible = orderForOptimization(row.accounts, optimize)
+      const rest = row.accounts
+        .filter((account) => !isEligible(account))
+        .toSorted((left, right) => routeRank(left) - routeRank(right) || byApproval(left, right))
+      return { key: `${row.currency}|${row.method}`, currency: row.currency, method: row.method, accounts: [...eligible, ...rest] }
+    })
+    .toSorted((left, right) => {
+      const leftPayments = sum(left.accounts.map((account) => account.payments))
+      const rightPayments = sum(right.accounts.map((account) => account.payments))
+      return (
+        Number(rightPayments > 0) - Number(leftPayments > 0) ||
+        left.currency.localeCompare(right.currency) ||
+        paymentMethodKinds.indexOf(left.method) - paymentMethodKinds.indexOf(right.method)
+      )
+    })
+}
+
+const breakerBadge = <M>(h: Html.H<M>, account: AccountRoute) => {
+  const tone: Tone = !account.enabled ? "neutral" : account.breakerOpen ? "danger" : "ok"
+  const label = !account.enabled ? "Off" : account.breakerOpen ? "Breaker open" : "Healthy"
+  return Badge(h, label, tone)
 }
 
 const currencyItems = currencyCodes.map((currency) => ({ value: currency, label: currency }))
 const methodItems = paymentMethodKinds.map((method) => ({
   value: method,
-  label: method.replaceAll("_", " ")
+  label: methodLabel(method)
 }))
-
-const shareBar = <M>(
-  h: Html.H<M>,
-  entries: ReadonlyArray<{ readonly key: string; readonly share: number; readonly label: string }>
-) =>
-  h.div
-    .class("ds-share-bar")
-    .attr("role", "img")
-    .attr("aria-label", entries.map((entry) => `${entry.label} ${formatShare(entry.share)}`).join(", "))
-    .children(
-      entries.slice(0, 3).map((entry) =>
-        h.span
-          .key(entry.key)
-          .style({ width: `${Math.max(2, entry.share * 100)}%` })
-          .attr("title", `${entry.label} ${formatShare(entry.share)}`)
-      )
-    )
 
 export const RoutingPageNoDeps = Html.component({
   name: "RoutingPage",
@@ -328,13 +371,7 @@ export const RoutingPageNoDeps = Html.component({
   }
 }).make({
   init: () => ({
-    ruleId: "",
-    ruleCurrency: "NGN",
-    ruleMethod: "card",
-    ruleAccounts: [],
-    weights: {},
-    explorationFloor: "0.05",
-    banditDecay: "0.98",
+    sheetOpen: false,
     optimize: null,
     run: {
       amount: "250.00",
@@ -350,95 +387,13 @@ export const RoutingPageNoDeps = Html.component({
   }),
   update: ($, message) =>
     RoutingPageMessage.match(message, {
-      UpdatedRuleId: ({ value }) => $.evolve({ ruleId: value }),
-      UpdatedRuleCurrency: ({ value }) => $.evolve({ ruleCurrency: value }),
-      UpdatedRuleMethod: ({ value }) => $.evolve({ ruleMethod: value }),
-      AddedRuleAccount: ({ value }) =>
-        $.model.ruleAccounts.includes(value)
-          ? $.evolve({ notice: "That provider account is already in the rule." })
-          : $.evolve({ ruleAccounts: (accounts) => [...accounts, value], notice: null }),
-      RemovedRuleAccount: ({ value }) =>
-        $.evolve({ ruleAccounts: (accounts) => accounts.filter((account) => account !== value) }),
-      MovedRuleAccount: ({ value, direction }) => {
-        const accounts = [...$.model.ruleAccounts]
-        const index = accounts.indexOf(value)
-        const target = direction === "up" ? index - 1 : index + 1
-        if (index === -1 || target < 0 || target >= accounts.length) {
-          return $.model
-        }
-        const [moved] = accounts.splice(index, 1)
-        if (moved === undefined) {
-          return $.model
-        }
-        accounts.splice(target, 0, moved)
-        return $.evolve({ ruleAccounts: accounts })
-      },
-      ClickedAddRule: () => {
+      OpenedOptimizeSheet: () => {
         const config = $.queries.routing
-        const rule = ruleOf($.model)
-        if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "Routing is still loading." })
-        }
-        if (rule === undefined) {
-          return $.evolve({ notice: "A rule needs an id and at least one provider account." })
-        }
-        return $.evolve({ notice: null }).run(
-          SaveRoutingConfig.make({ config: { ...config.value, rules: [...config.value.rules, rule] } })
-        )
+        const current = AsyncResult.isSuccess(config) ? config.value.optimize ?? "approval" : "approval"
+        return $.evolve({ sheetOpen: true, optimize: current, notice: null })
       },
-      ClickedRemoveRule: ({ id }) => {
-        const config = $.queries.routing
-        return AsyncResult.isSuccess(config)
-          ? $.run(
-              SaveRoutingConfig.make({
-                config: { ...config.value, rules: config.value.rules.filter((rule) => rule.id !== id) }
-              })
-            )
-          : $.model
-      },
-      UpdatedWeight: ({ id, value }) =>
-        $.evolve({ weights: (weights) => ({ ...weights, [id]: value }) }),
-      ClickedSaveSplit: () => {
-        const config = $.queries.routing
-        if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "Routing is still loading." })
-        }
-        const weights = Object.entries($.model.weights).flatMap(([id, text]) => {
-          const account = decodeAccount(id)
-          const weight = Number.parseInt(text, 10)
-          return Option.isNone(account) || !Number.isInteger(weight) || weight < 1
-            ? []
-            : [{ connectorAccountId: account.value, weight }]
-        })
-        const [firstWeight, ...restWeights] = weights
-        if (firstWeight === undefined) {
-          return $.evolve({ notice: "Set at least one weight above zero." })
-        }
-        const next: RoutingConfig = { ...config.value, split: { weights: [firstWeight, ...restWeights] } }
-        const decoded = decodeConfig(next)
-        return Option.isNone(decoded)
-          ? $.evolve({ notice: "Those weights are not valid." })
-          : $.run(SaveRoutingConfig.make({ config: decoded.value }))
-      },
-      UpdatedExplorationFloor: ({ value }) => $.evolve({ explorationFloor: value }),
-      UpdatedBanditDecay: ({ value }) => $.evolve({ banditDecay: value }),
-      ClickedSaveBandit: () => {
-        const config = $.queries.routing
-        if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "Routing is still loading." })
-        }
-        const next: RoutingConfig = {
-          ...config.value,
-          bandit: {
-            explorationFloor: Number.parseFloat($.model.explorationFloor),
-            decay: Number.parseFloat($.model.banditDecay)
-          }
-        }
-        const decoded = decodeConfig(next)
-        return Option.isNone(decoded)
-          ? $.evolve({ notice: "Exploration floor must be 0 to 1 and decay above 0 up to 1." })
-          : $.run(SaveRoutingConfig.make({ config: decoded.value }))
-      },
+      ClosedOptimizeSheet: () => $.evolve({ sheetOpen: false, optimize: null }),
+      SettledOptimizeSheet: () => $.model,
       UpdatedOptimize: ({ value }) => {
         const optimize = decodeOptimization(value)
         return Option.isNone(optimize) ? $.model : $.evolve({ optimize: optimize.value })
@@ -473,7 +428,7 @@ export const RoutingPageNoDeps = Html.component({
         const request = requestOf($.model.run)
         return request === undefined
           ? $.evolve({ notice: "That amount is not valid for this currency." })
-          : $.evolve({ runState: startRun($.model.runState), notice: null }).run(
+          : $.evolve({ runState: startRun(), notice: null }).run(
               RunRoutingSimulation.make({ request: sliceRequest(request) })
             )
       },
@@ -490,7 +445,8 @@ export const RoutingPageNoDeps = Html.component({
         $.evolve({
           notice: "Saved.",
           saveFailure: null,
-          ...(config.optimize === undefined ? undefined : { optimize: config.optimize })
+          sheetOpen: false,
+          optimize: config.optimize ?? "approval"
         }),
       FailedSaveRouting: ({ failure }) => $.evolve({ saveFailure: failure })
     }),
@@ -498,24 +454,16 @@ export const RoutingPageNoDeps = Html.component({
   view: (h, model) => {
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
     const labelOf = (id: string): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
+      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${id}`
     const rates = new Map<string, number>()
-    if (AsyncResult.isSuccess(h.queries.overview)) {
-      for (const row of h.queries.overview.value.byConnector) {
-        rates.set(row.connectorAccountId, row.authorizationRate)
-      }
+    const byConnector = AsyncResult.isSuccess(h.queries.overview) ? h.queries.overview.value.byConnector : []
+    for (const row of byConnector) {
+      rates.set(row.connectorAccountId, row.authorizationRate)
     }
 
     const currentEntries = entriesOf(model.runState.selections, model.runState.total)
-    const previousSelections: Record<string, number> = {}
-    for (const entry of model.runState.previous) {
-      previousSelections[entry.id] = entry.selections
-    }
-    const previousEntries = entriesOf(previousSelections, model.runState.previousTotal)
     const shown = model.run.chaos ? chaosProjection(currentEntries) : { entries: currentEntries, down: undefined }
-    const shownPrevious = model.run.chaos ? chaosProjection(previousEntries) : { entries: previousEntries, down: undefined }
     const now = projectedRate(shown.entries, rates)
-    const before = projectedRate(shownPrevious.entries, rates)
     const minor = toMinor(model.run.amount, model.run.currency)
     const sampleMoney: Money = { currency: model.run.currency, amount: Option.getOrElse(minor, () => 0n) }
 
@@ -531,7 +479,7 @@ export const RoutingPageNoDeps = Html.component({
         })),
         empty: EmptyState(h, {
           title: "No run yet",
-          hint: "Run the simulator to see how this configuration splits traffic.",
+          hint: "Run the simulator to see where payments would land.",
           icon: "chart"
         })
       })
@@ -544,275 +492,65 @@ export const RoutingPageNoDeps = Html.component({
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: config }) => {
-          const splitWeights = config.split?.weights ?? []
-          const weightEntries = splitWeights.map((entry) => {
-            const text = model.weights[entry.connectorAccountId] ?? String(entry.weight)
-            const parsed = Number.parseInt(text, 10)
-            return {
-              key: entry.connectorAccountId,
-              label: labelOf(entry.connectorAccountId),
-              share: Number.isFinite(parsed) && parsed > 0 ? parsed : 0
-            }
-          })
-          const weightTotal = sum(weightEntries.map((entry) => entry.share))
-          const shares = weightEntries.map((entry) => ({
-            ...entry,
-            share: weightTotal === 0 ? 0 : entry.share / weightTotal
-          }))
           const optimize = model.optimize ?? config.optimize ?? "approval"
+          const routes = routesOf(accounts, byConnector, optimize)
 
           return h.div.class("stack").children(
             Section(h, {
-              title: `Rules (${config.rules.length})`,
+              title: "How payments are routed",
+              subtitle:
+                optimize === "balanced"
+                  ? "Eligible accounts are ranked by recent approvals, then by cost inside the approval band."
+                  : "Eligible accounts are ranked by recent approvals for similar payments.",
               flush: true,
               children:
-                config.rules.length === 0
+                routes.length === 0
                   ? EmptyState(h, {
-                      title: "No rules",
-                      hint: "Every payment goes to the split instead.",
-                      icon: "routing"
+                      title: "No accounts can take a payment",
+                      hint: "Add a provider account to start routing.",
+                      icon: "providers"
                     })
-                  : h.table.class("ds-table", "rules-table").children(
-                      h.thead.children(
-                        h.tr.children(
-                          h.th.children("Rule"),
-                          h.th.children("When"),
-                          h.th.children("Accounts"),
-                          h.th.children("")
-                        )
-                      ),
-                      h.tbody.children(
-                        config.rules.map((rule) =>
-                          h.tr.key(rule.id).children(
-                            h.td.children(h.code.children(rule.id)),
-                            h.td.children(conditionLabel(rule.when)),
-                            h.td.children(rule.accounts.map(labelOf).join(" → ")),
-                            h.td.children(
-                              h.div.class("ds-row-actions").children(
-                                Button(h, {
-                                  label: "Remove",
-                                  size: "sm",
-                                  variant: "ghost"
-                                }).on("click", RoutingPageMessage.ClickedRemoveRule({ id: rule.id }))
+                  : h.div.class("route-list").children(
+                      routes.map((route) =>
+                        h.div.key(route.key).class("route-row").children(
+                          h.div.class("route-pair").children(
+                            h.span.class("route-currency").children(route.currency),
+                            h.span.class("route-method").children(methodLabel(route.method))
+                          ),
+                          h.div.class("route-accounts").children(
+                            route.accounts.map((account, index) => {
+                              const eligible = isEligible(account)
+                              return h.div.key(account.id).class("route-account", !eligible && "is-out").children(
+                                h.span.class("route-rank").children(eligible ? `${index + 1}.` : ""),
+                                h.span.class("route-name").children(account.name),
+                                h.span.class("route-meta").children(
+                                  account.rate === undefined ? "No approval data" : formatRate(account.rate),
+                                  " · ",
+                                  account.cost === undefined
+                                    ? "No cost data"
+                                    : `${formatAmount(account.cost.amount, account.cost.currency)} ${account.cost.currency} / approval`
+                                ),
+                                breakerBadge(h, account)
                               )
-                            )
+                            })
                           )
                         )
                       )
                     )
             }),
             Section(h, {
-              title: "Rule builder",
-              subtitle: "Tries these accounts in order",
+              title: "Optimize for",
               children: h.div.class("ds-form").children(
-                h.div.class("ds-form-row").children(
-                  TextField(h, {
-                    name: "rule-id",
-                    label: "Rule id",
-                    value: model.ruleId,
-                    placeholder: "rule_ngn_cards",
-                    mono: true,
-                    onInput: (value) => RoutingPageMessage.UpdatedRuleId({ value })
-                  }),
-                  SelectField(h, {
-                    key: "rule-currency",
-                    props: {
-                      name: "rule-currency",
-                      label: "Rule currency",
-                      value: model.ruleCurrency,
-                      placeholder: "Any currency",
-                      hint: "",
-                      invalid: "",
-                      compact: false,
-                      disabled: false,
-                      hideLabel: false,
-                      items: [{ value: "", label: "Any currency" }, ...currencyItems]
-                    },
-                    onEmit: ({ value }) => RoutingPageMessage.UpdatedRuleCurrency({ value })
-                  }),
-                  SelectField(h, {
-                    key: "rule-method",
-                    props: {
-                      name: "rule-method",
-                      label: "Rule method",
-                      value: model.ruleMethod,
-                      placeholder: "Any method",
-                      hint: "",
-                      invalid: "",
-                      compact: false,
-                      disabled: false,
-                      hideLabel: false,
-                      items: [{ value: "", label: "Any method" }, ...methodItems]
-                    },
-                    onEmit: ({ value }) => RoutingPageMessage.UpdatedRuleMethod({ value })
-                  })
-                ),
-                OrderedMultiSelect(h, {
-                  key: "rule-accounts",
-                  props: {
-                    label: "Accounts, in order",
-                    hint: "If one fails, the next account tries the payment.",
-                    empty: "No provider accounts selected yet.",
-                    placeholder: "Choose a provider account",
-                    options: accounts.map((account) => ({
-                      value: account.id,
-                      label: account.label ?? `Account ${shortRef(account.id)}`
-                    })),
-                    selected: model.ruleAccounts
-                  },
-                  onEmit: (event) => {
-                    switch (event._tag) {
-                      case "Added":
-                        return RoutingPageMessage.AddedRuleAccount({ value: event.value })
-                      case "Removed":
-                        return RoutingPageMessage.RemovedRuleAccount({ value: event.value })
-                      case "Moved":
-                        return RoutingPageMessage.MovedRuleAccount({
-                          value: event.value,
-                          direction: event.direction
-                        })
-                    }
-                  }
-                }),
-                h.div.class("ds-form-actions").children(
-                  Button(h, {
-                    label: "Add rule",
-                    variant: "primary",
-                    icon: "plus",
-                    disabled: accounts.length === 0
-                  }).on("click", RoutingPageMessage.ClickedAddRule()),
-                  accounts.length === 0
-                    ? h.span.class("ds-inline-meta").children("No provider accounts to route to yet.")
-                    : undefined
-                )
-              )
-            }),
-            Section(h, {
-              title: "Weighted split",
-              subtitle: "Applies when no rule matches",
-              children:
-                config.split === undefined
-                  ? EmptyState(h, {
-                      title: "No split configured",
-                      hint: "Without a split, traffic is shared evenly across enabled accounts.",
-                      icon: "routing"
-                    })
-                  : h.div.class("ds-form").children(
-                      shareBar(h, shares),
-                      h.div.class("ds-form-row").children(
-                        splitWeights.map((entry) =>
-                          NumberField(h, {
-                            key: `weight-${entry.connectorAccountId}`,
-                            props: {
-                              name: `weight-${entry.connectorAccountId}`,
-                              label: labelOf(entry.connectorAccountId),
-                              value: model.weights[entry.connectorAccountId] ?? String(entry.weight),
-                              hint: "",
-                              min: 1,
-                              max: 1000,
-                              step: 1,
-                              suffix: ""
-                            },
-                            onEmit: ({ value }) =>
-                              RoutingPageMessage.UpdatedWeight({ id: entry.connectorAccountId, value })
-                          })
-                        )
-                      ),
-                      h.div.class("ds-form-actions").children(
-                        Button(h, { label: "Save weights", icon: "check" }).on(
-                          "click",
-                          RoutingPageMessage.ClickedSaveSplit()
-                        ),
-                        h.span.class("ds-inline-meta").children(
-                          splitWeights
-                            .map((entry) => `${labelOf(entry.connectorAccountId)} ${entry.weight}`)
-                            .join(" · ")
-                        )
-                      )
-                    )
-            }),
-            Section(h, {
-              title: "Success-rate learning",
-              subtitle: "Prefers the account that approves similar payments",
-              children: h.div.class("ds-form").children(
-                h.div.class("ds-form-row").children(
-                  NumberField(h, {
-                    key: "exploration",
-                    props: {
-                      name: "exploration-floor",
-                      label: "Exploration floor",
-                      value: model.explorationFloor,
-                      hint: "0.05 keeps 5% of traffic for the others.",
-                      min: 0,
-                      max: 1,
-                      step: 0.01,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => RoutingPageMessage.UpdatedExplorationFloor({ value })
-                  }),
-                  NumberField(h, {
-                    key: "decay",
-                    props: {
-                      name: "learning-decay",
-                      label: "Decay",
-                      value: model.banditDecay,
-                      hint: "0.98 keeps a long memory.",
-                      min: 0.01,
-                      max: 1,
-                      step: 0.01,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => RoutingPageMessage.UpdatedBanditDecay({ value })
-                  })
-                ),
-                h.div.class("ds-form-actions").children(
-                  Button(h, { label: "Save learning settings", icon: "check" }).on(
-                    "click",
-                    RoutingPageMessage.ClickedSaveBandit()
-                  ),
-                  h.span.class("ds-inline-meta").children(
-                    `Saved · floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · ${countLabel(config.maxAttempts, "attempt")} per payment`
-                  )
-                )
-              )
-            }),
-            Section(h, {
-              title: "Cost-aware routing",
-              subtitle: "Balanced stays inside the approval band",
-              children: h.div.class("ds-form").children(
-                h.div.class("ds-form-row").children(
-                  SelectField(h, {
-                    key: "optimize",
-                    props: {
-                      name: "optimize",
-                      label: "Optimize for",
-                      value: optimize,
-                      placeholder: "Approval",
-                      hint: "",
-                      invalid: "",
-                      compact: false,
-                      disabled: false,
-                      hideLabel: false,
-                      items: [
-                        { value: "approval", label: "Approval" },
-                        { value: "balanced", label: "Balanced (approval and cost)" }
-                      ]
-                    },
-                    onEmit: ({ value }) => RoutingPageMessage.UpdatedOptimize({ value })
-                  })
-                ),
+                h.p.class("route-optimize").children(optimizeLabel(optimize)),
                 h.p.class("ds-inline-meta").children(
                   optimize === "balanced"
-                    ? "Balanced ranks the default route by expected net, only among accounts within 5 points of the best approval estimate. Rules and splits still win."
-                    : "Approval ranks accounts by their recent approval estimate and ignores fees."
+                    ? "Balanced ranks the eligible accounts by expected net, only among accounts within 5 points of the best approval estimate."
+                    : "Approval ranks eligible accounts by their recent approval estimate and ignores fees."
                 ),
                 h.div.class("ds-form-actions").children(
-                  Button(h, { label: "Save cost setting", icon: "check" }).on(
+                  Button(h, { label: "Edit", size: "sm", variant: "secondary", icon: "settingsSliders" }).on(
                     "click",
-                    RoutingPageMessage.ClickedSaveOptimize()
-                  ),
-                  h.span.class("ds-inline-meta").children(
-                    `Saved · ${optimize === "balanced" ? "Balanced" : "Approval"}`
+                    RoutingPageMessage.OpenedOptimizeSheet()
                   )
                 )
               )
@@ -925,20 +663,14 @@ export const RoutingPageNoDeps = Html.component({
                     .attr("aria-label", "Simulation progress")
                     .attr("max", String(slices))
                     .attr("value", String(model.runState.index)),
-                  h.div.class("ds-grid-2").children(
-                    Section(h, {
-                      title: `After (${countLabel(model.runState.total, "payment")})`,
-                      subtitle:
-                        shown.down === undefined
-                          ? undefined
-                          : `${labelOf(shown.down)} is out: its share moved to the others`,
-                      children: barsOf(shown.entries, "Share after")
-                    }),
-                    Section(h, {
-                      title: `Before (${countLabel(model.runState.previousTotal, "payment")})`,
-                      children: barsOf(shownPrevious.entries, "Share before")
-                    })
-                  ),
+                  Section(h, {
+                    title: `Simulated share (${countLabel(model.runState.total, "payment")})`,
+                    subtitle:
+                      shown.down === undefined
+                        ? undefined
+                        : `${labelOf(shown.down)} is out: its share moved to the others`,
+                    children: barsOf(shown.entries, "Share")
+                  }),
                   h.div.class("ds-metrics").children(
                     h.div.class("ds-metric").children(
                       h.span.class("ds-metric-label").children("Projected approval rate"),
@@ -946,25 +678,56 @@ export const RoutingPageNoDeps = Html.component({
                       h.span.class("ds-metric-hint").children("Simulated share × measured approval rate.")
                     ),
                     h.div.class("ds-metric").children(
-                      h.span.class("ds-metric-label").children("Before"),
-                      h.span.class("ds-metric-value").children(before === undefined ? "unknown" : formatRate(before)),
-                      h.span.class("ds-metric-hint").children(
-                        now === undefined || before === undefined
-                          ? "Run twice to compare."
-                          : `${now - before >= 0 ? "+" : ""}${((now - before) * 100).toFixed(1)} points`
-                      )
-                    ),
-                    h.div.class("ds-metric").children(
                       h.span.class("ds-metric-label").children("Sample"),
                       h.span.class("ds-metric-value").children(formatMoney(sampleMoney)),
                       h.span.class("ds-metric-hint").children(
-                        `${model.run.method.replaceAll("_", " ")} · ${model.run.country === "" ? "any country" : model.run.country}`
+                        `${methodLabel(model.run.method)} · ${model.run.country === "" ? "any country" : model.run.country}`
                       )
                     )
                   )
                 )
               })
-            )
+            ),
+            Drawer(h, {
+              key: "optimize-sheet",
+              open: model.sheetOpen,
+              title: "Optimize for",
+              subtitle: "Choose what routing weighs when it ranks eligible accounts.",
+              onClose: () => RoutingPageMessage.ClosedOptimizeSheet(),
+              onOpen: () => RoutingPageMessage.OpenedOptimizeSheet(),
+              onSettled: () => RoutingPageMessage.SettledOptimizeSheet(),
+              body: h.div.class("ds-form").children(
+                SelectField(h, {
+                  key: "optimize",
+                  props: {
+                    name: "optimize",
+                    label: "Optimize for",
+                    value: optimize,
+                    placeholder: "Approval",
+                    hint: "",
+                    invalid: "",
+                    compact: false,
+                    disabled: false,
+                    hideLabel: false,
+                    items: [
+                      { value: "approval", label: "Approval" },
+                      { value: "balanced", label: "Balanced (approval and cost)" }
+                    ]
+                  },
+                  onEmit: ({ value }) => RoutingPageMessage.UpdatedOptimize({ value })
+                })
+              ),
+              footer: [
+                Button(h, { label: "Save", variant: "primary", icon: "check" }).on(
+                  "click",
+                  RoutingPageMessage.ClickedSaveOptimize()
+                ),
+                Button(h, { label: "Cancel", variant: "ghost" }).on(
+                  "click",
+                  RoutingPageMessage.ClosedOptimizeSheet()
+                )
+              ]
+            })
           )
         }
       })
