@@ -15,7 +15,8 @@ type PublicKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>
 
 const bytesToBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes))
 
-const base64ToBytes = (value: string): Uint8Array => Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+const base64ToBytes = (value: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
 
 const digestOf = (rawBody: string): Effect.Effect<string> =>
   Effect.promise(async () => {
@@ -117,7 +118,7 @@ const signatureBaseOf = (request: WebhookRequest, params: SignatureParams): Opti
   return Option.some(lines.join("\n"))
 }
 
-const pemToDer = (pem: string): Option.Option<Uint8Array> => {
+const pemToDer = (pem: string): Option.Option<Uint8Array<ArrayBuffer>> => {
   const body = pem
     .replace(/-----BEGIN [^-]+-----/, "")
     .replace(/-----END [^-]+-----/, "")
@@ -141,13 +142,13 @@ const importPublicKey = (pem: string): Effect.Effect<PublicKey, ConnectorAuthFai
  * `r || s` form, so the SEQUENCE is unwrapped and each integer padded to 32
  * bytes.
  */
-const derSignatureToRaw = (der: Uint8Array): Option.Option<Uint8Array> => {
+const derSignatureToRaw = (der: Uint8Array<ArrayBuffer>): Option.Option<Uint8Array<ArrayBuffer>> => {
   if (der[0] !== 0x30) {
     return Option.none()
   }
   const lengthByte = der[1] ?? 0
   let offset = (lengthByte & 0x80) === 0 ? 2 : 2 + (lengthByte & 0x7f)
-  const readInteger = (): Option.Option<Uint8Array> => {
+  const readInteger = (): Option.Option<Uint8Array<ArrayBuffer>> => {
     if (der[offset] !== 0x02) {
       return Option.none()
     }
@@ -178,7 +179,7 @@ const derSignatureToRaw = (der: Uint8Array): Option.Option<Uint8Array> => {
   return Option.some(raw)
 }
 
-const verifySignature = (key: PublicKey, base: string, signature: Uint8Array): Effect.Effect<boolean> =>
+const verifySignature = (key: PublicKey, base: string, signature: Uint8Array<ArrayBuffer>): Effect.Effect<boolean> =>
   Effect.promise(async () => {
     const raw = derSignatureToRaw(signature)
     if (Option.isNone(raw)) {
