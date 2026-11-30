@@ -194,6 +194,9 @@ export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string =
   const seconds = Math.round((DateTime.toEpochMillis(now) - DateTime.toEpochMillis(moment)) / 1000)
   const future = seconds < 0
   const magnitude = Math.abs(seconds)
+  if (magnitude >= 2_592_000) {
+    return formatAbsolute(moment).slice(0, 10)
+  }
   const text =
     magnitude < 45
       ? "just now"
@@ -201,9 +204,7 @@ export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string =
         ? countLabel(Math.round(magnitude / 60), "min")
         : magnitude < 86_400
           ? countLabel(Math.round(magnitude / 3600), "hour")
-          : magnitude < 2_592_000
-            ? countLabel(Math.round(magnitude / 86_400), "day")
-            : formatAbsolute(moment).slice(0, 11)
+          : countLabel(Math.round(magnitude / 86_400), "day")
   if (text === "just now") {
     return text
   }
