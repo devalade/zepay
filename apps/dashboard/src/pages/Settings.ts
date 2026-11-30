@@ -1,4 +1,11 @@
-import { CurrencyCode, FraudRules, currencyCodes, fromMinor, toMinor } from "@zepay/domain"
+import {
+  CurrencyCode,
+  FraudRules,
+  currencyCodes,
+  defaultFraudRules,
+  fromMinor,
+  toMinor
+} from "@zepay/domain"
 import type { FraudRules as FraudRulesType } from "@zepay/domain"
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
@@ -7,13 +14,17 @@ import { AsyncResult } from "effect/reactivity"
 import {
   Button,
   Checkbox,
+  ConfirmDialog,
+  countLabel,
+  Drawer,
   Facts,
   IconButton,
   MoneyField,
   NumberField,
   Section,
   SelectField,
-  TextField
+  TextField,
+  Toast
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { FraudTag } from "#domain/tags"
@@ -32,7 +43,16 @@ const listOf = (text: string): ReadonlyArray<string> =>
 
 const joined = (values: ReadonlyArray<string>): string => values.join(", ")
 
+const ThresholdDraft = Schema.Struct({ currency: CurrencyCode, amount: Schema.String })
+
+const ToastNotice = Schema.Struct({ id: Schema.Int, text: Schema.String })
+
 export const SettingsMessage = UiSchema.TaggedEnum({
+  OpenedEdit: {},
+  RequestedCloseEdit: {},
+  CancelledDiscard: {},
+  ConfirmedDiscard: {},
+  SettledEdit: {},
   UpdatedReviewAt: { value: Schema.String },
   UpdatedBlockAt: { value: Schema.String },
   ToggledAmount: { checked: Schema.Boolean },
@@ -55,6 +75,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   FailedSave: { failure: ZepayFailure }
 })
 
+export type SettingsMessage = typeof SettingsMessage.Type
+
 export class SaveFraudRules extends Command.Service<SaveFraudRules>()("dashboard/SaveFraudRules", {
   args: { rules: FraudRules },
   success: SettingsMessage,
@@ -75,32 +97,90 @@ export class SaveFraudRules extends Command.Service<SaveFraudRules>()("dashboard
 }
 
 const SettingsModel = Schema.Struct({
-  reviewAt: Schema.NullOr(Schema.String),
-  blockAt: Schema.NullOr(Schema.String),
-  amountEnabled: Schema.NullOr(Schema.Boolean),
-  velocityEnabled: Schema.NullOr(Schema.Boolean),
-  countryEnabled: Schema.NullOr(Schema.Boolean),
-  blocklistEnabled: Schema.NullOr(Schema.Boolean),
-  hourlyLimit: Schema.NullOr(Schema.String),
-  dailyLimit: Schema.NullOr(Schema.String),
-  cardTokens: Schema.NullOr(Schema.String),
-  phones: Schema.NullOr(Schema.String),
-  emails: Schema.NullOr(Schema.String),
-  ips: Schema.NullOr(Schema.String),
-  countries: Schema.NullOr(Schema.String),
+  sheetOpen: Schema.Boolean,
+  confirmClose: Schema.Boolean,
+  dirty: Schema.Boolean,
+  saving: Schema.Boolean,
+  reviewAt: Schema.String,
+  blockAt: Schema.String,
+  amountEnabled: Schema.Boolean,
+  velocityEnabled: Schema.Boolean,
+  countryEnabled: Schema.Boolean,
+  blocklistEnabled: Schema.Boolean,
+  hourlyLimit: Schema.String,
+  dailyLimit: Schema.String,
+  cardTokens: Schema.String,
+  phones: Schema.String,
+  emails: Schema.String,
+  ips: Schema.String,
+  countries: Schema.String,
   thresholdCurrency: CurrencyCode,
   thresholdAmount: Schema.String,
-  notice: Schema.NullOr(Schema.String),
+  thresholds: Schema.Array(ThresholdDraft),
+  toast: Schema.NullOr(ToastNotice),
+  problem: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(ZepayFailure)
 })
 
 type SettingsModel = typeof SettingsModel.Type
+type ToastNotice = typeof ToastNotice.Type
 
-const rulesOf = (model: SettingsModel, config: FraudRulesType): FraudRulesType | undefined => {
-  const reviewAt = Number.parseInt(model.reviewAt ?? String(config.reviewAt), 10)
-  const blockAt = Number.parseInt(model.blockAt ?? String(config.blockAt), 10)
-  const hourlyLimit = Number.parseInt(model.hourlyLimit ?? String(config.velocity.hourlyLimit), 10)
-  const dailyLimit = Number.parseInt(model.dailyLimit ?? String(config.velocity.dailyLimit), 10)
+const seeded = (
+  rules: FraudRulesType,
+  toast: ToastNotice | null,
+  sheetOpen: boolean,
+  dirty: boolean
+): SettingsModel => ({
+  sheetOpen,
+  confirmClose: false,
+  dirty,
+  saving: false,
+  reviewAt: String(rules.reviewAt),
+  blockAt: String(rules.blockAt),
+  amountEnabled: rules.amount.enabled,
+  velocityEnabled: rules.velocity.enabled,
+  countryEnabled: rules.country.enabled,
+  blocklistEnabled: rules.blocklist.enabled,
+  hourlyLimit: String(rules.velocity.hourlyLimit),
+  dailyLimit: String(rules.velocity.dailyLimit),
+  cardTokens: joined(rules.blocklist.cardTokens),
+  phones: joined(rules.blocklist.phones),
+  emails: joined(rules.blocklist.emails),
+  ips: joined(rules.blocklist.ips),
+  countries: joined(rules.blocklist.countries),
+  thresholdCurrency: rules.amount.thresholds[0]?.currency ?? "NGN",
+  thresholdAmount: "",
+  thresholds: rules.amount.thresholds.map((entry) => ({
+    currency: entry.currency,
+    amount: fromMinor(entry.amount, entry.currency)
+  })),
+  toast,
+  problem: null,
+  failure: null
+})
+
+const thresholdsOf = (
+  rows: ReadonlyArray<typeof ThresholdDraft.Type>
+): Option.Option<ReadonlyArray<{ readonly currency: CurrencyCode; readonly amount: bigint }>> => {
+  const parsed = rows.map((row) =>
+    Option.map(toMinor(row.amount, row.currency), (amount) => ({ currency: row.currency, amount }))
+  )
+  if (parsed.some((entry) => Option.isNone(entry) || (Option.isSome(entry) && entry.value.amount <= 0n))) {
+    return Option.none()
+  }
+  return Option.some(
+    parsed.flatMap((entry) => (Option.isSome(entry) ? [entry.value] : []))
+  )
+}
+
+const rulesOf = (
+  model: SettingsModel,
+  thresholds: ReadonlyArray<{ readonly currency: CurrencyCode; readonly amount: bigint }>
+): FraudRulesType | undefined => {
+  const reviewAt = Number.parseInt(model.reviewAt, 10)
+  const blockAt = Number.parseInt(model.blockAt, 10)
+  const hourlyLimit = Number.parseInt(model.hourlyLimit, 10)
+  const dailyLimit = Number.parseInt(model.dailyLimit, 10)
   if (
     !Number.isInteger(reviewAt) ||
     !Number.isInteger(blockAt) ||
@@ -117,30 +197,55 @@ const rulesOf = (model: SettingsModel, config: FraudRulesType): FraudRulesType |
   return {
     reviewAt,
     blockAt,
-    amount: { enabled: model.amountEnabled ?? config.amount.enabled, thresholds: config.amount.thresholds },
+    amount: { enabled: model.amountEnabled, thresholds },
     velocity: {
-      enabled: model.velocityEnabled ?? config.velocity.enabled,
+      enabled: model.velocityEnabled,
       hourlyLimit,
       dailyLimit
     },
-    country: { enabled: model.countryEnabled ?? config.country.enabled },
+    country: { enabled: model.countryEnabled },
     blocklist: {
-      enabled: model.blocklistEnabled ?? config.blocklist.enabled,
-      cardTokens: listOf(model.cardTokens ?? joined(config.blocklist.cardTokens)),
-      phones: listOf(model.phones ?? joined(config.blocklist.phones)),
-      emails: listOf(model.emails ?? joined(config.blocklist.emails)),
-      ips: listOf(model.ips ?? joined(config.blocklist.ips)),
-      countries: listOf(model.countries ?? joined(config.blocklist.countries))
+      enabled: model.blocklistEnabled,
+      cardTokens: listOf(model.cardTokens),
+      phones: listOf(model.phones),
+      emails: listOf(model.emails),
+      ips: listOf(model.ips),
+      countries: listOf(model.countries)
     }
   }
 }
 
-const thresholdText = (config: FraudRulesType): string =>
-  config.amount.thresholds.length === 0
+const thresholdText = (rules: FraudRulesType): string =>
+  rules.amount.thresholds.length === 0
     ? "No amount threshold yet."
-    : config.amount.thresholds
+    : rules.amount.thresholds
         .map((entry) => `${fromMinor(entry.amount, entry.currency)} ${entry.currency}`)
         .join(" · ")
+
+const enabledRules = (rules: FraudRulesType): string => {
+  const names = [
+    ...(rules.amount.enabled ? ["amount"] : []),
+    ...(rules.velocity.enabled ? ["velocity"] : []),
+    ...(rules.country.enabled ? ["country"] : []),
+    ...(rules.blocklist.enabled ? ["blocklist"] : [])
+  ]
+  return names.length === 0 ? "None" : names.join(", ")
+}
+
+const blocklistText = (rules: FraudRulesType): string => {
+  const blocklist = rules.blocklist
+  return [
+    blocklist.enabled ? "On" : "Off",
+    countLabel(blocklist.cardTokens.length, "card"),
+    countLabel(blocklist.phones.length, "phone"),
+    countLabel(blocklist.emails.length, "email"),
+    countLabel(blocklist.ips.length, "IP"),
+    countLabel(blocklist.countries.length, "country")
+  ].join(" · ")
+}
+
+const toastOf = (h: Html.H<SettingsMessage>, toast: ToastNotice | null) =>
+  toast === null ? undefined : Toast(h, toast.text, { life: true }).key(String(toast.id))
 
 export const SettingsView = Html.component({
   name: "SettingsPage",
@@ -155,110 +260,98 @@ export const SettingsView = Html.component({
     fraud: { query: GetFraudRules, args: () => ({}) }
   }
 }).make({
-  init: () => ({
-    reviewAt: null,
-    blockAt: null,
-    amountEnabled: null,
-    velocityEnabled: null,
-    countryEnabled: null,
-    blocklistEnabled: null,
-    hourlyLimit: null,
-    dailyLimit: null,
-    cardTokens: null,
-    phones: null,
-    emails: null,
-    ips: null,
-    countries: null,
-    thresholdCurrency: "NGN",
-    thresholdAmount: "",
-    notice: null,
-    failure: null
-  }),
+  init: () => seeded(defaultFraudRules, null, false, false),
   update: ($, message) =>
     SettingsMessage.match(message, {
-      UpdatedReviewAt: ({ value }) => $.evolve({ reviewAt: value }),
-      UpdatedBlockAt: ({ value }) => $.evolve({ blockAt: value }),
-      ToggledAmount: ({ checked }) => $.evolve({ amountEnabled: checked }),
-      ToggledVelocity: ({ checked }) => $.evolve({ velocityEnabled: checked }),
-      ToggledCountry: ({ checked }) => $.evolve({ countryEnabled: checked }),
-      ToggledBlocklist: ({ checked }) => $.evolve({ blocklistEnabled: checked }),
-      UpdatedHourlyLimit: ({ value }) => $.evolve({ hourlyLimit: value }),
-      UpdatedDailyLimit: ({ value }) => $.evolve({ dailyLimit: value }),
-      UpdatedCardTokens: ({ value }) => $.evolve({ cardTokens: value }),
-      UpdatedPhones: ({ value }) => $.evolve({ phones: value }),
-      UpdatedEmails: ({ value }) => $.evolve({ emails: value }),
-      UpdatedIps: ({ value }) => $.evolve({ ips: value }),
-      UpdatedCountries: ({ value }) => $.evolve({ countries: value }),
+      OpenedEdit: () => {
+        const config = $.queries.fraud
+        return AsyncResult.isSuccess(config)
+          ? $.set(seeded(config.value, $.model.toast, true, false))
+          : $.model
+      },
+      RequestedCloseEdit: () =>
+        $.model.dirty
+          ? $.evolve({ confirmClose: true })
+          : $.evolve({ sheetOpen: false, confirmClose: false, problem: null, failure: null }),
+      CancelledDiscard: () => $.evolve({ confirmClose: false }),
+      ConfirmedDiscard: () =>
+        $.evolve({ sheetOpen: false, confirmClose: false, problem: null, failure: null }),
+      SettledEdit: () => $.model,
+      UpdatedReviewAt: ({ value }) => $.evolve({ reviewAt: value, dirty: true, problem: null }),
+      UpdatedBlockAt: ({ value }) => $.evolve({ blockAt: value, dirty: true, problem: null }),
+      ToggledAmount: ({ checked }) => $.evolve({ amountEnabled: checked, dirty: true }),
+      ToggledVelocity: ({ checked }) => $.evolve({ velocityEnabled: checked, dirty: true }),
+      ToggledCountry: ({ checked }) => $.evolve({ countryEnabled: checked, dirty: true }),
+      ToggledBlocklist: ({ checked }) => $.evolve({ blocklistEnabled: checked, dirty: true }),
+      UpdatedHourlyLimit: ({ value }) => $.evolve({ hourlyLimit: value, dirty: true, problem: null }),
+      UpdatedDailyLimit: ({ value }) => $.evolve({ dailyLimit: value, dirty: true, problem: null }),
+      UpdatedCardTokens: ({ value }) => $.evolve({ cardTokens: value, dirty: true }),
+      UpdatedPhones: ({ value }) => $.evolve({ phones: value, dirty: true }),
+      UpdatedEmails: ({ value }) => $.evolve({ emails: value, dirty: true }),
+      UpdatedIps: ({ value }) => $.evolve({ ips: value, dirty: true }),
+      UpdatedCountries: ({ value }) => $.evolve({ countries: value, dirty: true }),
       PickedThresholdCurrency: ({ value }) => {
         const currency = decodeCurrency(value)
         return Option.isNone(currency) ? $.model : $.evolve({ thresholdCurrency: currency.value })
       },
-      UpdatedThresholdAmount: ({ value }) => $.evolve({ thresholdAmount: value }),
+      UpdatedThresholdAmount: ({ value }) => $.evolve({ thresholdAmount: value, problem: null }),
       ClickedAddThreshold: () => {
-        const config = $.queries.fraud
-        if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "Fraud rules are still loading." })
-        }
         const minor = toMinor($.model.thresholdAmount, $.model.thresholdCurrency)
         if (Option.isNone(minor) || minor.value <= 0n) {
-          return $.evolve({ notice: "Enter an amount for this currency." })
+          return $.evolve({ problem: "Enter an amount for this currency." })
         }
-        const thresholds = [
-          ...config.value.amount.thresholds.filter(
-            (entry) => entry.currency !== $.model.thresholdCurrency
-          ),
-          { currency: $.model.thresholdCurrency, amount: minor.value }
-        ]
-        return $.evolve({ notice: null, failure: null, thresholdAmount: "" }).run(
-          SaveFraudRules.make({
-            rules: { ...config.value, amount: { ...config.value.amount, thresholds } }
-          })
-        )
+        const row = { currency: $.model.thresholdCurrency, amount: $.model.thresholdAmount.trim() }
+        return $.evolve({
+          problem: null,
+          dirty: true,
+          thresholdAmount: "",
+          thresholds: [
+            ...$.model.thresholds.filter((entry) => entry.currency !== row.currency),
+            row
+          ]
+        })
       },
-      ClickedRemoveThreshold: ({ currency }) => {
-        const config = $.queries.fraud
-        return AsyncResult.isSuccess(config)
-          ? $.run(
-              SaveFraudRules.make({
-                rules: {
-                  ...config.value,
-                  amount: {
-                    ...config.value.amount,
-                    thresholds: config.value.amount.thresholds.filter(
-                      (entry) => entry.currency !== currency
-                    )
-                  }
-                }
-              })
-            )
-          : $.model
-      },
+      ClickedRemoveThreshold: ({ currency }) =>
+        $.evolve({
+          dirty: true,
+          thresholds: $.model.thresholds.filter((entry) => entry.currency !== currency)
+        }),
       ClickedSave: () => {
         const config = $.queries.fraud
         if (!AsyncResult.isSuccess(config)) {
-          return $.evolve({ notice: "Fraud rules are still loading." })
+          return $.evolve({ problem: "Fraud rules are still loading." })
         }
-        const rules = rulesOf($.model, config.value)
-        return rules === undefined
-          ? $.evolve({
-              notice: "Set thresholds from 0 to 100, with block at or above review, and limits above zero."
-            })
-          : $.evolve({ notice: null, failure: null }).run(SaveFraudRules.make({ rules }))
+        if ($.model.saving) {
+          return $.model
+        }
+        const thresholds = thresholdsOf($.model.thresholds)
+        if (Option.isNone(thresholds)) {
+          return $.evolve({ problem: "Enter an amount for every threshold." })
+        }
+        const rules = rulesOf($.model, thresholds.value)
+        if (rules === undefined) {
+          return $.evolve({
+            problem:
+              "Set review and block scores from 0 to 100, with block at or above review, and limits above zero."
+          })
+        }
+        return $.evolve({ problem: null, failure: null, saving: true }).run(
+          SaveFraudRules.make({ rules })
+        )
       },
-      CompletedSave: ({ rules }) =>
-        $.evolve({
-          notice: "Fraud rules saved.",
-          failure: null,
-          reviewAt: String(rules.reviewAt),
-          blockAt: String(rules.blockAt),
-          hourlyLimit: String(rules.velocity.hourlyLimit),
-          dailyLimit: String(rules.velocity.dailyLimit)
-        }),
-      FailedSave: ({ failure }) => $.evolve({ failure })
+      CompletedSave: ({ rules }) => {
+        const toast = {
+          id: ($.model.toast?.id ?? 0) + 1,
+          text: "Fraud rules saved."
+        }
+        return $.set(seeded(rules, toast, false, false))
+      },
+      FailedSave: ({ failure }) => $.evolve({ saving: false, failure })
     }),
   head: () => [Head.title("Settings")],
   view: (h, model) =>
     h.div.class("page").children(
+      toastOf(h, model.toast),
       Section(h, {
         title: "Session",
         children: h.div.class("settings-session").children(
@@ -275,244 +368,280 @@ export const SettingsView = Html.component({
         onInitial: () => LoadingBlock(h, "Loading fraud rules…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
-        onSuccess: ({ value: config }) => {
-          const reviewAt = model.reviewAt ?? String(config.reviewAt)
-          const blockAt = model.blockAt ?? String(config.blockAt)
-          const hourlyLimit = model.hourlyLimit ?? String(config.velocity.hourlyLimit)
-          const dailyLimit = model.dailyLimit ?? String(config.velocity.dailyLimit)
-          return h.div.class("stack").children(
-            model.notice === null
-              ? undefined
-              : h.p.class("ds-notice").attr("role", "status").children(model.notice),
+        onSuccess: ({ value: config }) =>
+          Section(h, {
+            title: "Fraud rules",
+            subtitle: "Every payment is scored before routing",
+            actions: Button(h, {
+              label: "Edit fraud rules",
+              icon: "settingsSliders",
+              size: "sm"
+            }).on("click", SettingsMessage.OpenedEdit()),
+            children: Facts(h, [
+              ["Review at score", String(config.reviewAt)],
+              ["Block at score", String(config.blockAt)],
+              ["Rules on", enabledRules(config)],
+              [
+                "Velocity",
+                `${countLabel(config.velocity.hourlyLimit, "payment")} an hour · ${countLabel(config.velocity.dailyLimit, "payment")} a day`
+              ],
+              ["Amount thresholds", thresholdText(config)],
+              ["Blocklist", blocklistText(config)]
+            ])
+          })
+      }),
+      model.sheetOpen
+        ? Drawer(h, {
+          key: "fraud-rules",
+          open: true,
+          title: "Fraud rules",
+          subtitle: "Every payment is scored before routing",
+          onClose: () => SettingsMessage.RequestedCloseEdit(),
+          onOpen: () => SettingsMessage.SettledEdit(),
+          onSettled: () => SettingsMessage.SettledEdit(),
+          body: h.div.class("ds-form").children(
             model.failure === null ? undefined : FailureBlock(h, model.failure),
-            Section(h, {
-              title: "Fraud rules",
-              subtitle: "Every payment is scored before routing",
-              children: h.div.class("ds-form").children(
-                h.div.class("ds-form-row").children(
-                  NumberField(h, {
-                    key: "review-at",
-                    props: {
-                      name: "fraud-review-at",
-                      label: "Review at score",
-                      value: reviewAt,
-                      hint: "60 holds the capture for review.",
-                      min: 0,
-                      max: 100,
-                      step: 1,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => SettingsMessage.UpdatedReviewAt({ value })
-                  }),
-                  NumberField(h, {
-                    key: "block-at",
-                    props: {
-                      name: "fraud-block-at",
-                      label: "Block at score",
-                      value: blockAt,
-                      hint: "85 fails the payment as blocked.",
-                      min: 0,
-                      max: 100,
-                      step: 1,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => SettingsMessage.UpdatedBlockAt({ value })
-                  })
-                ),
-                h.div.class("ds-form-row").children(
-                  Checkbox(h, {
-                    key: "amount-rule",
-                    props: {
-                      label: "Amount above a threshold",
-                      checked: model.amountEnabled ?? config.amount.enabled,
-                      name: "fraud-amount",
-                      disabled: false
-                    },
-                    onEmit: ({ checked }) => SettingsMessage.ToggledAmount({ checked })
-                  }),
-                  Checkbox(h, {
-                    key: "velocity-rule",
-                    props: {
-                      label: "Velocity per card, phone, email and IP",
-                      checked: model.velocityEnabled ?? config.velocity.enabled,
-                      name: "fraud-velocity",
-                      disabled: false
-                    },
-                    onEmit: ({ checked }) => SettingsMessage.ToggledVelocity({ checked })
-                  }),
-                  Checkbox(h, {
-                    key: "country-rule",
-                    props: {
-                      label: "Shopper country differs from the card or phone",
-                      checked: model.countryEnabled ?? config.country.enabled,
-                      name: "fraud-country",
-                      disabled: false
-                    },
-                    onEmit: ({ checked }) => SettingsMessage.ToggledCountry({ checked })
-                  }),
-                  Checkbox(h, {
-                    key: "blocklist-rule",
-                    props: {
-                      label: "Blocklist",
-                      checked: model.blocklistEnabled ?? config.blocklist.enabled,
-                      name: "fraud-blocklist",
-                      disabled: false
-                    },
-                    onEmit: ({ checked }) => SettingsMessage.ToggledBlocklist({ checked })
-                  })
-                ),
-                h.div.class("ds-form-row").children(
-                  NumberField(h, {
-                    key: "hourly-limit",
-                    props: {
-                      name: "fraud-hourly-limit",
-                      label: "More than, in an hour",
-                      value: hourlyLimit,
-                      hint: "",
-                      min: 1,
-                      max: 1000,
-                      step: 1,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => SettingsMessage.UpdatedHourlyLimit({ value })
-                  }),
-                  NumberField(h, {
-                    key: "daily-limit",
-                    props: {
-                      name: "fraud-daily-limit",
-                      label: "More than, in a day",
-                      value: dailyLimit,
-                      hint: "",
-                      min: 1,
-                      max: 10_000,
-                      step: 1,
-                      suffix: ""
-                    },
-                    onEmit: ({ value }) => SettingsMessage.UpdatedDailyLimit({ value })
-                  })
-                ),
-                h.div.class("ds-form-row").children(
-                  SelectField(h, {
-                    key: "threshold-currency",
-                    props: {
-                      name: "fraud-threshold-currency",
-                      label: "Threshold currency",
-                      value: model.thresholdCurrency,
-                      placeholder: "NGN",
-                      hint: "",
-                      invalid: "",
-                      compact: false,
-                      disabled: false,
-                      hideLabel: false,
-                      items: currencyItems
-                    },
-                    onEmit: ({ value }) => SettingsMessage.PickedThresholdCurrency({ value })
-                  }),
-                  MoneyField(h, {
-                    name: "fraud-threshold-amount",
-                    label: "Amount threshold",
-                    currency: model.thresholdCurrency,
-                    value: model.thresholdAmount,
-                    hint: "A payment above this amount adds 60 points.",
-                    onInput: (value) => SettingsMessage.UpdatedThresholdAmount({ value })
-                  })
-                ),
-                h.div.class("ds-form-actions").children(
-                  Button(h, {
-                    label: "Add threshold",
-                    icon: "plus"
-                  }).on("click", SettingsMessage.ClickedAddThreshold()),
-                  h.span.class("ds-inline-meta").children(thresholdText(config))
-                ),
-                config.amount.thresholds.length === 0
-                  ? undefined
-                  : h.table.class("ds-table", "ds-table-sm").children(
-                      h.thead.children(
-                        h.tr.children(
-                          h.th.children("Currency"),
-                          h.th.class("num").children("Above"),
-                          h.th.children("")
-                        )
-                      ),
-                      h.tbody.children(
-                        config.amount.thresholds.map((entry) =>
-                          h.tr.key(entry.currency).children(
-                            h.td.children(entry.currency),
-                            h.td.class("num").children(fromMinor(entry.amount, entry.currency)),
-                            h.td.children(
-                              h.div.class("ds-row-actions").children(
-                                IconButton(h, {
-                                  label: `Remove the ${entry.currency} threshold`,
-                                  icon: "close",
-                                  size: "sm",
-                                  variant: "ghost"
-                                }).on(
-                                  "click",
-                                  SettingsMessage.ClickedRemoveThreshold({ currency: entry.currency })
-                                )
-                              )
+            model.problem === null
+              ? undefined
+              : h.p.class("ds-error").attr("role", "alert").children(model.problem),
+            h.div.class("ds-form-row").children(
+              NumberField(h, {
+                key: "review-at",
+                props: {
+                  name: "fraud-review-at",
+                  label: "Review at score",
+                  value: model.reviewAt,
+                  hint: "60 holds the capture for review.",
+                  min: 0,
+                  max: 100,
+                  step: 1,
+                  suffix: ""
+                },
+                onEmit: ({ value }) => SettingsMessage.UpdatedReviewAt({ value })
+              }),
+              NumberField(h, {
+                key: "block-at",
+                props: {
+                  name: "fraud-block-at",
+                  label: "Block at score",
+                  value: model.blockAt,
+                  hint: "85 fails the payment as blocked.",
+                  min: 0,
+                  max: 100,
+                  step: 1,
+                  suffix: ""
+                },
+                onEmit: ({ value }) => SettingsMessage.UpdatedBlockAt({ value })
+              })
+            ),
+            h.div.class("ds-form-row").children(
+              Checkbox(h, {
+                key: "amount-rule",
+                props: {
+                  label: "Amount above a threshold",
+                  checked: model.amountEnabled,
+                  name: "fraud-amount",
+                  disabled: false
+                },
+                onEmit: ({ checked }) => SettingsMessage.ToggledAmount({ checked })
+              }),
+              Checkbox(h, {
+                key: "velocity-rule",
+                props: {
+                  label: "Velocity per card, phone, email and IP",
+                  checked: model.velocityEnabled,
+                  name: "fraud-velocity",
+                  disabled: false
+                },
+                onEmit: ({ checked }) => SettingsMessage.ToggledVelocity({ checked })
+              }),
+              Checkbox(h, {
+                key: "country-rule",
+                props: {
+                  label: "Shopper country differs from the card or phone",
+                  checked: model.countryEnabled,
+                  name: "fraud-country",
+                  disabled: false
+                },
+                onEmit: ({ checked }) => SettingsMessage.ToggledCountry({ checked })
+              }),
+              Checkbox(h, {
+                key: "blocklist-rule",
+                props: {
+                  label: "Blocklist",
+                  checked: model.blocklistEnabled,
+                  name: "fraud-blocklist",
+                  disabled: false
+                },
+                onEmit: ({ checked }) => SettingsMessage.ToggledBlocklist({ checked })
+              })
+            ),
+            h.div.class("ds-form-row").children(
+              NumberField(h, {
+                key: "hourly-limit",
+                props: {
+                  name: "fraud-hourly-limit",
+                  label: "More than, in an hour",
+                  value: model.hourlyLimit,
+                  hint: "",
+                  min: 1,
+                  max: 1000,
+                  step: 1,
+                  suffix: ""
+                },
+                onEmit: ({ value }) => SettingsMessage.UpdatedHourlyLimit({ value })
+              }),
+              NumberField(h, {
+                key: "daily-limit",
+                props: {
+                  name: "fraud-daily-limit",
+                  label: "More than, in a day",
+                  value: model.dailyLimit,
+                  hint: "",
+                  min: 1,
+                  max: 10_000,
+                  step: 1,
+                  suffix: ""
+                },
+                onEmit: ({ value }) => SettingsMessage.UpdatedDailyLimit({ value })
+              })
+            ),
+            h.div.class("ds-form-row").children(
+              SelectField(h, {
+                key: "threshold-currency",
+                props: {
+                  name: "fraud-threshold-currency",
+                  label: "Threshold currency",
+                  value: model.thresholdCurrency,
+                  placeholder: "NGN",
+                  hint: "",
+                  invalid: "",
+                  compact: false,
+                  disabled: false,
+                  hideLabel: false,
+                  items: currencyItems
+                },
+                onEmit: ({ value }) => SettingsMessage.PickedThresholdCurrency({ value })
+              }),
+              MoneyField(h, {
+                name: "fraud-threshold-amount",
+                label: "Amount threshold",
+                currency: model.thresholdCurrency,
+                value: model.thresholdAmount,
+                hint: "A payment above this amount adds 60 points.",
+                onInput: (value) => SettingsMessage.UpdatedThresholdAmount({ value })
+              })
+            ),
+            h.div.class("ds-form-actions").children(
+              Button(h, {
+                label: "Add threshold",
+                icon: "plus"
+              }).on("click", SettingsMessage.ClickedAddThreshold())
+            ),
+            model.thresholds.length === 0
+              ? h.p.class("ds-hint").children("No amount threshold yet.")
+              : h.table.class("ds-table", "ds-table-sm").children(
+                  h.thead.children(
+                    h.tr.children(
+                      h.th.children("Currency"),
+                      h.th.class("num").children("Above"),
+                      h.th.children("")
+                    )
+                  ),
+                  h.tbody.children(
+                    model.thresholds.map((entry) =>
+                      h.tr.key(entry.currency).children(
+                        h.td.children(entry.currency),
+                        h.td.class("num").children(entry.amount),
+                        h.td.children(
+                          h.div.class("ds-row-actions").children(
+                            IconButton(h, {
+                              label: `Remove the ${entry.currency} threshold`,
+                              icon: "close",
+                              size: "sm",
+                              variant: "ghost"
+                            }).on(
+                              "click",
+                              SettingsMessage.ClickedRemoveThreshold({ currency: entry.currency })
                             )
                           )
                         )
                       )
-                    ),
-                h.div.class("ds-form-row").children(
-                  TextField(h, {
-                    name: "fraud-card-tokens",
-                    label: "Blocked card tokens",
-                    value: model.cardTokens ?? joined(config.blocklist.cardTokens),
-                    placeholder: "tok_…, tok_…",
-                    mono: true,
-                    onInput: (value) => SettingsMessage.UpdatedCardTokens({ value })
-                  }),
-                  TextField(h, {
-                    name: "fraud-phones",
-                    label: "Blocked phone numbers",
-                    value: model.phones ?? joined(config.blocklist.phones),
-                    placeholder: "+229 97 00 00 00",
-                    mono: true,
-                    onInput: (value) => SettingsMessage.UpdatedPhones({ value })
-                  })
-                ),
-                h.div.class("ds-form-row").children(
-                  TextField(h, {
-                    name: "fraud-emails",
-                    label: "Blocked emails",
-                    value: model.emails ?? joined(config.blocklist.emails),
-                    placeholder: "shopper@example.com",
-                    mono: true,
-                    onInput: (value) => SettingsMessage.UpdatedEmails({ value })
-                  }),
-                  TextField(h, {
-                    name: "fraud-ips",
-                    label: "Blocked IP addresses",
-                    value: model.ips ?? joined(config.blocklist.ips),
-                    placeholder: "203.0.113.10",
-                    mono: true,
-                    onInput: (value) => SettingsMessage.UpdatedIps({ value })
-                  })
-                ),
-                TextField(h, {
-                  name: "fraud-countries",
-                  label: "Blocked countries",
-                  value: model.countries ?? joined(config.blocklist.countries),
-                  placeholder: "NG, US",
-                  hint: "Two-letter country codes, separated by commas.",
-                  mono: true,
-                  maxLength: 120,
-                  onInput: (value) => SettingsMessage.UpdatedCountries({ value })
-                }),
-                h.div.class("ds-form-actions").children(
-                  Button(h, { label: "Save fraud rules", icon: "check", variant: "primary" }).on(
-                    "click",
-                    SettingsMessage.ClickedSave()
+                    )
                   )
-                )
-              )
+                ),
+            h.div.class("ds-form-row").children(
+              TextField(h, {
+                name: "fraud-card-tokens",
+                label: "Blocked card tokens",
+                value: model.cardTokens,
+                placeholder: "tok_…, tok_…",
+                mono: true,
+                onInput: (value) => SettingsMessage.UpdatedCardTokens({ value })
+              }),
+              TextField(h, {
+                name: "fraud-phones",
+                label: "Blocked phone numbers",
+                value: model.phones,
+                placeholder: "+229 97 00 00 00",
+                mono: true,
+                onInput: (value) => SettingsMessage.UpdatedPhones({ value })
+              })
+            ),
+            h.div.class("ds-form-row").children(
+              TextField(h, {
+                name: "fraud-emails",
+                label: "Blocked emails",
+                value: model.emails,
+                placeholder: "shopper@example.com",
+                mono: true,
+                onInput: (value) => SettingsMessage.UpdatedEmails({ value })
+              }),
+              TextField(h, {
+                name: "fraud-ips",
+                label: "Blocked IP addresses",
+                value: model.ips,
+                placeholder: "203.0.113.10",
+                mono: true,
+                onInput: (value) => SettingsMessage.UpdatedIps({ value })
+              })
+            ),
+            TextField(h, {
+              name: "fraud-countries",
+              label: "Blocked countries",
+              value: model.countries,
+              placeholder: "NG, US",
+              hint: "Two-letter country codes, separated by commas.",
+              mono: true,
+              maxLength: 120,
+              onInput: (value) => SettingsMessage.UpdatedCountries({ value })
             })
-          )
-        }
-      })
+          ),
+          footer: [
+            Button(h, {
+              label: "Save fraud rules",
+              icon: "check",
+              variant: "primary",
+              loading: model.saving
+            }).on("click", SettingsMessage.ClickedSave()),
+            Button(h, { label: "Cancel", variant: "ghost" }).on(
+              "click",
+              SettingsMessage.RequestedCloseEdit()
+            )
+          ]
+        })
+        : undefined,
+      model.confirmClose
+        ? ConfirmDialog(h, {
+            key: "discard-fraud-rules",
+            title: "Discard your changes?",
+            body: "These fraud rules have edits you have not saved.",
+            confirm: "Discard",
+            onCancel: SettingsMessage.CancelledDiscard(),
+            onConfirm: SettingsMessage.ConfirmedDiscard(),
+            onSettled: SettingsMessage.SettledEdit()
+          })
+        : undefined
     )
 })
 
