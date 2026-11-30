@@ -587,3 +587,34 @@ it.effect("keeps a card without 3ds on the success path", () =>
     expect(result._tag).toBe("authorized")
   })
 )
+
+it.effect("publishes its payments and refunds as provider history", () =>
+  withConnector(config({}), (connector) =>
+    Effect.gen(function*() {
+      const reference = connectorReference(`sim_${paymentId}`)
+      yield* connector.authorize(authorizeRequest({ amount: ngn(2000n) }))
+      yield* connector.capture({
+        paymentId,
+        reference,
+        amount: ngn(2000n),
+        idempotencyKey: "capture-1"
+      })
+      yield* connector.refund({
+        paymentId,
+        refundId,
+        reference,
+        amount: ngn(500n),
+        idempotencyKey: "refund-1"
+      })
+      expect(connector.listTransactions).toBeDefined()
+      if (connector.listTransactions === undefined) {
+        return
+      }
+      const rows = yield* connector.listTransactions({ from: "1970-01-01", to: "2100-01-01" })
+      expect(rows.map((row) => [row.kind, row.status, row.amountMinor, row.reference])).toEqual([
+        ["payin", "succeeded", 2000n, `sim_${paymentId}`],
+        ["refund", "succeeded", 500n, `sim_${refundId}`]
+      ])
+    })
+  )
+)

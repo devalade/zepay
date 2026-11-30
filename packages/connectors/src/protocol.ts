@@ -228,7 +228,6 @@ export type RefundResult = typeof RefundResult.Type
 export interface SyncRequest {
   readonly reference: ConnectorReference
 }
-
 export const SyncResult = Schema.Struct({
   reference: ConnectorReference,
   status: ConnectorSyncStatus,
@@ -236,6 +235,41 @@ export const SyncResult = Schema.Struct({
 })
 
 export type SyncResult = typeof SyncResult.Type
+
+/**
+ * One row of a provider's transaction history, which reconciliation reads to
+ * find records Zepay never saw. Amounts are the provider's own minor units; the
+ * currency is absent when the history endpoint does not name it.
+ */
+export const providerTransactionKinds = ["payin", "payout", "refund"] as const
+
+export const ProviderTransactionKind = Schema.Literals(providerTransactionKinds)
+
+export type ProviderTransactionKind = typeof ProviderTransactionKind.Type
+
+export const providerTransactionStatuses = ["succeeded", "pending", "failed", "canceled"] as const
+
+export const ProviderTransactionStatus = Schema.Literals(providerTransactionStatuses)
+
+export type ProviderTransactionStatus = typeof ProviderTransactionStatus.Type
+
+export const ProviderTransaction = Schema.Struct({
+  reference: Schema.String,
+  kind: ProviderTransactionKind,
+  status: ProviderTransactionStatus,
+  amountMinor: Schema.BigInt,
+  currency: Schema.optionalKey(CurrencyCode),
+  feeMinor: Schema.optionalKey(Schema.BigInt),
+  occurredAt: Timestamp
+})
+
+export type ProviderTransaction = typeof ProviderTransaction.Type
+
+/** A day range, both ends included and already in the provider's format. */
+export interface ListTransactionsRequest {
+  readonly from: string
+  readonly to: string
+}
 
 /**
  * A refund's state at the PSP. Same three states as the domain `RefundState`,

@@ -13,6 +13,7 @@ export interface SimulatedPayment {
   readonly refunded: Money
   readonly pendingAction: Option.Option<PendingAction>
   readonly canceled: boolean
+  readonly createdAtMillis: number
 }
 
 /**
@@ -59,6 +60,7 @@ export interface SimulatedRefund {
   readonly paymentReference: ConnectorReference
   readonly amount: Money
   readonly settleAtMillis: number
+  readonly createdAtMillis: number
 }
 
 export const refundStatusOf = (refund: SimulatedRefund, nowMillis: number): RefundSyncStatus =>

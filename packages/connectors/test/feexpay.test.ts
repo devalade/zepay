@@ -8,6 +8,7 @@ import {
   ConnectorAccountId,
   PaymentId,
   RefundId,
+  Timestamp,
   TokenId,
   makeMoney
 } from "@zepay/domain"
@@ -713,6 +714,162 @@ describe("FeexPay webhooks", () => {
         Effect.flip(connector.parseWebhook({ rawBody, headers: {} }))
       )
       expect(result._tag).toBe("ConnectorAuthFailed")
+    })
+  )
+})
+
+const historyUrl = `${baseUrl}/api/transactions/history`
+
+interface HistoryFixtureRow {
+  readonly reference: string
+  readonly type: string
+  readonly status: string
+  readonly amount: number
+  readonly date: string
+  readonly reseau: string
+}
+
+const historyBody = (rows: ReadonlyArray<HistoryFixtureRow>, total?: number): string =>
+  JSON.stringify({ success: true, total: total ?? rows.length, data: rows })
+
+const historyRow = (
+  reference: string,
+  type: string,
+  status: string,
+  amount: number,
+  date = "2026-11-27T09:00:00.000Z"
+): HistoryFixtureRow => ({ reference, type, status, amount, date, reseau: "MTN" })
+
+const historyRoute = (responses: ReadonlyArray<MockResponse>): MockRoute => ({
+  method: "POST",
+  url: historyUrl,
+  responses
+})
+
+const historyRequest = (request: RecordedRequest): { start_date: string; end_date: string; shop: string; type: string } =>
+  bodyOf(
+    request,
+    Schema.Struct({
+      start_date: Schema.String,
+      end_date: Schema.String,
+      shop: Schema.String,
+      type: Schema.String
+    })
+  )
+
+describe("FeexPay history", () => {
+  it.effect("splits a range longer than 31 days into windows", () =>
+    Effect.gen(function*() {
+      const { result, received, pending } = yield* withMock(
+        [
+          historyRoute([
+            { body: historyBody([]) },
+            { body: historyBody([]) }
+          ])
+        ],
+        (connector) => {
+          if (connector.listTransactions === undefined) {
+            return Effect.die(new Error("FeexPay must publish its history"))
+          }
+          return connector.listTransactions({ from: "2026-10-01", to: "2026-11-09" })
+        }
+      )
+      expect(result).toEqual([])
+      expect(received.map((request) => historyRequest(request))).toEqual([
+        { start_date: "2026-10-01", end_date: "2026-10-31", shop: config.shopId, type: "ALL" },
+        { start_date: "2026-11-01", end_date: "2026-11-09", shop: config.shopId, type: "ALL" }
+      ])
+      expect(received[0]?.headers["authorization"]).toBe(`Bearer ${config.apiKey}`)
+      expectDrained(pending)
+    })
+  )
+
+  it.effect("halves a window whose total is past the 500 row cap", () =>
+    Effect.gen(function*() {
+      const first = Array.from({ length: 500 }, (_, index) => historyRow(`r${index + 1}`, "PAYIN", "SUCCESSFUL", 100))
+      const second = Array.from({ length: 500 }, (_, index) =>
+        historyRow(`r${index + 1}`, "PAYIN", "SUCCESSFUL", 200)
+      )
+      const third = [
+        historyRow("r501", "PAYIN", "SUCCESSFUL", 100),
+        historyRow("r502", "PAYIN", "PENDING", 100),
+        historyRow("r503", "PAYOUT", "SUCCESSFUL", 400)
+      ]
+      const { result, received } = yield* withMock(
+        [
+          historyRoute([
+            { body: historyBody(first, 620) },
+            { body: historyBody(second, 500) },
+            { body: historyBody(third, 3) }
+          ])
+        ],
+        (connector) => {
+          if (connector.listTransactions === undefined) {
+            return Effect.die(new Error("FeexPay must publish its history"))
+          }
+          return connector.listTransactions({ from: "2026-11-01", to: "2026-11-02" })
+        }
+      )
+      expect(received.map((request) => historyRequest(request))).toEqual([
+        { start_date: "2026-11-01", end_date: "2026-11-02", shop: config.shopId, type: "ALL" },
+        { start_date: "2026-11-01", end_date: "2026-11-01", shop: config.shopId, type: "ALL" },
+        { start_date: "2026-11-02", end_date: "2026-11-02", shop: config.shopId, type: "ALL" }
+      ])
+      expect(result).toHaveLength(503)
+      expect(result[500]?.reference).toBe("r501")
+      expect(result[502]?.kind).toBe("payout")
+    })
+  )
+
+  it.effect("maps a payin, a payout and a refund", () =>
+    Effect.gen(function*() {
+      const body = historyBody([
+        historyRow("fxp_in_1", "PAYIN", "SUCCESSFUL", 1500),
+        historyRow("fxp_out_1", "PAYOUT", "PENDING", 5000),
+        historyRow("fxp_back_1", "REFUND", "FAILED", 700)
+      ])
+      const { result } = yield* withMock([historyRoute([{ body }])], (connector) => {
+        if (connector.listTransactions === undefined) {
+          return Effect.die(new Error("FeexPay must publish its history"))
+        }
+        return connector.listTransactions({ from: "2026-11-27", to: "2026-11-27" })
+      })
+      expect(result).toEqual([
+        {
+          reference: "fxp_in_1",
+          kind: "payin",
+          status: "succeeded",
+          amountMinor: 1500n,
+          occurredAt: Schema.decodeSync(Timestamp)("2026-11-27T09:00:00.000Z")
+        },
+        {
+          reference: "fxp_out_1",
+          kind: "payout",
+          status: "pending",
+          amountMinor: 5000n,
+          occurredAt: Schema.decodeSync(Timestamp)("2026-11-27T09:00:00.000Z")
+        },
+        {
+          reference: "fxp_back_1",
+          kind: "refund",
+          status: "failed",
+          amountMinor: 700n,
+          occurredAt: Schema.decodeSync(Timestamp)("2026-11-27T09:00:00.000Z")
+        }
+      ])
+    })
+  )
+
+  it.effect("skips a row it cannot read", () =>
+    Effect.gen(function*() {
+      const body = historyBody([historyRow("fxp_odd_1", "TRANSFER", "SUCCESSFUL", 100)])
+      const { result } = yield* withMock([historyRoute([{ body }])], (connector) => {
+        if (connector.listTransactions === undefined) {
+          return Effect.die(new Error("FeexPay must publish its history"))
+        }
+        return connector.listTransactions({ from: "2026-11-27", to: "2026-11-27" })
+      })
+      expect(result).toEqual([])
     })
   )
 })

@@ -29,6 +29,7 @@ import type { JsonObject } from "./client.ts"
 import { declineCodeOf, failureOf } from "./codes.ts"
 import type { FeexpayFailure } from "./codes.ts"
 import type { FeexpayConfig } from "./config.ts"
+import { listFeexpayTransactions } from "./history.ts"
 import { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
 import { networkCodeOf, redirectsWithUrl } from "./networks.ts"
 import { feexpayDeliveryHeader, verifyFeexpayWebhook } from "./signature.ts"
@@ -331,7 +332,6 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
 
   const verifyWebhook = (request: WebhookRequest): Effect.Effect<void, ConnectorError, HttpClient.HttpClient> =>
     verifyFeexpayWebhook(config.webhookSecret, request)
-
   const parseWebhook = (request: WebhookRequest): Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient> =>
     Effect.gen(function*() {
       yield* verifyFeexpayWebhook(config.webhookSecret, request)
@@ -366,6 +366,7 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
     refund,
     sync,
     syncRefund,
+    listTransactions: (request) => listFeexpayTransactions(config, request),
     verifyWebhook,
     parseWebhook
   }

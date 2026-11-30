@@ -8,6 +8,8 @@ import type {
   CaptureRequest,
   CaptureResult,
   ConnectorCapabilities,
+  ListTransactionsRequest,
+  ProviderTransaction,
   RefundRequest,
   RefundResult,
   RefundSyncStatus,
@@ -42,6 +44,14 @@ export interface ConnectorShape {
   readonly syncRefund: (
     request: SyncRefundRequest
   ) => Effect.Effect<RefundSyncStatus, ConnectorError, HttpClient.HttpClient>
+  /**
+   * The provider's own history for a day range, for providers that publish one.
+   * Reconciliation uses it to find records Zepay never saw; a provider without
+   * it is reconciled through `sync` and `syncRefund` alone.
+   */
+  readonly listTransactions?: (
+    request: ListTransactionsRequest
+  ) => Effect.Effect<ReadonlyArray<ProviderTransaction>, ConnectorError, HttpClient.HttpClient>
   readonly verifyWebhook: (
     request: WebhookRequest
   ) => Effect.Effect<void, ConnectorError, HttpClient.HttpClient>

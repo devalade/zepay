@@ -7,6 +7,7 @@ import {
   ConnectorTimeout,
   ConnectorUnavailable,
   ConnectorUnexpectedResponse,
+  Timestamp,
   currencyCodes,
   makeMoney
 } from "@zepay/domain"
@@ -21,6 +22,9 @@ import type {
   CaptureResult,
   ConnectorCapabilities,
   ConnectorReference,
+  ListTransactionsRequest,
+  ProviderTransaction,
+  ProviderTransactionStatus,
   RefundRequest,
   RefundResult,
   RefundSyncStatus,
@@ -98,13 +102,33 @@ const refundSettlementMs = 60_000
 
 const unreachable = (value: never): never => value
 
-const emptyPayment = (amount: Money): SimulatedPayment => ({
+const emptyPayment = (amount: Money, createdAtMillis: number): SimulatedPayment => ({
   authorized: amount,
   captured: zeroMoney(amount),
   refunded: zeroMoney(amount),
   pendingAction: Option.none(),
-  canceled: false
+  canceled: false,
+  createdAtMillis
 })
+
+const historyStatus = (payment: SimulatedPayment): ProviderTransactionStatus => {
+  switch (statusOf(payment)._tag) {
+    case "captured":
+    case "partially_captured":
+      return "succeeded"
+    case "canceled":
+      return "canceled"
+    case "declined":
+      return "failed"
+    case "authorized":
+    case "pending":
+    case "requires_action":
+      return "pending"
+  }
+}
+
+const momentOf = (millis: number): Timestamp =>
+  Schema.decodeSync(Timestamp)(new Date(millis).toISOString())
 
 const nextActionFor = (request: AuthorizeRequest): NextAction => {
   const url = `https://simulator.zepay.test/3ds/${request.paymentId}`
@@ -153,6 +177,9 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       const reference = connectorReference(`sim_${request.paymentId}`)
       const previous = yield* find(reference)
       const outcome = outcomeOf(request.amount, request.paymentMethod)
+      const openedAtMillis = Option.isSome(previous)
+        ? previous.value.createdAtMillis
+        : yield* Clock.currentTimeMillis
 
       switch (outcome._tag) {
         case "decline":
@@ -177,14 +204,14 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
                 rawStatus: "requires_action"
               }
             }
-            yield* save(reference, emptyPayment(request.amount))
+            yield* save(reference, emptyPayment(request.amount, openedAtMillis))
             return { _tag: "authorized", reference, amount: request.amount, rawStatus: "authorized" }
           }
           const action: PendingAction = {
             nextAction: nextActionFor(request),
             idempotencyKey: request.idempotencyKey
           }
-          yield* save(reference, { ...emptyPayment(request.amount), pendingAction: Option.some(action) })
+          yield* save(reference, { ...emptyPayment(request.amount, openedAtMillis), pendingAction: Option.some(action) })
           return {
             _tag: "requires_action",
             reference,
@@ -194,7 +221,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
           }
         }
         case "success":
-          yield* save(reference, emptyPayment(request.amount))
+          yield* save(reference, emptyPayment(request.amount, openedAtMillis))
           return { _tag: "authorized", reference, amount: request.amount, rawStatus: "authorized" }
         default:
           return unreachable(outcome)
@@ -285,7 +312,8 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
         yield* saveRefund(refundReference, {
           paymentReference: request.reference,
           amount: request.amount,
-          settleAtMillis: config.chaos.failureRate > 0 ? now + refundSettlementMs : now
+          settleAtMillis: config.chaos.failureRate > 0 ? now + refundSettlementMs : now,
+          createdAtMillis: now
         })
       }
       return {
@@ -332,11 +360,58 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       return refundStatusOf(current.value, yield* Clock.currentTimeMillis)
     })
 
+  const listTransactions = (
+    request: ListTransactionsRequest
+  ): Effect.Effect<ReadonlyArray<ProviderTransaction>, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function* () {
+      yield* sleepFor(yield* latencyOf(config))
+      const from = Date.parse(`${request.from}T00:00:00.000Z`)
+      const to = Date.parse(`${request.to}T00:00:00.000Z`) + 24 * 60 * 60 * 1000
+      const inRange = (millis: number): boolean => millis >= from && millis < to
+      const now = yield* Clock.currentTimeMillis
+      const payins = HashMap.toEntries(yield* Ref.get(payments)).flatMap(
+        ([reference, payment]): ReadonlyArray<ProviderTransaction> => {
+          if (!inRange(payment.createdAtMillis)) {
+            return []
+          }
+          const amount = payment.captured.amount > 0n ? payment.captured : payment.authorized
+          return [
+            {
+              reference,
+              kind: "payin",
+              status: historyStatus(payment),
+              amountMinor: amount.amount,
+              currency: amount.currency,
+              occurredAt: momentOf(payment.createdAtMillis)
+            }
+          ]
+        }
+      )
+      const refundRows = HashMap.toEntries(yield* Ref.get(refunds)).flatMap(
+        ([reference, refund]): ReadonlyArray<ProviderTransaction> => {
+          if (!inRange(refund.createdAtMillis)) {
+            return []
+          }
+          const settled = refundStatusOf(refund, now)._tag === "succeeded"
+          return [
+            {
+              reference,
+              kind: "refund",
+              status: settled ? "succeeded" : "pending",
+              amountMinor: refund.amount.amount,
+              currency: refund.amount.currency,
+              occurredAt: momentOf(refund.createdAtMillis)
+            }
+          ]
+        }
+      )
+      return [...payins, ...refundRows]
+    })
+
   const verifyWebhook = (
     request: WebhookRequest
   ): Effect.Effect<void, ConnectorError, HttpClient.HttpClient> =>
     verifySimulatorWebhook(config.webhookSecret, request) ? Effect.void : Effect.fail(new ConnectorAuthFailed())
-
   const parseWebhook = (
     request: WebhookRequest
   ): Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient> =>
@@ -362,6 +437,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
     refund,
     sync,
     syncRefund,
+    listTransactions,
     verifyWebhook,
     parseWebhook
   }
