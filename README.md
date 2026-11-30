@@ -37,7 +37,7 @@ subscribers get a renewal link by email. A missed renewal gets a 7-day grace
 period with retries, and subscribers cancel from a link in every email.
 
 **Orchestrate payments.** One API in front of Stripe, Adyen, Checkout.com,
-Paystack, Flutterwave, pawaPay, FedaPay, FeexPay and PayPlus Africa (plus a built-in simulator). Every payment is routed by
+Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa and KkiaPay (plus a built-in simulator). Every payment is routed by
 your rules, a fixed split and success-rate learning, fails over only when that
 is safe, and records why it went where it went.
 

@@ -123,7 +123,8 @@ const accountPlan = [
   { connector: "pawapay", label: "pawaPay · XOF", status: "enabled" },
   { connector: "fedapay", label: "FedaPay · Benin", status: "enabled" },
   { connector: "feexpay", label: "FeexPay · XOF", status: "enabled" },
-  { connector: "payplus", label: "PayPlus Africa · XOF", status: "disabled" }
+  { connector: "payplus", label: "PayPlus Africa · XOF", status: "disabled" },
+  { connector: "kkiapay", label: "KkiaPay · XOF", status: "disabled" }
 ] as const satisfies ReadonlyArray<{
   readonly connector: ConnectorName
   readonly label: string
@@ -1176,7 +1177,8 @@ export const mockAccountIds = {
   pawapay: accountIdOf(5),
   fedapay: accountIdOf(6),
   feexpay: accountIdOf(7),
-  payplus: accountIdOf(8)
+  payplus: accountIdOf(8),
+  kkiapay: accountIdOf(9)
 }
 
 export const mockMerchant = { id: merchantId, country: "NG" } as const

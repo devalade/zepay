@@ -8,6 +8,7 @@ import {
   fedapay,
   feexpay,
   flutterwave,
+  kkiapay,
   pawapay,
   payplus,
   paystack,
@@ -88,6 +89,14 @@ const PayplusCredentials = Schema.Struct({
   baseUrl: Schema.optionalKey(Schema.String)
 })
 
+const KkiapayCredentials = Schema.Struct({
+  publicKey: Schema.NonEmptyString,
+  privateKey: Schema.NonEmptyString,
+  secretKey: Schema.NonEmptyString,
+  webhookSecret: Schema.NonEmptyString,
+  baseUrl: Schema.optionalKey(Schema.String)
+})
+
 // stripeDefaults and adyenDefaults only carry the knobs a merchant should not
 // have to repeat; the secret fields still have to come from the account.
 const stripes = (credentials: Readonly<Record<string, string>>) => ({
@@ -144,6 +153,8 @@ export const connectorOf = Effect.fn("connectorOf")(function* (
       return feexpay.makeFeexpayConnector(yield* decodeConfig(FeexpayCredentials, credentials))
     case "payplus":
       return payplus.makePayplusConnector(yield* decodeConfig(PayplusCredentials, credentials))
+    case "kkiapay":
+      return kkiapay.makeKkiapayConnector(yield* decodeConfig(KkiapayCredentials, credentials))
     default: {
       const unreachable: never = kind
       return unreachable

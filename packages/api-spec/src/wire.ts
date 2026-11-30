@@ -37,7 +37,8 @@ export const connectorNames = [
   "pawapay",
   "fedapay",
   "feexpay",
-  "payplus"
+  "payplus",
+  "kkiapay"
 ] as const
 
 export const ConnectorName = Schema.Literals(connectorNames)
