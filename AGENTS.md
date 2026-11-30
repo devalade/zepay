@@ -52,3 +52,15 @@ Write for the merchant or the shopper, never about the implementation. No subtit
 ## One place per thing
 
 Every action and every fact appears in exactly one place in the UI. Before adding a button, link, card or stat, check that it doesn't already exist elsewhere. If it does, link to that place or leave it out. Don't add extra features or helper surfaces beyond the request.
+
+## Forms live in sheets
+
+A page shows records, not open forms. Every create or edit form opens in a sheet from a button on the page ("Add endpoint", "Add account", "Edit fraud rules"). A filter or search bar is not a form and stays on the page.
+
+## Things show their icon
+
+Every provider, mobile money network, payment method and event shows its icon beside its name, wherever the name appears. Provider and network marks are the real logos, taken from an official source with the source recorded. Never draw an imitation logo; when no official logo is available, use a lettered tile.
+
+## Adding a provider
+
+Zepay integrates every provider itself. The merchant only pastes their keys. A provider is one folder in `packages/connectors/src/<kind>` that exports one definition: name, logo, credential fields, sandbox host, capabilities and the adapter. Adding it to the definitions list is the only other change. Every list of providers (API schemas, dashboard, mock data) is derived from that list, and a shared conformance test runs against every definition.
