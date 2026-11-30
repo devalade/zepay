@@ -5,6 +5,7 @@
   "name": "@zepay/connectors",
   "exports": {
     ".": "./src/index.ts",
+    "./sandbox": "./src/sandbox.ts",
     "./testkit": "./src/testkit/node.ts"
   },
   "scripts": {

@@ -1,5 +1,10 @@
 import { ConnectorAccountId } from "@zepay/domain"
 import { ConnectorAccountCreateRequest, ConnectorName, connectorNames } from "@zepay/api-spec"
+import {
+  fedapaySandboxBaseUrl,
+  feexpaySandboxBaseUrl,
+  pawapaySandboxBaseUrl
+} from "@zepay/connectors/sandbox"
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
@@ -13,6 +18,7 @@ import {
   SecretField,
   Section,
   SelectField,
+  Switch,
   TextField
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
@@ -29,6 +35,7 @@ export const ConnectorsPageMessage = UiSchema.TaggedEnum({
   UpdatedApiKey: { value: Schema.String },
   UpdatedWebhookSecret: { value: Schema.String },
   UpdatedShopId: { value: Schema.String },
+  ToggledSandbox: { checked: Schema.Boolean },
   ClickedAddAccount: {},
   CompletedAddAccount: {},
   FailedAddAccount: { failure: ZepayFailure },
@@ -122,12 +129,16 @@ const credentialsOf = (
     readonly apiKey: string
     readonly webhookSecret: string
     readonly shopId: string
+    readonly sandbox: boolean
   }
 ): ConnectorCredentials => {
   const credentials: CredentialRecord = {}
   if (connector === "pawapay") {
     if (model.apiKey !== "") {
       credentials.apiToken = model.apiKey
+    }
+    if (model.sandbox) {
+      credentials.baseUrl = pawapaySandboxBaseUrl
     }
     return credentials
   }
@@ -137,6 +148,9 @@ const credentialsOf = (
     }
     if (model.webhookSecret !== "") {
       credentials.webhookSecret = model.webhookSecret
+    }
+    if (model.sandbox) {
+      credentials.baseUrl = fedapaySandboxBaseUrl
     }
     return credentials
   }
@@ -149,6 +163,9 @@ const credentialsOf = (
     }
     if (model.webhookSecret !== "") {
       credentials.webhookSecret = model.webhookSecret
+    }
+    if (model.sandbox) {
+      credentials.baseUrl = feexpaySandboxBaseUrl
     }
     return credentials
   }
@@ -244,12 +261,14 @@ const credentialCopy = (connector: string): CredentialCopySet => {
 
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
+  props: Schema.Struct({ mode: Schema.Literals(["test", "live"]) }),
   model: Schema.Struct({
     connector: Schema.String,
     label: Schema.String,
     apiKey: Schema.String,
     webhookSecret: Schema.String,
     shopId: Schema.String,
+    sandbox: Schema.Boolean,
     tests: Schema.Record(Schema.String, Schema.String),
     notice: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(ZepayFailure)
@@ -260,12 +279,13 @@ export const ConnectorsPageNoDeps = Html.component({
     overview: { query: GetOverview, args: () => ({}) }
   }
 }).make({
-  init: () => ({
+  init: ($) => ({
     connector: "simulator",
     label: "",
     apiKey: "",
     webhookSecret: "",
     shopId: "",
+    sandbox: $.props.mode === "test",
     tests: {},
     notice: null,
     failure: null
@@ -277,6 +297,7 @@ export const ConnectorsPageNoDeps = Html.component({
       UpdatedApiKey: ({ value }) => $.evolve({ apiKey: value }),
       UpdatedWebhookSecret: ({ value }) => $.evolve({ webhookSecret: value }),
       UpdatedShopId: ({ value }) => $.evolve({ shopId: value }),
+      ToggledSandbox: ({ checked }) => $.evolve({ sandbox: checked }),
       // The API takes credentials as a free record. The console sends only
       // what the operator typed, so an update never blanks a stored secret.
       ClickedAddAccount: () => {
@@ -331,6 +352,10 @@ export const ConnectorsPageNoDeps = Html.component({
   head: () => [Head.title("Connectors")],
   view: (h, model) => {
     const copy = credentialCopy(model.connector)
+    const sandboxEligible =
+      model.connector === "pawapay" ||
+      model.connector === "fedapay" ||
+      model.connector === "feexpay"
     const rates = new Map<string, number>()
     const volumes = new Map<string, number>()
     if (AsyncResult.isSuccess(h.queries.overview)) {
@@ -459,6 +484,19 @@ export const ConnectorsPageNoDeps = Html.component({
                       })
                       : undefined
                   ),
+                  sandboxEligible
+                    ? h.div.class("ds-form-row").children(
+                      Switch(h, {
+                        key: "sandbox",
+                        props: {
+                          name: "sandbox",
+                          label: "Sandbox account",
+                          checked: model.sandbox
+                        },
+                        onEmit: ({ checked }) => ConnectorsPageMessage.ToggledSandbox({ checked })
+                      })
+                    )
+                    : undefined,
                   h.div.class("ds-form-row").children(
                     SecretField(h, {
                       key: "api-key",

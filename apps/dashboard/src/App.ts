@@ -380,7 +380,8 @@ export const AppNoDeps = Html.component({
               SubscriptionPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Refunds: (route) => RefundsPage(h, { key: "Refunds", props: { route } }),
             Refund: (route) => RefundPage(h, { key: route.params.id, props: { id: route.params.id } }),
-            Connectors: () => ConnectorsPage(h, { key: "Connectors" }),
+            Connectors: () =>
+              ConnectorsPage(h, { key: "Connectors", props: { mode: h.props.mode } }),
             Routing: () => RoutingPage(h, { key: "Routing" }),
             Webhooks: () => WebhooksPage(h, { key: "Webhooks" }),
             Errors: () => ErrorsPage(h, { key: "Errors" }),

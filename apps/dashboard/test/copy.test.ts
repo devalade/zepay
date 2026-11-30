@@ -152,7 +152,7 @@ it.effect("refund detail copy stays about the refund", () =>
 
 it.effect("providers copy stays about provider accounts", () =>
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ConnectorsPageNoDeps, {})
+    const s = yield* HtmlScene.make(ConnectorsPageNoDeps, { mode: "test" })
     s.loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
     expectClean("providers", s.root)
   }))
