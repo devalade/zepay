@@ -119,7 +119,9 @@ const accountPlan = [
   { connector: "simulator", label: "Sandbox simulator", status: "enabled" },
   { connector: "stripe", label: "Stripe · NG cards", status: "enabled" },
   { connector: "paystack", label: "Paystack · NGN", status: "enabled" },
-  { connector: "flutterwave", label: "Flutterwave · XOF/XAF", status: "disabled" }
+  { connector: "flutterwave", label: "Flutterwave · XOF/XAF", status: "disabled" },
+  { connector: "pawapay", label: "pawaPay · XOF", status: "enabled" },
+  { connector: "fedapay", label: "FedaPay · Benin", status: "enabled" }
 ] as const satisfies ReadonlyArray<{
   readonly connector: ConnectorName
   readonly label: string
@@ -1168,7 +1170,9 @@ export const mockAccountIds = {
   simulator: accountIdOf(1),
   stripe: accountIdOf(2),
   paystack: accountIdOf(3),
-  flutterwave: accountIdOf(4)
+  flutterwave: accountIdOf(4),
+  pawapay: accountIdOf(5),
+  fedapay: accountIdOf(6)
 }
 
 export const mockMerchant = { id: merchantId, country: "NG" } as const

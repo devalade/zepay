@@ -111,26 +111,99 @@ export class SetConnectorAccountStatus extends Command.Service<SetConnectorAccou
 
 type ConnectorCredentials = ConnectorAccountCreateRequest["credentials"]
 
-const credentialsOf = (model: {
-  readonly apiKey: string
-  readonly webhookSecret: string
-}): ConnectorCredentials => {
-  if (model.apiKey !== "" && model.webhookSecret !== "") {
-    return { api_key: model.apiKey, webhook_secret: model.webhookSecret }
+interface CredentialRecord {
+  [key: string]: string
+}
+
+const credentialsOf = (
+  connector: string,
+  model: {
+    readonly apiKey: string
+    readonly webhookSecret: string
   }
-  return model.apiKey !== ""
-    ? { api_key: model.apiKey }
-    : model.webhookSecret !== ""
-      ? { webhook_secret: model.webhookSecret }
-      : {}
+): ConnectorCredentials => {
+  const credentials: CredentialRecord = {}
+  if (connector === "pawapay") {
+    if (model.apiKey !== "") {
+      credentials.apiToken = model.apiKey
+    }
+    return credentials
+  }
+  if (connector === "fedapay") {
+    if (model.apiKey !== "") {
+      credentials.secretKey = model.apiKey
+    }
+    if (model.webhookSecret !== "") {
+      credentials.webhookSecret = model.webhookSecret
+    }
+    return credentials
+  }
+  if (model.apiKey !== "") {
+    credentials.api_key = model.apiKey
+  }
+  if (model.webhookSecret !== "") {
+    credentials.webhook_secret = model.webhookSecret
+  }
+  return credentials
 }
 
 const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
 
-const connectorLabel = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
+const connectorLabel = (name: string): string => {
+  switch (name) {
+    case "simulator":
+      return "Simulator"
+    case "stripe":
+      return "Stripe"
+    case "adyen":
+      return "Adyen"
+    case "checkout":
+      return "Checkout.com"
+    case "paystack":
+      return "Paystack"
+    case "flutterwave":
+      return "Flutterwave"
+    case "pawapay":
+      return "pawaPay"
+    case "fedapay":
+      return "FedaPay"
+    default:
+      return name
+  }
+}
 
 const connectorItems = connectorNames.map((name) => ({ value: name, label: connectorLabel(name) }))
+
+interface CredentialCopy {
+  readonly label: string
+  readonly placeholder: string
+}
+
+interface CredentialCopySet {
+  readonly apiKey: CredentialCopy
+  readonly webhook: CredentialCopy
+}
+
+const credentialCopy = (connector: string): CredentialCopySet => {
+  switch (connector) {
+    case "pawapay":
+      return {
+        apiKey: { label: "API token", placeholder: "Paste the pawaPay API token" },
+        webhook: { label: "Webhook secret", placeholder: "pawaPay signs callbacks with a public key" }
+      }
+    case "fedapay":
+      return {
+        apiKey: { label: "Secret key", placeholder: "Paste the FedaPay secret key" },
+        webhook: { label: "Webhook secret", placeholder: "Paste the FedaPay endpoint secret" }
+      }
+    default:
+      return {
+        apiKey: { label: "API key", placeholder: "Paste the provider API key" },
+        webhook: { label: "Webhook secret", placeholder: "Paste the webhook secret" }
+      }
+  }
+}
 
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
@@ -171,7 +244,7 @@ export const ConnectorsPageNoDeps = Html.component({
         if (Option.isNone(connector)) {
           return $.evolve({ notice: "Choose a provider." })
         }
-        const credentials = credentialsOf($.model)
+        const credentials = credentialsOf(connector.value, $.model)
         if (Object.keys(credentials).length === 0) {
           return $.evolve({ notice: "Add at least one credential." })
         }
@@ -216,6 +289,7 @@ export const ConnectorsPageNoDeps = Html.component({
     }),
   head: () => [Head.title("Connectors")],
   view: (h, model) => {
+    const copy = credentialCopy(model.connector)
     const rates = new Map<string, number>()
     const volumes = new Map<string, number>()
     if (AsyncResult.isSuccess(h.queries.overview)) {
@@ -340,11 +414,11 @@ export const ConnectorsPageNoDeps = Html.component({
                       key: "api-key",
                       props: {
                         name: "api-key",
-                        label: "API key",
+                        label: copy.apiKey.label,
                         value: model.apiKey,
                         hint: "",
                         invalid: "",
-                        placeholder: "Paste the provider API key",
+                        placeholder: copy.apiKey.placeholder,
                         autoComplete: "off"
                       },
                       onEmit: ({ value }) => ConnectorsPageMessage.UpdatedApiKey({ value })
@@ -353,11 +427,11 @@ export const ConnectorsPageNoDeps = Html.component({
                       key: "webhook-secret",
                       props: {
                         name: "webhook-secret",
-                        label: "Webhook secret",
+                        label: copy.webhook.label,
                         value: model.webhookSecret,
                         hint: "",
                         invalid: "",
-                        placeholder: "Paste the webhook secret",
+                        placeholder: copy.webhook.placeholder,
                         autoComplete: "off"
                       },
                       onEmit: ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value })

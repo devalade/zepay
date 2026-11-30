@@ -27,7 +27,16 @@ export const pageOf = <S extends Schema.Constraint>(item: S) =>
     nextCursor: Schema.optionalKey(Schema.String)
   })
 
-export const connectorNames = ["simulator", "stripe", "adyen", "checkout", "paystack", "flutterwave"] as const
+export const connectorNames = [
+  "simulator",
+  "stripe",
+  "adyen",
+  "checkout",
+  "paystack",
+  "flutterwave",
+  "pawapay",
+  "fedapay"
+] as const
 
 export const ConnectorName = Schema.Literals(connectorNames)
 

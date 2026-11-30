@@ -37,7 +37,7 @@ subscribers get a renewal link by email. A missed renewal gets a 7-day grace
 period with retries, and subscribers cancel from a link in every email.
 
 **Orchestrate payments.** One API in front of Stripe, Adyen, Checkout.com,
-Paystack and Flutterwave (plus a built-in simulator). Every payment is routed by
+Paystack, Flutterwave, pawaPay and FedaPay (plus a built-in simulator). Every payment is routed by
 your rules, a fixed split and success-rate learning, fails over only when that
 is safe, and records why it went where it went.
 
@@ -112,7 +112,7 @@ account?" is answered from the payment itself, not from logs.
 | --- | --- |
 | `packages/domain` | Money, ids, `PaymentIntent`, events, the closed error taxonomy |
 | `packages/core` | Pure payment state machine, ledger posting, router, retry policy |
-| `packages/connectors` | Connector interface, the simulator, five PSP adapters, fixtures |
+| `packages/connectors` | Connector interface, the simulator, seven PSP adapters, fixtures |
 | `packages/api-spec` | The `HttpApi` definition both the server and the clients decode |
 | `packages/sdk` | Typed client derived from the spec |
 | `apps/api` | The Worker: handlers, Durable Objects, queues, workflows, migrations |
