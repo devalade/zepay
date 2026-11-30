@@ -5,7 +5,8 @@ import {
   MerchantNotFound,
   NoEligibleConnector,
   PaymentBlocked,
-  ValidationFailed
+  ValidationFailed,
+  isUsableNetworkToken
 } from "@zepay/domain"
 import type {
   AttemptFailure,
@@ -61,6 +62,7 @@ import { fraudInputOf } from "../fraud/input.ts"
 import { scoreFraud } from "../fraud/score.ts"
 import { commit } from "./persist.ts"
 import type { PaymentDeps } from "./deps.ts"
+import { networkTokenUseOf } from "./network-token.ts"
 import { datapointOf } from "../analytics/datapoint.ts"
 import { recordOutcome } from "../analytics/record.ts"
 import { decodeSnapshot, encodeAccountIds, encodePatch } from "./protocol.ts"
@@ -368,6 +370,21 @@ export const authorize = (
       const schedule = feeScheduleOf(row)
 
       const connector: ConnectorShape = yield* deps.connectorFor(row)
+      const tokenOption =
+        method._tag === "card" && connector.capabilities.networkTokens
+          ? yield* deps.networkTokenFor(merchantId, method.token)
+          : Option.none()
+      const activeToken = Option.filter(tokenOption, isUsableNetworkToken)
+      const cryptogramOption =
+        method._tag === "card" && Option.isSome(activeToken)
+          ? yield* deps.networkTokenCryptogram(merchantId, method.token, current.intent.amount)
+          : Option.none()
+      const networkTokenUse = networkTokenUseOf(
+        connector.capabilities.networkTokens,
+        activeToken,
+        cryptogramOption
+      )
+      const usedNetworkToken = Option.isSome(networkTokenUse)
       const attemptId = yield* deps.ids.attemptId()
       const attemptStarted = yield* Clock.currentTimeMillis
       // One datapoint per attempt outcome, written by the branch that knows the
@@ -406,6 +423,9 @@ export const authorize = (
       if (current.intent.description !== undefined) {
         authorizeRequest.description = current.intent.description
       }
+      if (Option.isSome(networkTokenUse)) {
+        authorizeRequest.networkToken = networkTokenUse.value
+      }
       const outcome = yield* Effect.result(connector.authorize(authorizeRequest))
       const key = routingKeyOf(routingPayment, row.id)
 
@@ -438,6 +458,7 @@ export const authorize = (
               routingDecision: decision,
               error: capture.failure,
               fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
+              ...(usedNetworkToken ? { networkToken: true } : undefined),
               createdAt: at,
               updatedAt: at
             },
@@ -478,6 +499,9 @@ export const authorize = (
           fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
           createdAt: at,
           updatedAt: at
+        }
+        if (usedNetworkToken) {
+          succeeded.networkToken = true
         }
         if (value._tag === "requires_action") {
           succeeded.nextAction = value.nextAction
@@ -532,6 +556,7 @@ export const authorize = (
           routingDecision: decision,
           error,
           fee: feeFor({ amount: current.intent.amount }, schedule, undefined),
+          ...(usedNetworkToken ? { networkToken: true } : undefined),
           createdAt: at,
           updatedAt: at
         },

@@ -1,10 +1,15 @@
+import { env } from "cloudflare:workers"
 import { DateTime, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import { AnalyticsOverview } from "@zepay/api-spec"
+import { TokenCreateResponse } from "@zepay/api-spec"
+import { TokenId } from "@zepay/domain"
 import {
   addSimulator,
   cardPayment,
   get,
+  hashOf,
+  merchantId,
   otherMerchantId,
   patch,
   post,
@@ -15,6 +20,20 @@ import {
 } from "../fixtures.ts"
 
 const decode = Schema.decodeUnknownSync(AnalyticsOverview)
+const decodeToken = Schema.decodeUnknownSync(TokenId)
+
+const publishedKey = "pk_test_0123456789abcdef0123456789abcdef0123456789abcdef"
+const createdAt = "2026-01-01T00:00:00.000Z"
+
+const seedPublishableKey = async (): Promise<void> => {
+  const hash = await hashOf(publishedKey)
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO api_keys (id, merchant_id, kind, key_hash, prefix, status, created_at)
+     VALUES (?, ?, 'publishable', ?, ?, 'active', ?)`
+  )
+    .bind(`key_${hash.slice(0, 24)}`, merchantId, hash, publishedKey.slice(0, 12), createdAt)
+    .run()
+}
 
 const overviewOf = async (query = ""): Promise<AnalyticsOverview> => {
   const response = await get(`/v1/analytics/overview${query}`)
@@ -131,6 +150,47 @@ describe("analytics overview", () => {
     expect(inverted.payments).toBe(0)
     expect(inverted.authorized).toBe(0)
     expect(inverted.volume).toEqual([])
+  })
+
+  it("splits approval by network token only when both groups exist", async () => {
+    await addSimulator()
+    await seedPublishableKey()
+    const tokenized = await post(
+      "/v1/tokens",
+      {
+        card: {
+          number: "4242424242424242",
+          expMonth: 12,
+          expYear: 2030,
+          cvc: "864",
+          holderName: "Ada Lovelace"
+        }
+      },
+      publishedKey
+    )
+    expect(tokenized.status).toBe(201)
+    const token = decodeToken(
+      Schema.decodeUnknownSync(TokenCreateResponse)(await tokenized.json()).id
+    )
+
+    expect(
+      (
+        await post("/v1/payments", {
+          amount: { currency: "NGN", amount: "5000" },
+          paymentMethod: { _tag: "card", token },
+          offSession: true,
+          confirm: true
+        })
+      ).status
+    ).toBe(201)
+    expect((await post("/v1/payments", cardPayment("5000"))).status).toBe(201)
+
+    const overview = await overviewOf()
+    expect(overview.byConnector).toHaveLength(1)
+    expect(overview.byConnector[0]?.networkTokens).toEqual({
+      withToken: { attempts: 1, authorizationRate: 1 },
+      withoutToken: { attempts: 1, authorizationRate: 1 }
+    })
   })
 
   it("scopes the totals to the calling merchant", async () => {

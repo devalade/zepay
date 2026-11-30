@@ -21,7 +21,13 @@ export const TokensLive = HttpApiBuilder.group(ZepayApi, "tokens", (handlers) =>
         const createdAt = yield* nowIso
         const card = yield* parseCard(payload.card, createdAt)
         const token = yield* ids.tokenId()
-        yield* tokenizeCard(env, { token, merchantId, card, createdAt })
+        yield* tokenizeCard(env, {
+          token,
+          merchantId,
+          card,
+          createdAt,
+          saveForOffSession: true
+        })
         return { id: token } satisfies TokenCreateResponse
       })
     )

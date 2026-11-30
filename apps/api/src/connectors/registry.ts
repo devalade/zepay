@@ -136,7 +136,10 @@ const simulatorConfig = (credentials: Readonly<Record<string, string>>): Simulat
     : { declineCode: Schema.decodeUnknownSync(DeclineCode)(credentials.declineCode) }),
   ...(credentials.declineTimes === undefined
     ? undefined
-    : { declineTimes: Number(credentials.declineTimes) })
+    : { declineTimes: Number(credentials.declineTimes) }),
+  ...(credentials.networkTokens === undefined
+    ? undefined
+    : { networkTokens: credentials.networkTokens === "true" })
 })
 
 export const connectorOf = Effect.fn("connectorOf")(function* (

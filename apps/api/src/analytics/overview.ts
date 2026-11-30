@@ -26,6 +26,7 @@ interface CurrencyRow {
 interface AttemptRow {
   readonly account: string | null
   readonly result: string | null
+  readonly network_token: number | null
   readonly count: number
 }
 
@@ -109,10 +110,11 @@ const attemptsByConnector = (
       db,
       `SELECT json_extract(event_json, '$.attempt.connectorAccountId') AS account,
               json_extract(event_json, '$.attempt.result') AS result,
+              json_extract(event_json, '$.attempt.networkToken') AS network_token,
               COUNT(*) AS count
        FROM payment_events
        WHERE merchant_id = ? AND tag = 'attempt_recorded' AND occurred_at >= ? AND occurred_at <= ?
-       GROUP BY account, result`,
+       GROUP BY account, result, network_token`,
       merchantId,
       window.from,
       window.to
@@ -236,18 +238,44 @@ export const overview = Effect.fn("analytics.overview")(function* (
     { intents: 0, authorized: 0 }
   )
 
-  const perConnector = new Map<string, { attempts: number; authorized: number }>()
+  interface AttemptTally {
+    attempts: number
+    authorized: number
+  }
+
+  interface ConnectorTally {
+    attempts: number
+    authorized: number
+    withToken: AttemptTally
+    withoutToken: AttemptTally
+  }
+
+  const perConnector = new Map<string, ConnectorTally>()
   for (const row of attemptRows) {
     if (row.account === null) {
       continue
     }
-    const entry = perConnector.get(row.account) ?? { attempts: 0, authorized: 0 }
+    const entry = perConnector.get(row.account) ?? {
+      attempts: 0,
+      authorized: 0,
+      withToken: { attempts: 0, authorized: 0 },
+      withoutToken: { attempts: 0, authorized: 0 }
+    }
+    const authorized = row.result === "authorized" || row.result === "captured"
+    const bucket = row.network_token === 1 ? entry.withToken : entry.withoutToken
     entry.attempts += row.count
-    if (row.result === "authorized" || row.result === "captured") {
+    if (authorized) {
       entry.authorized += row.count
+    }
+    bucket.attempts += row.count
+    if (authorized) {
+      bucket.authorized += row.count
     }
     perConnector.set(row.account, entry)
   }
+
+  const rateOf = (tally: AttemptTally): number =>
+    tally.attempts === 0 ? 0 : tally.authorized / tally.attempts
 
   const costs = new Map<string, Array<CostTotals>>()
   for (const row of costRows) {
@@ -303,7 +331,21 @@ export const overview = Effect.fn("analytics.overview")(function* (
           fees: makeMoney(feeMinor, currency),
           costPerApproval: makeMoney(approvals === 0 ? 0n : feeMinor / BigInt(approvals), currency),
           effectiveRateBps: volumeMinor === 0n ? 0 : Number((feeMinor * 10_000n) / volumeMinor),
-          estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported)
+          estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported),
+          ...(entry.withToken.attempts > 0 && entry.withoutToken.attempts > 0
+            ? {
+                networkTokens: {
+                  withToken: {
+                    attempts: entry.withToken.attempts,
+                    authorizationRate: rateOf(entry.withToken)
+                  },
+                  withoutToken: {
+                    attempts: entry.withoutToken.attempts,
+                    authorizationRate: rateOf(entry.withoutToken)
+                  }
+                }
+              }
+            : undefined)
         }
       })
       .toSorted((left, right) =>

@@ -11,6 +11,20 @@ export const AnalyticsWindow = Schema.Struct({
 
 export type AnalyticsWindow = typeof AnalyticsWindow.Type
 
+export const NetworkTokenRate = Schema.Struct({
+  attempts: Schema.Int,
+  authorizationRate: Schema.Finite
+})
+
+export type NetworkTokenRate = typeof NetworkTokenRate.Type
+
+export const NetworkTokenAnalytics = Schema.Struct({
+  withToken: NetworkTokenRate,
+  withoutToken: NetworkTokenRate
+})
+
+export type NetworkTokenAnalytics = typeof NetworkTokenAnalytics.Type
+
 export const ConnectorAnalytics = Schema.Struct({
   connectorAccountId: ConnectorAccountId,
   payments: Schema.Int,
@@ -20,7 +34,9 @@ export const ConnectorAnalytics = Schema.Struct({
   fees: Money,
   costPerApproval: Money,
   effectiveRateBps: Schema.Int,
-  estimatedShare: Schema.Finite
+  estimatedShare: Schema.Finite,
+  /** Present only when the account has attempts in both groups. */
+  networkTokens: Schema.optionalKey(NetworkTokenAnalytics)
 })
 
 export type ConnectorAnalytics = typeof ConnectorAnalytics.Type

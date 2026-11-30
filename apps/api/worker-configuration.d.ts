@@ -25,6 +25,11 @@ interface VaultNamespace {
 	get(id: DurableObjectId): {
 		tokenize(requestJson: string): Promise<string>;
 		detokenize(requestJson: string): Promise<string>;
+		provisionNetworkToken(requestJson: string): Promise<string>;
+		networkToken(requestJson: string): Promise<string>;
+		networkTokenCryptogram(requestJson: string): Promise<string>;
+		refreshNetworkToken(requestJson: string): Promise<string>;
+		setNetworkTokenStatus(requestJson: string): Promise<string>;
 	};
 }
 interface __BaseEnv_Env {

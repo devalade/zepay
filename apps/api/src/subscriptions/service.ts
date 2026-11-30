@@ -17,6 +17,7 @@ import type {
   SubscriptionRecord
 } from "@zepay/domain"
 import { decodeError } from "../payments/protocol.ts"
+import { provisionNetworkTokenOf } from "../vault/client.ts"
 import { SubscriptionCommandSchema } from "./protocol.ts"
 import { SubscriptionResultSchema } from "./protocol.ts"
 import type { SubscriptionCommand, SubscriptionStub } from "./protocol.ts"
@@ -224,6 +225,9 @@ export const settleSubscriptionPayment = (
       at
     }
     const method = intent.paymentMethod
+    if (method?._tag === "card") {
+      yield* provisionNetworkTokenOf(env, intent.merchantId, method.token)
+    }
     const input =
       method?._tag === "card" ? { ...requested, cardToken: method.token } : requested
     const record = yield* startSubscription(env, input)

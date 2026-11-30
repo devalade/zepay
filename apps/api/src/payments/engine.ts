@@ -216,6 +216,9 @@ const create = (
     if (offSessionIssue !== undefined) {
       return yield* offSessionIssue
     }
+    if (request.offSession === true && request.paymentMethod?._tag === "card") {
+      yield* deps.provisionNetworkToken(merchantId, request.paymentMethod.token)
+    }
     const base = yield* envelope(deps, at, paymentId)
     const createCommand: Mutable<Extract<PaymentCommand, { readonly _tag: "create_payment" }>> = {
       _tag: "create_payment",

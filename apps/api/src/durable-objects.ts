@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers"
 import { Effect, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { IdGenerator } from "@zepay/domain"
+import { IdGenerator, MerchantId, NetworkToken, TokenId } from "@zepay/domain"
+import type { ConnectorError, NetworkToken as NetworkTokenType } from "@zepay/domain"
+import { makeSimulatorTokenizationProvider } from "@zepay/connectors"
 import { BreakerState, RoutingKey, routingKeyId } from "@zepay/core"
 import type { BreakerState as BreakerStateType } from "@zepay/core"
 import { execute } from "./payments/engine.ts"
@@ -14,22 +16,33 @@ import { vaultKeyOf } from "./sealing.ts"
 import { connectorForRow } from "./connectors/cache.ts"
 import { fraudProviderOf } from "./fraud/registry.ts"
 import { Card } from "./vault/card.ts"
+import { cryptogramOf, networkTokenOf, provisionNetworkTokenOf } from "./vault/client.ts"
 import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
 import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
 import {
   DetokenizeCommand,
   DetokenizeResult,
+  NetworkTokenCommand,
+  NetworkTokenCryptogramCommand,
+  NetworkTokenCryptogramResult,
+  NetworkTokenRefreshCommand,
+  NetworkTokenRefreshResult,
+  NetworkTokenResult,
+  NetworkTokenStatusCommand,
+  ProvisionResult,
   TokenizeCommand,
   TokenizeResult
 } from "./vault/protocol.ts"
 import { applyPspEvent } from "./webhooks/apply.ts"
 import { decodePspEventJson } from "./webhooks/messages.ts"
 import { settleSubscriptionPayment } from "./subscriptions/service.ts"
-import { nowIso } from "./time.ts"
+import { now, nowIso } from "./time.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
 const fraudProvider = fraudProviderOf()
+const decodeMerchantId = Schema.decodeUnknownSync(MerchantId)
+const decodeTokenId = Schema.decodeUnknownSync(TokenId)
 
 export class PaymentDO extends DurableObject<Env> {
   readonly #store = makeStore(this.ctx.storage)
@@ -58,6 +71,12 @@ export class PaymentDO extends DurableObject<Env> {
             ids,
             vaultKey,
             connectorFor: (row) => connectorForRow(row, vaultKey),
+            networkTokenFor: (merchantId, token) =>
+              networkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
+            networkTokenCryptogram: (merchantId, token, amount) =>
+              cryptogramOf(env, decodeMerchantId(merchantId), decodeTokenId(token), amount),
+            provisionNetworkToken: (merchantId, token) =>
+              provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProvider,
             webhooksOut: env.WEBHOOKS_OUT
           },
@@ -99,6 +118,12 @@ export class PaymentDO extends DurableObject<Env> {
             ids,
             vaultKey,
             connectorFor: (row) => connectorForRow(row, vaultKey),
+            networkTokenFor: (merchantId, token) =>
+              networkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
+            networkTokenCryptogram: (merchantId, token, amount) =>
+              cryptogramOf(env, decodeMerchantId(merchantId), decodeTokenId(token), amount),
+            provisionNetworkToken: (merchantId, token) =>
+              provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProvider,
             metrics: env.METRICS,
             webhooksOut: env.WEBHOOKS_OUT
@@ -192,7 +217,39 @@ type TokenRow = Record<string, SqlStorageValue> & {
   readonly wrapped_dek: string
   readonly key_version: number
   readonly created_at: string
+  readonly network_token_sealed: string | null
 }
+
+type TokenColumn = Record<string, SqlStorageValue> & {
+  readonly name: string
+}
+
+interface OpenedToken {
+  readonly card: Card
+  readonly key: CryptoKey
+}
+
+const tokenization = makeSimulatorTokenizationProvider()
+
+const refusedProvision = (token: string): ProvisionResult => ({
+  ok: false,
+  error: "VaultTokenInvalid",
+  token
+})
+
+type NetworkRefusal = Extract<NetworkTokenResult, { readonly ok: false }>["error"]
+
+interface NetworkRefusalResult {
+  readonly ok: false
+  readonly error: NetworkRefusal
+  readonly token: string
+}
+
+const refusedNetwork = (error: NetworkRefusal, token: string): NetworkRefusalResult => ({
+  ok: false,
+  error,
+  token
+})
 
 export class RouterStatsDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -262,6 +319,8 @@ export class RouterStatsDO extends DurableObject<Env> {
 }
 
 export class VaultDO extends DurableObject<Env> {
+  readonly #pending = new Map<string, Promise<void>>()
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.storage.sql.exec(
@@ -272,14 +331,22 @@ export class VaultDO extends DurableObject<Env> {
         iv TEXT NOT NULL,
         wrapped_dek TEXT NOT NULL,
         key_version INTEGER NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        network_token_sealed TEXT
       )`
     )
+    const columns = ctx.storage.sql.exec<TokenColumn>("PRAGMA table_info(tokens)").toArray()
+    if (!columns.some((column) => column.name === "network_token_sealed")) {
+      ctx.storage.sql.exec("ALTER TABLE tokens ADD COLUMN network_token_sealed TEXT")
+    }
   }
 
   async tokenize(requestJson: string): Promise<string> {
     const command = Schema.decodeUnknownSync(TokenizeCommand)(JSON.parse(requestJson))
     const result = await Effect.runPromise(this.#tokenize(command))
+    if (command.saveForOffSession === true) {
+      this.#scheduleProvisioning(command)
+    }
     return JSON.stringify(Schema.encodeSync(TokenizeResult)(result))
   }
 
@@ -287,6 +354,60 @@ export class VaultDO extends DurableObject<Env> {
     const command = Schema.decodeUnknownSync(DetokenizeCommand)(JSON.parse(requestJson))
     const result = await Effect.runPromise(this.#detokenize(command))
     return JSON.stringify(Schema.encodeSync(DetokenizeResult)(result))
+  }
+
+  async provisionNetworkToken(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(NetworkTokenCommand)(JSON.parse(requestJson))
+    await this.#pending.get(command.token)
+    const result = await Effect.runPromise(this.#provision(command))
+    return JSON.stringify(Schema.encodeSync(ProvisionResult)(result))
+  }
+
+  async networkToken(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(NetworkTokenCommand)(JSON.parse(requestJson))
+    await this.#pending.get(command.token)
+    const result = await Effect.runPromise(this.#networkTokenOf(command))
+    return JSON.stringify(Schema.encodeSync(NetworkTokenResult)(result))
+  }
+
+  async networkTokenCryptogram(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(NetworkTokenCryptogramCommand)(JSON.parse(requestJson))
+    await this.#pending.get(command.token)
+    const result = await Effect.runPromise(this.#cryptogramOf(command))
+    return JSON.stringify(Schema.encodeSync(NetworkTokenCryptogramResult)(result))
+  }
+
+  async refreshNetworkToken(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(NetworkTokenRefreshCommand)(JSON.parse(requestJson))
+    await this.#pending.get(command.token)
+    const result = await Effect.runPromise(this.#refreshNetworkToken(command))
+    return JSON.stringify(Schema.encodeSync(NetworkTokenRefreshResult)(result))
+  }
+
+  async setNetworkTokenStatus(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(NetworkTokenStatusCommand)(JSON.parse(requestJson))
+    await this.#pending.get(command.token)
+    const result = await Effect.runPromise(this.#setNetworkTokenStatus(command))
+    return JSON.stringify(Schema.encodeSync(NetworkTokenRefreshResult)(result))
+  }
+
+  #scheduleProvisioning(command: TokenizeCommand): void {
+    const run = Effect.runPromise(this.#provision(command)).then(
+      () => undefined,
+      () => undefined
+    )
+    this.#pending.set(command.token, run)
+    this.ctx.waitUntil(run.finally(() => {
+      this.#pending.delete(command.token)
+    }))
+  }
+
+  #row(merchantId: string, token: string): TokenRow | undefined {
+    const row = this.ctx.storage.sql
+      .exec<TokenRow>("SELECT * FROM tokens WHERE token = ?", token)
+      .toArray()
+      .at(0)
+    return row === undefined || row.merchant_id !== merchantId ? undefined : row
   }
 
   #tokenize(command: TokenizeCommand): Effect.Effect<TokenizeResult> {
@@ -317,46 +438,267 @@ export class VaultDO extends DurableObject<Env> {
   }
 
   #detokenize(command: DetokenizeCommand): Effect.Effect<DetokenizeResult> {
-    const env = this.env
-    const sql = this.ctx.storage.sql
+    const vault = this
+    const refused: DetokenizeResult = {
+      ok: false,
+      error: "VaultTokenInvalid",
+      token: command.token
+    }
     return Effect.gen(function* () {
-      const row = sql
-        .exec<TokenRow>(
-          "SELECT token, merchant_id, ciphertext, iv, wrapped_dek, key_version, created_at FROM tokens WHERE token = ?",
-          command.token
-        )
-        .toArray()
-        .at(0)
-      const refused: DetokenizeResult = {
-        ok: false,
-        error: "VaultTokenInvalid",
-        token: command.token
-      }
-      if (row === undefined || row.merchant_id !== command.merchantId) {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
         return refused
       }
-      if (row.key_version !== vaultKeyVersion) {
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
         return refused
       }
-      const card = yield* Effect.option(
-        Effect.gen(function* () {
-          const kek = yield* kekOf(env.VAULT_KEK).pipe(Effect.orDie)
-          const rawDek = yield* open(kek, yield* decodeSealed(row.wrapped_dek))
-          const plaintext = yield* open(yield* envelopeKey(rawDek), {
-            v: 1,
-            iv: row.iv,
-            data: row.ciphertext
-          })
-          return yield* Schema.decodeUnknownEffect(Card)(
-            JSON.parse(new TextDecoder().decode(plaintext))
-          )
-        })
-      )
-      if (Option.isNone(card)) {
-        return refused
-      }
-      const result: DetokenizeResult = { ok: true, card: card.value }
+      const result: DetokenizeResult = { ok: true, card: opened.value.card }
       return result
     })
+  }
+
+  #openRecord(row: TokenRow): Effect.Effect<Option.Option<OpenedToken>> {
+    const env = this.env
+    return Effect.gen(function* () {
+      const kek = yield* kekOf(env.VAULT_KEK).pipe(Effect.orDie)
+      const rawDek = yield* open(kek, yield* decodeSealed(row.wrapped_dek))
+      const key = yield* envelopeKey(rawDek)
+      const plaintext = yield* open(key, {
+        v: 1,
+        iv: row.iv,
+        data: row.ciphertext
+      })
+      const card = yield* Schema.decodeUnknownEffect(Card)(
+        JSON.parse(new TextDecoder().decode(plaintext))
+      )
+      return Option.some({ card, key })
+    }).pipe(Effect.catch(() => Effect.succeed(Option.none())))
+  }
+
+  #readNetworkToken(
+    row: TokenRow,
+    key: CryptoKey
+  ): Effect.Effect<Option.Option<NetworkTokenType>> {
+    if (row.network_token_sealed === null) {
+      return Effect.succeed(Option.none())
+    }
+    const sealedJson = row.network_token_sealed
+    return Effect.gen(function* () {
+      const sealed = yield* decodeSealed(sealedJson)
+      const plaintext = yield* open(key, sealed)
+      return yield* Schema.decodeUnknownEffect(NetworkToken)(
+        JSON.parse(new TextDecoder().decode(plaintext))
+      )
+    }).pipe(
+      Effect.map(Option.some),
+      Effect.catch(() => Effect.succeed(Option.none()))
+    )
+  }
+
+  #writeNetworkToken(
+    token: string,
+    key: CryptoKey,
+    record: NetworkTokenType
+  ): Effect.Effect<void> {
+    const sql = this.ctx.storage.sql
+    return Effect.gen(function* () {
+      const plaintext = new TextEncoder().encode(
+        JSON.stringify(Schema.encodeSync(NetworkToken)(record))
+      )
+      const sealed = yield* seal(key, plaintext)
+      sql.exec(
+        "UPDATE tokens SET network_token_sealed = ? WHERE token = ?",
+        encodeSealed(sealed),
+        token
+      )
+    })
+  }
+
+  #provision(command: NetworkTokenCommand): Effect.Effect<ProvisionResult> {
+    const vault = this
+    return Effect.gen(function* () {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
+        return refusedProvision(command.token)
+      }
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
+        return refusedProvision(command.token)
+      }
+      const existing = yield* vault.#readNetworkToken(row, opened.value.key)
+      const at = yield* now
+      const record = Option.isSome(existing)
+        ? yield* vault.#refreshRecord(existing.value, opened.value.card, at)
+        : yield* vault.#newRecord(opened.value.card, at)
+      yield* vault.#writeNetworkToken(command.token, opened.value.key, record)
+      const result: ProvisionResult = { ok: true }
+      return result
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`network token provisioning failed: ${String(error)}`).pipe(
+          Effect.as(refusedProvision(command.token))
+        )
+      )
+    )
+  }
+
+  #newRecord(card: Card, at: NetworkTokenType["updatedAt"]): Effect.Effect<NetworkTokenType, ConnectorError> {
+    return Effect.map(
+      tokenization.provision({
+        number: card.number,
+        expMonth: card.expMonth,
+        expYear: card.expYear,
+        last4: card.last4
+      }),
+      (provisioned) => ({ ...provisioned, status: "active" as const, updatedAt: at })
+    )
+  }
+
+  #refreshRecord(
+    existing: NetworkTokenType,
+    card: Card,
+    at: NetworkTokenType["updatedAt"]
+  ): Effect.Effect<NetworkTokenType, ConnectorError> {
+    return Effect.map(
+      tokenization.refresh(existing.tokenRef, {
+        number: card.number,
+        expMonth: card.expMonth,
+        expYear: card.expYear,
+        last4: card.last4
+      }),
+      (refreshed) => ({
+        ...existing,
+        last4: refreshed.last4,
+        expiry: refreshed.expiry,
+        updatedAt: at
+      })
+    )
+  }
+
+  #networkTokenOf(command: NetworkTokenCommand): Effect.Effect<NetworkTokenResult> {
+    const vault = this
+    return Effect.gen(function* () {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const record = yield* vault.#readNetworkToken(row, opened.value.key)
+      if (Option.isNone(record)) {
+        return refusedNetwork("NetworkTokenMissing", command.token)
+      }
+      const result: NetworkTokenResult = { ok: true, networkToken: record.value }
+      return result
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`network token read failed: ${String(error)}`).pipe(
+          Effect.as(refusedNetwork("TokenizationFailed", command.token))
+        )
+      )
+    )
+  }
+
+  #cryptogramOf(
+    command: NetworkTokenCryptogramCommand
+  ): Effect.Effect<NetworkTokenCryptogramResult> {
+    const vault = this
+    return Effect.gen(function* () {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const record = yield* vault.#readNetworkToken(row, opened.value.key)
+      if (Option.isNone(record)) {
+        return refusedNetwork("NetworkTokenMissing", command.token)
+      }
+      if (record.value.status !== "active") {
+        return refusedNetwork("NetworkTokenInactive", command.token)
+      }
+      const cryptogram = yield* tokenization.cryptogram(record.value.tokenRef, command.amount)
+      const result: NetworkTokenCryptogramResult = {
+        ok: true,
+        cryptogram: cryptogram.cryptogram,
+        eci: cryptogram.eci
+      }
+      return result
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`network token cryptogram failed: ${String(error)}`).pipe(
+          Effect.as(refusedNetwork("TokenizationFailed", command.token))
+        )
+      )
+    )
+  }
+
+  #refreshNetworkToken(
+    command: NetworkTokenRefreshCommand
+  ): Effect.Effect<NetworkTokenRefreshResult> {
+    const vault = this
+    return Effect.gen(function* () {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const record = yield* vault.#readNetworkToken(row, opened.value.key)
+      if (Option.isNone(record)) {
+        return refusedNetwork("NetworkTokenMissing", command.token)
+      }
+      const refreshed = yield* vault.#refreshRecord(record.value, command.card, yield* now)
+      yield* vault.#writeNetworkToken(command.token, opened.value.key, refreshed)
+      const result: NetworkTokenRefreshResult = { ok: true }
+      return result
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`network token refresh failed: ${String(error)}`).pipe(
+          Effect.as(refusedNetwork("TokenizationFailed", command.token))
+        )
+      )
+    )
+  }
+
+  #setNetworkTokenStatus(
+    command: NetworkTokenStatusCommand
+  ): Effect.Effect<NetworkTokenRefreshResult> {
+    const vault = this
+    return Effect.gen(function* () {
+      const row = vault.#row(command.merchantId, command.token)
+      if (row === undefined || row.key_version !== vaultKeyVersion) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const opened = yield* vault.#openRecord(row)
+      if (Option.isNone(opened)) {
+        return refusedNetwork("VaultTokenInvalid", command.token)
+      }
+      const record = yield* vault.#readNetworkToken(row, opened.value.key)
+      if (Option.isNone(record)) {
+        return refusedNetwork("NetworkTokenMissing", command.token)
+      }
+      const next: NetworkTokenType = {
+        ...record.value,
+        status: command.status,
+        updatedAt: yield* now
+      }
+      yield* vault.#writeNetworkToken(command.token, opened.value.key, next)
+      const result: NetworkTokenRefreshResult = { ok: true }
+      return result
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`network token status update failed: ${String(error)}`).pipe(
+          Effect.as(refusedNetwork("TokenizationFailed", command.token))
+        )
+      )
+    )
   }
 }

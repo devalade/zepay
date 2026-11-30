@@ -36,6 +36,11 @@ interface VaultNamespace {
 \tget(id: DurableObjectId): {
 \t\ttokenize(requestJson: string): Promise<string>;
 \t\tdetokenize(requestJson: string): Promise<string>;
+\t\tprovisionNetworkToken(requestJson: string): Promise<string>;
+\t\tnetworkToken(requestJson: string): Promise<string>;
+\t\tnetworkTokenCryptogram(requestJson: string): Promise<string>;
+\t\trefreshNetworkToken(requestJson: string): Promise<string>;
+\t\tsetNetworkTokenStatus(requestJson: string): Promise<string>;
 \t};
 }
 `
