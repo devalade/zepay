@@ -10,6 +10,8 @@ import {
   PaymentId,
   PriceId,
   ProductId,
+  ReconciliationMismatchId,
+  ReconciliationRunId,
   RefundId,
   SubscriptionId,
   Timestamp,
@@ -29,6 +31,8 @@ import type {
   PaymentState,
   Price,
   Product,
+  ReconciliationMismatch,
+  ReconciliationRun,
   Refund,
   RoutingCandidate,
   RoutingDecision,
@@ -59,6 +63,15 @@ import type {
   ProductCreateRequest,
   ProductUpdateRequest,
   PriceUpdateRequest,
+  ReconciliationMismatchCountQuery,
+  ReconciliationMismatchCounts,
+  ReconciliationMismatchPage,
+  ReconciliationMismatchesQuery,
+  ReconciliationResolveRequest,
+  ReconciliationRunPage,
+  ReconciliationRunsQuery,
+  ReconciliationRunsStarted,
+  ReconciliationRunRequest,
   RefundCounts,
   RefundCreateRequest,
   RoutingConfig,
@@ -106,6 +119,9 @@ const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid
 const productIdOf = (n: number): ProductId => Schema.decodeSync(ProductId)(`prod_${ulid(n)}`)
 const priceIdOf = (n: number): PriceId => Schema.decodeSync(PriceId)(`price_${ulid(n)}`)
 const subscriptionIdOf = (n: number): SubscriptionId => Schema.decodeSync(SubscriptionId)(`sub_${ulid(n)}`)
+const runIdOf = (n: number): ReconciliationRunId => Schema.decodeSync(ReconciliationRunId)(`rcn_${ulid(n)}`)
+const mismatchIdOf = (n: number): ReconciliationMismatchId =>
+  Schema.decodeSync(ReconciliationMismatchId)(`rcm_${ulid(n)}`)
 const merchantId = Schema.decodeSync(MerchantId)(`mer_${ulid(1)}`)
 const keyIdOf = (n: number): ApiKeyId => Schema.decodeSync(ApiKeyId)(`key_${ulid(n)}`)
 const demoNow = Date.UTC(2026, 10, 28, 18, 0, 0)
@@ -682,6 +698,152 @@ const seedDeliveries = (): ReadonlyArray<WebhookDelivery> => [
   }
 ]
 
+const seedReconciliationRuns = (): ReadonlyArray<ReconciliationRun> => [
+  {
+    id: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    state: "completed",
+    checked: 9,
+    matched: 4,
+    mismatches: 5,
+    startedAt: momentAt(12),
+    finishedAt: momentAt(11.8)
+  },
+  {
+    id: runIdOf(3),
+    connectorAccountId: accountIdOf(2),
+    day: "2026-11-27",
+    state: "completed",
+    checked: 12,
+    matched: 12,
+    mismatches: 0,
+    startedAt: momentAt(12.2),
+    finishedAt: momentAt(12)
+  },
+  {
+    id: runIdOf(2),
+    connectorAccountId: accountIdOf(6),
+    day: "2026-11-27",
+    state: "failed",
+    checked: 0,
+    matched: 0,
+    mismatches: 0,
+    startedAt: momentAt(12.4)
+  },
+  {
+    id: runIdOf(1),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-26",
+    state: "completed",
+    checked: 8,
+    matched: 7,
+    mismatches: 1,
+    startedAt: momentAt(36),
+    finishedAt: momentAt(35.7)
+  }
+]
+
+const seedReconciliationMismatches = (): ReadonlyArray<ReconciliationMismatch> => [
+  {
+    id: mismatchIdOf(6),
+    runId: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    kind: "status_differs",
+    subject: "payin",
+    reference: "sim_pay_01J00000000000000000000001",
+    paymentId: paymentIdOf(1),
+    zepay: { status: "succeeded", amountMinor: 2_450_000n, currency: "NGN" },
+    provider: { status: "failed", amountMinor: 2_450_000n, currency: "NGN" },
+    state: "open",
+    createdAt: momentAt(11.8)
+  },
+  {
+    id: mismatchIdOf(5),
+    runId: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    kind: "amount_differs",
+    subject: "payin",
+    reference: "sim_pay_01J00000000000000000000002",
+    paymentId: paymentIdOf(2),
+    zepay: { status: "succeeded", amountMinor: 890_000n, currency: "NGN" },
+    provider: { status: "succeeded", amountMinor: 870_000n, currency: "NGN" },
+    state: "open",
+    createdAt: momentAt(11.8)
+  },
+  {
+    id: mismatchIdOf(4),
+    runId: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    kind: "fee_differs",
+    subject: "payin",
+    reference: "sim_pay_01J00000000000000000000003",
+    paymentId: paymentIdOf(3),
+    zepay: {
+      status: "succeeded",
+      amountMinor: 340_000n,
+      currency: "NGN",
+      feeMinor: 1225n
+    },
+    provider: {
+      status: "succeeded",
+      amountMinor: 340_000n,
+      currency: "NGN",
+      feeMinor: 1000n
+    },
+    state: "open",
+    createdAt: momentAt(11.8)
+  },
+  {
+    id: mismatchIdOf(3),
+    runId: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    kind: "missing_at_provider",
+    subject: "payin",
+    reference: "sim_pay_01J00000000000000000000004",
+    paymentId: paymentIdOf(4),
+    zepay: { status: "succeeded", amountMinor: 4_200_000n, currency: "XOF" },
+    provider: {},
+    state: "open",
+    createdAt: momentAt(11.8)
+  },
+  {
+    id: mismatchIdOf(2),
+    runId: runIdOf(4),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-27",
+    kind: "missing_in_zepay",
+    subject: "payout",
+    reference: "sim_po_01J00000000000000000000009",
+    zepay: {},
+    provider: { status: "succeeded", amountMinor: 750_000n, currency: "XOF" },
+    state: "open",
+    createdAt: momentAt(11.8)
+  },
+  {
+    id: mismatchIdOf(1),
+    runId: runIdOf(1),
+    connectorAccountId: accountIdOf(1),
+    day: "2026-11-26",
+    kind: "status_differs",
+    subject: "refund",
+    reference: "sim_ref_01J00000000000000000000002",
+    refundId: refundIdOf(2),
+    paymentId: paymentIdOf(1),
+    zepay: { status: "pending", amountMinor: 100_000n, currency: "NGN" },
+    provider: { status: "succeeded", amountMinor: 100_000n, currency: "NGN" },
+    state: "resolved",
+    note: "The provider settled the refund a day late. No money is missing.",
+    resolvedBy: merchantId,
+    resolvedAt: momentAt(30),
+    createdAt: momentAt(35.7)
+  }
+]
+
 const seedKeys = (): ReadonlyArray<SellerApiKey> => [
   {
     id: keyIdOf(1),
@@ -743,6 +905,8 @@ interface Store {
   events: Array<PaymentEvent>
   accounts: Array<ConnectorAccount>
   refunds: Array<Refund>
+  reconciliationRuns: Array<ReconciliationRun>
+  reconciliationMismatches: Array<ReconciliationMismatch>
   endpoints: Array<WebhookEndpoint>
   deliveries: Array<WebhookDelivery>
   routing: RoutingConfig
@@ -773,6 +937,8 @@ const seedStore = (): Store => {
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
     accounts: seedAccounts().slice(),
     refunds,
+    reconciliationRuns: seedReconciliationRuns().slice(),
+    reconciliationMismatches: seedReconciliationMismatches().slice(),
     endpoints: seedEndpoints().slice(),
     deliveries: seedDeliveries().slice(),
     routing: seedRouting(),
@@ -980,6 +1146,58 @@ const countsOfRefunds = (refunds: ReadonlyArray<Refund>): RefundCounts => ({
   pending: refunds.filter((refund) => refund.state === "pending").length,
   failed: refunds.filter((refund) => refund.state === "failed").length
 })
+
+const countsOfMismatches = (
+  mismatches: ReadonlyArray<ReconciliationMismatch>
+): ReconciliationMismatchCounts => ({
+  all: mismatches.length,
+  open: mismatches.filter((mismatch) => mismatch.state === "open").length,
+  resolved: mismatches.filter((mismatch) => mismatch.state === "resolved").length
+})
+
+const pageOfRuns = (runs: ReadonlyArray<ReconciliationRun>, query: ReconciliationRunsQuery): ReconciliationRunPage => {
+  const rows = runs
+    .filter((run) => query.date === undefined || run.day === query.date)
+    .filter(
+      (run) =>
+        query.connectorAccountId === undefined || run.connectorAccountId === query.connectorAccountId
+    )
+    .filter((run) => query.state === undefined || run.state === query.state)
+    .slice()
+    .sort((left, right) => compareDescending(left.id, right.id))
+  const limit = query.limit ?? 20
+  const start = query.cursor === undefined ? 0 : rows.findIndex((run) => run.id === query.cursor) + 1
+  const slice = rows.slice(start, start + limit)
+  const last = slice.at(-1)
+  const hasMore = start + slice.length < rows.length
+  return {
+    data: slice,
+    hasMore,
+    ...(hasMore && last !== undefined ? { nextCursor: last.id } : undefined)
+  }
+}
+
+const pageOfMismatches = (
+  mismatches: ReadonlyArray<ReconciliationMismatch>,
+  query: ReconciliationMismatchesQuery
+): ReconciliationMismatchPage => {
+  const rows = mismatches
+    .filter((mismatch) => query.run === undefined || mismatch.runId === query.run)
+    .filter((mismatch) => query.kind === undefined || mismatch.kind === query.kind)
+    .filter((mismatch) => query.state === undefined || mismatch.state === query.state)
+    .slice()
+    .sort((left, right) => compareDescending(left.id, right.id))
+  const limit = query.limit ?? 20
+  const start = query.cursor === undefined ? 0 : rows.findIndex((mismatch) => mismatch.id === query.cursor) + 1
+  const slice = rows.slice(start, start + limit)
+  const last = slice.at(-1)
+  const hasMore = start + slice.length < rows.length
+  return {
+    data: slice,
+    hasMore,
+    ...(hasMore && last !== undefined ? { nextCursor: last.id } : undefined)
+  }
+}
 
 const searchText = (payment: PaymentIntent): string =>
   [
@@ -1277,6 +1495,9 @@ export interface MockSeed {
   readonly accountPage: ConnectorAccountPageBody
   readonly endpointPage: WebhookEndpointPageBody
   readonly subscriptionCounts: SubscriptionCounts
+  readonly reconciliationRuns: ReadonlyArray<ReconciliationRun>
+  readonly reconciliationMismatches: ReadonlyArray<ReconciliationMismatch>
+  readonly reconciliationMismatchCounts: ReconciliationMismatchCounts
   readonly keyPage: SellerApiKeyPage
   readonly taxonomy: ErrorTaxonomyResponse
 }
@@ -1308,6 +1529,9 @@ export const mockSeed = (): MockSeed => {
           .reduce((total, entry) => total + entry.amount.amount, 0n)
       }
     },
+    reconciliationRuns: store.reconciliationRuns,
+    reconciliationMismatches: store.reconciliationMismatches,
+    reconciliationMismatchCounts: countsOfMismatches(store.reconciliationMismatches),
     keyPage: { data: store.keys, hasMore: false },
     taxonomy: taxonomyResponse
   }
@@ -1742,6 +1966,73 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         cancel: (_token: string): Effect.Effect<SubscriberView, RequestFailed> =>
           Effect.fail(unsupported("publicSubscriptions.cancel")),
         renewal: () => Effect.fail(unsupported("publicSubscriptions.renewal"))
+      },
+      reconciliation: {
+        start: (request: ReconciliationRunRequest) => {
+          const account =
+            request.connectorAccountId === undefined
+              ? store.accounts.find((candidate) => candidate.status === "enabled")
+              : store.accounts.find((candidate) => candidate.id === request.connectorAccountId)
+          if (account === undefined) {
+            return Effect.fail(
+              apiError("ValidationFailed", "validation_failed", "No provider account matches.")
+            )
+          }
+          const existing = store.reconciliationRuns.find(
+            (run) => run.connectorAccountId === account.id && run.day === request.date
+          )
+          const run: ReconciliationRun = {
+            id: existing?.id ?? runIdOf(store.reconciliationRuns.length + 1),
+            connectorAccountId: account.id,
+            day: request.date,
+            state: "pending",
+            checked: 0,
+            matched: 0,
+            mismatches: 0,
+            startedAt: momentAt(0)
+          }
+          store.reconciliationRuns = existing === undefined
+            ? [run, ...store.reconciliationRuns]
+            : store.reconciliationRuns.map((candidate) => (candidate.id === run.id ? run : candidate))
+          return Effect.succeed<ReconciliationRunsStarted>({ runs: [run] })
+        },
+        listRuns: (query): Effect.Effect<ReconciliationRunPage, RequestFailed> =>
+          Effect.succeed(pageOfRuns(store.reconciliationRuns, query ?? {})),
+        listMismatches: (query): Effect.Effect<ReconciliationMismatchPage, RequestFailed> =>
+          Effect.succeed(pageOfMismatches(store.reconciliationMismatches, query ?? {})),
+        countMismatches: (
+          query?: ReconciliationMismatchCountQuery
+        ): Effect.Effect<ReconciliationMismatchCounts, RequestFailed> =>
+          Effect.succeed(
+            countsOfMismatches(
+              store.reconciliationMismatches
+                .filter((mismatch) => query?.run === undefined || mismatch.runId === query.run)
+                .filter((mismatch) => query?.kind === undefined || mismatch.kind === query.kind)
+            )
+          ),
+        resolve: (id, request: ReconciliationResolveRequest) => {
+          const current = store.reconciliationMismatches.find((mismatch) => mismatch.id === id)
+          if (current === undefined) {
+            return Effect.fail(
+              apiError(
+                "ReconciliationMismatchNotFound",
+                "reconciliation_mismatch_not_found",
+                `No difference with id ${id}.`
+              )
+            )
+          }
+          const resolved: ReconciliationMismatch = {
+            ...current,
+            state: "resolved",
+            note: request.note,
+            resolvedBy: merchantId,
+            resolvedAt: momentAt(0)
+          }
+          store.reconciliationMismatches = store.reconciliationMismatches.map((mismatch) =>
+            mismatch.id === id ? resolved : mismatch
+          )
+          return Effect.succeed(resolved)
+        }
       }
     })
   })

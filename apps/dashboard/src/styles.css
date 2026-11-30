@@ -2494,3 +2494,138 @@ body {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
+
+/* Reconciliation: both sides of one difference, side by side in the sheet. */
+
+.recon-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.recon-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.recon-side-title {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ds-cell-link {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.ds-cell-link:hover,
+.ds-cell-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .recon-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The day form and both tables stay inside a phone's width. */
+
+.recon-run-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.ds-section-head:has(.recon-run-form) {
+  flex-wrap: wrap;
+}
+
+.recon-table .ds-inline-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .ds-section-head:has(.recon-run-form) .ds-section-actions {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .recon-run-form {
+    width: 100%;
+  }
+
+  .recon-run-form .ds-field {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .recon-days th:nth-child(3),
+  .recon-days td:nth-child(3),
+  .recon-days th:nth-child(4),
+  .recon-days td:nth-child(4),
+  .recon-mismatches th:nth-child(3),
+  .recon-mismatches td:nth-child(3),
+  .recon-mismatches th:nth-child(4),
+  .recon-mismatches td:nth-child(4) {
+    display: none;
+  }
+
+  .recon-days {
+    table-layout: fixed;
+  }
+
+  .recon-days th:nth-child(1),
+  .recon-days td:nth-child(1) {
+    width: 24%;
+  }
+
+  .recon-days th:nth-child(2),
+  .recon-days td:nth-child(2) {
+    width: 26%;
+  }
+
+  .recon-days th:nth-child(5),
+  .recon-days td:nth-child(5) {
+    width: 18%;
+  }
+
+  .recon-days th:nth-child(6),
+  .recon-days td:nth-child(6) {
+    width: 32%;
+  }
+
+  .recon-mismatches {
+    table-layout: fixed;
+  }
+
+  .recon-mismatches th:nth-child(1),
+  .recon-mismatches td:nth-child(1) {
+    width: 44%;
+  }
+
+  .recon-mismatches th:nth-child(2),
+  .recon-mismatches td:nth-child(2) {
+    width: 46%;
+  }
+
+  .recon-mismatches th:nth-child(5),
+  .recon-mismatches td:nth-child(5) {
+    width: 10%;
+  }
+}

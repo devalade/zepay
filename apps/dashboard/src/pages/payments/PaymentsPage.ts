@@ -8,7 +8,7 @@ import type { PaymentIntent } from "@zepay/domain"
 import type { PaymentCounts, PaymentStatusGroup } from "@zepay/api-spec"
 import { Command, Component, Head, Mount, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   Amount,
@@ -24,6 +24,7 @@ import {
 } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock } from "#components/FailureBlock"
+import { ReachedEnd } from "#components/ReachedEnd"
 import { PaymentMethodIcon } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, shortRef } from "#domain/money"
@@ -57,34 +58,6 @@ const isoDate = (value: string): string | undefined => {
   const parsed = Date.parse(`${value}T00:00:00.000Z`)
   return Number.isNaN(parsed) ? undefined : new Date(parsed).toISOString()
 }
-
-// The sentinel sits under the last row. It asks for the next page as soon as
-// it comes within a screen of the viewport, so the list grows while scrolling.
-export const ReachedEnd = Mount.makeStream(
-  "ReachedEnd",
-  {},
-  (node: HTMLElement) =>
-    Stream.callback<null>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          if (typeof IntersectionObserver === "undefined") {
-            return undefined
-          }
-          const observer = new IntersectionObserver(
-            (entries) => {
-              if (entries.some((entry) => entry.isIntersecting)) {
-                Queue.offerUnsafe(queue, null)
-              }
-            },
-            { rootMargin: "240px 0px" }
-          )
-          observer.observe(node)
-          return observer
-        }),
-        (observer) => Effect.sync(() => observer?.disconnect())
-      )
-    )
-)
 
 export const PaymentsPageMessage = UiSchema.TaggedEnum({
   PickedTab: { value: Schema.String },

@@ -72,6 +72,7 @@ const pages = [
     ready: "Billing periods"
   },
   { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
+  { name: "reconciliation", path: "/reconciliation?mock=1", ready: "Sandbox simulator" },
   { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },
   { name: "keys", path: "/keys?mock=1", ready: "New test key" },
@@ -266,6 +267,14 @@ try {
         await page.getByText("2 of 4").first().waitFor({ state: "visible" })
         await page.waitForTimeout(320)
         await shoot(page, `product-pictures-${viewport.suffix}`)
+      }
+
+      if (entry.name === "reconciliation") {
+        await page.getByRole("button", { name: /^View status differs for/ }).first().click()
+        await page.waitForTimeout(260)
+        await shoot(page, `reconciliation-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
       }
 
       if (entry.name === "keys") {        await page.getByRole("button", { name: "New test key" }).click()

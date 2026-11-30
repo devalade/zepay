@@ -17,6 +17,7 @@ import { PaymentPageNoDeps } from "../src/pages/payments/PaymentPage.ts"
 import { PaymentsPageNoDeps } from "../src/pages/payments/PaymentsPage.ts"
 import { RefundPageNoDeps } from "../src/pages/refunds/RefundPage.ts"
 import { RefundsPageNoDeps } from "../src/pages/refunds/RefundsPage.ts"
+import { ReconciliationPageNoDeps } from "../src/pages/reconciliation/ReconciliationPage.ts"
 import { RoutingPageNoDeps } from "../src/pages/routing/RoutingPage.ts"
 import { SettingsView } from "../src/pages/Settings.ts"
 import { WebhooksPageNoDeps } from "../src/pages/webhooks/WebhooksPage.ts"
@@ -148,6 +149,22 @@ it.effect("refund detail copy stays about the refund", () =>
     const s = yield* HtmlScene.make(RefundPageNoDeps, { id: mockIds.refund })
     s.loaded("refund", refund)
     expectClean("refund detail", s.root)
+  }))
+
+it.effect("reconciliation copy stays about differences", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ReconciliationPageNoDeps, { route: AppRoute.Reconciliation() })
+    s.expectMount(TabScrollIntoView({ value: "open" }))
+    s.loaded("runs", { data: seed.reconciliationRuns, hasMore: false })
+      .loaded("mismatches", [
+        {
+          data: seed.reconciliationMismatches.filter((mismatch) => mismatch.state === "open"),
+          hasMore: false
+        }
+      ])
+      .loaded("counts", seed.reconciliationMismatchCounts)
+      .loaded("connectors", seed.accountPage)
+    expectClean("reconciliation", s.root)
   }))
 
 it.effect("providers copy stays about provider accounts", () =>

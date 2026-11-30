@@ -24,6 +24,7 @@ import { PaymentPage } from "./pages/payments/PaymentPage.ts"
 import { PaymentsPage } from "./pages/payments/PaymentsPage.ts"
 import { RefundPage } from "./pages/refunds/RefundPage.ts"
 import { RefundsPage } from "./pages/refunds/RefundsPage.ts"
+import { ReconciliationPage } from "./pages/reconciliation/ReconciliationPage.ts"
 import { RoutingPage } from "./pages/routing/RoutingPage.ts"
 import { SettingsView } from "./pages/Settings.ts"
 import { SubscriptionPage } from "./pages/subscriptions/SubscriptionPage.ts"
@@ -75,6 +76,8 @@ const titleOf = (route: AppRoute): string => {
       return "Refunds"
     case "Refund":
       return "Refunds"
+    case "Reconciliation":
+      return "Reconciliation"
     case "Connectors":
       return "Providers"
     case "Routing":
@@ -380,6 +383,8 @@ export const AppNoDeps = Html.component({
               SubscriptionPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Refunds: (route) => RefundsPage(h, { key: "Refunds", props: { route } }),
             Refund: (route) => RefundPage(h, { key: route.params.id, props: { id: route.params.id } }),
+            Reconciliation: (route) =>
+              ReconciliationPage(h, { key: "Reconciliation", props: { route } }),
             Connectors: () =>
               ConnectorsPage(h, { key: "Connectors", props: { mode: h.props.mode } }),
             Routing: () => RoutingPage(h, { key: "Routing" }),

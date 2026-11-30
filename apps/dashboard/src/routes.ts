@@ -4,8 +4,11 @@ import type { IconName } from "@zepay/ui"
 import {
   ConnectorAccountId,
   CurrencyCode,
+  MismatchKind,
+  MismatchState,
   PaymentId,
   ProductId,
+  ReconciliationRunId,
   RefundId,
   RefundState,
   SubscriptionId
@@ -22,6 +25,12 @@ const PaymentFilter = {
 
 const RefundFilter = {
   state: Schema.optional(RefundState)
+}
+
+const ReconciliationFilter = {
+  state: Schema.optional(MismatchState),
+  run: Schema.optional(ReconciliationRunId),
+  kind: Schema.optional(MismatchKind)
 }
 
 const ProductTab = {
@@ -41,6 +50,7 @@ export const AppRoute = Route.union({
   Subscription: Route.make("/subscriptions/:id", { params: { id: SubscriptionId } }),
   Refunds: Route.make("/refunds", { search: RefundFilter }),
   Refund: Route.make("/refunds/:id", { params: { id: RefundId } }),
+  Reconciliation: Route.make("/reconciliation", { search: ReconciliationFilter }),
   Connectors: Route.make("/connectors"),
   Routing: Route.make("/routing"),
   Webhooks: Route.make("/webhooks"),
@@ -71,6 +81,10 @@ export const RefundsRoute = AppRoute.subset(["Refunds"])
 
 export type RefundsRouteValue = typeof RefundsRoute.Type
 
+export const ReconciliationRoute = AppRoute.subset(["Reconciliation"])
+
+export type ReconciliationRouteValue = typeof ReconciliationRoute.Type
+
 export const overviewRoute = AppRoute.Overview()
 export const productsRoute = AppRoute.Products()
 export const newProductRoute = (tab?: ProductTab) =>
@@ -85,6 +99,7 @@ export const subscriptionsRoute = AppRoute.Subscriptions()
 export const subscriptionRoute = (id: SubscriptionId) => AppRoute.Subscription({ params: { id } })
 export const refundsRoute = AppRoute.Refunds()
 export const refundRoute = (id: RefundId) => AppRoute.Refund({ params: { id } })
+export const reconciliationRoute = AppRoute.Reconciliation()
 export const connectorsRoute = AppRoute.Connectors()
 export const routingRoute = AppRoute.Routing()
 export const webhooksRoute = AppRoute.Webhooks()
@@ -100,6 +115,7 @@ export const navItems = [
   { label: "Payments", href: AppRoute.print(paymentsRoute), match: "Payments", icon: "payments", route: paymentsRoute },
   { label: "Subscriptions", href: AppRoute.print(subscriptionsRoute), match: "Subscriptions", icon: "calendar", route: subscriptionsRoute },
   { label: "Refunds", href: AppRoute.print(refundsRoute), match: "Refunds", icon: "refunds", route: refundsRoute },
+  { label: "Reconciliation", href: AppRoute.print(reconciliationRoute), match: "Reconciliation", icon: "checkCircle", route: reconciliationRoute },
   { label: "Providers", href: AppRoute.print(connectorsRoute), match: "Connectors", icon: "providers", route: connectorsRoute },
   { label: "Routing", href: AppRoute.print(routingRoute), match: "Routing", icon: "routing", route: routingRoute },
   { label: "Webhooks", href: AppRoute.print(webhooksRoute), match: "Webhooks", icon: "webhooks", route: webhooksRoute },
