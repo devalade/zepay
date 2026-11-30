@@ -40,6 +40,7 @@ const parity = {
   tokens: true,
   connectorAccounts: true,
   routing: true,
+  fraud: true,
   webhooks: true,
   errors: true,
   apiKeys: true,
@@ -71,6 +72,7 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "PaymentNotFound",
   "NoEligibleConnector",
   "AllConnectorsFailed",
+  "PaymentBlocked",
   "VaultTokenInvalid",
   "MerchantNotFound",
   "Unauthorized",
@@ -115,5 +117,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(37)
+  expect(coveredTags).toHaveLength(38)
 })

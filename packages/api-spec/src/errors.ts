@@ -74,6 +74,8 @@ const messageFor = (error: DomainError): string => {
       return "No connector is eligible for this payment."
     case "AllConnectorsFailed":
       return `All ${error.attempts.length} connector attempts failed.`
+    case "PaymentBlocked":
+      return `The fraud check blocked this payment (score ${error.score}).`
     case "VaultTokenInvalid":
       return "The card token is invalid or expired."
     case "MerchantNotFound":
@@ -198,6 +200,7 @@ export const AmountExceedsCapturableError = wireErrorCase(
 export const PaymentNotFoundError = wireErrorCase("PaymentNotFound", paymentErrorSamples.PaymentNotFound)
 export const NoEligibleConnectorError = wireErrorCase("NoEligibleConnector", paymentErrorSamples.NoEligibleConnector)
 export const AllConnectorsFailedError = wireErrorCase("AllConnectorsFailed", paymentErrorSamples.AllConnectorsFailed)
+export const PaymentBlockedError = wireErrorCase("PaymentBlocked", paymentErrorSamples.PaymentBlocked)
 export const VaultTokenInvalidError = wireErrorCase("VaultTokenInvalid", paymentErrorSamples.VaultTokenInvalid)
 export const MerchantNotFoundError = wireErrorCase("MerchantNotFound", paymentErrorSamples.MerchantNotFound)
 export const UnauthorizedError = wireErrorCase("Unauthorized", paymentErrorSamples.Unauthorized)
@@ -271,6 +274,7 @@ export const apiErrorCases = {
   PaymentNotFound: PaymentNotFoundError,
   NoEligibleConnector: NoEligibleConnectorError,
   AllConnectorsFailed: AllConnectorsFailedError,
+  PaymentBlocked: PaymentBlockedError,
   VaultTokenInvalid: VaultTokenInvalidError,
   MerchantNotFound: MerchantNotFoundError,
   Unauthorized: UnauthorizedError,
@@ -352,6 +356,7 @@ export const paymentMutationErrors: ReadonlyArray<WireErrorCase> = [
   PaymentNotFoundError,
   NoEligibleConnectorError,
   AllConnectorsFailedError,
+  PaymentBlockedError,
   VaultTokenInvalidError,
   MerchantNotFoundError,
   PaymentDeclinedError,

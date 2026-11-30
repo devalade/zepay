@@ -123,6 +123,12 @@ interface TagCopy {
 }
 
 const tagTable: Record<ApiErrorTag, TagCopy> = {
+  PaymentBlocked: {
+    title: "This payment could not be completed",
+    body: "The payment was stopped by a security check before it reached your bank.",
+    advice: "Ask the merchant for a new payment link.",
+    next: "new_link"
+  },
   ConnectorDeclined: {
     title: "Payment declined",
     body: "Your bank declined this card.",

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { DomainError } from "../errors/union.ts"
+import { FraudCheck } from "../fraud.ts"
 import { EventId, MerchantId, PaymentId } from "../ids.ts"
 import { Money } from "../money.ts"
 import { Timestamp } from "../time.ts"
@@ -40,6 +41,13 @@ export type PaymentMethodAttachedEvent = typeof PaymentMethodAttachedEvent.Type
 export const PaymentConfirmedEvent = Schema.TaggedStruct("payment_confirmed", {
   ...envelope
 })
+
+export const FraudCheckedEvent = Schema.TaggedStruct("fraud_checked", {
+  ...envelope,
+  check: FraudCheck
+})
+
+export type FraudCheckedEvent = typeof FraudCheckedEvent.Type
 
 export type PaymentConfirmedEvent = typeof PaymentConfirmedEvent.Type
 
@@ -122,6 +130,7 @@ export const PaymentEvent = Schema.Union([
   PaymentCreatedEvent,
   PaymentMethodAttachedEvent,
   PaymentConfirmedEvent,
+  FraudCheckedEvent,
   ActionRequiredEvent,
   ActionCompletedEvent,
   AttemptRecordedEvent,

@@ -17,6 +17,7 @@ export const apiErrorTags = [
   "PaymentNotFound",
   "NoEligibleConnector",
   "AllConnectorsFailed",
+  "PaymentBlocked",
   "VaultTokenInvalid",
   "MerchantNotFound",
   "Unauthorized",

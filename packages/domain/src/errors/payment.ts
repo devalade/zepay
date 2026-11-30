@@ -50,6 +50,10 @@ export class VaultTokenInvalid extends Schema.TaggedError<VaultTokenInvalid>()("
   token: Schema.String
 }) {}
 
+export class PaymentBlocked extends Schema.TaggedError<PaymentBlocked>()("PaymentBlocked", {
+  score: Schema.Int
+}) {}
+
 export class MerchantNotFound extends Schema.TaggedError<MerchantNotFound>()("MerchantNotFound", {}) {}
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
@@ -70,6 +74,7 @@ export const PaymentError = Schema.Union([
   NoEligibleConnector,
   AllConnectorsFailed,
   VaultTokenInvalid,
+  PaymentBlocked,
   MerchantNotFound,
   Unauthorized,
   Forbidden,

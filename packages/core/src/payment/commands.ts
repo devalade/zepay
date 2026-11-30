@@ -2,6 +2,7 @@ import type {
   CaptureMode,
   DomainError,
   EventId,
+  FraudCheck,
   MerchantId,
   Money,
   NextAction,
@@ -38,6 +39,11 @@ export interface AttachPaymentMethodCommand extends PaymentCommandEnvelope {
 
 export interface ConfirmPaymentCommand extends PaymentCommandEnvelope {
   readonly _tag: "confirm_payment"
+}
+
+export interface RecordFraudCheckCommand extends PaymentCommandEnvelope {
+  readonly _tag: "record_fraud_check"
+  readonly check: FraudCheck
 }
 
 export interface RecordAttemptCommand extends PaymentCommandEnvelope {
@@ -110,6 +116,7 @@ export const PaymentCommand = [
   "create_payment",
   "attach_payment_method",
   "confirm_payment",
+  "record_fraud_check",
   "record_attempt",
   "authorize_payment",
   "require_action",
@@ -130,6 +137,7 @@ export type PaymentCommand =
   | CreatePaymentCommand
   | AttachPaymentMethodCommand
   | ConfirmPaymentCommand
+  | RecordFraudCheckCommand
   | RecordAttemptCommand
   | AuthorizePaymentCommand
   | RequireActionCommand

@@ -14,6 +14,7 @@ import type {
   AttemptResult,
   CaptureMode,
   DomainError,
+  FraudCheck,
   Money,
   NextAction,
   PaymentAttempt,
@@ -37,6 +38,7 @@ import type {
   CompleteActionCommand,
   ConfirmPaymentCommand,
   CreatePaymentCommand,
+  RecordFraudCheckCommand,
   FailPaymentCommand,
   PaymentCommand,
   RecordAttemptCommand,
@@ -113,6 +115,7 @@ export interface Harness {
   readonly createWithoutMethod: (amount?: bigint) => CreatePaymentCommand
   readonly attach: (method: PaymentMethod) => AttachPaymentMethodCommand
   readonly confirm: () => ConfirmPaymentCommand
+  readonly recordFraudCheck: (check?: FraudCheck) => RecordFraudCheckCommand
   readonly attempt: (result?: AttemptResult) => PaymentAttempt
   readonly recordAttempt: (attempt: PaymentAttempt) => RecordAttemptCommand
   readonly authorize: (amount?: bigint) => AuthorizePaymentCommand
@@ -171,6 +174,13 @@ export const harness = (captureMode: CaptureMode = "manual"): Harness => {
     }),
     attach: (method) => ({ _tag: "attach_payment_method", ...envelope(), paymentMethod: method }),
     confirm: () => ({ _tag: "confirm_payment", ...envelope() }),
+    recordFraudCheck: (check = {
+      score: 0,
+      decision: "allow",
+      reasons: [],
+      source: "builtin",
+      checkedAt: timestampAt(0)
+    }) => ({ _tag: "record_fraud_check", ...envelope(), check }),
     attempt: buildAttempt,
     recordAttempt: (recorded) => ({ _tag: "record_attempt", ...envelope(), attempt: recorded }),
     authorize: (amount = 10_000n) => ({ _tag: "authorize_payment", ...envelope(), amount: ngn(amount) }),

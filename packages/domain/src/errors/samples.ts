@@ -25,6 +25,7 @@ import {
   InvalidTransition,
   MerchantNotFound,
   NoEligibleConnector,
+  PaymentBlocked,
   PaymentNotFound,
   RateLimited,
   Unauthorized,
@@ -90,6 +91,7 @@ export const paymentErrorSamples = {
     attempts: [{ connectorAccountId: sampleConnectorAccountId, error: new ConnectorTimeout({}) }]
   }),
   VaultTokenInvalid: new VaultTokenInvalid({ token: "tok_unreadable" }),
+  PaymentBlocked: new PaymentBlocked({ score: 92 }),
   MerchantNotFound: new MerchantNotFound({}),
   Unauthorized: new Unauthorized({}),
   Forbidden: new Forbidden({}),

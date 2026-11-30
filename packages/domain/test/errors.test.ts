@@ -41,6 +41,7 @@ const expected = {
   PaymentNotFound: { code: "payment_not_found", status: 404, retryable: false },
   NoEligibleConnector: { code: "no_eligible_connector", status: 422, retryable: false },
   AllConnectorsFailed: { code: "all_connectors_failed", status: 502, retryable: false },
+  PaymentBlocked: { code: "payment_blocked", status: 402, retryable: false },
   VaultTokenInvalid: { code: "vault_token_invalid", status: 422, retryable: false },
   MerchantNotFound: { code: "merchant_not_found", status: 404, retryable: false },
   Unauthorized: { code: "unauthorized", status: 401, retryable: false },

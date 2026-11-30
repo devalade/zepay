@@ -103,6 +103,17 @@ const events: ReadonlyArray<PaymentEvent> = [
   { _tag: "payment_method_attached", ...envelope, paymentMethod: mobileMoney },
   { _tag: "payment_confirmed", ...envelope },
   {
+    _tag: "fraud_checked",
+    ...envelope,
+    check: {
+      score: 0,
+      decision: "allow",
+      reasons: [],
+      source: "builtin",
+      checkedAt: at
+    }
+  },
+  {
     _tag: "action_required",
     ...envelope,
     nextAction: { _tag: "await_mobile_confirmation", message: "Approve on your phone" }
@@ -202,7 +213,7 @@ it("round trips an intent with its attempts and metadata", () => {
 
 it("round trips every payment event variant", () => {
   const tags = events.map((event) => event._tag)
-  expect(new Set(tags).size).toBe(11)
+  expect(new Set(tags).size).toBe(12)
   for (const event of events) {
     const decoded = roundTrip(PaymentEvent, event)
     expect(decoded._tag).toBe(event._tag)

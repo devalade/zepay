@@ -65,6 +65,7 @@ const allowedFrom: Record<PaymentCommandTag, ReadonlyArray<PaymentState>> = {
   create_payment: [],
   attach_payment_method: ["requires_payment_method"],
   confirm_payment: ["requires_confirmation"],
+  record_fraud_check: ["processing"],
   record_attempt: ["processing", "requires_action"],
   authorize_payment: ["processing", "requires_action"],
   require_action: ["processing"],
@@ -97,6 +98,7 @@ const errorFor: Record<PaymentCommandTag, PaymentError["_tag"]> = {
   create_payment: "InvalidTransition",
   attach_payment_method: "InvalidTransition",
   confirm_payment: "InvalidTransition",
+  record_fraud_check: "InvalidTransition",
   record_attempt: "InvalidTransition",
   authorize_payment: "InvalidTransition",
   require_action: "InvalidTransition",
@@ -119,6 +121,8 @@ const stateAfter = (tag: PaymentCommandTag, state: PaymentState): PaymentState =
       return "requires_confirmation"
     case "confirm_payment":
       return "processing"
+    case "record_fraud_check":
+      return state
     case "record_attempt":
       return state
     case "authorize_payment":
@@ -158,6 +162,8 @@ const sampleCommand = (tag: PaymentCommandTag, h: Harness): PaymentCommandType =
       return h.attach(card)
     case "confirm_payment":
       return h.confirm()
+    case "record_fraud_check":
+      return h.recordFraudCheck()
     case "record_attempt":
       return h.recordAttempt(h.attempt("pending"))
     case "authorize_payment":

@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { FraudCheck } from "../fraud.ts"
 import { MerchantId, PaymentId } from "../ids.ts"
 import { Money } from "../money.ts"
 import { Timestamp } from "../time.ts"
@@ -18,6 +19,7 @@ export const PaymentIntent = Schema.Struct({
   // is what makes a soft decline recoverable rather than final.
   offSession: Schema.optionalKey(Schema.Boolean),
   recovery: Schema.optionalKey(Recovery),
+  fraud: Schema.optionalKey(FraudCheck),
   attempts: Schema.Array(PaymentAttempt),
   description: Schema.optionalKey(Schema.String),
   metadata: Schema.Record(Schema.String, Schema.String),

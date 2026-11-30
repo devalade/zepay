@@ -63,6 +63,10 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "Every provider attempt failed",
     action: "Open the attempt timeline and fix the accounts that failed."
   },
+  PaymentBlocked: {
+    title: "The fraud check blocked this payment",
+    action: "Review the reasons on the payment, then adjust the fraud rules if the block was wrong."
+  },
   VaultTokenInvalid: {
     title: "The card token is not valid",
     action: "Ask the shopper to enter the card again."

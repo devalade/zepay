@@ -1,4 +1,5 @@
 export * from "./Connector.ts"
+export * from "./fraud.ts"
 export * from "./protocol.ts"
 export * as adyen from "./adyen/index.ts"
 export * as checkout from "./checkout/index.ts"

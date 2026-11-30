@@ -15,6 +15,7 @@ export type PublicCode =
   | "payment_not_found"
   | "no_eligible_connector"
   | "all_connectors_failed"
+  | "payment_blocked"
   | "vault_token_invalid"
   | "merchant_not_found"
   | "unauthorized"
@@ -82,6 +83,7 @@ export const isRetryable = (error: DomainError): boolean => {
     case "PaymentNotFound":
     case "NoEligibleConnector":
     case "AllConnectorsFailed":
+    case "PaymentBlocked":
     case "VaultTokenInvalid":
     case "MerchantNotFound":
     case "Unauthorized":
@@ -138,6 +140,8 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "no_eligible_connector"
     case "AllConnectorsFailed":
       return "all_connectors_failed"
+    case "PaymentBlocked":
+      return "payment_blocked"
     case "VaultTokenInvalid":
       return "vault_token_invalid"
     case "MerchantNotFound":
@@ -221,6 +225,8 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 422
     case "AllConnectorsFailed":
       return 502
+    case "PaymentBlocked":
+      return 402
     case "VaultTokenInvalid":
       return 422
     case "MerchantNotFound":

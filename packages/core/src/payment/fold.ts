@@ -31,6 +31,12 @@ const applyEvent = (payment: Payment, event: NonCreationEvent): Payment => {
       })
     case "payment_confirmed":
       return withState(base, "processing", event.occurredAt)
+    case "fraud_checked":
+      return withIntent(base, {
+        ...payment.intent,
+        fraud: event.check,
+        updatedAt: event.occurredAt
+      })
     case "action_required":
       return withIntent(base, {
         ...payment.intent,

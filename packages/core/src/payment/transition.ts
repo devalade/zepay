@@ -188,6 +188,19 @@ export const transition = Effect.fn("Payment.transition")(
           [{ _tag: "payment_confirmed", ...envelope(command, sequence) }]
         ]
       }
+      case "record_fraud_check": {
+        const payment = yield* ensureExisting(current, command.intentId)
+        const allowed = yield* ensureState(payment, ["processing"], "processing")
+        const sequence = sequenceAfter(allowed)
+        return [
+          {
+            ...allowed,
+            intent: { ...allowed.intent, fraud: command.check, updatedAt: command.occurredAt },
+            lastSequence: sequence
+          },
+          [{ _tag: "fraud_checked", ...envelope(command, sequence), check: command.check }]
+        ]
+      }
       case "record_attempt": {
         const payment = yield* ensureExisting(current, command.intentId)
         const allowed = yield* ensureState(payment, ["processing", "requires_action"], "processing")

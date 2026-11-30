@@ -31,6 +31,7 @@ Domain and API failures. Validation issues carry the offending field path.
 | `NoEligibleConnector` | `no_eligible_connector` | 422 | no |
 | `AllConnectorsFailed` | `all_connectors_failed` | 502 | no |
 | `VaultTokenInvalid` | `vault_token_invalid` | 422 | no |
+| `PaymentBlocked` | `payment_blocked` | 402 | no |
 | `MerchantNotFound` | `merchant_not_found` | 404 | no |
 | `Unauthorized` | `unauthorized` | 401 | no |
 | `Forbidden` | `forbidden` | 403 | no |
