@@ -734,7 +734,7 @@ body {
 
 .currency-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
 
@@ -2430,20 +2430,20 @@ body {
   align-self: flex-start;
 }
 
-.currency-rows {
+.price-currency-rows {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.currency-row {
+.price-currency-row {
   display: grid;
   grid-template-columns: minmax(104px, 132px) minmax(0, 1fr) 40px;
   align-items: end;
   gap: 10px;
 }
 
-.currency-row .ds-btn-icon {
+.price-currency-row .ds-btn-icon {
   margin-bottom: 1px;
 }
 
@@ -2452,7 +2452,7 @@ body {
     gap: 8px;
   }
 
-  .currency-row {
+  .price-currency-row {
     grid-template-columns: minmax(92px, 112px) minmax(0, 1fr) 32px;
     gap: 8px;
   }

@@ -929,9 +929,9 @@ const CurrencyRows = (
     readonly onRemove: (index: number) => ProductSheetMessage
   }
 ) =>
-  h.div.class("currency-rows").children(
+  h.div.class("price-currency-rows").children(
     options.rows.map((row, index) =>
-      h.div.key(`${index}-${row.currency}`).class("currency-row").children(
+      h.div.key(`${index}-${row.currency}`).class("price-currency-row").children(
         SelectField(h, {
           key: `currency-${index}`,
           props: {
