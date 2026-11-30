@@ -5,6 +5,7 @@ import { assert, it } from "@effect/vitest"
 import { PublicQuote } from "@zepay/api-spec"
 import { Checkbox, CheckboxEvents } from "@zepay/ui"
 import { CheckoutSessionId, ProductId } from "@zepay/domain"
+import type { CurrencyCode } from "@zepay/domain"
 import { Effect, Option, Schema } from "effect"
 import {
   ConfirmPayment,
@@ -32,7 +33,7 @@ const pictures = [
 interface PriceEntry {
   readonly id: string
   readonly type: "one_time" | "recurring"
-  readonly amount: { readonly currency: "NGN"; readonly amount: string }
+  readonly amount: { readonly currency: CurrencyCode; readonly amount: string }
   readonly source: "set" | "converted"
   interval?: "month"
   from?: { readonly currency: "USD"; readonly amount: string }
@@ -41,13 +42,17 @@ interface PriceEntry {
 }
 
 const priceEntry = (overrides: {
+  readonly currency?: CurrencyCode
   readonly source?: "set" | "converted"
   readonly recurring?: boolean
 }): PriceEntry => {
   const entry: PriceEntry = {
     id: "price_01ARZ3NDEKTSV4RRFFQ69G5FAV",
     type: overrides.recurring === true ? "recurring" : "one_time",
-    amount: { currency: "NGN", amount: overrides.source === "converted" ? "9900000" : "8000000" },
+    amount: {
+      currency: overrides.currency ?? "NGN",
+      amount: overrides.source === "converted" ? "9900000" : "8000000"
+    },
     source: overrides.source ?? "set"
   }
   if (overrides.source === "converted") {
@@ -64,11 +69,13 @@ const priceEntry = (overrides: {
 }
 
 const quote = (overrides: {
+  readonly currency?: CurrencyCode
   readonly source?: "set" | "converted"
   readonly recurring?: boolean
   readonly imageCount?: number
-} = {}) =>
-  decodeQuote({
+} = {}) => {
+  const currency = overrides.currency ?? "NGN"
+  return decodeQuote({
     sellerName: "Ogunlesi & Sons",
     product: {
       id: productId,
@@ -77,13 +84,14 @@ const quote = (overrides: {
       ...(pictures[0] === undefined ? undefined : { imageUrl: pictures[0] }),
       images: pictures.slice(0, overrides.imageCount ?? pictures.length)
     },
-    currency: "NGN",
+    currency,
     currencies: [
-      { currency: "NGN", source: "set" },
-      { currency: "USD", source: "converted" }
+      { currency, source: "set" },
+      ...(currency === "USD" ? [] : [{ currency: "USD" as const, source: "converted" as const }])
     ],
     prices: [priceEntry(overrides)]
   })
+}
 
 const props = {
   productId,
@@ -117,6 +125,43 @@ it.effect("shows the product, the price and the card fields in one step", () =>
       .expect(payButton("One-time")).toBeAbsent()
     assert.strictEqual(s.pending.length, 0)
     assert.strictEqual(Locator.textOf(s.root).includes("Converted"), false)
+  }))
+
+it.effect("offers mobile money only when the currency has a network", () =>
+  Effect.gen(function* () {
+    const usd = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    usd.expectExact(LoadQuote)
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ currency: "USD", recurring: true }) })
+      )
+      .expect(HtmlLocator.role("button", { name: "Mobile money" })).toBeAbsent()
+      .expect(cardLabel("Card number")).toExist()
+      .expect(HtmlLocator.role("button", { name: "Bank" })).toExist()
+
+    const xof = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    xof.expectExact(LoadQuote)
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ currency: "XOF", recurring: true }) })
+      )
+      .click(HtmlLocator.role("button", { name: "Mobile money" }))
+      .expect(HtmlLocator.role("button", { name: "Moov" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Wave" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Celtiis" })).toExist()
+  }))
+
+it.effect("shows one network as text instead of a one-item control", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
+    s.expectExact(LoadQuote)
+      .resolve(
+        LoadQuote,
+        PaymentPageMessage.LoadedQuote({ quote: quote({ currency: "NGN", recurring: true }) })
+      )
+      .click(HtmlLocator.role("button", { name: "Mobile money" }))
+      .expect(Locator.text("MTN Mobile Money")).toExist()
+      .expect(HtmlLocator.role("button", { name: "MTN" })).toBeAbsent()
   }))
 
 it.effect("renders every picture with thumbnails and draws no frame without one", () =>

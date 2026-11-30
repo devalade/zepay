@@ -11,7 +11,8 @@ import {
   PriceId,
   ProductId,
   TokenId,
-  mobileMoneyProviderFor
+  mobileMoneyProviderFor,
+  mobileMoneyProvidersFor
 } from "@zepay/domain"
 import { Checkbox, Icon, SelectField, TextField } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
@@ -360,6 +361,11 @@ const sessionReady = (model: PaymentPageModel): CheckoutSessionId | undefined =>
   return session !== undefined && model.sessionEmail === model.email.trim() ? session : undefined
 }
 
+const methodOf = (model: PaymentPageModel, currency: CurrencyCode): MethodKind =>
+  model.method === "mobile_money" && mobileMoneyProvidersFor(currency).length === 0
+    ? "card"
+    : model.method
+
 const expiryOf = (value: string): string => {
   const digits = value.replaceAll(/\D/g, "").slice(0, 4)
   return digits.length <= 2 ? digits : `${digits.slice(0, 2)}/${digits.slice(2)}`
@@ -609,7 +615,10 @@ export const PaymentPageNoDeps = Html.component({
     }).run(LoadQuote.make({ productId: $.props.productId, currency: $.props.currency })),
   update: ($, message) => {
     const advance = (model: PaymentPageModel, session: CheckoutSessionId) => {
-      if (model.method === "card") {
+      const currency = Option.getOrUndefined(model.currency) ??
+        Option.getOrUndefined(model.payment)?.amount.currency
+      const method = currency === undefined ? model.method : methodOf(model, currency)
+      if (method === "card") {
         const values = cardValidation(model.today).validate(model.card).value
         return Option.match(values, {
           onNone: () => $.set({ ...model, phase: "collect" as const, paying: false }),
@@ -630,7 +639,7 @@ export const PaymentPageNoDeps = Html.component({
             })
         })
       }
-      if (model.method === "mobile_money") {
+      if (method === "mobile_money") {
         const problem = phoneProblem(model.phone)
         if (Option.isSome(problem)) {
           return $.set({
@@ -640,8 +649,6 @@ export const PaymentPageNoDeps = Html.component({
             paying: false
           })
         }
-        const currency = Option.getOrUndefined(model.currency) ??
-          Option.getOrUndefined(model.payment)?.amount.currency
         return $.set({ ...model, phase: "submitting" as const, paying: true }).run(
           ConfirmPayment.make({
             id: session,
@@ -853,14 +860,15 @@ export const PaymentPageNoDeps = Html.component({
             consentProblem: Option.some("Accept the renewal consent to continue.")
           })
         }
-        if ($.model.method === "card") {
+        const method = methodOf($.model, currency)
+        if (method === "card") {
           const form = cardValidation($.model.today)
           const state = form.submit($.model.card)
           if (Option.isNone(form.validate(state).value)) {
             return $.set({ ...$.model, card: state })
           }
         }
-        if ($.model.method === "mobile_money") {
+        if (method === "mobile_money") {
           const problem = phoneProblem($.model.phone)
           if (Option.isSome(problem)) {
             return $.set({ ...$.model, phoneProblem: problem })

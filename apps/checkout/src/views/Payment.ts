@@ -6,7 +6,7 @@ import { mobileMoneyProvidersFor } from "@zepay/domain"
 import { Button, Icon, Segmented, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
 import type { CardStateValue, Today } from "../domain/Card.ts"
-import { methodName, providerShortName } from "../domain/Intent.ts"
+import { methodName, providerName, providerShortName } from "../domain/Intent.ts"
 import { moneyText } from "../domain/Money.ts"
 import type { MethodKind } from "../Messages.ts"
 
@@ -46,13 +46,20 @@ export const payLabel = (amount: Money, interval: PriceInterval | undefined): st
 
 type H<M> = Html.H<M>
 
-const MethodTabs = <M>(h: H<M>, selected: MethodKind, onPick: (method: MethodKind) => M) =>
+const MethodTabs = <M>(
+  h: H<M>,
+  selected: MethodKind,
+  onPick: (method: MethodKind) => M,
+  mobileMoney: boolean
+) =>
   Segmented(h, {
     label: "Payment method",
     value: selected,
     segments: [
       { value: "card" as const, label: "Card", icon: "card" },
-      { value: "mobile_money" as const, label: "Mobile money", icon: "mobile" },
+      ...(mobileMoney
+        ? [{ value: "mobile_money" as const, label: "Mobile money", icon: "mobile" as const }]
+        : []),
       { value: "bank" as const, label: "Bank", icon: "bank" }
     ],
     onPick
@@ -210,16 +217,18 @@ const mobileForm = <M>(
   return h.form.class("form").attr("novalidate", "").on("submit", handlers.submittedMobile()).children(
     h.div.class("provider-picker").children(
       h.span.class("ds-label").children("Mobile money provider"),
-      Segmented(h, {
-        label: "Mobile money provider",
-        value: selected,
-        segments: providers.map((provider: MobileMoneyProvider) => ({
-          value: provider,
-          label: providerShortName(provider),
-          icon: "mobile" as const
-        })),
-        onPick: handlers.updatedMobileProvider
-      })
+      providers.length === 1
+        ? h.span.class("provider-static").children(providerName(selected))
+        : Segmented(h, {
+          label: "Mobile money provider",
+          value: selected,
+          segments: providers.map((provider: MobileMoneyProvider) => ({
+            value: provider,
+            label: providerShortName(provider),
+            icon: "mobile" as const
+          })),
+          onPick: handlers.updatedMobileProvider
+        })
     ),
     TextField(h, {
       name: "mobile-number",
@@ -292,14 +301,16 @@ export const PaymentStep = <M>(h: H<M>, options: PaymentStepOptions<M>) => {
     beforeButton: options.beforeButton
   }
   const { state, handlers } = options
+  const mobileMoney = mobileMoneyProvidersFor(options.amount.currency).length > 0
+  const method = state.method === "mobile_money" && !mobileMoney ? "card" : state.method
   return Option.match(state.presetMethod, {
     onSome: () => presetForm(h, state, pay, handlers.submittedPreset),
     onNone: () =>
       h.div.class("stack").children(
-        MethodTabs(h, state.method, handlers.pickedMethod),
-        state.method === "card"
+        MethodTabs(h, method, handlers.pickedMethod, mobileMoney),
+        method === "card"
           ? cardForm(h, state, handlers, pay)
-          : state.method === "mobile_money"
+          : method === "mobile_money"
             ? mobileForm(h, state, handlers, pay)
             : bankForm(h, pay, handlers.submittedBank)
       )

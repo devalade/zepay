@@ -661,6 +661,11 @@ body {
   width: 100%;
 }
 
+.provider-static {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
 .row {
   display: grid;
   grid-template-columns: 1fr 1fr;
