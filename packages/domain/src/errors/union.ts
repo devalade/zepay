@@ -6,6 +6,7 @@ import { PayoutError } from "./payout.ts"
 import { ReconciliationError } from "./reconciliation.ts"
 import { SellingError } from "./selling.ts"
 import { SubscriptionError } from "./subscription.ts"
+import { WebhookError } from "./webhook.ts"
 
 export const DomainError = Schema.Union([
   ConnectorError,
@@ -14,7 +15,8 @@ export const DomainError = Schema.Union([
   SellingError,
   SubscriptionError,
   EmailError,
-  ReconciliationError
+  ReconciliationError,
+  WebhookError
 ])
 
 export type DomainError = typeof DomainError.Type

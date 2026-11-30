@@ -362,6 +362,24 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     body: "The payment did not go through and your bank was not charged by this attempt.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
+  },
+  WebhookEndpointNotFound: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  WebhookDeliveryNotFound: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  WebhookDeliveryNotReplayable: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
   }
 }
 

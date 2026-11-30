@@ -41,6 +41,9 @@ export type PublicCode =
   | "payout_limit_exceeded"
   | "payouts_not_allowed"
   | "payout_rejected"
+  | "webhook_endpoint_not_found"
+  | "webhook_delivery_not_found"
+  | "webhook_delivery_not_replayable"
 
 export type HttpStatus =
   | 400
@@ -106,6 +109,9 @@ export const isRetryable = (error: DomainError): boolean => {
     case "PayoutLimitExceeded":
     case "PayoutNotAllowed":
     case "PayoutRejected":
+    case "WebhookEndpointNotFound":
+    case "WebhookDeliveryNotFound":
+    case "WebhookDeliveryNotReplayable":
       return false
     default:
       return assertNever(error)
@@ -192,6 +198,12 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "payouts_not_allowed"
     case "PayoutRejected":
       return "payout_rejected"
+    case "WebhookEndpointNotFound":
+      return "webhook_endpoint_not_found"
+    case "WebhookDeliveryNotFound":
+      return "webhook_delivery_not_found"
+    case "WebhookDeliveryNotReplayable":
+      return "webhook_delivery_not_replayable"
     default:
       return assertNever(error)
   }
@@ -277,6 +289,12 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 403
     case "PayoutRejected":
       return 402
+    case "WebhookEndpointNotFound":
+      return 404
+    case "WebhookDeliveryNotFound":
+      return 404
+    case "WebhookDeliveryNotReplayable":
+      return 409
     default:
       return assertNever(error)
   }

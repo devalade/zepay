@@ -92,6 +92,16 @@ Failures when resolving a mismatch. A mismatch is a record, so these never move 
 | --- | --- | --- | --- |
 | `ReconciliationMismatchNotFound` | `reconciliation_mismatch_not_found` | 404 | no |
 
+## Webhook errors
+
+Failures on the merchant webhook console: a missing endpoint or delivery, and a replay the delivery state refuses.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `WebhookEndpointNotFound` | `webhook_endpoint_not_found` | 404 | no |
+| `WebhookDeliveryNotFound` | `webhook_delivery_not_found` | 404 | no |
+| `WebhookDeliveryNotReplayable` | `webhook_delivery_not_replayable` | 409 | no |
+
 ## Decline codes
 
 `ConnectorDeclined` is retryable only for `processing_error`; every other decline is final for that connector.

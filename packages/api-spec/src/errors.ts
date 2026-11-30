@@ -13,6 +13,7 @@ import {
   subscriptionErrorSamples,
   emailErrorSamples,
   reconciliationErrorSamples,
+  webhookErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
@@ -128,6 +129,12 @@ const messageFor = (error: DomainError): string => {
       return "Payouts are not allowed on this provider account."
     case "PayoutRejected":
       return `The provider rejected the payout (${error.reason}).`
+    case "WebhookEndpointNotFound":
+      return `The webhook endpoint ${error.endpointId} was not found.`
+    case "WebhookDeliveryNotFound":
+      return `The webhook delivery ${error.deliveryId} was not found.`
+    case "WebhookDeliveryNotReplayable":
+      return `The webhook delivery ${error.deliveryId} already ${error.status}, so it cannot be replayed.`
     default:
       return assertNever(error)
   }
@@ -259,6 +266,18 @@ export const PayoutLimitExceededError = wireErrorCase(
 )
 export const PayoutNotAllowedError = wireErrorCase("PayoutNotAllowed", payoutErrorSamples.PayoutNotAllowed)
 export const PayoutRejectedError = wireErrorCase("PayoutRejected", payoutErrorSamples.PayoutRejected)
+export const WebhookEndpointNotFoundError = wireErrorCase(
+  "WebhookEndpointNotFound",
+  webhookErrorSamples.WebhookEndpointNotFound
+)
+export const WebhookDeliveryNotFoundError = wireErrorCase(
+  "WebhookDeliveryNotFound",
+  webhookErrorSamples.WebhookDeliveryNotFound
+)
+export const WebhookDeliveryNotReplayableError = wireErrorCase(
+  "WebhookDeliveryNotReplayable",
+  webhookErrorSamples.WebhookDeliveryNotReplayable
+)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -299,7 +318,10 @@ export const apiErrorCases = {
   InsufficientProviderBalance: InsufficientProviderBalanceError,
   PayoutLimitExceeded: PayoutLimitExceededError,
   PayoutNotAllowed: PayoutNotAllowedError,
-  PayoutRejected: PayoutRejectedError
+  PayoutRejected: PayoutRejectedError,
+  WebhookEndpointNotFound: WebhookEndpointNotFoundError,
+  WebhookDeliveryNotFound: WebhookDeliveryNotFoundError,
+  WebhookDeliveryNotReplayable: WebhookDeliveryNotReplayableError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)
@@ -392,6 +414,20 @@ export const payoutMutationErrors: ReadonlyArray<WireErrorCase> = [
   ConnectorInvalidRequestError,
   ConnectorUnexpectedResponseError,
   MerchantNotFoundError,
+  ...requestErrors
+]
+
+export const webhookReadErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  WebhookEndpointNotFoundError,
+  ...requestErrors
+]
+
+export const webhookWriteErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  WebhookEndpointNotFoundError,
+  WebhookDeliveryNotFoundError,
+  WebhookDeliveryNotReplayableError,
   ...requestErrors
 ]
 

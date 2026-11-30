@@ -50,6 +50,8 @@ import {
   SubscriptionNotFound
 } from "./subscription.ts"
 import type { SubscriptionError } from "./subscription.ts"
+import { WebhookDeliveryNotFound, WebhookDeliveryNotReplayable, WebhookEndpointNotFound } from "./webhook.ts"
+import type { WebhookError } from "./webhook.ts"
 import type { DomainError, DomainErrorTag } from "./union.ts"
 
 export const connectorErrorSamples = {
@@ -139,6 +141,15 @@ export const payoutErrorSamples = {
   PayoutRejected: new PayoutRejected({ reason: "UNSPECIFIED_FAILURE" })
 } satisfies Record<PayoutError["_tag"], PayoutError>
 
+export const webhookErrorSamples = {
+  WebhookEndpointNotFound: new WebhookEndpointNotFound({ endpointId: "whk_01ARZ3NDEKTSV4RRFFQ69G5FAV" }),
+  WebhookDeliveryNotFound: new WebhookDeliveryNotFound({ deliveryId: "whk_01ARZ3NDEKTSV4RRFFQ69G5FAW" }),
+  WebhookDeliveryNotReplayable: new WebhookDeliveryNotReplayable({
+    deliveryId: "whk_01ARZ3NDEKTSV4RRFFQ69G5FAX",
+    status: "succeeded"
+  })
+} satisfies Record<WebhookError["_tag"], WebhookError>
+
 export type ErrorKind =
   | "connector"
   | "payment"
@@ -147,6 +158,7 @@ export type ErrorKind =
   | "subscription"
   | "email"
   | "reconciliation"
+  | "webhook"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -171,5 +183,6 @@ export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(sellingErrorSamples).map((error) => entry("selling", error)),
   ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error)),
   ...Object.values(emailErrorSamples).map((error) => entry("email", error)),
-  ...Object.values(reconciliationErrorSamples).map((error) => entry("reconciliation", error))
+  ...Object.values(reconciliationErrorSamples).map((error) => entry("reconciliation", error)),
+  ...Object.values(webhookErrorSamples).map((error) => entry("webhook", error))
 ]

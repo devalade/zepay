@@ -167,6 +167,18 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "The provider rejected this payout",
     action: "Open the payout's attempts to read the provider's reason, then try again."
   },
+  WebhookEndpointNotFound: {
+    title: "That webhook endpoint does not exist",
+    action: "Reload the Webhooks page and pick an endpoint from the list."
+  },
+  WebhookDeliveryNotFound: {
+    title: "That webhook delivery does not exist",
+    action: "Reload the endpoint to see its latest deliveries."
+  },
+  WebhookDeliveryNotReplayable: {
+    title: "That delivery cannot be replayed",
+    action: "A delivery that already succeeded is not sent again."
+  },
   InternalError: {
     title: "Something on our side failed",
     action: "Try again. If it keeps failing, quote the trace id."

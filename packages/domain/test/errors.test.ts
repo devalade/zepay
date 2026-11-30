@@ -78,7 +78,10 @@ const expected = {
   },
   PayoutLimitExceeded: { code: "payout_limit_exceeded", status: 422, retryable: false },
   PayoutNotAllowed: { code: "payouts_not_allowed", status: 403, retryable: false },
-  PayoutRejected: { code: "payout_rejected", status: 402, retryable: false }
+  PayoutRejected: { code: "payout_rejected", status: 402, retryable: false },
+  WebhookEndpointNotFound: { code: "webhook_endpoint_not_found", status: 404, retryable: false },
+  WebhookDeliveryNotFound: { code: "webhook_delivery_not_found", status: 404, retryable: false },
+  WebhookDeliveryNotReplayable: { code: "webhook_delivery_not_replayable", status: 409, retryable: false }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>

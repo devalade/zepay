@@ -43,6 +43,9 @@ export const apiErrorTags = [
   "PayoutLimitExceeded",
   "PayoutNotAllowed",
   "PayoutRejected",
+  "WebhookEndpointNotFound",
+  "WebhookDeliveryNotFound",
+  "WebhookDeliveryNotReplayable",
   "InternalError"
 ] as const
 
