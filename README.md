@@ -41,6 +41,12 @@ Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa and KkiaPay (pl
 your rules, a fixed split and success-rate learning, fails over only when that
 is safe, and records why it went where it went.
 
+**Use network tokens where a provider accepts them.** A saved card can be
+turned into a network token by a tokenization provider, and the card number
+stays in the vault for every provider that does not accept one. The only
+tokenization provider in this repository is the simulator; no real Visa or
+Mastercard token service is connected yet.
+
 **Get one error language.** Every outcome, from a decline to a provider
 outage, has a published code, an HTTP status and a retryable flag
 ([`docs/errors.md`](docs/errors.md), `GET /v1/errors`). Nothing returns an
