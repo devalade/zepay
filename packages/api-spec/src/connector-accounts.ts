@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { ConnectorAccountId, Timestamp } from "@zepay/domain"
+import { ConnectorAccountId, FeeSchedule, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
   ConnectorAuthFailedError,
@@ -21,6 +21,7 @@ export const ConnectorAccount = Schema.Struct({
   connector: ConnectorName,
   label: Schema.optionalKey(Schema.String),
   status: ConnectorAccountStatus,
+  feeSchedule: Schema.optionalKey(FeeSchedule),
   createdAt: Timestamp,
   updatedAt: Timestamp
 })
@@ -41,7 +42,8 @@ export type ConnectorAccountCreateRequest = typeof ConnectorAccountCreateRequest
 export const ConnectorAccountUpdateRequest = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
   credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-  status: Schema.optionalKey(ConnectorAccountStatus)
+  status: Schema.optionalKey(ConnectorAccountStatus),
+  feeSchedule: Schema.optionalKey(FeeSchedule)
 })
 
 export type ConnectorAccountUpdateRequest = typeof ConnectorAccountUpdateRequest.Type

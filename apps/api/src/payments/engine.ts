@@ -29,11 +29,11 @@ import {
   RefundId as RefundIdSchema,
   Timestamp as TimestampSchema
 } from "@zepay/domain"
-import { capturable, fold, refundable, transition } from "@zepay/core"
+import { capturable, feeFor, fold, refundable, transition } from "@zepay/core"
 import type { Payment } from "@zepay/core"
 import { connectorReference } from "@zepay/connectors"
 import { PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest } from "@zepay/api-spec"
-import { accountById } from "../db/connector-accounts.ts"
+import { accountById, feeScheduleOf } from "../db/connector-accounts.ts"
 import { toValidationFailed } from "../validation.ts"
 import { authorize } from "./authorize.ts"
 import { commit } from "./persist.ts"
@@ -372,11 +372,25 @@ const refund = (
       })
     }
     const state: "succeeded" | "failed" = settled._tag === "Success" ? "succeeded" : "failed"
+    const account = yield* accountById(
+      deps.db,
+      requestedRefund.intent.merchantId,
+      reference.value.attempt.connectorAccountId
+    )
+    const fee =
+      settled._tag === "Success"
+        ? feeFor(
+            { amount },
+            account === undefined ? undefined : feeScheduleOf(account),
+            settled.success.fee
+          )
+        : undefined
     const final = yield* apply(deps, requestedRefund, at, (base) => ({
       _tag: "settle_refund",
       ...base,
       refundId,
-      state
+      state,
+      ...(fee === undefined ? undefined : { fee })
     }))
     const stored = final.refunds.find((entry) => entry.id === refundId)
     if (stored === undefined) {
@@ -465,11 +479,25 @@ const syncRefund = (
       if (state === "pending") {
         return { status: 200, body: encodeRefund(refund) }
       }
+      const account = yield* accountById(
+        deps.db,
+        payment.intent.merchantId,
+        attempt.value.attempt.connectorAccountId
+      )
+      const fee =
+        state === "succeeded"
+          ? feeFor(
+              { amount: refund.amount },
+              account === undefined ? undefined : feeScheduleOf(account),
+              undefined
+            )
+          : undefined
       const next = yield* apply(deps, payment, at, (base) => ({
         _tag: "settle_refund",
         ...base,
         refundId,
-        state
+        state,
+        ...(fee === undefined ? undefined : { fee })
       }))
       const final = next.refunds.find((entry) => entry.id === refundId)
       if (final === undefined) {

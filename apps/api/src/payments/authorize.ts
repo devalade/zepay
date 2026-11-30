@@ -17,6 +17,7 @@ import {
   CountryCode as RoutingCountryCode,
   RoutingCapabilities as RoutingCapabilitiesSchema,
   admitBreakerProbe,
+  feeFor,
   closedBreaker,
   nextAttempt,
   observeOutcome,
@@ -39,7 +40,7 @@ import type {
 import { CountryCode as ConnectorCountryCode, connectorReference } from "@zepay/connectors"
 import type { Mutable } from "../optional.ts"
 import type { AuthorizeRequest, AuthorizeResult, ConnectorShape } from "@zepay/connectors"
-import { enabledAccounts } from "../db/connector-accounts.ts"
+import { enabledAccounts, feeScheduleOf } from "../db/connector-accounts.ts"
 import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
 import { findMerchant } from "../db/merchants.ts"
 import { routingConfigOf } from "../db/routing.ts"
@@ -67,12 +68,16 @@ const readSnapshot = (stats: RouterStatsStub, accountIds: ReadonlyArray<string>)
 
 const routingAccountOf = (row: ConnectorAccountRow): Effect.Effect<RoutingAccount> =>
   Schema.decodeUnknownEffect(Schema.fromJsonString(RoutingCapabilitiesSchema))(row.capabilities_json).pipe(
-    Effect.map((capabilities) => ({
-      connectorAccountId: row.id,
-      enabled: row.status === "enabled",
-      capabilities,
-      breaker: closedBreaker
-    })),
+    Effect.map((capabilities) => {
+      const schedule = feeScheduleOf(row)
+      return {
+        connectorAccountId: row.id,
+        enabled: row.status === "enabled",
+        capabilities,
+        breaker: closedBreaker,
+        ...(schedule === undefined ? undefined : { feeSchedule: schedule })
+      }
+    }),
     Effect.orDie
   )
 
@@ -227,6 +232,7 @@ export const authorize = (
       const breakerBefore = breakers.get(row.id) ?? snapshot.breakers[row.id] ?? closedBreaker
       breakers.set(row.id, admitBreakerProbe(breakerBefore, at, config.breaker))
       attempted.push(row.id)
+      const schedule = feeScheduleOf(row)
 
       const connector: ConnectorShape = yield* deps.connectorFor(row)
       const attemptId = yield* deps.ids.attemptId()
@@ -298,6 +304,7 @@ export const authorize = (
               result: resultForError(capture.failure),
               routingDecision: decision,
               error: capture.failure,
+              fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
               createdAt: at,
               updatedAt: at
             },
@@ -335,6 +342,7 @@ export const authorize = (
           connectorAccountId: row.id,
           result: finalResult,
           routingDecision: decision,
+          fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
           createdAt: at,
           updatedAt: at
         }
@@ -390,6 +398,7 @@ export const authorize = (
           result: resultForError(error),
           routingDecision: decision,
           error,
+          fee: feeFor({ amount: current.intent.amount }, schedule, undefined),
           createdAt: at,
           updatedAt: at
         },

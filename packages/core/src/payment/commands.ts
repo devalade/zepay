@@ -7,6 +7,7 @@ import type {
   NextAction,
   PaymentAttempt,
   PaymentId,
+  ProviderFee,
   PaymentMethod,
   RefundId,
   Timestamp
@@ -76,6 +77,7 @@ export interface SettleRefundCommand extends PaymentCommandEnvelope {
   readonly _tag: "settle_refund"
   readonly refundId: RefundId
   readonly state: SettledRefundState
+  readonly fee?: ProviderFee
 }
 
 export interface CancelPaymentCommand extends PaymentCommandEnvelope {

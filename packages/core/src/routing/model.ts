@@ -2,6 +2,7 @@ import {
   CaptureMode as CaptureModeSchema,
   ConnectorAccountId as ConnectorAccountIdSchema,
   CurrencyCode as CurrencyCodeSchema,
+  FeeSchedule as FeeScheduleSchema,
   Money as MoneySchema,
   PaymentId as PaymentIdSchema,
   PaymentMethod as PaymentMethodSchema
@@ -45,7 +46,8 @@ export const RoutingAccount = Schema.Struct({
   connectorAccountId: ConnectorAccountIdSchema,
   enabled: Schema.Boolean,
   capabilities: RoutingCapabilities,
-  breaker: BreakerState
+  breaker: BreakerState,
+  feeSchedule: Schema.optionalKey(FeeScheduleSchema)
 })
 
 export type RoutingAccount = typeof RoutingAccount.Type

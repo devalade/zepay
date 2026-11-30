@@ -113,7 +113,12 @@ const settleRefund = (
   if (existing.state !== "pending") {
     return Effect.fail(new InvalidTransition({ from: existing.state, to: command.state }))
   }
-  return Effect.succeed({ ...existing, state: command.state, updatedAt: command.occurredAt })
+  return Effect.succeed({
+    ...existing,
+    state: command.state,
+    ...(command.fee === undefined ? undefined : { fee: command.fee }),
+    updatedAt: command.occurredAt
+  })
 }
 
 export const transition = Effect.fn("Payment.transition")(

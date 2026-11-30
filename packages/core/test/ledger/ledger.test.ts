@@ -233,6 +233,36 @@ it.effect("balances every currency across a captured and refunded flow", () =>
   })
 )
 
+it.effect("posts an estimated attempt fee as a balanced pair", () =>
+  Effect.gen(function*() {
+    const h = harness()
+    const [created] = yield* transition(Option.none(), h.createWithMethod(card))
+    const [confirmed] = yield* transition(Option.some(created), h.confirm())
+    const recorded = { ...h.attempt("authorized"), fee: { amount: ngn(175n), source: "estimated" as const } }
+    const [next, events] = yield* transition(Option.some(confirmed), h.recordAttempt(recorded))
+    const entries = post(only(events), next)
+    expect(entries).toEqual([
+      {
+        eventId: only(events).eventId,
+        intentId,
+        merchantId,
+        account: "fees",
+        direction: "debit",
+        money: ngn(175n)
+      },
+      {
+        eventId: only(events).eventId,
+        intentId,
+        merchantId,
+        account: "merchant_receivable",
+        direction: "credit",
+        money: ngn(175n)
+      }
+    ])
+    expect(debitTotal(entries, "fees")).toBe(creditTotal(entries, "merchant_receivable"))
+  })
+)
+
 it.effect("round-trips a ledger entry through its encoded form", () =>
   Effect.gen(function* () {
     const h = harness()

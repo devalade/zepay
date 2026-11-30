@@ -1,7 +1,7 @@
 import type { Effect } from "effect"
 import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
-import type { ConnectorAccountId, MerchantId } from "@zepay/domain"
-import { Timestamp as TimestampSchema } from "@zepay/domain"
+import type { ConnectorAccountId, FeeSchedule, MerchantId } from "@zepay/domain"
+import { FeeSchedule as FeeScheduleSchema, Timestamp as TimestampSchema } from "@zepay/domain"
 import { Schema } from "effect"
 import { all, first, run, statement } from "./d1.ts"
 
@@ -14,11 +14,22 @@ export interface ConnectorAccountRow {
   readonly credentials_sealed: string
   readonly credentials_key_version: number
   readonly capabilities_json: string
+  readonly fee_schedule_json: string | null
   readonly created_at: string
   readonly updated_at: string
 }
 
 const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
+
+export const feeScheduleOf = (row: ConnectorAccountRow): FeeSchedule | undefined => {
+  if (row.fee_schedule_json === null) {
+    return undefined
+  }
+  return Schema.decodeUnknownSync(Schema.fromJsonString(FeeScheduleSchema))(row.fee_schedule_json)
+}
+
+export const encodeFeeSchedule = (schedule: FeeSchedule): string =>
+  JSON.stringify(Schema.encodeSync(FeeScheduleSchema)(schedule))
 
 export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount => {
   const base: WireConnectorAccount = {
@@ -28,7 +39,9 @@ export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount =>
     createdAt: decodeTimestamp(row.created_at),
     updatedAt: decodeTimestamp(row.updated_at)
   }
-  return row.label === null ? base : { ...base, label: row.label }
+  const withLabel = row.label === null ? base : { ...base, label: row.label }
+  const schedule = feeScheduleOf(row)
+  return schedule === undefined ? withLabel : { ...withLabel, feeSchedule: schedule }
 }
 
 export const listAccounts = (
@@ -85,8 +98,8 @@ export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.
     statement(
       db,
       `INSERT INTO connector_accounts
-        (id, merchant_id, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, merchant_id, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, fee_schedule_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       row.id,
       row.merchant_id,
       row.connector,
@@ -95,6 +108,7 @@ export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.
       row.credentials_sealed,
       row.credentials_key_version,
       row.capabilities_json,
+      row.fee_schedule_json,
       row.created_at,
       row.updated_at
     ).run()
@@ -108,13 +122,14 @@ export const updateAccount = (
     statement(
       db,
       `UPDATE connector_accounts
-       SET label = ?, status = ?, credentials_sealed = ?, credentials_key_version = ?, capabilities_json = ?, updated_at = ?
+       SET label = ?, status = ?, credentials_sealed = ?, credentials_key_version = ?, capabilities_json = ?, fee_schedule_json = ?, updated_at = ?
        WHERE id = ? AND merchant_id = ?`,
       row.label,
       row.status,
       row.credentials_sealed,
       row.credentials_key_version,
       row.capabilities_json,
+      row.fee_schedule_json,
       row.updated_at,
       row.id,
       row.merchant_id

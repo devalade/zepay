@@ -72,16 +72,26 @@ export const post = (event: PaymentEvent, payment: Payment): ReadonlyArray<Ledge
         onNone: () => [],
         onSome: (released) => pair(event, payment, "merchant_receivable", "authorized", released)
       })
-    case "refund_recorded":
-      return event.refund.state === "succeeded"
-        ? pair(event, payment, "refunded", "captured", event.refund.amount)
-        : []
+    case "refund_recorded": {
+      if (event.refund.state !== "succeeded") {
+        return []
+      }
+      const refunded = pair(event, payment, "refunded", "captured", event.refund.amount)
+      const fee =
+        event.refund.fee === undefined
+          ? []
+          : pair(event, payment, "fees", "merchant_receivable", event.refund.fee.amount)
+      return [...refunded, ...fee]
+    }
+    case "attempt_recorded":
+      return event.attempt.fee === undefined
+        ? []
+        : pair(event, payment, "fees", "merchant_receivable", event.attempt.fee.amount)
     case "payment_created":
     case "payment_method_attached":
     case "payment_confirmed":
     case "action_required":
     case "action_completed":
-    case "attempt_recorded":
     case "payment_failed":
       return []
     default: {

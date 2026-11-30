@@ -1,4 +1,5 @@
 export * from "./errors/index.ts"
+export * from "./fees.ts"
 export * from "./ids.ts"
 export * from "./money.ts"
 export * from "./payments/index.ts"
