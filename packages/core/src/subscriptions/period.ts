@@ -1,5 +1,5 @@
 import { DateTime, Schema } from "effect"
-import { Timestamp, renewalRetryDays } from "@zepay/domain"
+import { Timestamp } from "@zepay/domain"
 import type { PriceInterval } from "@zepay/domain"
 
 const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
@@ -65,14 +65,8 @@ export const addMilliseconds = (at: Timestamp, milliseconds: number): Timestamp 
   decodeTimestamp(new Date(DateTime.toEpochMillis(at) + milliseconds).toISOString())
 
 /**
- * The day a declined renewal is retried, counted from the period end. There is
- * no retry after the last configured day, so the caller waits out the rest of
- * the grace period instead.
+ * The day a declined renewal is retried is the recovery plan's next try, so
+ * this module owns only the calendar a period is anchored to.
  */
-export const renewalRetryAt = (dueAt: Timestamp, attempt: number): Timestamp | undefined => {
-  const days = renewalRetryDays[attempt - 1]
-  return days === undefined ? undefined : addDays(dueAt, days)
-}
-
 export const isAtOrAfter = (left: Timestamp, right: Timestamp): boolean =>
   DateTime.toEpochMillis(left) >= DateTime.toEpochMillis(right)

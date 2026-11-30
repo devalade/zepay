@@ -18,7 +18,8 @@ import type {
   NextAction,
   PaymentAttempt,
   PaymentMethod,
-  PaymentState
+  PaymentState,
+  Recovery
 } from "@zepay/domain"
 import { Effect, Option, Schema } from "effect"
 import { expect } from "vitest"
@@ -39,8 +40,11 @@ import type {
   FailPaymentCommand,
   PaymentCommand,
   RecordAttemptCommand,
+  RecoverPaymentCommand,
   RequestRefundCommand,
   RequireActionCommand,
+  ResumeRecoveryCommand,
+  ScheduleRecoveryCommand,
   SettleRefundCommand,
   SettledRefundState
 } from "../src/payment/commands.ts"
@@ -121,6 +125,9 @@ export interface Harness {
   readonly cancel: () => CancelPaymentCommand
   readonly cancelWithReason: (reason: string) => CancelPaymentCommand
   readonly fail: (error: DomainError) => FailPaymentCommand
+  readonly scheduleRecovery: (recovery?: Recovery) => ScheduleRecoveryCommand
+  readonly resumeRecovery: () => ResumeRecoveryCommand
+  readonly recover: (amount?: bigint) => RecoverPaymentCommand
 }
 
 const buildAttempt = (result: AttemptResult = "pending"): PaymentAttempt => ({
@@ -181,7 +188,14 @@ export const harness = (captureMode: CaptureMode = "manual"): Harness => {
     settle: (id, state) => ({ _tag: "settle_refund", ...envelope(), refundId: id, state }),
     cancel: () => ({ _tag: "cancel_payment", ...envelope() }),
     cancelWithReason: (reason) => ({ _tag: "cancel_payment", ...envelope(), reason }),
-    fail: (error) => ({ _tag: "fail_payment", ...envelope(), error })
+    fail: (error) => ({ _tag: "fail_payment", ...envelope(), error }),
+    scheduleRecovery: (recovery = {
+      startedAt: timestampAt(1),
+      nextTryAt: timestampAt(60),
+      tries: [{ at: timestampAt(1), connectorAccountId: connectorId, declineCode: "insufficient_funds" }]
+    }) => ({ _tag: "schedule_recovery", ...envelope(), recovery }),
+    resumeRecovery: () => ({ _tag: "resume_recovery", ...envelope() }),
+    recover: (amount = 10_000n) => ({ _tag: "recover_payment", ...envelope(), amount: ngn(amount) })
   }
 }
 
@@ -369,6 +383,7 @@ const advance = (
     case "canceled":
       return refundCommand(h, payment, step, refundId)
     case "failed":
+    case "recovering":
       return Option.none()
     default: {
       const unreachable: never = payment.intent.state

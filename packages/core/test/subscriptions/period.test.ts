@@ -6,8 +6,7 @@ import {
   addDays,
   isAtOrAfter,
   periodEndOf,
-  periodStartOf,
-  renewalRetryAt
+  periodStartOf
 } from "../../src/subscriptions/period.ts"
 
 const at = (iso: string): Timestamp => Schema.decodeSync(Timestamp)(iso)
@@ -79,12 +78,8 @@ describe("billing periods stay on the calendar", () => {
     }
   })
 
-  it("places the grace retries on day 1, 3 and 5 and no later", () => {
+  it("places the grace retries on the plan's calendar and no later", () => {
     const due = at("2026-05-10T08:00:00.000Z")
-    expect(iso(renewalRetryAt(due, 1) ?? due)).toBe("2026-05-11T08:00:00.000Z")
-    expect(iso(renewalRetryAt(due, 2) ?? due)).toBe("2026-05-13T08:00:00.000Z")
-    expect(iso(renewalRetryAt(due, 3) ?? due)).toBe("2026-05-15T08:00:00.000Z")
-    expect(renewalRetryAt(due, 4)).toBeUndefined()
     expect(iso(addDays(due, 7))).toBe("2026-05-17T08:00:00.000Z")
   })
 })

@@ -9,6 +9,7 @@ import type {
   PaymentId,
   ProviderFee,
   PaymentMethod,
+  Recovery,
   RefundId,
   Timestamp
 } from "@zepay/domain"
@@ -25,6 +26,7 @@ export interface CreatePaymentCommand extends PaymentCommandEnvelope {
   readonly amount: Money
   readonly captureMode: CaptureMode
   readonly paymentMethod?: PaymentMethod
+  readonly offSession?: boolean
   readonly description?: string
   readonly metadata: Readonly<Record<string, string>>
 }
@@ -90,6 +92,20 @@ export interface FailPaymentCommand extends PaymentCommandEnvelope {
   readonly error: DomainError
 }
 
+export interface ScheduleRecoveryCommand extends PaymentCommandEnvelope {
+  readonly _tag: "schedule_recovery"
+  readonly recovery: Recovery
+}
+
+export interface ResumeRecoveryCommand extends PaymentCommandEnvelope {
+  readonly _tag: "resume_recovery"
+}
+
+export interface RecoverPaymentCommand extends PaymentCommandEnvelope {
+  readonly _tag: "recover_payment"
+  readonly amount: Money
+}
+
 export const PaymentCommand = [
   "create_payment",
   "attach_payment_method",
@@ -102,7 +118,10 @@ export const PaymentCommand = [
   "request_refund",
   "settle_refund",
   "cancel_payment",
-  "fail_payment"
+  "fail_payment",
+  "schedule_recovery",
+  "resume_recovery",
+  "recover_payment"
 ] as const
 
 export type PaymentCommandTag = (typeof PaymentCommand)[number]
@@ -120,3 +139,6 @@ export type PaymentCommand =
   | SettleRefundCommand
   | CancelPaymentCommand
   | FailPaymentCommand
+  | ScheduleRecoveryCommand
+  | ResumeRecoveryCommand
+  | RecoverPaymentCommand

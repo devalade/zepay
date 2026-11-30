@@ -4,6 +4,7 @@ import { Money } from "../money.ts"
 import { Timestamp } from "../time.ts"
 import { PaymentAttempt } from "./attempt.ts"
 import { PaymentMethod } from "./payment-method.ts"
+import { Recovery } from "./recovery.ts"
 import { CaptureMode, PaymentState } from "./states.ts"
 
 export const PaymentIntent = Schema.Struct({
@@ -13,6 +14,10 @@ export const PaymentIntent = Schema.Struct({
   captureMode: CaptureMode,
   state: PaymentState,
   paymentMethod: Schema.optionalKey(PaymentMethod),
+  // True only for a payment the merchant may charge without the shopper, which
+  // is what makes a soft decline recoverable rather than final.
+  offSession: Schema.optionalKey(Schema.Boolean),
+  recovery: Schema.optionalKey(Recovery),
   attempts: Schema.Array(PaymentAttempt),
   description: Schema.optionalKey(Schema.String),
   metadata: Schema.Record(Schema.String, Schema.String),

@@ -90,12 +90,16 @@ export const post = (event: PaymentEvent, payment: Payment): ReadonlyArray<Ledge
       return event.attempt.fee === undefined
         ? []
         : pair(event, payment, "fees", "merchant_receivable", event.attempt.fee.amount)
+    case "payment_recovered":
+      return pair(event, payment, "captured", "authorized", event.amount)
     case "payment_created":
     case "payment_method_attached":
     case "payment_confirmed":
     case "action_required":
     case "action_completed":
     case "payment_failed":
+    case "recovery_scheduled":
+    case "recovery_resumed":
       return []
     default: {
       const unreachable: never = event

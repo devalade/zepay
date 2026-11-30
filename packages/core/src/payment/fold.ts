@@ -73,10 +73,62 @@ const applyEvent = (payment: Payment, event: NonCreationEvent): Payment => {
         captured
       }
     }
-    case "payment_failed":
-      return withState(base, "failed", event.occurredAt)
-    case "payment_canceled":
-      return withState(base, "canceled", event.occurredAt)
+    case "payment_failed": {
+      const recovery =
+        payment.intent.recovery === undefined
+          ? undefined
+          : { ...payment.intent.recovery, stopReason: "failed" as const }
+      const failed = withState(base, "failed", event.occurredAt)
+      return recovery === undefined
+        ? failed
+        : withIntent(failed, { ...failed.intent, recovery })
+    }
+    case "payment_canceled": {
+      const recovery =
+        payment.intent.recovery === undefined
+          ? undefined
+          : { ...payment.intent.recovery, stopReason: "canceled" as const }
+      const canceled = withState(base, "canceled", event.occurredAt)
+      return recovery === undefined
+        ? canceled
+        : withIntent(canceled, { ...canceled.intent, recovery })
+    }
+    case "recovery_scheduled":
+      return withIntent(base, {
+        ...payment.intent,
+        state: "recovering",
+        recovery: event.recovery,
+        updatedAt: event.occurredAt
+      })
+    case "recovery_resumed": {
+      const recovery = payment.intent.recovery
+      if (recovery === undefined) {
+        return withState(base, "processing", event.occurredAt)
+      }
+      const { nextTryAt: _nextTryAt, ...waiting } = recovery
+      return withIntent(base, {
+        ...payment.intent,
+        state: "processing",
+        recovery: waiting,
+        updatedAt: event.occurredAt
+      })
+    }
+    case "payment_recovered": {
+      const captured = Option.getOrElse(add(payment.captured, event.amount), () => payment.captured)
+      const recovered = {
+        ...withState(base, "succeeded", event.occurredAt),
+        captured
+      }
+      const recovery = payment.intent.recovery
+      if (recovery === undefined) {
+        return recovered
+      }
+      const { nextTryAt: _nextTryAt, ...settled } = recovery
+      return withIntent(recovered, {
+        ...recovered.intent,
+        recovery: { ...settled, stopReason: "recovered" }
+      })
+    }
     case "refund_recorded":
       return withIntent(
         { ...base, refunds: upsertRefund(payment.refunds, event.refund) },

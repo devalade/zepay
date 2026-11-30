@@ -6,6 +6,7 @@ import { Timestamp } from "../time.ts"
 import { PaymentAttempt } from "./attempt.ts"
 import { NextAction } from "./next-action.ts"
 import { PaymentMethod } from "./payment-method.ts"
+import { Recovery } from "./recovery.ts"
 import { Refund } from "./refund.ts"
 import { CaptureMode } from "./states.ts"
 
@@ -22,6 +23,7 @@ export const PaymentCreatedEvent = Schema.TaggedStruct("payment_created", {
   amount: Money,
   captureMode: CaptureMode,
   paymentMethod: Schema.optionalKey(PaymentMethod),
+  offSession: Schema.optionalKey(Schema.Boolean),
   description: Schema.optionalKey(Schema.String),
   metadata: Schema.Record(Schema.String, Schema.String)
 })
@@ -82,6 +84,26 @@ export const PaymentFailedEvent = Schema.TaggedStruct("payment_failed", {
 
 export type PaymentFailedEvent = typeof PaymentFailedEvent.Type
 
+export const RecoveryScheduledEvent = Schema.TaggedStruct("recovery_scheduled", {
+  ...envelope,
+  recovery: Recovery
+})
+
+export type RecoveryScheduledEvent = typeof RecoveryScheduledEvent.Type
+
+export const RecoveryResumedEvent = Schema.TaggedStruct("recovery_resumed", {
+  ...envelope
+})
+
+export type RecoveryResumedEvent = typeof RecoveryResumedEvent.Type
+
+export const PaymentRecoveredEvent = Schema.TaggedStruct("payment_recovered", {
+  ...envelope,
+  amount: Money
+})
+
+export type PaymentRecoveredEvent = typeof PaymentRecoveredEvent.Type
+
 export const PaymentCanceledEvent = Schema.TaggedStruct("payment_canceled", {
   ...envelope,
   reason: Schema.optionalKey(Schema.String)
@@ -106,6 +128,9 @@ export const PaymentEvent = Schema.Union([
   PaymentAuthorizedEvent,
   PaymentCapturedEvent,
   PaymentFailedEvent,
+  RecoveryScheduledEvent,
+  RecoveryResumedEvent,
+  PaymentRecoveredEvent,
   PaymentCanceledEvent,
   RefundRecordedEvent
 ])

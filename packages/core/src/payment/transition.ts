@@ -150,10 +150,12 @@ export const transition = Effect.fn("Payment.transition")(
           command.paymentMethod === undefined
             ? createdBase
             : { ...createdBase, paymentMethod: command.paymentMethod }
+        const withOffSession: PaymentCreatedEvent =
+          command.offSession === undefined ? withMethod : { ...withMethod, offSession: command.offSession }
         const created: PaymentCreatedEvent =
           command.description === undefined
-            ? withMethod
-            : { ...withMethod, description: command.description }
+            ? withOffSession
+            : { ...withOffSession, description: command.description }
         return [fromCreatedEvent(created), [created]]
       }
       case "attach_payment_method": {
@@ -341,7 +343,8 @@ export const transition = Effect.fn("Payment.transition")(
             "processing",
             "requires_action",
             "requires_capture",
-            "partially_captured"
+            "partially_captured",
+            "recovering"
           ],
           "canceled"
         )
@@ -365,13 +368,80 @@ export const transition = Effect.fn("Payment.transition")(
         const payment = yield* ensureExisting(current, command.intentId)
         const allowed = yield* ensureState(
           payment,
-          ["requires_payment_method", "requires_confirmation", "processing", "requires_action"],
+          ["requires_payment_method", "requires_confirmation", "processing", "requires_action", "recovering"],
           "failed"
         )
         const sequence = sequenceAfter(allowed)
         return [
           { ...allowed, intent: intentState(allowed, "failed", command), lastSequence: sequence },
           [{ _tag: "payment_failed", ...envelope(command, sequence), error: command.error }]
+        ]
+      }
+      case "schedule_recovery": {
+        const payment = yield* ensureExisting(current, command.intentId)
+        const allowed = yield* ensureState(payment, ["processing"], "recovering")
+        const sequence = sequenceAfter(allowed)
+        return [
+          {
+            ...allowed,
+            intent: {
+              ...intentState(allowed, "recovering", command),
+              recovery: command.recovery
+            },
+            lastSequence: sequence
+          },
+          [
+            {
+              _tag: "recovery_scheduled",
+              ...envelope(command, sequence),
+              recovery: command.recovery
+            }
+          ]
+        ]
+      }
+      case "resume_recovery": {
+        const payment = yield* ensureExisting(current, command.intentId)
+        const allowed = yield* ensureState(payment, ["recovering"], "processing")
+        const recovery = allowed.intent.recovery
+        if (recovery === undefined) {
+          return yield* new InvalidTransition({ from: "recovering", to: "processing" })
+        }
+        const { nextTryAt: _nextTryAt, ...waiting } = recovery
+        const sequence = sequenceAfter(allowed)
+        return [
+          {
+            ...allowed,
+            intent: {
+              ...intentState(allowed, "processing", command),
+              recovery: waiting
+            },
+            lastSequence: sequence
+          },
+          [{ _tag: "recovery_resumed", ...envelope(command, sequence) }]
+        ]
+      }
+      case "recover_payment": {
+        const payment = yield* ensureExisting(current, command.intentId)
+        const allowed = yield* ensureState(
+          payment,
+          ["processing", "requires_capture", "partially_captured"],
+          "succeeded"
+        )
+        yield* ensureAmount(command.amount, allowed.intent.amount)
+        const recovery = allowed.intent.recovery
+        const captured = Option.getOrElse(add(allowed.captured, command.amount), () => allowed.captured)
+        const intent: PaymentIntent = intentState(allowed, "succeeded", command)
+        const withRecovery: PaymentIntent =
+          recovery === undefined
+            ? intent
+            : (() => {
+                const { nextTryAt: _nextTryAt, ...settled } = recovery
+                return { ...intent, recovery: { ...settled, stopReason: "recovered" } }
+              })()
+        const sequence = sequenceAfter(allowed)
+        return [
+          { ...allowed, captured, intent: withRecovery, lastSequence: sequence },
+          [{ _tag: "payment_recovered", ...envelope(command, sequence), amount: command.amount }]
         ]
       }
       default: {

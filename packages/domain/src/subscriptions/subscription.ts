@@ -18,11 +18,9 @@ export type SubscriptionMethodKind = typeof SubscriptionMethodKind.Type
 
 /**
  * The days a missed renewal may still be paid before the subscription ends.
- * Retries fall on day 1, 3 and 5 inside this window.
+ * The retries themselves follow the recovery plan in `@zepay/core`.
  */
 export const gracePeriodDays = 7
-
-export const renewalRetryDays = [1, 3, 5] as const
 
 export const Subscription = Schema.Struct({
   id: SubscriptionId,
@@ -87,7 +85,13 @@ export const RenewalAttempt = Schema.Struct({
 
 export type RenewalAttempt = typeof RenewalAttempt.Type
 
-export const renewalReminderKinds = ["before_due", "due"] as const
+export const renewalReminderKinds = [
+  "before_due",
+  "due",
+  "recovery_1",
+  "recovery_2",
+  "recovery_3"
+] as const
 
 export const RenewalReminderKind = Schema.Literals(renewalReminderKinds)
 

@@ -79,7 +79,8 @@ property-tested.
 - **PaymentIntent** states:
   `requires_payment_method → requires_confirmation → processing →
    (requires_action) → requires_capture → succeeded`, plus `failed`,
-  `canceled`, `partially_captured`. Refunds: `pending → succeeded | failed`.
+  `canceled`, `partially_captured`. A soft-declined off-session payment waits
+  in `recovering` between the planned tries of its recovery. Refunds: `pending → succeeded | failed`.
 - **PaymentAttempt:** one per connector try. An intent has 1..N attempts; the
   cascade creates a new attempt per failover.
 - **Events:** every transition appends an immutable `PaymentEvent` (event-sourced

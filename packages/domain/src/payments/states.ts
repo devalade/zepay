@@ -7,6 +7,7 @@ export const paymentStates = [
   "requires_action",
   "requires_capture",
   "partially_captured",
+  "recovering",
   "succeeded",
   "failed",
   "canceled"

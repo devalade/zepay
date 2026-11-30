@@ -32,8 +32,10 @@ export const fromCreatedEvent = (event: PaymentCreatedEvent): Payment => {
     event.paymentMethod === undefined
       ? intentBase
       : { ...intentBase, paymentMethod: event.paymentMethod }
+  const withOffSession: PaymentIntent =
+    event.offSession === undefined ? withMethod : { ...withMethod, offSession: event.offSession }
   const intent: PaymentIntent =
-    event.description === undefined ? withMethod : { ...withMethod, description: event.description }
+    event.description === undefined ? withOffSession : { ...withOffSession, description: event.description }
   const currency = event.amount.currency
   return {
     intent,

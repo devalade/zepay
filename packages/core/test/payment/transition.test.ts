@@ -37,6 +37,8 @@ const build = (
         return [created, confirmed, authorized]
       case "partially_captured":
         return [created, confirmed, authorized, h.capture(4000n)]
+      case "recovering":
+        return [created, confirmed, h.scheduleRecovery()]
       case "succeeded":
         return [created, confirmed, authorized, h.capture(10_000n)]
       case "failed":
@@ -76,9 +78,19 @@ const allowedFrom: Record<PaymentCommandTag, ReadonlyArray<PaymentState>> = {
     "processing",
     "requires_action",
     "requires_capture",
-    "partially_captured"
+    "partially_captured",
+    "recovering"
   ],
-  fail_payment: ["requires_payment_method", "requires_confirmation", "processing", "requires_action"]
+  fail_payment: [
+    "requires_payment_method",
+    "requires_confirmation",
+    "processing",
+    "requires_action",
+    "recovering"
+  ],
+  schedule_recovery: ["processing"],
+  resume_recovery: ["recovering"],
+  recover_payment: ["processing", "requires_capture", "partially_captured"]
 }
 
 const errorFor: Record<PaymentCommandTag, PaymentError["_tag"]> = {
@@ -93,7 +105,10 @@ const errorFor: Record<PaymentCommandTag, PaymentError["_tag"]> = {
   request_refund: "InvalidTransition",
   settle_refund: "InvalidTransition",
   cancel_payment: "InvalidTransition",
-  fail_payment: "InvalidTransition"
+  fail_payment: "InvalidTransition",
+  schedule_recovery: "InvalidTransition",
+  resume_recovery: "InvalidTransition",
+  recover_payment: "InvalidTransition"
 }
 
 const stateAfter = (tag: PaymentCommandTag, state: PaymentState): PaymentState => {
@@ -122,6 +137,12 @@ const stateAfter = (tag: PaymentCommandTag, state: PaymentState): PaymentState =
       return "canceled"
     case "fail_payment":
       return "failed"
+    case "schedule_recovery":
+      return "recovering"
+    case "resume_recovery":
+      return "processing"
+    case "recover_payment":
+      return "succeeded"
     default: {
       const unreachable: never = tag
       return unreachable
@@ -155,6 +176,12 @@ const sampleCommand = (tag: PaymentCommandTag, h: Harness): PaymentCommandType =
       return h.cancel()
     case "fail_payment":
       return h.fail(decline)
+    case "schedule_recovery":
+      return h.scheduleRecovery()
+    case "resume_recovery":
+      return h.resumeRecovery()
+    case "recover_payment":
+      return h.recover()
     default: {
       const unreachable: never = tag
       return unreachable

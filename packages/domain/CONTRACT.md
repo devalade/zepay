@@ -173,7 +173,7 @@ States, capture modes, refund states and attempt results are closed literals in
 ```ts
 PaymentState = "requires_payment_method" | "requires_confirmation" | "processing"
   | "requires_action" | "requires_capture" | "partially_captured"
-  | "succeeded" | "failed" | "canceled"
+  | "recovering" | "succeeded" | "failed" | "canceled"
 CaptureMode = "automatic" | "manual"
 RefundState = "pending" | "succeeded" | "failed"
 AttemptResult = "pending" | "authorized" | "captured" | "declined" | "failed" | "canceled"
@@ -203,8 +203,13 @@ optional `routingDecision`, an optional `nextAction`, an optional `ConnectorErro
 and must not define its own.
 
 `PaymentIntent` carries `id`, `merchantId`, `amount`, `captureMode`, `state`, an
-optional `paymentMethod`, `attempts`, an optional `description`, `metadata`,
-`createdAt` and `updatedAt`.
+optional `paymentMethod`, an optional `offSession` flag, an optional `recovery`
+plan, `attempts`, an optional `description`, `metadata`, `createdAt` and
+`updatedAt`.
+
+`Recovery` carries `startedAt`, an optional `nextTryAt`, the `tries` made so
+far (each an `at`, optional `connectorAccountId` and `declineCode`) and an
+optional `stopReason` (`recovered`, `failed` or `canceled`).
 
 `Refund` carries `id`, `intentId`, `amount`, `state`, an optional `reason`,
 `createdAt` and `updatedAt`.
@@ -226,6 +231,9 @@ applies them in `sequence` order.
 | `payment_authorized` | `amount`, the authorized amount |
 | `payment_captured` | `amount`, the capture delta; the fold accumulates captures |
 | `payment_failed` | `error: DomainError` |
+| `recovery_scheduled` | `recovery`, the whole plan with its next try |
+| `recovery_resumed` | envelope only; the planned try starts |
+| `payment_recovered` | `amount`, the recovered capture delta; the fold accumulates captures |
 | `payment_canceled` | optional `reason` |
 | `refund_recorded` | `refund`, the full refund snapshot; emit on each refund change and upsert by refund id |
 
@@ -250,4 +258,5 @@ Everything below is exported from `@zepay/domain`.
   `mobileMoneyProviders`, `MobileMoneyProvider`, `PaymentMethod` and its four
   variants, `NextAction` and its three variants, `routingStrategies`,
   `RoutingStrategy`, `RoutingCandidate`, `RoutingDecision`, `PaymentAttempt`,
-  `Refund`, `PaymentIntent`, `PaymentEvent` and its eleven variants.
+  `Refund`, `PaymentIntent`, `PaymentEvent` and its fourteen variants, `Recovery`,
+  `RecoveryTry`, `RecoveryStopReason`.
