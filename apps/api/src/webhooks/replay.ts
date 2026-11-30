@@ -1,6 +1,11 @@
 import { Effect, Schema } from "effect"
 import type { MerchantId, WebhookId } from "@zepay/domain"
-import { ValidationFailed, WebhookId as WebhookIdSchema } from "@zepay/domain"
+import {
+  WebhookDeliveryNotFound,
+  WebhookDeliveryNotReplayable,
+  WebhookEndpointNotFound,
+  WebhookId as WebhookIdSchema
+} from "@zepay/domain"
 import { deliveryByRequestKey, deliveryById, insertReplayDelivery, webhookEndpointById } from "../db/webhooks.ts"
 import type { WebhookDeliveryRow } from "../db/webhooks.ts"
 import { encodeDelivery } from "./messages.ts"
@@ -17,17 +22,21 @@ export const replayDelivery = Effect.fn("replayDelivery")(function* (
   requestKey: string,
   id: WebhookId,
   at: string
-): Effect.fn.Return<WebhookDeliveryRow, ValidationFailed> {
+): Effect.fn.Return<
+  WebhookDeliveryRow,
+  WebhookDeliveryNotFound | WebhookDeliveryNotReplayable | WebhookEndpointNotFound
+> {
   const original = yield* deliveryById(env.DB, deliveryId)
   if (original === undefined || original.merchant_id !== merchantId) {
-    return yield* new ValidationFailed({ issues: [{ path: ["id"], message: "webhook delivery was not found" }] })
+    return yield* new WebhookDeliveryNotFound({ deliveryId })
+  }
+  if (original.status === "succeeded") {
+    return yield* new WebhookDeliveryNotReplayable({ deliveryId, status: original.status })
   }
   const endpointId = yield* Schema.decodeUnknownEffect(WebhookIdSchema)(original.endpoint_id).pipe(Effect.orDie)
   const endpoint = yield* webhookEndpointById(env.DB, merchantId, endpointId)
   if (endpoint === undefined) {
-    return yield* new ValidationFailed({
-      issues: [{ path: ["endpointId"], message: "the endpoint of this delivery was not found" }]
-    })
+    return yield* new WebhookEndpointNotFound({ endpointId: original.endpoint_id })
   }
   const seen = yield* deliveryByRequestKey(env.DB, original.endpoint_id, requestKey)
   if (seen !== undefined) {

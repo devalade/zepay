@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers"
 import { createExecutionContext, createMessageBatch, getQueueResult, SELF } from "cloudflare:test"
-import { DateTime, Schema } from "effect"
+import { Effect, DateTime, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { beforeEach, describe, expect, it } from "vitest"
 import { ConnectorAccountId, PaymentIntent, makeMoney } from "@zepay/domain"
 import {
@@ -11,10 +12,11 @@ import {
   simulatorDefaults,
   simulatorWebhookHeader
 } from "@zepay/connectors"
-import { addSimulator, cardPayment, expectErrorCode, post, resetData, seed } from "./fixtures.ts"
+import { addSimulator, cardPayment, expectErrorCode, get, patch, post, resetData, seed } from "./fixtures.ts"
 import { encodeDelivery, encodePspEvent } from "../src/webhooks/messages.ts"
 import { handleQueue } from "../src/webhooks/queue.ts"
 import { backoffSeconds } from "../src/webhooks/outbound.ts"
+import { activeSecretsNow } from "../src/webhooks/signing.ts"
 import type { OutboundRequest, WebhookSender } from "../src/webhooks/outbound.ts"
 
 const decodePayment = (value: unknown): PaymentIntent => Schema.decodeUnknownSync(PaymentIntent)(value)
@@ -271,6 +273,8 @@ const endpoint = async (events: ReadonlyArray<string> = ["payment.succeeded"]) =
 
 const failingSender: WebhookSender = async () => ({ status: 500, body: "boom" })
 
+const okSender: WebhookSender = async () => ({ status: 204, body: "" })
+
 describe("outbound merchant webhooks", () => {
   beforeEach(async () => {
     await resetData()
@@ -372,5 +376,194 @@ describe("outbound merchant webhooks", () => {
     const rows = (await deliveryRows()).filter((row) => row.endpoint_id === created.endpoint.id)
     expect(rows).toHaveLength(3)
     expect(rows.filter((row) => row.replay_of === original?.id)).toHaveLength(2)
+  })
+})
+
+
+
+const decodeDelivery = (value: unknown) =>
+  Schema.decodeUnknownSync(
+    Schema.Struct({
+      id: Schema.String,
+      eventType: Schema.String,
+      status: Schema.String,
+      attempts: Schema.Int,
+      lastStatusCode: Schema.optionalKey(Schema.Int)
+    })
+  )(value)
+
+const endpointRow = async (id: string) => {
+  const row = await env.DB.prepare(
+    "SELECT secret, previous_secret, previous_secret_expires_at FROM webhook_endpoints WHERE id = ?"
+  )
+    .bind(id)
+    .first<{
+      secret: string
+      previous_secret: string | null
+      previous_secret_expires_at: string | null
+    }>()
+  if (row === null) {
+    throw new Error("the endpoint row is missing")
+  }
+  return row
+}
+
+describe("webhook console", () => {
+  beforeEach(async () => {
+    await resetData()
+    await seed()
+  })
+
+  it("patches events and a disabled endpoint stops receiving deliveries", async () => {
+    const created = await endpoint(["payment.succeeded"])
+
+    const changed = await patch(`/v1/webhook_endpoints/${created.endpoint.id}`, {
+      events: ["payment.failed"]
+    })
+    expect(changed.status).toBe(200)
+    const rebuilt = Schema.decodeUnknownSync(
+      Schema.Struct({ id: Schema.String, status: Schema.String, events: Schema.Array(Schema.String) })
+    )(await changed.json())
+    expect(rebuilt.id).toBe(created.endpoint.id)
+    expect(rebuilt.events).toEqual(["payment.failed"])
+
+    const shown = await get(`/v1/webhook_endpoints/${created.endpoint.id}`)
+    expect(shown.status).toBe(200)
+    const body = Schema.decodeUnknownSync(
+      Schema.Struct({
+        events: Schema.Array(Schema.String),
+        status: Schema.String,
+        secret: Schema.String
+      })
+    )(await shown.json())
+    expect(body.events).toEqual(["payment.failed"])
+    expect(body.secret).toBe(created.secret)
+
+    await addSimulator()
+    await post("/v1/payments", cardPayment())
+    expect((await deliveryRows()).filter((row) => row.endpoint_id === created.endpoint.id)).toHaveLength(0)
+
+    await patch(`/v1/webhook_endpoints/${created.endpoint.id}`, {
+      events: ["payment.succeeded"],
+      enabled: false
+    })
+    await post("/v1/payments", cardPayment())
+    expect((await deliveryRows()).filter((row) => row.endpoint_id === created.endpoint.id)).toHaveLength(0)
+  })
+
+  it("rolls the secret, signs with both for 24 hours, then drops the old one by Clock", async () => {
+    const created = await endpoint(["payment.succeeded"])
+    const rolled = await post(`/v1/webhook_endpoints/${created.endpoint.id}/roll_secret`, {})
+    expect(rolled.status).toBe(200)
+    const rolledBody = Schema.decodeUnknownSync(Schema.Struct({ secret: Schema.String }))(await rolled.json())
+    expect(rolledBody.secret).not.toBe(created.secret)
+
+    const row = await endpointRow(created.endpoint.id)
+    expect(row.secret).toBe(rolledBody.secret)
+    expect(row.previous_secret).toBe(created.secret)
+    expect(row.previous_secret_expires_at).not.toBeNull()
+
+    await addSimulator()
+    await post("/v1/payments", cardPayment())
+    const delivery = (await deliveryRows()).find((entry) => entry.endpoint_id === created.endpoint.id)
+    expect(delivery).toBeDefined()
+
+    const sent: Array<OutboundRequest> = []
+    const sender: WebhookSender = async (request) => {
+      sent.push(request)
+      return { status: 204, body: "" }
+    }
+    await queueRun("zepay-webhooks-out", [encodeDelivery({ deliveryId: delivery?.id ?? "" })], { sender })
+    const request = sent[0]
+    const header = request?.headers["zepay-signature"] ?? ""
+    const [timestampPart, ...signatureParts] = header.split(",")
+    const timestamp = (timestampPart ?? "").slice(2)
+    const body = request?.body ?? ""
+    expect(signatureParts).toHaveLength(2)
+    const signatures = signatureParts.map((part) => part.slice(3))
+    expect(signatures).toContain(await hmac(rolledBody.secret, `${timestamp}.${body}`))
+    expect(signatures).toContain(await hmac(created.secret, `${timestamp}.${body}`))
+
+    const expires = Date.parse(row.previous_secret_expires_at ?? "")
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(expires - 1)
+        const during = yield* activeSecretsNow({
+          secret: row.secret,
+          previous_secret: row.previous_secret,
+          previous_secret_expires_at: row.previous_secret_expires_at
+        })
+        yield* TestClock.setTime(expires + 1)
+        const after = yield* activeSecretsNow({
+          secret: row.secret,
+          previous_secret: row.previous_secret,
+          previous_secret_expires_at: row.previous_secret_expires_at
+        })
+        return { during, after }
+      }).pipe(Effect.provide(TestClock.layer()))
+    )
+    expect(result.during).toEqual([row.secret, row.previous_secret])
+    expect(result.after).toEqual([row.secret])
+  })
+
+  it("sends a signed webhook.test event through the normal delivery path", async () => {
+    const created = await endpoint(["payment.succeeded"])
+    const response = await post(`/v1/webhook_endpoints/${created.endpoint.id}/test`, {})
+    expect(response.status).toBe(200)
+    const delivery = decodeDelivery(await response.json())
+    expect(delivery.eventType).toBe("webhook.test")
+    expect(delivery.status).toBe("pending")
+    expect(delivery.attempts).toBe(0)
+
+    const sent: Array<OutboundRequest> = []
+    const sender: WebhookSender = async (request) => {
+      sent.push(request)
+      return { status: 204, body: "" }
+    }
+    const result = await queueRun("zepay-webhooks-out", [encodeDelivery({ deliveryId: delivery.id })], { sender })
+    expect(result.retryMessages).toEqual([])
+
+    const request = sent[0]
+    expect(request?.headers["x-zepay-event"]).toBe("webhook.test")
+    const header = request?.headers["zepay-signature"] ?? ""
+    const timestamp = header.slice(2, header.indexOf(","))
+    const body = request?.body ?? ""
+    expect(header).toBe(`t=${timestamp},v1=${await hmac(created.secret, `${timestamp}.${body}`)}`)
+    const payload = Schema.decodeUnknownSync(
+      Schema.Struct({ type: Schema.String, data: Schema.Struct({ endpointId: Schema.String }) })
+    )(JSON.parse(body))
+    expect(payload.type).toBe("webhook.test")
+    expect(payload.data.endpointId).toBe(created.endpoint.id)
+
+    const row = (await deliveryRows()).find((entry) => entry.id === delivery.id)
+    expect(row?.status).toBe("succeeded")
+    expect(row?.attempts).toBe(1)
+  })
+
+  it("lists an endpoint's deliveries newest first", async () => {
+    const created = await endpoint(["payment.succeeded"])
+    const first = decodeDelivery(await (await post(`/v1/webhook_endpoints/${created.endpoint.id}/test`, {})).json())
+    const second = decodeDelivery(await (await post(`/v1/webhook_endpoints/${created.endpoint.id}/test`, {})).json())
+    const third = decodeDelivery(await (await post(`/v1/webhook_endpoints/${created.endpoint.id}/test`, {})).json())
+
+    const response = await get(`/v1/webhook_endpoints/${created.endpoint.id}/deliveries`)
+    expect(response.status).toBe(200)
+    const page = Schema.decodeUnknownSync(
+      Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String })), hasMore: Schema.Boolean })
+    )(await response.json())
+    expect(page.data.map((entry) => entry.id)).toEqual([third.id, second.id, first.id])
+  })
+
+  it("refuses to replay a delivery that already succeeded", async () => {
+    const created = await endpoint(["payment.succeeded"])
+    await addSimulator()
+    await post("/v1/payments", cardPayment())
+    const row = (await deliveryRows()).find((entry) => entry.endpoint_id === created.endpoint.id)
+    expect(row).toBeDefined()
+    await queueRun("zepay-webhooks-out", [encodeDelivery({ deliveryId: row?.id ?? "" })], { sender: okSender })
+    expect((await deliveryRows()).find((entry) => entry.id === row?.id)?.status).toBe("succeeded")
+
+    const response = await post(`/v1/webhook_deliveries/${row?.id}/replay`, {})
+    await expectErrorCode(response, 409, "webhook_delivery_not_replayable")
   })
 })

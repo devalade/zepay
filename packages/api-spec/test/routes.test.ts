@@ -68,6 +68,11 @@ const specRoutes = [
   "PUT /v1/fraud_rules",
   "GET /v1/webhook_endpoints",
   "POST /v1/webhook_endpoints",
+  "GET /v1/webhook_endpoints/:id",
+  "PATCH /v1/webhook_endpoints/:id",
+  "POST /v1/webhook_endpoints/:id/roll_secret",
+  "POST /v1/webhook_endpoints/:id/test",
+  "GET /v1/webhook_endpoints/:id/deliveries",
   "GET /v1/events",
   "POST /v1/webhook_deliveries/:id/replay",
   "GET /v1/errors",
@@ -134,7 +139,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("admin")).toHaveLength(7)
   expect(byGroup.get("checkoutSessions")).toHaveLength(1)
   expect(byGroup.get("publicCheckoutSessions")).toHaveLength(3)
-  expect(byGroup.get("webhooks")).toHaveLength(4)
+  expect(byGroup.get("webhooks")).toHaveLength(9)
   expect(byGroup.get("products")).toHaveLength(9)
   expect(byGroup.get("prices")).toHaveLength(3)
   expect(byGroup.get("publicProducts")).toHaveLength(2)

@@ -3,7 +3,6 @@ import { PaymentEvent } from "@zepay/domain"
 import type { EventId, IdGeneratorShape, MerchantId, PaymentIntent } from "@zepay/domain"
 import type { WebhookEventName } from "@zepay/api-spec"
 import { WebhookEventName as WebhookEventNameSchema } from "@zepay/api-spec"
-import { hexOf } from "../auth/keys.ts"
 import {
   deliveryById,
   deliveryEventById,
@@ -15,6 +14,7 @@ import {
 import type { WebhookEndpointRow } from "../db/webhooks.ts"
 import type { PaymentDeps } from "../payments/deps.ts"
 import { encodeDelivery } from "./messages.ts"
+import { activeSecretsNow, signatureHeader } from "./signing.ts"
 import { nowIso } from "../time.ts"
 
 const deliveryAttemptCap = 5
@@ -159,12 +159,6 @@ export const fetchWebhookSender: WebhookSender = async (request) => {
   return { status: response.status, body: (await response.text()).slice(0, 500) }
 }
 
-const sign = (secret: string, timestampSeconds: number, body: string): Promise<string> =>
-  crypto.subtle
-    .importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-    .then((key) => crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestampSeconds}.${body}`)))
-    .then(hexOf)
-
 export interface DeliveryInput {
   readonly db: D1Database
   readonly deliveryId: string
@@ -183,6 +177,9 @@ const retryAfter = (attempt: number, reason: string): DeliveryOutcome => ({
   delaySeconds: backoffSeconds(attempt),
   reason
 })
+
+const retryAt = (now: string, delaySeconds: number): string =>
+  new Date(Date.parse(now) + delaySeconds * 1000).toISOString()
 
 /** A settled row is skipped, so a duplicate queue message cannot deliver the same event twice. */
 export const attemptDelivery = (
@@ -204,6 +201,9 @@ export const attemptDelivery = (
         status: "failed",
         attempts: input.attempt,
         lastError: "the endpoint was deleted",
+        lastStatusCode: row.last_status_code,
+        lastResponseExcerpt: row.last_response_excerpt,
+        nextRetryAt: null,
         at: input.now
       })
       return { _tag: "skipped", reason: "the endpoint was deleted" } satisfies DeliveryOutcome
@@ -229,7 +229,8 @@ export const attemptDelivery = (
       created: stored.occurred_at,
       data: JSON.parse(stored.event_json) as unknown
     })
-    const signature = yield* Effect.promise(() => sign(endpoint.secret, input.timestampSeconds, body))
+    const secrets = yield* activeSecretsNow(endpoint)
+    const signature = yield* Effect.promise(() => signatureHeader(secrets, input.timestampSeconds, body))
     const outcome = yield* Effect.result(
       Effect.tryPromise({
         try: () =>
@@ -240,7 +241,7 @@ export const attemptDelivery = (
               "user-agent": "Zepay-Webhooks/1",
               "x-zepay-delivery": row.id,
               "x-zepay-event": name,
-              "zepay-signature": `t=${input.timestampSeconds},v1=${signature}`
+              "zepay-signature": signature
             },
             body
           }),
@@ -248,11 +249,15 @@ export const attemptDelivery = (
       })
     )
     if (outcome._tag === "Failure") {
+      const delaySeconds = backoffSeconds(input.attempt)
       yield* saveDeliveryAttempt(input.db, {
         id: row.id,
         status: "pending",
         attempts: input.attempt,
         lastError: outcome.failure,
+        lastStatusCode: null,
+        lastResponseExcerpt: null,
+        nextRetryAt: retryAt(input.now, delaySeconds),
         at: input.now
       })
       return retryAfter(input.attempt, outcome.failure)
@@ -263,16 +268,23 @@ export const attemptDelivery = (
         status: "succeeded",
         attempts: input.attempt,
         lastError: null,
+        lastStatusCode: outcome.success.status,
+        lastResponseExcerpt: outcome.success.body,
+        nextRetryAt: null,
         at: input.now
       })
       return { _tag: "succeeded" } satisfies DeliveryOutcome
     }
     const failure = `the endpoint answered ${outcome.success.status}: ${outcome.success.body}`
+    const delaySeconds = backoffSeconds(input.attempt)
     yield* saveDeliveryAttempt(input.db, {
       id: row.id,
       status: "pending",
       attempts: input.attempt,
       lastError: failure,
+      lastStatusCode: outcome.success.status,
+      lastResponseExcerpt: outcome.success.body,
+      nextRetryAt: retryAt(input.now, delaySeconds),
       at: input.now
     })
     return retryAfter(input.attempt, failure)
@@ -290,6 +302,9 @@ export const failDelivery = (db: D1Database, deliveryId: string, at: string, rea
       status: "failed",
       attempts: Math.max(row.attempts, deliveryAttemptCap),
       lastError: reason,
+      lastStatusCode: row.last_status_code,
+      lastResponseExcerpt: row.last_response_excerpt,
+      nextRetryAt: null,
       at
     })
   })

@@ -204,12 +204,12 @@ describe("routes", () => {
     })
   })
 
-  it("answers an unknown delivery with the fixed validation body", async () => {
+  it("answers an unknown delivery with the tagged not-found body", async () => {
     await expectErrorBody(await post("/v1/webhook_deliveries/whd_missing/replay", {}), {
-      status: 422,
-      type: "ValidationFailed",
-      code: "validation_failed",
-      message: "Validation failed: id webhook delivery was not found.",
+      status: 404,
+      type: "WebhookDeliveryNotFound",
+      code: "webhook_delivery_not_found",
+      message: "The webhook delivery whd_missing was not found.",
       retryable: false
     })
   })

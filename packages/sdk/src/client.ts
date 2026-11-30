@@ -95,9 +95,13 @@ import type {
   TokenCreateRequest,
   TokenCreateResponse,
   WebhookDelivery,
+  WebhookDeliveryPage,
+  WebhookEndpoint,
   WebhookEndpointCreateRequest,
   WebhookEndpointCreated,
-  WebhookEndpointPage
+  WebhookEndpointPage,
+  WebhookEndpointSecret,
+  WebhookEndpointUpdateRequest
 } from "@zepay/api-spec"
 import type {
   ApiKeyId,
@@ -117,7 +121,8 @@ import type {
   Refund,
   RefundId,
   Subscription,
-  SubscriptionId
+  SubscriptionId,
+  WebhookId
 } from "@zepay/domain"
 import { toZepayFailure } from "./errors.ts"
 import type { ZepayFailure } from "./errors.ts"
@@ -277,6 +282,18 @@ export interface ZepayClient {
       endpoint: WebhookEndpointCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<WebhookEndpointCreated, ZepayFailure>
+    readonly getEndpoint: (id: WebhookId) => Effect.Effect<WebhookEndpoint, ZepayFailure>
+    readonly updateEndpoint: (
+      id: WebhookId,
+      endpoint: WebhookEndpointUpdateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<WebhookEndpoint, ZepayFailure>
+    readonly rollSecret: (
+      id: WebhookId,
+      idempotencyKey?: string
+    ) => Effect.Effect<WebhookEndpointSecret, ZepayFailure>
+    readonly testEndpoint: (id: WebhookId, idempotencyKey?: string) => Effect.Effect<WebhookDelivery, ZepayFailure>
+    readonly listDeliveries: (id: WebhookId, query?: CursorQuery) => Effect.Effect<WebhookDeliveryPage, ZepayFailure>
     readonly listEvents: (query?: EventListQuery) => Effect.Effect<PaymentEventPage, ZepayFailure>
     readonly replayDelivery: (id: string, idempotencyKey?: string) => Effect.Effect<WebhookDelivery, ZepayFailure>
   }
@@ -560,6 +577,21 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
       listEndpoints: (query) => call(client.webhooks.listEndpoints({ query: query ?? {} })),
       createEndpoint: (endpoint, idempotencyKey) =>
         call(client.webhooks.createEndpoint({ payload: endpoint, headers: keyOf(idempotencyKey) })),
+      getEndpoint: (id) => call(client.webhooks.getEndpoint({ params: { id } })),
+      updateEndpoint: (id, endpoint, idempotencyKey) =>
+        call(
+          client.webhooks.updateEndpoint({
+            params: { id },
+            payload: endpoint,
+            headers: keyOf(idempotencyKey)
+          })
+        ),
+      rollSecret: (id, idempotencyKey) =>
+        call(client.webhooks.rollSecret({ params: { id }, headers: keyOf(idempotencyKey) })),
+      testEndpoint: (id, idempotencyKey) =>
+        call(client.webhooks.testEndpoint({ params: { id }, headers: keyOf(idempotencyKey) })),
+      listDeliveries: (id, query) =>
+        call(client.webhooks.listDeliveries({ params: { id }, query: query ?? {} })),
       listEvents: (query) => call(client.webhooks.listEvents({ query: query ?? {} })),
       replayDelivery: (id, idempotencyKey) =>
         call(client.webhooks.replayDelivery({ params: { id }, headers: keyOf(idempotencyKey) }))

@@ -2,20 +2,24 @@ import { DateTime, Effect, Option, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import {
   RoutingConfig as WireRoutingConfig,
+  WebhookDeliveryEventName,
   WebhookEventName,
+  webhookTestEventName,
   ZepayApi,
   taxonomyResponse
 } from "@zepay/api-spec"
 import type {
   RoutingSimulationRequest,
   WebhookDelivery as WireWebhookDelivery,
-  WebhookEndpoint as WireWebhookEndpoint
+  WebhookEndpoint as WireWebhookEndpoint,
+  WebhookEndpointStats
 } from "@zepay/api-spec"
 import type { Mutable } from "../optional.ts"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   EventId as EventIdSchema,
   Forbidden,
+  WebhookEndpointNotFound,
   IdGenerator,
   PaymentEvent as PaymentEventSchema,
   Timestamp as TimestampSchema,
@@ -55,11 +59,23 @@ import { fraudRulesOf, saveFraudRules } from "../db/fraud.ts"
 import { openCredentials, sealCredentials, vaultKeyOf } from "../sealing.ts"
 import { listEvents } from "../db/payments.ts"
 import {
+  deliveryById,
+  deliveryEventById,
+  endpointDeliveryStats,
+  insertDelivery,
+  insertNamedEvent,
   insertWebhookEndpoint,
+  listDeliveries,
   listWebhookEndpoints,
+  rollWebhookSecret,
+  updateWebhookEndpoint,
   webhookEndpointById
 } from "../db/webhooks.ts"
+import type { WebhookDeliveryRow, WebhookEventRow } from "../db/webhooks.ts"
 import { replayDelivery } from "../webhooks/replay.ts"
+import { webhookEventNameOf } from "../webhooks/outbound.ts"
+import { encodeDelivery } from "../webhooks/messages.ts"
+import { previousSecretWindowMs } from "../webhooks/signing.ts"
 import { decodeSnapshot, encodeAccountIds } from "../payments/protocol.ts"
 import type { RouterStatsStub } from "../payments/protocol.ts"
 import { overview } from "../analytics/overview.ts"
@@ -330,23 +346,113 @@ export const FraudLive = HttpApiBuilder.group(ZepayApi, "fraud", (handlers) =>
     )
 )
 
-const endpointOf = (row: {
-  readonly id: string
-  readonly url: string
-  readonly description: string | null
-  readonly events_json: string
-  readonly status: "enabled" | "disabled"
-  readonly created_at: string
-}): typeof WireWebhookEndpoint.Type => {
-  const base = {
+const endpointOf = (
+  row: {
+    readonly id: string
+    readonly url: string
+    readonly description: string | null
+    readonly events_json: string
+    readonly status: "enabled" | "disabled"
+    readonly secret: string
+    readonly created_at: string
+  },
+  extras: { readonly secret?: string; readonly stats24h?: WebhookEndpointStats } = {}
+): typeof WireWebhookEndpoint.Type => {
+  const base: Mutable<typeof WireWebhookEndpoint.Type> = {
     id: decodeWebhookId(row.id),
     url: row.url,
     events: Schema.decodeUnknownSync(Schema.NonEmptyArray(WebhookEventName))(JSON.parse(row.events_json)),
     status: row.status,
     createdAt: Schema.decodeUnknownSync(TimestampSchema)(row.created_at)
   }
-  return row.description === null ? base : { ...base, description: row.description }
+  if (row.description !== null) {
+    base.description = row.description
+  }
+  if (extras.secret !== undefined) {
+    base.secret = extras.secret
+  }
+  if (extras.stats24h !== undefined) {
+    base.stats24h = extras.stats24h
+  }
+  return base
 }
+
+const deliveryStatusOf = (row: WebhookDeliveryRow): WireWebhookDelivery["status"] => {
+  if (row.status === "succeeded") {
+    return "succeeded"
+  }
+  if (row.status === "failed") {
+    return "failed"
+  }
+  return row.attempts > 0 ? "failing" : "pending"
+}
+
+const deliveryOf = (
+  row: WebhookDeliveryRow,
+  eventType: typeof WebhookDeliveryEventName.Type | undefined
+): Mutable<WireWebhookDelivery> => {
+  const base: Mutable<WireWebhookDelivery> = {
+    id: row.id,
+    endpointId: decodeWebhookId(row.endpoint_id),
+    eventId: Schema.decodeUnknownSync(EventIdSchema)(row.event_id),
+    status: deliveryStatusOf(row),
+    attempts: row.attempts,
+    createdAt: Schema.decodeUnknownSync(TimestampSchema)(row.created_at),
+    updatedAt: Schema.decodeUnknownSync(TimestampSchema)(row.updated_at)
+  }
+  if (eventType !== undefined) {
+    base.eventType = eventType
+  }
+  if (row.last_status_code !== null) {
+    base.lastStatusCode = row.last_status_code
+  }
+  if (row.last_error !== null) {
+    base.lastError = row.last_error
+  }
+  if (row.last_response_excerpt !== null) {
+    base.lastResponseExcerpt = row.last_response_excerpt
+  }
+  if (row.last_attempt_at !== null) {
+    base.lastAttemptAt = Schema.decodeUnknownSync(TimestampSchema)(row.last_attempt_at)
+  }
+  if (row.next_retry_at !== null) {
+    base.nextRetryAt = Schema.decodeUnknownSync(TimestampSchema)(row.next_retry_at)
+  }
+  return base
+}
+
+const eventTypeOf = (stored: WebhookEventRow): typeof WebhookDeliveryEventName.Type | undefined => {
+  if (stored.source === "named") {
+    const named = Schema.decodeUnknownOption(WebhookDeliveryEventName)(stored.type ?? "")
+    return Option.isSome(named) ? named.value : undefined
+  }
+  const event = Schema.decodeUnknownOption(PaymentEventSchema)(JSON.parse(stored.event_json))
+  return Option.isSome(event) ? webhookEventNameOf(event.value) : undefined
+}
+
+const sinceYesterday = (at: string): string => new Date(Date.parse(at) - 86_400_000).toISOString()
+
+const statsOf = (
+  db: D1Database,
+  merchantId: MerchantId,
+  endpointId: string
+): Effect.Effect<WebhookEndpointStats> =>
+  Effect.gen(function* () {
+    const at = yield* nowIso
+    const rows = yield* endpointDeliveryStats(db, merchantId, sinceYesterday(at))
+    const row = rows.find((candidate) => candidate.endpoint_id === endpointId)
+    return { succeeded: row?.succeeded ?? 0, failed: row?.failed ?? 0 }
+  })
+
+const statsMapOf = (
+  db: D1Database,
+  merchantId: MerchantId
+): Effect.Effect<ReadonlyMap<string, WebhookEndpointStats>> =>
+  Effect.gen(function* () {
+    const at = yield* nowIso
+    const rows = yield* endpointDeliveryStats(db, merchantId, sinceYesterday(at))
+    return new Map(rows.map((row) => [row.endpoint_id, { succeeded: row.succeeded, failed: row.failed }]))
+  })
 
 export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers) =>
   handlers
@@ -357,11 +463,16 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const rows = yield* listWebhookEndpoints(env.DB, merchantId, limit + 1)
+          const stats = yield* statsMapOf(env.DB, merchantId)
           const visible = rows.slice(0, limit)
           const last = visible.at(-1)
+          const data = visible.map((row) => {
+            const stat = stats.get(row.id)
+            return stat === undefined ? endpointOf(row) : endpointOf(row, { stats24h: stat })
+          })
           return rows.length > limit && last !== undefined
-            ? { data: visible.map(endpointOf), hasMore: true, nextCursor: last.id }
-            : { data: visible.map(endpointOf), hasMore: false }
+            ? { data, hasMore: true, nextCursor: last.id }
+            : { data, hasMore: false }
         })
       )
     )
@@ -387,7 +498,154 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
           if (row === undefined) {
             return yield* Effect.die(new Error("webhook endpoint insert was not visible"))
           }
-          return { endpoint: endpointOf(row), secret }
+          return { endpoint: endpointOf(row, { stats24h: { succeeded: 0, failed: 0 } }), secret }
+        })
+      )
+    )
+    .handle("getEndpoint", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (row === undefined) {
+            return yield* new WebhookEndpointNotFound({ endpointId: params.id })
+          }
+          const stats24h = yield* statsOf(env.DB, merchantId, row.id)
+          return endpointOf(row, { secret: row.secret, stats24h })
+        })
+      )
+    )
+    .handle("updateEndpoint", ({ params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (row === undefined) {
+            return yield* new WebhookEndpointNotFound({ endpointId: params.id })
+          }
+          const url = payload.url === undefined ? row.url : payload.url.trim()
+          if (url === "") {
+            return yield* new ValidationFailed({ issues: [{ path: ["url"], message: "must not be empty" }] })
+          }
+          const description =
+            payload.description === undefined
+              ? row.description
+              : payload.description.trim() === ""
+                ? null
+                : payload.description.trim()
+          const events =
+            payload.events === undefined
+              ? Schema.decodeUnknownSync(Schema.NonEmptyArray(WebhookEventName))(JSON.parse(row.events_json))
+              : payload.events
+          const status =
+            payload.enabled === undefined ? row.status : payload.enabled ? "enabled" : "disabled"
+          yield* updateWebhookEndpoint(env.DB, {
+            id: params.id,
+            merchantId,
+            url,
+            description,
+            events: [...events],
+            status
+          })
+          const updated = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (updated === undefined) {
+            return yield* Effect.die(new Error("webhook endpoint update was not visible"))
+          }
+          const stats24h = yield* statsOf(env.DB, merchantId, updated.id)
+          return endpointOf(updated, { secret: updated.secret, stats24h })
+        })
+      )
+    )
+    .handle("rollSecret", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (row === undefined) {
+            return yield* new WebhookEndpointNotFound({ endpointId: params.id })
+          }
+          const at = yield* nowIso
+          const secret = `whsec_${crypto.randomUUID().replaceAll("-", "")}`
+          yield* rollWebhookSecret(env.DB, {
+            id: params.id,
+            merchantId,
+            secret,
+            previousSecret: row.secret,
+            previousSecretExpiresAt: new Date(Date.parse(at) + previousSecretWindowMs).toISOString()
+          })
+          return { secret }
+        })
+      )
+    )
+    .handle("testEndpoint", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const ids = yield* IdGenerator
+          const at = yield* nowIso
+          const endpoint = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (endpoint === undefined) {
+            return yield* new WebhookEndpointNotFound({ endpointId: params.id })
+          }
+          const eventId = yield* ids.eventId()
+          const deliveryId = yield* ids.webhookId()
+          yield* insertNamedEvent(env.DB, {
+            eventId,
+            merchantId,
+            type: webhookTestEventName,
+            dataJson: JSON.stringify({
+              endpointId: endpoint.id,
+              message: "Test event from the Zepay console"
+            }),
+            at
+          })
+          const inserted = yield* insertDelivery(env.DB, {
+            id: deliveryId,
+            merchantId,
+            endpointId: endpoint.id,
+            eventId,
+            at
+          })
+          if (!inserted) {
+            return yield* Effect.die(new Error("a test delivery row was not inserted"))
+          }
+          yield* Effect.tryPromise({
+            try: () => env.WEBHOOKS_OUT.send(encodeDelivery({ deliveryId })),
+            catch: (cause) => new Error(`webhooks_out send failed: ${String(cause)}`)
+          }).pipe(Effect.orDie)
+          const stored = yield* deliveryById(env.DB, deliveryId)
+          if (stored === undefined) {
+            return yield* Effect.die(new Error("a test delivery row was not visible after insert"))
+          }
+          return deliveryOf(stored, webhookTestEventName)
+        })
+      )
+    )
+    .handle("listDeliveries", ({ params, query }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const endpoint = yield* webhookEndpointById(env.DB, merchantId, params.id)
+          if (endpoint === undefined) {
+            return yield* new WebhookEndpointNotFound({ endpointId: params.id })
+          }
+          const limit = query.limit ?? 20
+          const rows = yield* listDeliveries(env.DB, endpoint.id, limit + 1, query.cursor)
+          const visible = rows.slice(0, limit)
+          const data: Array<Mutable<WireWebhookDelivery>> = []
+          for (const row of visible) {
+            const stored = yield* deliveryEventById(env.DB, row.event_id)
+            data.push(deliveryOf(row, stored === undefined ? undefined : eventTypeOf(stored)))
+          }
+          const last = visible.at(-1)
+          return rows.length > limit && last !== undefined
+            ? { data, hasMore: true, nextCursor: last.id }
+            : { data, hasMore: false }
         })
       )
     )
@@ -423,19 +681,8 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
             yield* ids.webhookId(),
             yield* nowIso
           )
-          const delivery: Mutable<typeof WireWebhookDelivery.Type> = {
-            id: row.id,
-            endpointId: decodeWebhookId(row.endpoint_id),
-            eventId: Schema.decodeUnknownSync(EventIdSchema)(row.event_id),
-            status: "pending",
-            attempts: row.attempts,
-            createdAt: Schema.decodeUnknownSync(TimestampSchema)(row.created_at),
-            updatedAt: Schema.decodeUnknownSync(TimestampSchema)(row.updated_at)
-          }
-          if (row.last_error !== null) {
-            delivery.lastError = row.last_error
-          }
-          return delivery
+          const stored = yield* deliveryEventById(env.DB, row.event_id)
+          return deliveryOf(row, stored === undefined ? undefined : eventTypeOf(stored))
         })
       )
     )

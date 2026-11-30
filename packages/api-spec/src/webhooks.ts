@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { EventId, PaymentEvent, Timestamp, WebhookId } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
-import { requestErrors, writeErrors } from "./errors.ts"
+import { requestErrors, webhookReadErrors, webhookWriteErrors, writeErrors } from "./errors.ts"
 import { IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
 
 export const webhookEventNames = [
@@ -25,9 +25,23 @@ export const WebhookEventName = Schema.Literals(webhookEventNames)
 
 export type WebhookEventName = typeof WebhookEventName.Type
 
+/** A test send names an event no endpoint can subscribe to, so it is not in the list above. */
+export const webhookTestEventName = "webhook.test"
+
+export const WebhookDeliveryEventName = Schema.Literals([...webhookEventNames, webhookTestEventName])
+
+export type WebhookDeliveryEventName = typeof WebhookDeliveryEventName.Type
+
 export const WebhookEndpointStatus = Schema.Literals(["enabled", "disabled"])
 
 export type WebhookEndpointStatus = typeof WebhookEndpointStatus.Type
+
+export const WebhookEndpointStats = Schema.Struct({
+  succeeded: Schema.Int,
+  failed: Schema.Int
+})
+
+export type WebhookEndpointStats = typeof WebhookEndpointStats.Type
 
 export const WebhookEndpoint = Schema.Struct({
   id: WebhookId,
@@ -35,6 +49,10 @@ export const WebhookEndpoint = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   events: Schema.NonEmptyArray(WebhookEventName),
   status: WebhookEndpointStatus,
+  /** Only the single-endpoint read carries the secret, for the console's reveal. */
+  secret: Schema.optionalKey(Schema.String),
+  /** Settled deliveries over the last 24 hours, for the list's success rate. */
+  stats24h: Schema.optionalKey(WebhookEndpointStats),
   createdAt: Timestamp
 })
 
@@ -57,7 +75,22 @@ export const WebhookEndpointCreated = Schema.Struct({
 
 export type WebhookEndpointCreated = typeof WebhookEndpointCreated.Type
 
-export const WebhookDeliveryStatus = Schema.Literals(["pending", "succeeded", "failed"])
+export const WebhookEndpointParams = Schema.Struct({ id: WebhookId })
+
+export const WebhookEndpointUpdateRequest = Schema.Struct({
+  url: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  events: Schema.optionalKey(Schema.NonEmptyArray(WebhookEventName)),
+  enabled: Schema.optionalKey(Schema.Boolean)
+})
+
+export type WebhookEndpointUpdateRequest = typeof WebhookEndpointUpdateRequest.Type
+
+export const WebhookEndpointSecret = Schema.Struct({ secret: Schema.String })
+
+export type WebhookEndpointSecret = typeof WebhookEndpointSecret.Type
+
+export const WebhookDeliveryStatus = Schema.Literals(["pending", "succeeded", "failing", "failed"])
 
 export type WebhookDeliveryStatus = typeof WebhookDeliveryStatus.Type
 
@@ -65,14 +98,23 @@ export const WebhookDelivery = Schema.Struct({
   id: Schema.String,
   endpointId: WebhookId,
   eventId: EventId,
+  eventType: Schema.optionalKey(WebhookDeliveryEventName),
   status: WebhookDeliveryStatus,
   attempts: Schema.Int,
+  lastStatusCode: Schema.optionalKey(Schema.Int),
   lastError: Schema.optionalKey(Schema.String),
+  lastResponseExcerpt: Schema.optionalKey(Schema.String),
+  lastAttemptAt: Schema.optionalKey(Timestamp),
+  nextRetryAt: Schema.optionalKey(Timestamp),
   createdAt: Timestamp,
   updatedAt: Timestamp
 })
 
 export type WebhookDelivery = typeof WebhookDelivery.Type
+
+export const WebhookDeliveryPage = pageOf(WebhookDelivery)
+
+export type WebhookDeliveryPage = typeof WebhookDeliveryPage.Type
 
 export const PaymentEventPage = pageOf(PaymentEvent)
 
@@ -100,6 +142,36 @@ export const WebhooksGroup = HttpApiGroup.make("webhooks")
       success: WebhookEndpointCreated.pipe(HttpApiSchema.status(201)),
       error: writeErrors
     }),
+    HttpApiEndpoint.get("getEndpoint", "/webhook_endpoints/:id", {
+      params: WebhookEndpointParams,
+      success: WebhookEndpoint,
+      error: webhookReadErrors
+    }),
+    HttpApiEndpoint.patch("updateEndpoint", "/webhook_endpoints/:id", {
+      params: WebhookEndpointParams,
+      headers: IdempotentHeaders,
+      payload: WebhookEndpointUpdateRequest.pipe(HttpApiSchema.asJson()),
+      success: WebhookEndpoint,
+      error: webhookWriteErrors
+    }),
+    HttpApiEndpoint.post("rollSecret", "/webhook_endpoints/:id/roll_secret", {
+      params: WebhookEndpointParams,
+      headers: IdempotentHeaders,
+      success: WebhookEndpointSecret,
+      error: webhookWriteErrors
+    }),
+    HttpApiEndpoint.post("testEndpoint", "/webhook_endpoints/:id/test", {
+      params: WebhookEndpointParams,
+      headers: IdempotentHeaders,
+      success: WebhookDelivery,
+      error: webhookWriteErrors
+    }),
+    HttpApiEndpoint.get("listDeliveries", "/webhook_endpoints/:id/deliveries", {
+      params: WebhookEndpointParams,
+      query: Schema.Struct(cursorFields),
+      success: WebhookDeliveryPage,
+      error: webhookReadErrors
+    }),
     HttpApiEndpoint.get("listEvents", "/events", {
       query: EventListQuery,
       success: PaymentEventPage,
@@ -109,7 +181,7 @@ export const WebhooksGroup = HttpApiGroup.make("webhooks")
       params: WebhookDeliveryParams,
       headers: IdempotentHeaders,
       success: WebhookDelivery,
-      error: writeErrors
+      error: webhookWriteErrors
     })
   )
   .prefix("/v1")

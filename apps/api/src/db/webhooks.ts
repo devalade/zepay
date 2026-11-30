@@ -10,6 +10,8 @@ export interface WebhookEndpointRow {
   readonly events_json: string
   readonly status: "enabled" | "disabled"
   readonly secret: string
+  readonly previous_secret: string | null
+  readonly previous_secret_expires_at: string | null
   readonly created_at: string
 }
 
@@ -21,6 +23,10 @@ export interface WebhookDeliveryRow {
   readonly status: string
   readonly attempts: number
   readonly last_error: string | null
+  readonly last_status_code: number | null
+  readonly last_response_excerpt: string | null
+  readonly last_attempt_at: string | null
+  readonly next_retry_at: string | null
   readonly replay_of: string | null
   readonly request_key: string
   readonly created_at: string
@@ -84,6 +90,56 @@ export const insertWebhookEndpoint = (
       JSON.stringify([...endpoint.events]),
       endpoint.secret,
       endpoint.at
+    ).run()
+  )
+
+export const updateWebhookEndpoint = (
+  db: D1Database,
+  endpoint: {
+    readonly id: WebhookId
+    readonly merchantId: MerchantId
+    readonly url: string
+    readonly description: string | null
+    readonly events: ReadonlyArray<string>
+    readonly status: "enabled" | "disabled"
+  }
+): Effect.Effect<void> =>
+  run("webhook_endpoints.update", () =>
+    statement(
+      db,
+      `UPDATE webhook_endpoints
+       SET url = ?, description = ?, events_json = ?, status = ?
+       WHERE id = ? AND merchant_id = ?`,
+      endpoint.url,
+      endpoint.description,
+      JSON.stringify([...endpoint.events]),
+      endpoint.status,
+      endpoint.id,
+      endpoint.merchantId
+    ).run()
+  )
+
+export const rollWebhookSecret = (
+  db: D1Database,
+  change: {
+    readonly id: WebhookId
+    readonly merchantId: MerchantId
+    readonly secret: string
+    readonly previousSecret: string
+    readonly previousSecretExpiresAt: string
+  }
+): Effect.Effect<void> =>
+  run("webhook_endpoints.rollSecret", () =>
+    statement(
+      db,
+      `UPDATE webhook_endpoints
+       SET previous_secret = ?, previous_secret_expires_at = ?, secret = ?
+       WHERE id = ? AND merchant_id = ?`,
+      change.previousSecret,
+      change.previousSecretExpiresAt,
+      change.secret,
+      change.id,
+      change.merchantId
     ).run()
   )
 
@@ -197,20 +253,84 @@ export const saveDeliveryAttempt = (
     readonly status: "pending" | "succeeded" | "failed"
     readonly attempts: number
     readonly lastError: string | null
+    readonly lastStatusCode: number | null
+    readonly lastResponseExcerpt: string | null
+    readonly nextRetryAt: string | null
     readonly at: string
   }
 ): Effect.Effect<void> =>
   run("webhook_deliveries.attempt", () =>
     statement(
       db,
-      "UPDATE webhook_deliveries SET status = ?, attempts = ?, last_error = ?, updated_at = ? WHERE id = ?",
+      `UPDATE webhook_deliveries
+       SET status = ?, attempts = ?, last_error = ?, last_status_code = ?, last_response_excerpt = ?,
+           last_attempt_at = ?, next_retry_at = ?, updated_at = ?
+       WHERE id = ?`,
       attempt.status,
       attempt.attempts,
       attempt.lastError,
+      attempt.lastStatusCode,
+      attempt.lastResponseExcerpt,
+      attempt.at,
+      attempt.nextRetryAt,
       attempt.at,
       attempt.id
     ).run()
   )
+
+export interface WebhookDeliveryStatRow {
+  readonly endpoint_id: string
+  readonly succeeded: number
+  readonly failed: number
+}
+
+export const endpointDeliveryStats = (
+  db: D1Database,
+  merchantId: MerchantId,
+  since: string
+): Effect.Effect<ReadonlyArray<WebhookDeliveryStatRow>> =>
+  all<WebhookDeliveryStatRow>("webhook_deliveries.stats", () =>
+    statement(
+      db,
+      `SELECT endpoint_id,
+              SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+              SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+       FROM webhook_deliveries
+       WHERE merchant_id = ? AND created_at >= ?
+       GROUP BY endpoint_id`,
+      merchantId,
+      since
+    ).all<WebhookDeliveryStatRow>()
+  )
+
+/** Newest first by insertion, because a replay can share a millisecond with its original. */
+export const listDeliveries = (
+  db: D1Database,
+  endpointId: string,
+  limit: number,
+  cursor: string | undefined
+): Effect.Effect<ReadonlyArray<WebhookDeliveryRow>> =>
+  cursor === undefined
+    ? all<WebhookDeliveryRow>("webhook_deliveries.list", () =>
+        statement(
+          db,
+          "SELECT * FROM webhook_deliveries WHERE endpoint_id = ? ORDER BY rowid DESC LIMIT ?",
+          endpointId,
+          limit
+        ).all<WebhookDeliveryRow>()
+      )
+    : all<WebhookDeliveryRow>("webhook_deliveries.listAfter", () =>
+        statement(
+          db,
+          `SELECT * FROM webhook_deliveries
+           WHERE endpoint_id = ?
+             AND rowid < (SELECT rowid FROM webhook_deliveries WHERE id = ?)
+           ORDER BY rowid DESC LIMIT ?`,
+          endpointId,
+          cursor,
+          limit
+        ).all<WebhookDeliveryRow>()
+      )
 
 export const deliveryEventById = (
   db: D1Database,
