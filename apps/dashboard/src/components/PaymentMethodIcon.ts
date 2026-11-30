@@ -1,21 +1,25 @@
 import type { Html } from "@effect/ui/html"
 import type { PaymentIntent } from "@zepay/domain"
+import type { PaymentMethodKind } from "@zepay/connectors"
 import { Icon, MethodIcon } from "@zepay/ui"
 import type { IconName } from "@zepay/ui"
 import { paymentStatusOf } from "#domain/status"
 
-const methodIcon = (payment: PaymentIntent): IconName => {
-  switch (payment.paymentMethod?._tag) {
+export const paymentMethodIconFor = (kind: PaymentMethodKind): IconName => {
+  switch (kind) {
     case "mobile_money":
       return "mobile"
     case "bank_transfer":
       return "bank"
     case "wallet_redirect":
       return "wallet"
-    default:
+    case "card":
       return "card"
   }
 }
+
+const methodIcon = (payment: PaymentIntent): IconName =>
+  payment.paymentMethod === undefined ? "card" : paymentMethodIconFor(payment.paymentMethod._tag)
 
 const methodLabel = (payment: PaymentIntent): string => {
   switch (payment.paymentMethod?._tag) {

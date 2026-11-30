@@ -121,7 +121,7 @@ it.effect("opens the providers page when an account id is pasted", () =>
     yield* play.expect(Locator.text(account.label ?? "")).toExist()
     yield* play.keydown(search, "Enter")
     yield* play.expect(search).toBeAbsent()
-    yield* play.expect(Locator.text("Add a provider account")).toExist()
+    yield* play.expect(HtmlLocator.role("button", { name: "Simulator, Connected" })).toExist()
   }).pipe(Effect.provide(layers))
 )
 

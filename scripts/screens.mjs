@@ -76,7 +76,7 @@ const pages = [
     ready: "Fraud check"
   },
   { name: "routing", path: "/routing?mock=1", ready: "Optimize for" },
-  { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
+  { name: "providers", path: "/connectors?mock=1", ready: "Connected" },
   { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Subscriber" },
   {
     name: "subscription-detail",
@@ -107,6 +107,7 @@ const heightExempt = [
   ".ds-calendar-day",
   ".ds-input-action",
   ".ds-id-copy",
+  ".provider-card",
   ".price-choice",
   ".order-toggle",
   ".order-back",
@@ -301,6 +302,21 @@ try {
         await page.getByText("Recipient name", { exact: false }).first().waitFor({ state: "visible" })
         await page.waitForTimeout(260)
         await shoot(page, `payouts-send-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+      }
+
+      if (entry.name === "providers") {
+        await page.getByRole("button", { name: "Stripe, Connected" }).click()
+        await page.getByText("Stripe · NG cards", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `providers-stripe-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(220)
+        await page.getByRole("button", { name: "Adyen, Not connected" }).click()
+        await page.getByText("Merchant account", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `providers-not-connected-${viewport.suffix}`)
         await page.keyboard.press("Escape")
         await page.waitForTimeout(180)
       }

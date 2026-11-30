@@ -1,6 +1,7 @@
 import { ConnectorAccountId, CurrencyCode, FeeSchedule, currencyCodes, fromMinor, toMinor } from "@zepay/domain"
 import type { FeeSchedule as FeeScheduleType } from "@zepay/domain"
 import { ConnectorAccountCreateRequest, ConnectorName } from "@zepay/api-spec"
+import type { ConnectorAccount } from "@zepay/api-spec"
 import { credentialFieldsOf, definitionOf, definitions, hasSandboxSwitch } from "@zepay/connectors"
 import type { ConnectorDefinition } from "@zepay/connectors"
 import { Command, Component, Head, UiSchema } from "@effect/ui"
@@ -9,18 +10,23 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   Badge,
+  BrandMark,
   Button,
+  Drawer,
   EmptyState,
+  Facts,
   IconButton,
   IdChip,
+  MethodIcon,
   SecretField,
-  Section,
   SelectField,
   Switch,
-  TextField
+  TextField,
+  countLabel
 } from "@zepay/ui"
+import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { ProviderBrand } from "#components/ProviderName"
+import { paymentMethodIconFor } from "#components/PaymentMethodIcon"
 import { formatCount, formatRate } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { ConnectorsTag } from "#domain/tags"
@@ -29,7 +35,11 @@ import { ListConnectors } from "#queries/connectors"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 export const ConnectorsPageMessage = UiSchema.TaggedEnum({
-  PickedConnector: { value: Schema.String },
+  OpenedProvider: { value: Schema.String },
+  ClosedProvider: {},
+  SettledProvider: {},
+  OpenedAccountForm: {},
+  ClosedAccountForm: {},
   UpdatedLabel: { value: Schema.String },
   UpdatedCredential: { name: Schema.String, value: Schema.String },
   ToggledSandbox: { checked: Schema.Boolean },
@@ -183,21 +193,52 @@ const credentialsOf = (
   return { _tag: "ok", credentials }
 }
 
+type ProviderStatus = "connected" | "disabled" | "not_connected"
+
+const statusOf = (accounts: ReadonlyArray<ConnectorAccount>): ProviderStatus =>
+  accounts.length === 0
+    ? "not_connected"
+    : accounts.some((account) => account.status === "enabled")
+      ? "connected"
+      : "disabled"
+
+const statusLabel: Record<ProviderStatus, string> = {
+  connected: "Connected",
+  disabled: "Disabled",
+  not_connected: "Not connected"
+}
+
+const statusTone: Record<ProviderStatus, Tone> = {
+  connected: "ok",
+  disabled: "warn",
+  not_connected: "neutral"
+}
+
+const statusOrder: Record<ProviderStatus, number> = {
+  connected: 0,
+  disabled: 1,
+  not_connected: 2
+}
+
+const scopeOf = (definition: ConnectorDefinition): string => {
+  const codes = definition.capabilities.currencies
+  if (codes.length > 0) {
+    const shown = codes.slice(0, 4).join(" · ")
+    return codes.length > 4 ? `${shown} +${codes.length - 4}` : shown
+  }
+  return definition.capabilities.countries.join(" · ")
+}
+
 const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
-
-const connectorItems = definitions.map((definition) => ({
-  value: definition.kind,
-  label: definition.label,
-  logo: definition.logo
-}))
 
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
   props: Schema.Struct({ mode: Schema.Literals(["test", "live"]) }),
   model: Schema.Struct({
-    connector: Schema.String,
+    provider: Schema.NullOr(Schema.String),
+    formOpen: Schema.Boolean,
     label: Schema.String,
     credentials: Schema.Record(Schema.String, Schema.String),
     sandbox: Schema.Boolean,
@@ -217,7 +258,8 @@ export const ConnectorsPageNoDeps = Html.component({
   }
 }).make({
   init: ($) => ({
-    connector: "simulator",
+    provider: null,
+    formOpen: false,
     label: "",
     credentials: {},
     sandbox: $.props.mode === "test",
@@ -232,7 +274,49 @@ export const ConnectorsPageNoDeps = Html.component({
   }),
   update: ($, message) =>
     ConnectorsPageMessage.match(message, {
-      PickedConnector: ({ value }) => $.evolve({ connector: value, credentials: {} }),
+      OpenedProvider: ({ value }) => {
+        const connector = decodeConnector(value)
+        if (Option.isNone(connector) || definitionOf(value) === undefined) {
+          return $.evolve({ notice: "Choose a provider." })
+        }
+        const page = $.queries.connectors
+        const accounts = AsyncResult.isSuccess(page)
+          ? page.value.data.filter((account) => account.connector === value)
+          : []
+        return $.evolve({
+          provider: value,
+          formOpen: accounts.length === 0,
+          label: "",
+          credentials: {},
+          sandbox: $.props.mode === "test",
+          feeAccount: null,
+          notice: null,
+          failure: null
+        })
+      },
+      ClosedProvider: () =>
+        $.evolve({
+          provider: null,
+          formOpen: false,
+          feeAccount: null,
+          label: "",
+          credentials: {},
+          notice: null,
+          failure: null
+        }),
+      SettledProvider: () => $.model,
+      OpenedAccountForm: () =>
+        $.evolve({
+          formOpen: true,
+          label: "",
+          credentials: {},
+          sandbox: $.props.mode === "test",
+          feeAccount: null,
+          notice: null,
+          failure: null
+        }),
+      ClosedAccountForm: () =>
+        $.evolve({ formOpen: false, label: "", credentials: {}, notice: null, failure: null }),
       UpdatedLabel: ({ value }) => $.evolve({ label: value }),
       UpdatedCredential: ({ name, value }) =>
         $.evolve({ credentials: (credentials) => ({ ...credentials, [name]: value }) }),
@@ -240,7 +324,10 @@ export const ConnectorsPageNoDeps = Html.component({
       // The API takes credentials as a free record. The console sends only
       // what the operator typed, so an update never blanks a stored secret.
       ClickedAddAccount: () => {
-        const connector = decodeConnector($.model.connector)
+        if ($.model.provider === null) {
+          return $.evolve({ notice: "Choose a provider." })
+        }
+        const connector = decodeConnector($.model.provider)
         if (Option.isNone(connector)) {
           return $.evolve({ notice: "Choose a provider." })
         }
@@ -262,6 +349,7 @@ export const ConnectorsPageNoDeps = Html.component({
       CompletedAddAccount: () =>
         $.evolve({
           notice: "Provider account added.",
+          formOpen: false,
           credentials: {},
           label: ""
         }),
@@ -339,11 +427,10 @@ export const ConnectorsPageNoDeps = Html.component({
       CompletedSaveFee: () => $.evolve({ notice: "Fee schedule saved.", feeAccount: null }),
       FailedSaveFee: ({ failure }) => $.evolve({ failure })
     }),
-  head: () => [Head.title("Connectors")],
+  head: () => [Head.title("Providers")],
   view: (h, model) => {
-    const definition = definitionOf(model.connector)
-    const fields = definition === undefined ? [] : credentialFieldsOf(definition)
-    const sandboxEligible = definition !== undefined && hasSandboxSwitch(definition)
+    const definition = model.provider === null ? undefined : definitionOf(model.provider)
+    const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
     const rates = new Map<string, number>()
     const volumes = new Map<string, number>()
     if (AsyncResult.isSuccess(h.queries.overview)) {
@@ -353,246 +440,262 @@ export const ConnectorsPageNoDeps = Html.component({
       }
     }
 
+    const cards = definitions
+      .map((provider) => ({
+        provider,
+        accounts: accounts.filter((account) => account.connector === provider.kind)
+      }))
+      .map((entry) => ({ ...entry, status: statusOf(entry.accounts) }))
+      .sort((left, right) => statusOrder[left.status] - statusOrder[right.status])
+      .map(({ provider, accounts: providerAccounts, status }) =>
+        h.button
+          .key(provider.kind)
+          .class("provider-card")
+          .attr("type", "button")
+          .attr("aria-label", `${provider.label}, ${statusLabel[status]}`)
+          .on("click", ConnectorsPageMessage.OpenedProvider({ value: provider.kind }))
+          .children(
+            h.span.class("provider-card-head").children(
+              BrandMark(h, { brand: provider.logo, name: provider.label, size: 32 }),
+              h.span.class("provider-card-copy").children(
+                h.span.class("provider-card-name").children(provider.label),
+                h.span.class("provider-card-scope").children(scopeOf(provider))
+              )
+            ),
+            h.span.class("provider-card-foot").children(
+              h.span.class("provider-card-methods").children(
+                provider.capabilities.methods.map((method) =>
+                  MethodIcon(h, { icon: paymentMethodIconFor(method), tone: "neutral" })
+                )
+              ),
+              h.span.class("provider-card-status").children(
+                Badge(h, statusLabel[status], statusTone[status]),
+                status === "connected"
+                  ? h.span.class("provider-card-count").children(countLabel(providerAccounts.length, "account"))
+                  : undefined
+              )
+            )
+          )
+      )
+
+    const feeForm = (account: ConnectorAccount) =>
+      h.div.class("ds-form").children(
+        h.p.class("ds-inline-meta").children(
+          `What ${account.label ?? definition?.label ?? "this account"} charges. Reported fees always win; this schedule only fills the gap.`
+        ),
+        h.div.class("ds-form-row").children(
+          SelectField(h, {
+            key: "fee-currency",
+            props: {
+              name: "fee-currency",
+              label: "Currency",
+              value: model.feeCurrency,
+              placeholder: "XOF",
+              hint: "",
+              invalid: "",
+              compact: false,
+              disabled: false,
+              hideLabel: false,
+              items: currencyCodes.map((currency) => ({
+                value: currency,
+                label: currency
+              }))
+            },
+            onEmit: ({ value }) => ConnectorsPageMessage.UpdatedFeeCurrency({ value })
+          }),
+          TextField(h, {
+            name: "fee-rate",
+            label: "Rate (%)",
+            value: model.feeRate,
+            placeholder: "1.50",
+            mono: true,
+            onInput: (value) => ConnectorsPageMessage.UpdatedFeeRate({ value })
+          }),
+          TextField(h, {
+            name: "fee-fixed",
+            label: "Fixed amount",
+            value: model.feeFixed,
+            placeholder: "0",
+            mono: true,
+            onInput: (value) => ConnectorsPageMessage.UpdatedFeeFixed({ value })
+          }),
+          TextField(h, {
+            name: "fee-cap",
+            label: "Cap",
+            value: model.feeCap,
+            placeholder: "No cap",
+            optional: true,
+            mono: true,
+            onInput: (value) => ConnectorsPageMessage.UpdatedFeeCap({ value })
+          })
+        ),
+        h.div.class("ds-form-actions").children(
+          Button(h, {
+            label: "Save fee schedule",
+            icon: "check"
+          }).on("click", ConnectorsPageMessage.ClickedSaveFee({ id: account.id }))
+        )
+      )
+
+    const accountRow = (account: ConnectorAccount) =>
+      h.article.key(account.id).class("provider-account").children(
+        h.div.class("provider-account-head").children(
+          h.div.class("provider-account-copy").children(
+            h.span.class("ds-cell-title").children(account.label ?? "Unlabelled"),
+            IdChip(h, { key: account.id, props: { value: account.id, href: "" } })
+          ),
+          Badge(h, account.status, connectorTone[account.status]),
+          h.div.class("provider-account-actions").children(
+            IconButton(h, {
+              icon: "coins",
+              label: `Fee schedule for ${account.label ?? account.connector}`,
+              size: "sm",
+              variant: model.feeAccount === account.id ? "soft" : "ghost",
+              tooltip: "Fee schedule"
+            }).on("click", ConnectorsPageMessage.ToggledFeeForm({ id: account.id })),
+            IconButton(h, {
+              icon: "activity",
+              label: `Test ${account.label ?? account.id}`,
+              size: "sm",
+              variant: "ghost",
+              tooltip: "Test this account"
+            }).on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id })),
+            Button(h, {
+              label: account.status === "enabled" ? "Disable" : "Enable",
+              size: "sm",
+              variant: account.status === "enabled" ? "ghost" : "soft"
+            }).on(
+              "click",
+              ConnectorsPageMessage.ClickedSetAccountStatus({
+                id: account.id,
+                status: account.status === "enabled" ? "disabled" : "enabled"
+              })
+            )
+          )
+        ),
+        Facts(h, [
+          ["Payments", formatCount(volumes.get(account.id) ?? 0)],
+          ["Approval rate", rates.has(account.id) ? formatRate(rates.get(account.id) ?? 0) : "—"],
+          ["Last test", model.tests[account.id] ?? "Never tested"]
+        ]),
+        model.feeAccount === account.id ? feeForm(account) : undefined
+      )
+
+    const accountForm = (provider: ConnectorDefinition) => {
+      const fields = credentialFieldsOf(provider)
+      return h.div.class("ds-form").children(
+        TextField(h, {
+          name: "label",
+          label: "Label",
+          value: model.label,
+          placeholder: `${provider.label} · Main account`,
+          optional: true,
+          onInput: (value) => ConnectorsPageMessage.UpdatedLabel({ value })
+        }),
+        hasSandboxSwitch(provider)
+          ? Switch(h, {
+            key: "sandbox",
+            props: {
+              name: "sandbox",
+              label: "Sandbox account",
+              checked: model.sandbox
+            },
+            onEmit: ({ checked }) => ConnectorsPageMessage.ToggledSandbox({ checked })
+          })
+          : undefined,
+        h.div.class("ds-form-row").children(
+          fields.map((field) => {
+            const key = field.key ?? field.name
+            const value = model.credentials[field.name] ?? ""
+            return field.secret
+              ? SecretField(h, {
+                key,
+                props: {
+                  name: key,
+                  label: field.label,
+                  value,
+                  hint: "",
+                  invalid: "",
+                  placeholder: field.placeholder,
+                  autoComplete: "off"
+                },
+                onEmit: ({ value: next }) =>
+                  ConnectorsPageMessage.UpdatedCredential({ name: field.name, value: next })
+              })
+              : TextField(h, {
+                name: key,
+                label: field.label,
+                value,
+                placeholder: field.placeholder,
+                optional: field.optional,
+                onInput: (next) =>
+                  ConnectorsPageMessage.UpdatedCredential({ name: field.name, value: next })
+              })
+          })
+        ),
+        h.div.class("ds-form-actions").children(
+          Button(h, {
+            label: "Add account",
+            variant: "primary",
+            icon: "plus"
+          }).on("click", ConnectorsPageMessage.ClickedAddAccount()),
+          Button(h, {
+            label: "Cancel",
+            variant: "ghost"
+          }).on("click", ConnectorsPageMessage.ClosedAccountForm())
+        )
+      )
+    }
+
+    const providerAccounts = definition === undefined
+      ? []
+      : accounts.filter((account) => account.connector === definition.kind)
+
+    const sheetBody = definition === undefined
+      ? undefined
+      : model.formOpen
+        ? accountForm(definition)
+        : providerAccounts.length === 0
+          ? EmptyState(h, {
+            title: "No accounts yet",
+            hint: `Add one to route payments through ${definition.label}.`,
+            icon: "providers",
+            action: Button(h, { label: "Add account", icon: "plus", variant: "primary" }).on(
+              "click",
+              ConnectorsPageMessage.OpenedAccountForm()
+            )
+          })
+          : h.div.class("stack").children(
+            h.div.class("provider-sheet-head").children(
+              h.h3.class("sheet-section-title").children(countLabel(providerAccounts.length, "account")),
+              Button(h, { label: "Add account", icon: "plus", size: "sm", variant: "soft" }).on(
+                "click",
+                ConnectorsPageMessage.OpenedAccountForm()
+              )
+            ),
+            h.div.class("provider-accounts").children(providerAccounts.map(accountRow))
+          )
+
     return h.div.class("page").children(
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.connectors, {
-        onInitial: () => LoadingBlock(h, "Loading provider accounts…"),
+        onInitial: () => LoadingBlock(h, "Loading providers…"),
         onError: (error) => FailureBlock(h, error),
         onDefect: (defect) => DefectBlock(h, defect),
-        onSuccess: ({ value: page }) =>
-          h.div.class("stack").children(
-            Section(h, {
-              title: "Accounts",
-              flush: true,
-              children:
-                page.data.length === 0
-                  ? EmptyState(h, {
-                      title: "No provider accounts",
-                      hint: "Add one below to start routing payments.",
-                      icon: "providers"
-                    })
-                  : h.table.class("ds-table").children(
-                      h.thead.children(
-                        h.tr.children(
-                          h.th.children("Account"),
-                          h.th.children("Provider"),
-                          h.th.children("Status"),
-                          h.th.class("num").children("Payments"),
-                          h.th.class("num").children("Approval rate"),
-                          h.th.children("Last test"),
-                          h.th.children("")
-                        )
-                      ),
-                      h.tbody.children(
-                        page.data.flatMap((account) => [
-                          h.tr.key(account.id).children(
-                            h.td.children(
-                              h.div.class("ds-cell-stack").children(
-                                h.span.class("ds-cell-title").children(account.label ?? "Unlabelled"),
-                                h.span.class("ds-cell-meta").children(
-                                  IdChip(h, { key: account.id, props: { value: account.id, href: "" } })
-                                )
-                              )
-                            ),
-                            h.td.children(
-                              h.span.class("ds-inline-meta").children(
-                                ProviderBrand(h, { connector: account.connector })
-                              )
-                            ),
-                            h.td.children(Badge(h, account.status, connectorTone[account.status])),
-                            h.td.class("num").children(formatCount(volumes.get(account.id) ?? 0)),
-                            h.td.class("num").children(
-                              rates.has(account.id) ? formatRate(rates.get(account.id) ?? 0) : "—"
-                            ),
-                            h.td.children(
-                              h.span.class("ds-inline-meta").children(
-                                model.tests[account.id] ?? "Never tested"
-                              )
-                            ),
-                            h.td.children(
-                              h.div.class("ds-row-actions").children(
-                                IconButton(h, {
-                                  icon: "coins",
-                                  label: `Fee schedule for ${account.label ?? account.connector}`,
-                                  size: "sm",
-                                  variant: model.feeAccount === account.id ? "soft" : "ghost",
-                                  tooltip: "Fee schedule"
-                                }).on("click", ConnectorsPageMessage.ToggledFeeForm({ id: account.id })),
-                                IconButton(h, {
-                                  icon: "activity",
-                                  label: `Test ${account.label ?? account.id}`,
-                                  size: "sm",
-                                  variant: "ghost",
-                                  tooltip: "Test this account"
-                                }).on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id })),
-                                Button(h, {
-                                  label: account.status === "enabled" ? "Disable" : "Enable",
-                                  size: "sm",
-                                  variant: account.status === "enabled" ? "ghost" : "soft"
-                                }).on(
-                                  "click",
-                                  ConnectorsPageMessage.ClickedSetAccountStatus({
-                                    id: account.id,
-                                    status: account.status === "enabled" ? "disabled" : "enabled"
-                                  })
-                                )
-                              )
-                            )
-                          ),
-                          model.feeAccount === account.id
-                            ? h.tr.key(`${account.id}-fees`).class("ds-row-detail").children(
-                              h.td.attr("colspan", "7").children(
-                                h.div.class("ds-form").children(
-                                  h.p.class("ds-inline-meta").children(
-                                    `What ${account.label ?? account.connector} charges. Reported fees always win; this schedule only fills the gap.`
-                                  ),
-                                  h.div.class("ds-form-row").children(
-                                    SelectField(h, {
-                                      key: "fee-currency",
-                                      props: {
-                                        name: "fee-currency",
-                                        label: "Currency",
-                                        value: model.feeCurrency,
-                                        placeholder: "XOF",
-                                        hint: "",
-                                        invalid: "",
-                                        compact: false,
-                                        disabled: false,
-                                        hideLabel: false,
-                                        items: currencyCodes.map((currency) => ({
-                                          value: currency,
-                                          label: currency
-                                        }))
-                                      },
-                                      onEmit: ({ value }) =>
-                                        ConnectorsPageMessage.UpdatedFeeCurrency({ value })
-                                    }),
-                                    TextField(h, {
-                                      name: "fee-rate",
-                                      label: "Rate (%)",
-                                      value: model.feeRate,
-                                      placeholder: "1.50",
-                                      mono: true,
-                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeRate({ value })
-                                    }),
-                                    TextField(h, {
-                                      name: "fee-fixed",
-                                      label: "Fixed amount",
-                                      value: model.feeFixed,
-                                      placeholder: "0",
-                                      mono: true,
-                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeFixed({ value })
-                                    }),
-                                    TextField(h, {
-                                      name: "fee-cap",
-                                      label: "Cap",
-                                      value: model.feeCap,
-                                      placeholder: "No cap",
-                                      optional: true,
-                                      mono: true,
-                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeCap({ value })
-                                    })
-                                  ),
-                                  h.div.class("ds-form-actions").children(
-                                    Button(h, {
-                                      label: "Save fee schedule",
-                                      icon: "check"
-                                    }).on("click", ConnectorsPageMessage.ClickedSaveFee({ id: account.id }))
-                                  )
-                                )
-                              )
-                            )
-                            : undefined
-                        ])
-                      )
-                    )
-            }),
-            h.div.attr("id", "add-provider").children(
-              Section(h, {
-                title: "Add a provider account",
-                children: h.div.class("ds-form").children(
-                  h.div.class("ds-form-row").children(
-                    SelectField(h, {
-                      key: "connector",
-                      props: {
-                        name: "connector",
-                        label: "Provider",
-                        value: model.connector,
-                        placeholder: "Pick a provider",
-                        hint: "",
-                        invalid: "",
-                        compact: false,
-                        disabled: false,
-                        hideLabel: false,
-                        items: connectorItems
-                      },
-                      onEmit: ({ value }) => ConnectorsPageMessage.PickedConnector({ value })
-                    }),
-                    TextField(h, {
-                      name: "label",
-                      label: "Label",
-                      value: model.label,
-                      placeholder: "Stripe · Main account",
-                      optional: true,
-                      onInput: (value) => ConnectorsPageMessage.UpdatedLabel({ value })
-                    })
-                  ),
-                  sandboxEligible
-                    ? h.div.class("ds-form-row").children(
-                      Switch(h, {
-                        key: "sandbox",
-                        props: {
-                          name: "sandbox",
-                          label: "Sandbox account",
-                          checked: model.sandbox
-                        },
-                        onEmit: ({ checked }) => ConnectorsPageMessage.ToggledSandbox({ checked })
-                      })
-                    )
-                    : undefined,
-                  h.div.class("ds-form-row").children(
-                    fields.map((field) => {
-                      const key = field.key ?? field.name
-                      const value = model.credentials[field.name] ?? ""
-                      return field.secret
-                        ? SecretField(h, {
-                          key,
-                          props: {
-                            name: key,
-                            label: field.label,
-                            value,
-                            hint: "",
-                            invalid: "",
-                            placeholder: field.placeholder,
-                            autoComplete: "off"
-                          },
-                          onEmit: ({ value: next }) =>
-                            ConnectorsPageMessage.UpdatedCredential({ name: field.name, value: next })
-                        })
-                        : TextField(h, {
-                          name: key,
-                          label: field.label,
-                          value,
-                          placeholder: field.placeholder,
-                          optional: field.optional,
-                          onInput: (next) =>
-                            ConnectorsPageMessage.UpdatedCredential({ name: field.name, value: next })
-                        })
-                    })
-                  ),
-                  h.div.class("ds-form-actions").children(
-                    Button(h, {
-                      label: "Add account",
-                      variant: "primary",
-                      icon: "plus"
-                    }).on("click", ConnectorsPageMessage.ClickedAddAccount())
-                  )
-                )
-              })
-            )
-          )
-      })
+        onSuccess: () => h.div.class("provider-grid").children(cards)
+      }),
+      definition === undefined
+        ? undefined
+        : Drawer(h, {
+          key: definition.kind,
+          open: true,
+          title: definition.label,
+          onClose: () => ConnectorsPageMessage.ClosedProvider(),
+          onOpen: () => ConnectorsPageMessage.SettledProvider(),
+          onSettled: () => ConnectorsPageMessage.SettledProvider(),
+          body: sheetBody
+        })
     )
   }
 })
