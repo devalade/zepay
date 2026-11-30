@@ -9,7 +9,7 @@ import {
   RefundState,
   Timestamp
 } from "@zepay/domain"
-import type { ConnectorAccountId, PaymentId, PaymentMethod, RefundId } from "@zepay/domain"
+import type { ConnectorAccountId, PaymentId, PaymentMethod, PayoutId, Recipient, RefundId } from "@zepay/domain"
 
 export const connectorKinds = [
   "simulator",
@@ -72,6 +72,13 @@ export type WebhookStyle = typeof WebhookStyle.Type
  * What a connector account can do. Routing reads this to decide eligibility,
  * the dashboard renders it, and adapters declare it once.
  */
+export const PayoutCapabilities = Schema.Struct({
+  currencies: Schema.Array(CurrencyCode),
+  countries: Schema.Array(CountryCode)
+})
+
+export type PayoutCapabilities = typeof PayoutCapabilities.Type
+
 export const ConnectorCapabilities = Schema.Struct({
   connector: ConnectorKind,
   methods: Schema.Array(PaymentMethodKind),
@@ -83,7 +90,9 @@ export const ConnectorCapabilities = Schema.Struct({
   partialRefund: Schema.Boolean,
   multipleCapture: Schema.Boolean,
   voidAuthorization: Schema.Boolean,
-  sync: Schema.Boolean
+  sync: Schema.Boolean,
+  /** Present only on accounts that can send money out. */
+  payouts: Schema.optionalKey(PayoutCapabilities)
 })
 
 export type ConnectorCapabilities = typeof ConnectorCapabilities.Type
@@ -235,6 +244,94 @@ export const SyncResult = Schema.Struct({
 })
 
 export type SyncResult = typeof SyncResult.Type
+
+/**
+ * Why a provider refused a payout before accepting it, in the one language
+ * routing and the merchant see. `recipient_not_found` and
+ * `insufficient_provider_balance` are the two an operator can act on; the rest
+ * are reported as a rejection with their raw code kept beside them.
+ */
+export const payoutFailureCodes = [
+  "recipient_not_found",
+  "insufficient_provider_balance",
+  "payout_limit_exceeded",
+  "payouts_not_allowed",
+  "invalid_recipient",
+  "provider_unavailable",
+  "processing_error",
+  "unknown"
+] as const
+
+export const PayoutFailureCode = Schema.Literals(payoutFailureCodes)
+
+export type PayoutFailureCode = typeof PayoutFailureCode.Type
+
+export interface PayoutRequest {
+  readonly payoutId: PayoutId
+  readonly connectorAccountId: ConnectorAccountId
+  readonly amount: Money
+  readonly recipient: Recipient
+  readonly idempotencyKey: string
+  readonly reason?: string
+  readonly country?: CountryCode
+}
+
+export const PayoutAccepted = Schema.TaggedStruct("accepted", {
+  reference: ConnectorReference,
+  amount: Money,
+  rawStatus: Schema.String,
+  fee: Schema.optionalKey(Money)
+})
+
+export type PayoutAccepted = typeof PayoutAccepted.Type
+
+export const PayoutSucceeded = Schema.TaggedStruct("succeeded", {
+  reference: ConnectorReference,
+  amount: Money,
+  rawStatus: Schema.String,
+  fee: Schema.optionalKey(Money)
+})
+
+export type PayoutSucceeded = typeof PayoutSucceeded.Type
+
+export const PayoutRejected = Schema.TaggedStruct("rejected", {
+  code: PayoutFailureCode,
+  rawCode: Schema.String,
+  rawMessage: Schema.String
+})
+
+export type PayoutRejected = typeof PayoutRejected.Type
+
+export const PayoutFailed = Schema.TaggedStruct("failed", {
+  code: PayoutFailureCode,
+  rawCode: Schema.String,
+  rawMessage: Schema.String
+})
+
+export type PayoutFailed = typeof PayoutFailed.Type
+
+export const PayoutResult = Schema.Union([
+  PayoutAccepted,
+  PayoutSucceeded,
+  PayoutRejected,
+  PayoutFailed
+])
+
+export type PayoutResult = typeof PayoutResult.Type
+
+/** What a status read can say: still moving, done, or done unsuccessfully. */
+export const PayoutSyncResult = Schema.Union([PayoutAccepted, PayoutSucceeded, PayoutFailed])
+
+export type PayoutSyncResult = typeof PayoutSyncResult.Type
+
+export interface PayoutSyncRequest extends PayoutRequest {
+  /**
+   * The provider's handle once a payout call returned one. Absent when the
+   * first call never answered, so an adapter that can replay idempotently does
+   * so instead of guessing an id.
+   */
+  readonly reference?: ConnectorReference
+}
 
 /**
  * One row of a provider's transaction history, which reconciliation reads to

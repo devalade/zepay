@@ -23,6 +23,10 @@ import type {
   ConnectorCapabilities,
   ConnectorReference,
   ListTransactionsRequest,
+  PayoutRequest,
+  PayoutResult,
+  PayoutSyncRequest,
+  PayoutSyncResult,
   ProviderTransaction,
   ProviderTransactionStatus,
   RefundRequest,
@@ -36,9 +40,9 @@ import type {
   WebhookRequest
 } from "../protocol.ts"
 import type { SimulatorConfig } from "./config.ts"
-import { outcomeOf } from "./outcomes.ts"
-import { challengeCompleted, refundStatusOf, statusOf } from "./state.ts"
-import type { PendingAction, SimulatedPayment, SimulatedRefund } from "./state.ts"
+import { outcomeOf, payoutOutcomeOf } from "./outcomes.ts"
+import { challengeCompleted, payoutStatusOf, refundStatusOf, statusOf } from "./state.ts"
+import type { PendingAction, SimulatedPayment, SimulatedPayout, SimulatedRefund } from "./state.ts"
 import { verifySimulatorWebhook } from "./webhook.ts"
 
 const simulatorCountries = ["NG", "GH", "KE", "ZA", "BJ", "SN", "CI", "FR", "GB", "US"].map(countryCode)
@@ -54,7 +58,11 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: true,
   voidAuthorization: true,
-  sync: true
+  sync: true,
+  payouts: {
+    currencies: [...currencyCodes],
+    countries: simulatorCountries
+  }
 }
 
 const latencyOf = (config: SimulatorConfig): Effect.Effect<Duration.Duration> =>
@@ -100,6 +108,9 @@ const zeroMoney = (amount: Money): Money => makeMoney(0n, amount.currency)
  */
 const refundSettlementMs = 60_000
 
+/** How long an accepted simulated payout stays processing before it settles. */
+const payoutSettlementMs = 60_000
+
 const unreachable = (value: never): never => value
 
 const emptyPayment = (amount: Money, createdAtMillis: number): SimulatedPayment => ({
@@ -143,11 +154,39 @@ const nextActionFor = (request: AuthorizeRequest): NextAction => {
  * authorize with the same idempotency key replays `requires_action` instead of
  * completing the action.
  */
+const payoutResultOf = (current: SimulatedPayout, nowMillis: number): PayoutResult => {
+  const status = payoutStatusOf(current, nowMillis)
+  switch (status._tag) {
+    case "accepted":
+      return {
+        _tag: "accepted",
+        reference: current.reference,
+        amount: current.amount,
+        rawStatus: "accepted"
+      }
+    case "succeeded":
+      return {
+        _tag: "succeeded",
+        reference: current.reference,
+        amount: current.amount,
+        rawStatus: "succeeded"
+      }
+    case "failed":
+      return {
+        _tag: "failed",
+        code: Option.getOrElse(current.code, () => "unknown"),
+        rawCode: Option.getOrElse(current.code, () => "unknown"),
+        rawMessage: "Simulated payout failure"
+      }
+  }
+}
+
 export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(function*(
   config: SimulatorConfig
 ): Effect.fn.Return<ConnectorShape> {
   const payments = yield* Ref.make(HashMap.empty<ConnectorReference, SimulatedPayment>())
   const refunds = yield* Ref.make(HashMap.empty<string, SimulatedRefund>())
+  const payouts = yield* Ref.make(HashMap.empty<ConnectorReference, SimulatedPayout>())
 
   const find = (reference: ConnectorReference): Effect.Effect<Option.Option<SimulatedPayment>> =>
     Effect.map(Ref.get(payments), (current) => HashMap.get(current, reference))
@@ -160,6 +199,12 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
 
   const saveRefund = (refundReference: string, refund: SimulatedRefund): Effect.Effect<void> =>
     Ref.update(refunds, HashMap.set(refundReference, refund))
+
+  const findPayout = (reference: ConnectorReference): Effect.Effect<Option.Option<SimulatedPayout>> =>
+    Effect.map(Ref.get(payouts), (current) => HashMap.get(current, reference))
+
+  const savePayout = (reference: ConnectorReference, payout: SimulatedPayout): Effect.Effect<void> =>
+    Ref.update(payouts, HashMap.set(reference, payout))
 
   const beforeCall = Effect.gen(function*() {
     yield* sleepFor(yield* latencyOf(config))
@@ -360,6 +405,102 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       return refundStatusOf(current.value, yield* Clock.currentTimeMillis)
     })
 
+  const payout = (
+    request: PayoutRequest
+  ): Effect.Effect<PayoutResult, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const chaos = yield* beforeCall
+      if (chaos !== null) {
+        return yield* chaos
+      }
+      const reference = connectorReference(`sim_po_${request.payoutId}`)
+      const previous = yield* findPayout(reference)
+      const now = yield* Clock.currentTimeMillis
+      if (Option.isSome(previous)) {
+        return payoutResultOf(previous.value, now)
+      }
+      const outcome = config.payoutRejection === undefined
+        ? payoutOutcomeOf(request.amount)
+        : { _tag: "reject" as const, code: config.payoutRejection }
+      switch (outcome._tag) {
+        case "reject":
+          return {
+            _tag: "rejected",
+            code: outcome.code,
+            rawCode: outcome.code,
+            rawMessage: `Simulated payout rejection: ${outcome.code}`
+          }
+        case "success":
+          yield* savePayout(reference, {
+            reference,
+            amount: request.amount,
+            code: Option.none(),
+            settleAtMillis: now,
+            createdAtMillis: now
+          })
+          return {
+            _tag: "succeeded",
+            reference,
+            amount: request.amount,
+            rawStatus: "succeeded"
+          }
+        case "accepted":
+        case "timeout": {
+          yield* savePayout(reference, {
+            reference,
+            amount: request.amount,
+            code: Option.none(),
+            settleAtMillis: now + (config.payoutSettleMs ?? payoutSettlementMs),
+            createdAtMillis: now
+          })
+          if (outcome._tag === "timeout") {
+            return yield* new ConnectorTimeout()
+          }
+          return {
+            _tag: "accepted",
+            reference,
+            amount: request.amount,
+            rawStatus: "accepted"
+          }
+        }
+        case "unavailable":
+          return yield* new ConnectorUnavailable({ status: 503 })
+        default:
+          return unreachable(outcome)
+      }
+    })
+
+  const syncPayout = (
+    request: PayoutSyncRequest
+  ): Effect.Effect<PayoutSyncResult, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const chaos = yield* beforeCall
+      if (chaos !== null) {
+        return yield* chaos
+      }
+      const reference = request.reference ?? connectorReference(`sim_po_${request.payoutId}`)
+      const current = yield* findPayout(reference)
+      if (Option.isNone(current)) {
+        return yield* new ConnectorInvalidRequest({ field: "reference" })
+      }
+      const result = payoutResultOf(current.value, yield* Clock.currentTimeMillis)
+      switch (result._tag) {
+        case "accepted":
+          return result
+        case "succeeded":
+          return result
+        case "failed":
+          return result
+        case "rejected":
+          return {
+            _tag: "failed",
+            code: result.code,
+            rawCode: result.rawCode,
+            rawMessage: result.rawMessage
+          }
+      }
+    })
+
   const listTransactions = (
     request: ListTransactionsRequest
   ): Effect.Effect<ReadonlyArray<ProviderTransaction>, ConnectorError, HttpClient.HttpClient> =>
@@ -405,7 +546,30 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
           ]
         }
       )
-      return [...payins, ...refundRows]
+      const payoutRows = HashMap.toEntries(yield* Ref.get(payouts)).flatMap(
+        ([reference, payout]): ReadonlyArray<ProviderTransaction> => {
+          if (!inRange(payout.createdAtMillis)) {
+            return []
+          }
+          const settled = payoutStatusOf(payout, now)
+          const status: ProviderTransactionStatus = settled._tag === "accepted"
+            ? "pending"
+            : settled._tag === "succeeded"
+              ? "succeeded"
+              : "failed"
+          return [
+            {
+              reference,
+              kind: "payout",
+              status,
+              amountMinor: payout.amount.amount,
+              currency: payout.amount.currency,
+              occurredAt: momentOf(payout.createdAtMillis)
+            }
+          ]
+        }
+      )
+      return [...payins, ...refundRows, ...payoutRows]
     })
 
   const verifyWebhook = (
@@ -437,6 +601,8 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
     refund,
     sync,
     syncRefund,
+    payout,
+    syncPayout,
     listTransactions,
     verifyWebhook,
     parseWebhook

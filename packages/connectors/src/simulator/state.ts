@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import type { Money, NextAction } from "@zepay/domain"
-import type { ConnectorReference, ConnectorSyncStatus, RefundSyncStatus } from "../protocol.ts"
+import type { ConnectorReference, ConnectorSyncStatus, PayoutFailureCode, RefundSyncStatus } from "../protocol.ts"
 
 export interface PendingAction {
   readonly nextAction: NextAction
@@ -67,3 +67,22 @@ export const refundStatusOf = (refund: SimulatedRefund, nowMillis: number): Refu
   nowMillis < refund.settleAtMillis
     ? { _tag: "pending", rawStatus: "pending" }
     : { _tag: "succeeded", amount: refund.amount, rawStatus: "succeeded" }
+
+export interface SimulatedPayout {
+  readonly reference: ConnectorReference
+  readonly amount: Money
+  readonly code: Option.Option<PayoutFailureCode>
+  readonly settleAtMillis: number
+  readonly createdAtMillis: number
+}
+
+/** A payout settles by the clock, so a test advances time instead of waiting. */
+export const payoutStatusOf = (
+  payout: SimulatedPayout,
+  nowMillis: number
+): { readonly _tag: "accepted" } | { readonly _tag: "succeeded" } | { readonly _tag: "failed" } => {
+  if (Option.isSome(payout.code)) {
+    return { _tag: "failed" }
+  }
+  return nowMillis < payout.settleAtMillis ? { _tag: "accepted" } : { _tag: "succeeded" }
+}

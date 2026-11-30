@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Timestamp } from "@zepay/domain"
+import { PayoutFailureCode } from "../protocol.ts"
 
 export const OutageWindow = Schema.Struct({
   start: Timestamp,
@@ -46,7 +47,14 @@ export const SimulatorConfig = Schema.Struct({
     )
   ),
   latency: LatencyConfig,
-  chaos: ChaosConfig
+  chaos: ChaosConfig,
+  /**
+   * A test account can refuse every payout before accepting it, which is how a
+   * failover test makes the first account deterministic without a magic amount.
+   */
+  payoutRejection: Schema.optionalKey(PayoutFailureCode),
+  /** How long an accepted simulated payout stays processing. Defaults to a minute. */
+  payoutSettleMs: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt)))
 })
 
 export type SimulatorConfig = typeof SimulatorConfig.Type

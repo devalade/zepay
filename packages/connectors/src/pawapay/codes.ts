@@ -1,4 +1,5 @@
 import type { DeclineCode } from "@zepay/domain"
+import type { PayoutFailureCode } from "../protocol.ts"
 
 /**
  * What one pawaPay failure code means for Zepay. Most are declines; a few are
@@ -57,3 +58,26 @@ export const refundFailureRows: ReadonlyArray<PawapayFailureRow> = [
 
 export const refundFailureOf = (rawCode: string): PawapayFailure =>
   refundFailureRows.find((row) => row.rawCode === rawCode)?.failure ?? failureOf(rawCode)
+
+export interface PawapayPayoutFailureRow {
+  readonly rawCode: string
+  readonly code: PayoutFailureCode
+}
+
+const payoutCodeRows: ReadonlyArray<PawapayPayoutFailureRow> = [
+  { rawCode: "PAWAPAY_WALLET_OUT_OF_FUNDS", code: "insufficient_provider_balance" },
+  { rawCode: "INSUFFICIENT_BALANCE", code: "insufficient_provider_balance" },
+  { rawCode: "RECIPIENT_NOT_FOUND", code: "recipient_not_found" },
+  { rawCode: "INVALID_PHONE_NUMBER", code: "invalid_recipient" },
+  { rawCode: "WALLET_LIMIT_REACHED", code: "payout_limit_exceeded" },
+  { rawCode: "INVALID_AMOUNT", code: "payout_limit_exceeded" },
+  { rawCode: "AMOUNT_OUT_OF_BOUNDS", code: "payout_limit_exceeded" },
+  { rawCode: "PAYOUTS_NOT_ALLOWED", code: "payouts_not_allowed" },
+  { rawCode: "PROVIDER_TEMPORARILY_UNAVAILABLE", code: "provider_unavailable" },
+  { rawCode: "UNSPECIFIED_FAILURE", code: "processing_error" },
+  { rawCode: "UNKNOWN_ERROR", code: "processing_error" }
+]
+
+/** pawaPay payout codes are a different vocabulary from deposit declines. */
+export const payoutFailureOf = (rawCode: string): PayoutFailureCode =>
+  payoutCodeRows.find((row) => row.rawCode === rawCode)?.code ?? "unknown"

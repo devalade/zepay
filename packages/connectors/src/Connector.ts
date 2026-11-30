@@ -9,6 +9,10 @@ import type {
   CaptureResult,
   ConnectorCapabilities,
   ListTransactionsRequest,
+  PayoutRequest,
+  PayoutResult,
+  PayoutSyncRequest,
+  PayoutSyncResult,
   ProviderTransaction,
   RefundRequest,
   RefundResult,
@@ -52,6 +56,16 @@ export interface ConnectorShape {
   readonly listTransactions?: (
     request: ListTransactionsRequest
   ) => Effect.Effect<ReadonlyArray<ProviderTransaction>, ConnectorError, HttpClient.HttpClient>
+  /**
+   * Sends money out. `rejected` means the provider refused before accepting, so
+   * another account may try; after `accepted` the payout is never sent twice.
+   */
+  readonly payout?: (
+    request: PayoutRequest
+  ) => Effect.Effect<PayoutResult, ConnectorError, HttpClient.HttpClient>
+  readonly syncPayout?: (
+    request: PayoutSyncRequest
+  ) => Effect.Effect<PayoutSyncResult, ConnectorError, HttpClient.HttpClient>
   readonly verifyWebhook: (
     request: WebhookRequest
   ) => Effect.Effect<void, ConnectorError, HttpClient.HttpClient>

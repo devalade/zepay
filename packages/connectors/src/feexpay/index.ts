@@ -16,6 +16,10 @@ import type {
   CaptureResult,
   ConnectorCapabilities,
   ConnectorSyncStatus,
+  PayoutRequest,
+  PayoutResult,
+  PayoutSyncRequest,
+  PayoutSyncResult,
   RefundResult,
   RefundSyncStatus,
   SyncRequest,
@@ -26,12 +30,13 @@ import type {
 } from "../protocol.ts"
 import { callFeexpay, unexpectedFrom } from "./client.ts"
 import type { JsonObject } from "./client.ts"
-import { declineCodeOf, failureOf } from "./codes.ts"
+import { declineCodeOf, failureOf, payoutFailureOf } from "./codes.ts"
 import type { FeexpayFailure } from "./codes.ts"
 import type { FeexpayConfig } from "./config.ts"
 import { listFeexpayTransactions } from "./history.ts"
 import { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
-import { networkCodeOf, redirectsWithUrl } from "./networks.ts"
+import { networkCodeOf, payoutRowOf, redirectsWithUrl } from "./networks.ts"
+import type { FeexpayPayoutRow } from "./networks.ts"
 import { feexpayDeliveryHeader, verifyFeexpayWebhook } from "./signature.ts"
 import { uuidFromKey } from "./uuid.ts"
 import { FeexpayCardPayment, FeexpayPayment, FeexpayWebhookBody } from "./wire.ts"
@@ -49,7 +54,11 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: false,
   multipleCapture: false,
   voidAuthorization: false,
-  sync: true
+  sync: true,
+  payouts: {
+    currencies: ["XOF", "XAF"],
+    countries: ["BJ", "CI", "SN", "CG"].map(countryCode)
+  }
 }
 
 const mobileConfirmationMessage = "Confirm the payment on your phone to complete this payment"
@@ -146,6 +155,71 @@ interface MobileBody extends JsonObject {
   email?: string
   return_url?: string
   cancel_url?: string
+}
+
+const payoutMotif = (reason: string | undefined): string => {
+  const cleaned = (reason ?? "Payout")
+    .replaceAll(/[^A-Za-z0-9 ]/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+  return cleaned === "" ? "Payout" : cleaned.slice(0, 30)
+}
+
+const payoutPath = (
+  request: PayoutRequest
+): Effect.Effect<FeexpayPayoutRow, ConnectorError> =>
+  Effect.gen(function*() {
+    const row = payoutRowOf(request.recipient.network, countryCode(request.recipient.country))
+    if (Option.isNone(row)) {
+      return yield* new ConnectorInvalidRequest({ field: "recipient.network" })
+    }
+    return row.value
+  })
+
+const payoutStatusOf = (
+  request: PayoutRequest,
+  reference: string,
+  payment: FeexpayPaymentValue
+): Effect.Effect<PayoutSyncResult, ConnectorError> => {
+  const rawStatus = payment.status.toUpperCase()
+  const amount =
+    payment.amount === null || payment.amount === undefined || payment.currency === null ||
+        payment.currency === undefined
+      ? Option.some(request.amount)
+      : moneyFrom(payment.amount, payment.currency)
+  switch (rawStatus) {
+    case "SUCCESSFUL":
+      return Effect.succeed({
+        _tag: "succeeded",
+        reference: connectorReference(reference),
+        amount: Option.getOrElse(amount, () => request.amount),
+        rawStatus: payment.status
+      })
+    case "PENDING":
+    case "IN PENDING STATE":
+      return Effect.succeed({
+        _tag: "accepted",
+        reference: connectorReference(reference),
+        amount: request.amount,
+        rawStatus: payment.status
+      })
+    case "FAILED": {
+      const rawCode = payment.reason ?? ""
+      return Effect.succeed({
+        _tag: "failed",
+        code: payoutFailureOf(rawCode),
+        rawCode,
+        rawMessage: payment.message ?? "FeexPay could not send the payout"
+      })
+    }
+    default:
+      return Effect.fail(
+        new ConnectorUnexpectedResponse({
+          status: 200,
+          bodySnippet: `payout ${reference} reported ${payment.status}`
+        })
+      )
+  }
 }
 
 export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
@@ -330,6 +404,99 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
       return { reference: request.reference, status: status.value }
     })
 
+  const payoutBody = (
+    request: PayoutRequest,
+    row: FeexpayPayoutRow
+  ): Effect.Effect<JsonObject, ConnectorError> => {
+    const amount = wholeAmountOf(request.amount)
+    if (Option.isNone(amount) || amount.value < 50) {
+      return Effect.fail(new ConnectorInvalidRequest({ field: "amount" }))
+    }
+    const base: JsonObject = {
+      phoneNumber: digitsOf(request.recipient.phoneNumber),
+      amount: amount.value,
+      shop: config.shopId,
+      motif: payoutMotif(request.reason),
+      callback_info: String(request.payoutId)
+    }
+    return Effect.succeed(
+      row.networkName === undefined ? base : { ...base, network: row.networkName }
+    )
+  }
+
+  const readPayoutStatus = (
+    request: PayoutRequest,
+    reference: string
+  ): Effect.Effect<PayoutSyncResult, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const reply = yield* callFeexpay(
+        config,
+        {
+          method: "GET",
+          path: `/api/payouts/status/public/${encodeURIComponent(reference)}`
+        },
+        FeexpayPayment
+      )
+      return yield* payoutStatusOf(request, reference, reply.body)
+    })
+
+  const sendPayoutRequest = (
+    request: PayoutRequest
+  ): Effect.Effect<
+    { readonly reference: string; readonly payment: FeexpayPaymentValue },
+    ConnectorError,
+    HttpClient.HttpClient
+  > =>
+    Effect.gen(function*() {
+      const row = yield* payoutPath(request)
+      const body = yield* payoutBody(request, row)
+      const idempotencyKey = yield* uuidFromKey(`feexpay-payout:${request.payoutId}`)
+      const reply = yield* callFeexpay(
+        config,
+        {
+          method: "POST",
+          path: row.path,
+          body,
+          headers: { "Idempotency-Key": idempotencyKey }
+        },
+        FeexpayPayment
+      )
+      const reference = reply.body.reference
+      if (reference === undefined || reference === "") {
+        return yield* unexpectedFrom(reply)
+      }
+      return { reference, payment: reply.body }
+    })
+
+  const payout = (
+    request: PayoutRequest
+  ): Effect.Effect<PayoutResult, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const sent = yield* sendPayoutRequest(request)
+      switch (sent.payment.status.toUpperCase()) {
+        case "SUCCESSFUL":
+        case "FAILED": {
+          const status = yield* payoutStatusOf(request, sent.reference, sent.payment)
+          return status
+        }
+        default:
+          // The request answer is never the final word: the status read is
+          // mandatory, and it decides whether the payout is still moving.
+          return yield* readPayoutStatus(request, sent.reference)
+      }
+    })
+
+  const syncPayout = (
+    request: PayoutSyncRequest
+  ): Effect.Effect<PayoutSyncResult, ConnectorError, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      if (request.reference !== undefined) {
+        return yield* readPayoutStatus(request, request.reference)
+      }
+      const sent = yield* sendPayoutRequest(request)
+      return yield* readPayoutStatus(request, sent.reference)
+    })
+
   const verifyWebhook = (request: WebhookRequest): Effect.Effect<void, ConnectorError, HttpClient.HttpClient> =>
     verifyFeexpayWebhook(config.webhookSecret, request)
   const parseWebhook = (request: WebhookRequest): Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient> =>
@@ -366,6 +533,8 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
     refund,
     sync,
     syncRefund,
+    payout,
+    syncPayout,
     listTransactions: (request) => listFeexpayTransactions(config, request),
     verifyWebhook,
     parseWebhook
@@ -376,9 +545,9 @@ export const makeFeexpayLayer = (config: FeexpayConfig): Layer.Layer<Connector> 
   Layer.succeed(Connector, makeFeexpayConnector(config))
 
 export { FeexpayConfig, feexpayDefaults, feexpayLiveBaseUrl, feexpaySandboxBaseUrl } from "./config.ts"
-export { declineCodeOf, failureOf, feexpayFailureRows } from "./codes.ts"
-export type { FeexpayFailure, FeexpayFailureRow } from "./codes.ts"
+export { declineCodeOf, failureOf, feexpayFailureRows, payoutFailureOf } from "./codes.ts"
+export type { FeexpayFailure, FeexpayFailureRow, FeexpayPayoutFailureRow } from "./codes.ts"
 export { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
-export { feexpayNetworkRows, networkCodeOf, redirectsWithUrl } from "./networks.ts"
+export { feexpayNetworkRows, networkCodeOf, payoutRowOf, redirectsWithUrl } from "./networks.ts"
 export { feexpayDeliveryHeader, feexpaySignatureHeader, feexpayTimestampHeader, verifyFeexpayWebhook } from "./signature.ts"
 export { uuidFromKey } from "./uuid.ts"

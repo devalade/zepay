@@ -64,6 +64,32 @@ export const PawapayRefundRead = Schema.Struct({
 
 export type PawapayRefundRead = typeof PawapayRefundRead.Type
 
+export const PawapayPayout = Schema.Struct({
+  payoutId: Schema.optionalKey(Schema.String),
+  status: Schema.String,
+  amount: Schema.optionalKey(Schema.NullOr(MajorAmount)),
+  currency: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  failureReason: Schema.optionalKey(Schema.NullOr(PawapayFailureReason)),
+  created: Schema.optionalKey(Schema.NullOr(Schema.String))
+})
+
+export type PawapayPayout = typeof PawapayPayout.Type
+
+export const PawapayPayoutAnswer = Schema.Struct({
+  payoutId: Schema.optionalKey(Schema.String),
+  status: Schema.String,
+  failureReason: Schema.optionalKey(Schema.NullOr(PawapayFailureReason))
+})
+
+export type PawapayPayoutAnswer = typeof PawapayPayoutAnswer.Type
+
+export const PawapayPayoutRead = Schema.Struct({
+  status: Schema.String,
+  data: Schema.optionalKey(PawapayPayout)
+})
+
+export type PawapayPayoutRead = typeof PawapayPayoutRead.Type
+
 export const PawapayPublicKey = Schema.Struct({
   id: Schema.String,
   key: Schema.String

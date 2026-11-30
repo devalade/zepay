@@ -1,4 +1,5 @@
 import type { DeclineCode, Money, PaymentMethod } from "@zepay/domain"
+import type { PayoutFailureCode } from "../protocol.ts"
 
 export type SimulatorOutcome =
   | { readonly _tag: "success" }
@@ -39,5 +40,38 @@ export const outcomeOf = (amount: Money, paymentMethod: PaymentMethod): Simulato
       return { _tag: "timeout" }
     default:
       return isThreeDSecure(paymentMethod) ? { _tag: "requires_action" } : { _tag: "success" }
+  }
+}
+
+export type SimulatorPayoutOutcome =
+  | { readonly _tag: "success" }
+  | { readonly _tag: "accepted" }
+  | { readonly _tag: "reject"; readonly code: PayoutFailureCode }
+  | { readonly _tag: "unavailable" }
+  | { readonly _tag: "timeout" }
+
+/**
+ * Payout magic amounts, read from the last four digits like the payment ones.
+ * `2` is a wallet no network knows, `3` is the merchant's provider balance
+ * being too low, `408` is a timeout after sending, and `7` accepts the payout
+ * without settling it so a test can watch the processing state.
+ */
+export const payoutOutcomeOf = (amount: Money): SimulatorPayoutOutcome => {
+  const digits = ((amount.amount % magicWindow) + magicWindow) % magicWindow
+  switch (digits) {
+    case 2n:
+      return { _tag: "reject", code: "recipient_not_found" }
+    case 3n:
+      return { _tag: "reject", code: "insufficient_provider_balance" }
+    case 4n:
+      return { _tag: "reject", code: "payout_limit_exceeded" }
+    case 7n:
+      return { _tag: "accepted" }
+    case 500n:
+      return { _tag: "unavailable" }
+    case 408n:
+      return { _tag: "timeout" }
+    default:
+      return { _tag: "success" }
   }
 }
