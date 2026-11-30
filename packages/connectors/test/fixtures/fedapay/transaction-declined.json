@@ -1,0 +1,8 @@
+{
+  "id": 9001,
+  "reference": "ref_9001",
+  "amount": 1500,
+  "currency": { "iso": "XOF" },
+  "status": "declined",
+  "last_error": { "message": "The payer refused the payment" }
+}

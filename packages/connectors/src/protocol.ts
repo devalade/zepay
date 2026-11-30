@@ -11,7 +11,16 @@ import {
 } from "@zepay/domain"
 import type { ConnectorAccountId, PaymentId, PaymentMethod, RefundId } from "@zepay/domain"
 
-export const connectorKinds = ["simulator", "stripe", "adyen", "checkout", "paystack", "flutterwave", "pawapay"] as const
+export const connectorKinds = [
+  "simulator",
+  "stripe",
+  "adyen",
+  "checkout",
+  "paystack",
+  "flutterwave",
+  "pawapay",
+  "fedapay"
+] as const
 
 export const ConnectorKind = Schema.Literals(connectorKinds)
 
