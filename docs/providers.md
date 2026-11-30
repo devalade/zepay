@@ -102,3 +102,34 @@ JS SDK (github.com/kkiapay/js-sdk, `lib/functions.js`), which calls it directly.
   `event` (`transaction.success` | `transaction.failed`), `partnerId`, `amount`, `failureCode`, `failureMessage`.
 - Currency XOF only. Sandbox numbers (MTN Benin): `61000000` success, `61000001` processing error, `61000002` insufficient funds,
   `61000003` declined. Moov: `68000000` to `68000003`.
+
+## Payouts and history (for payouts and reconciliation)
+
+### pawaPay payouts
+- `POST /v2/payouts` with `payoutId` (UUID), `amount` (string, as deposits), `currency`,
+  `recipient: { type: "MMO", accountDetails: { phoneNumber, provider } }`, optional `clientReferenceId`, `customerMessage`.
+  Answer `status`: `ACCEPTED` | `REJECTED` | `DUPLICATE_IGNORED`, with `failureReason` when rejected.
+- `GET /v2/payouts/{payoutId}` → `{ status: FOUND | NOT_FOUND, data }`. `data.status`: `ACCEPTED`, `ENQUEUED`, `PROCESSING`,
+  `IN_RECONCILIATION`, `COMPLETED`, `FAILED`.
+- Failure codes: `PAWAPAY_WALLET_OUT_OF_FUNDS`, `RECIPIENT_NOT_FOUND`, `WALLET_LIMIT_REACHED`, `MANUALLY_CANCELLED`,
+  `UNSPECIFIED_FAILURE`, `UNKNOWN_ERROR`; at start also `PAYOUTS_NOT_ALLOWED`, `INVALID_PHONE_NUMBER`, `INVALID_AMOUNT`,
+  `AMOUNT_OUT_OF_BOUNDS`, `PROVIDER_TEMPORARILY_UNAVAILABLE`, auth codes.
+- pawaPay returns no fee on deposits or payouts.
+
+### FeexPay payouts
+- Benin MTN and Moov: `POST /api/payouts/public/transfer/global` with `phoneNumber`, `amount` (min 50), `shop`, `network` ("MTN" | "MOOV"),
+  `motif` (≤ 30 chars, letters and digits), optional `callback_info`. Other channels: `/api/payouts/public/{mtn_ci | moov_ci | celtiis_bj |
+  wave_ci | wave_sn | orange_sn | free_sn | mtn_cg}` (same body without `network`).
+  Answer `{ reference, status: "PENDING", message, amount, … }`. Header `Idempotency-Key` as for payins.
+- Status (mandatory before calling it final): `GET /api/payouts/status/public/{reference}` → `status` `PENDING` | `SUCCESSFUL` | `FAILED`, `reason`.
+- FeexPay returns no fee field.
+
+### FeexPay history
+- `POST /api/transactions/history` with `start_date`, `end_date` (YYYY-MM-DD, ≤ 31 days), `shop`, optional `type` (PAYIN | PAYOUT | ALL),
+  `status`, `reseau`. Answer `{ success, total, data: [{ reference, type, status, amount, reseau, phone_number,
+  financial_transaction_id, custom_id, callback_info, reason, date }] }`, at most 500 rows (split the range when `total` > 500).
+
+### Fees reported by providers (others report none)
+- FedaPay transaction: `fees`, `commission`, `amount_debited`, `amount_transferred`.
+- KkiaPay status: `fees`.
+- Paystack verify: `fees`. Flutterwave verify: `app_fee`. Stripe: `balance_transaction.fee` (needs `expand[]=balance_transaction`).
