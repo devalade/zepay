@@ -8,6 +8,7 @@ import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
 import { GetPaymentCounts } from "#queries/payments"
 import { GetProduct, ListProducts } from "#queries/products"
+import { GetPayoutCounts } from "#queries/payouts"
 import { GetRefundCounts } from "#queries/refunds"
 import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListWebhookEndpoints } from "#queries/webhooks"
@@ -22,6 +23,7 @@ import { Overview } from "./pages/Overview.ts"
 import { ProductsPage } from "./pages/products/ProductsPage.ts"
 import { PaymentPage } from "./pages/payments/PaymentPage.ts"
 import { PaymentsPage } from "./pages/payments/PaymentsPage.ts"
+import { PayoutsPage } from "./pages/payouts/PayoutsPage.ts"
 import { RefundPage } from "./pages/refunds/RefundPage.ts"
 import { RefundsPage } from "./pages/refunds/RefundsPage.ts"
 import { ReconciliationPage } from "./pages/reconciliation/ReconciliationPage.ts"
@@ -76,6 +78,8 @@ const titleOf = (route: AppRoute): string => {
       return "Refunds"
     case "Refund":
       return "Refunds"
+    case "Payouts":
+      return "Payouts"
     case "Reconciliation":
       return "Reconciliation"
     case "Connectors":
@@ -147,6 +151,10 @@ export const AppNoDeps = Html.component({
       query: GetRefundCounts,
       args: ({ model }) => (model.route._tag === "Refunds" ? {} : undefined)
     },
+    payoutsCounts: {
+      query: GetPayoutCounts,
+      args: ({ model }) => (model.route._tag === "Payouts" ? {} : undefined)
+    },
     connectors: {
       query: ListConnectors,
       args: ({ model }) => (model.route._tag === "Connectors" ? {} : undefined)
@@ -216,6 +224,10 @@ export const AppNoDeps = Html.component({
         case "Refunds":
           return AsyncResult.isSuccess(h.queries.refundsCounts)
             ? h.queries.refundsCounts.value.all
+            : undefined
+        case "Payouts":
+          return AsyncResult.isSuccess(h.queries.payoutsCounts)
+            ? h.queries.payoutsCounts.value.all
             : undefined
         case "Connectors":
           return AsyncResult.isSuccess(h.queries.connectors)
@@ -383,6 +395,7 @@ export const AppNoDeps = Html.component({
               SubscriptionPage(h, { key: route.params.id, props: { id: route.params.id } }),
             Refunds: (route) => RefundsPage(h, { key: "Refunds", props: { route } }),
             Refund: (route) => RefundPage(h, { key: route.params.id, props: { id: route.params.id } }),
+            Payouts: (route) => PayoutsPage(h, { key: "Payouts", props: { route } }),
             Reconciliation: (route) =>
               ReconciliationPage(h, { key: "Reconciliation", props: { route } }),
             Connectors: () =>
@@ -425,6 +438,7 @@ export const App = AppNoDeps.pipe(
   Component.provide([
     SignOut.layer,
     GetPaymentCounts.layer,
+    GetPayoutCounts.layer,
     GetRefundCounts.layer,
     GetSubscriptionCounts.layer,
     GetProduct.layer,

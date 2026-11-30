@@ -139,6 +139,30 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "That difference is no longer here",
     action: "Reload the reconciliation page to see the current list."
   },
+  PayoutNotFound: {
+    title: "That payout does not exist",
+    action: "Check the id, or pick a payout from the list."
+  },
+  RecipientNotFound: {
+    title: "That wallet was not found",
+    action: "Check the phone number and network, then send the payout again."
+  },
+  InsufficientProviderBalance: {
+    title: "The provider account is short of funds",
+    action: "Top up that provider balance, or turn on another account that can pay."
+  },
+  PayoutLimitExceeded: {
+    title: "The provider will not move that amount",
+    action: "Send a smaller payout, or split it into several."
+  },
+  PayoutNotAllowed: {
+    title: "That provider account cannot send payouts",
+    action: "Turn on an account that allows payouts, or ask the provider to enable them."
+  },
+  PayoutRejected: {
+    title: "The provider rejected this payout",
+    action: "Open the payout's attempts to read the provider's reason, then try again."
+  },
   InternalError: {
     title: "Something on our side failed",
     action: "Try again. If it keeps failing, quote the trace id."

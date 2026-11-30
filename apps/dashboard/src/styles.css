@@ -1885,6 +1885,12 @@ body {
     min-width: 0;
   }
 
+  .list-bar .list-bar-action {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
+  }
+
   .list-filter-toggle {
     grid-column: 2;
     grid-row: 1;

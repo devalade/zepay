@@ -8,6 +8,7 @@ import {
   EventId,
   MerchantId,
   PaymentId,
+  PayoutId,
   PriceId,
   ProductId,
   ReconciliationMismatchId,
@@ -31,6 +32,7 @@ import type {
   PaymentState,
   Price,
   Product,
+  Payout,
   ReconciliationMismatch,
   ReconciliationRun,
   Refund,
@@ -59,6 +61,10 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PayoutCounts,
+  PayoutCountsQuery,
+  PayoutListQuery,
+  PayoutPage,
   PriceCreateRequest,
   ProductCreateRequest,
   ProductUpdateRequest,
@@ -113,6 +119,7 @@ const paymentIdOf = (n: number): PaymentId => Schema.decodeSync(PaymentId)(`pay_
 const attemptIdOf = (n: number): AttemptId => Schema.decodeSync(AttemptId)(`att_${ulid(n)}`)
 const eventIdOf = (n: number): EventId => Schema.decodeSync(EventId)(`evt_${ulid(n)}`)
 const refundIdOf = (n: number): RefundId => Schema.decodeSync(RefundId)(`ref_${ulid(n)}`)
+const payoutIdOf = (n: number): PayoutId => Schema.decodeSync(PayoutId)(`po_${ulid(n)}`)
 const accountIdOf = (n: number): ConnectorAccountId => Schema.decodeSync(ConnectorAccountId)(`ca_${ulid(n)}`)
 const webhookIdOf = (n: number): WebhookId => Schema.decodeSync(WebhookId)(`whk_${ulid(n)}`)
 const tokenIdOf = (n: number): TokenId => Schema.decodeSync(TokenId)(`tok_${ulid(n)}`)
@@ -897,6 +904,80 @@ const notFound = (id: string): ApiError =>
 const unsupported = (name: string): RequestFailed =>
   new RequestFailed({ reason: "status", message: `The mock layer does not implement ${name}.` })
 
+const seedPayouts = (): Array<Payout> => {
+  const route = (connectorAccountId: typeof mockAccountIds.pawapay, reason: string): RoutingDecision => ({
+    strategy: "only_eligible",
+    reason,
+    candidates: [
+      {
+        connectorAccountId,
+        score: 0.5,
+        reason: "Only eligible account for this payout"
+      }
+    ]
+  })
+  const attempt = (
+    n: number,
+    payoutId: PayoutId,
+    connectorAccountId: typeof mockAccountIds.pawapay,
+    result: "accepted" | "succeeded" | "failed" | "rejected",
+    at: Timestamp,
+    reason?: string
+  ) => ({
+    id: attemptIdOf(700 + n),
+    payoutId,
+    connectorAccountId,
+    result,
+    routingDecision: route(connectorAccountId, `Only connector account eligible for payout in XOF`),
+    createdAt: at,
+    updatedAt: at,
+    ...(result === "accepted" || result === "succeeded" ? { reference: `sim_po_${payoutId}` } : undefined),
+    ...(reason === undefined ? undefined : { reason })
+  })
+  const succeededAt = momentAt(3)
+  const processingAt = momentAt(1)
+  const failedAt = momentAt(7)
+  return [
+    {
+      id: payoutIdOf(1),
+      merchantId,
+      amount: money("XOF", 15_000n),
+      recipient: { name: "Awa Kone", phoneNumber: "+229 97 00 00 00", network: "mtn", country: "BJ" },
+      state: "succeeded",
+      attempts: [attempt(1, payoutIdOf(1), mockAccountIds.pawapay, "succeeded", succeededAt)],
+      reason: "Supplier settlement",
+      fee: { amount: money("XOF", 75n), source: "estimated" },
+      createdAt: succeededAt,
+      updatedAt: succeededAt
+    },
+    {
+      id: payoutIdOf(2),
+      merchantId,
+      amount: money("XOF", 25_000n),
+      recipient: { name: "Kofi Mensah", phoneNumber: "+225 07 00 00 00 00", network: "moov", country: "CI" },
+      state: "processing",
+      attempts: [attempt(2, payoutIdOf(2), mockAccountIds.feexpay, "accepted", processingAt)],
+      reason: "Refund to a customer",
+      createdAt: processingAt,
+      updatedAt: processingAt
+    },
+    {
+      id: payoutIdOf(3),
+      merchantId,
+      amount: money("XOF", 8000n),
+      recipient: { name: "Fatou Diop", phoneNumber: "+221 77 000 00 00", network: "wave", country: "SN" },
+      state: "failed",
+      attempts: [
+        attempt(3, payoutIdOf(3), mockAccountIds.simulator, "rejected", failedAt, "recipient_not_found")
+      ],
+      reason: "Staff advance",
+      failureReason: "recipient_not_found",
+      createdAt: failedAt,
+      updatedAt: failedAt
+    }
+  ]
+}
+
 interface Store {
   products: Array<Product>
   prices: Array<Price>
@@ -905,6 +986,7 @@ interface Store {
   events: Array<PaymentEvent>
   accounts: Array<ConnectorAccount>
   refunds: Array<Refund>
+  payouts: Array<Payout>
   reconciliationRuns: Array<ReconciliationRun>
   reconciliationMismatches: Array<ReconciliationMismatch>
   endpoints: Array<WebhookEndpoint>
@@ -937,6 +1019,7 @@ const seedStore = (): Store => {
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
     accounts: seedAccounts().slice(),
     refunds,
+    payouts: seedPayouts(),
     reconciliationRuns: seedReconciliationRuns().slice(),
     reconciliationMismatches: seedReconciliationMismatches().slice(),
     endpoints: seedEndpoints().slice(),
@@ -1146,6 +1229,67 @@ const countsOfRefunds = (refunds: ReadonlyArray<Refund>): RefundCounts => ({
   pending: refunds.filter((refund) => refund.state === "pending").length,
   failed: refunds.filter((refund) => refund.state === "failed").length
 })
+
+const payoutMatches = (payout: Payout, query: PayoutListQuery | PayoutCountsQuery): boolean => {
+  const open = payout.state === "pending" || payout.state === "processing"
+  if ("status" in query && query.status !== undefined && (query.status === "open" ? !open : open)) {
+    return false
+  }
+  if ("state" in query && query.state !== undefined && payout.state !== query.state) {
+    return false
+  }
+  if (query.currency !== undefined && payout.amount.currency !== query.currency) {
+    return false
+  }
+  if (query.network !== undefined && payout.recipient.network !== query.network) {
+    return false
+  }
+  if (
+    query.createdAfter !== undefined &&
+    DateTime.toEpochMillis(payout.createdAt) < DateTime.toEpochMillis(query.createdAfter)
+  ) {
+    return false
+  }
+  if (
+    query.createdBefore !== undefined &&
+    DateTime.toEpochMillis(payout.createdAt) > DateTime.toEpochMillis(query.createdBefore)
+  ) {
+    return false
+  }
+  return true
+}
+
+const pageOfPayouts = (payouts: ReadonlyArray<Payout>, query: PayoutListQuery): PayoutPage => {
+  const needle = (query.q ?? "").trim().toLowerCase()
+  const filtered = payouts
+    .filter((payout) => payoutMatches(payout, query))
+    .filter(
+      (payout) =>
+        needle === "" ||
+        payout.id.toLowerCase().includes(needle) ||
+        payout.recipient.phoneNumber.includes(needle) ||
+        (payout.recipient.name ?? "").toLowerCase().includes(needle)
+    )
+    .filter((payout) => query.cursor === undefined || payout.id < query.cursor)
+    .toSorted((left, right) => (left.id < right.id ? 1 : left.id > right.id ? -1 : 0))
+  const limit = query.limit ?? 20
+  const visible = filtered.slice(0, limit)
+  const last = visible.at(-1)
+  return filtered.length > limit && last !== undefined
+    ? { data: visible, hasMore: true, nextCursor: last.id }
+    : { data: visible, hasMore: false }
+}
+
+const countsOfPayouts = (payouts: ReadonlyArray<Payout>, query: PayoutCountsQuery): PayoutCounts => {
+  const inRange = payouts.filter((payout) => payoutMatches(payout, query))
+  return {
+    all: inRange.length,
+    pending: inRange.filter((payout) => payout.state === "pending").length,
+    processing: inRange.filter((payout) => payout.state === "processing").length,
+    succeeded: inRange.filter((payout) => payout.state === "succeeded").length,
+    failed: inRange.filter((payout) => payout.state === "failed").length
+  }
+}
 
 const countsOfMismatches = (
   mismatches: ReadonlyArray<ReconciliationMismatch>
@@ -1487,6 +1631,7 @@ export interface MockSeed {
   readonly events: ReadonlyArray<PaymentEvent>
   readonly accounts: ReadonlyArray<ConnectorAccount>
   readonly refunds: ReadonlyArray<Refund>
+  readonly payouts: ReadonlyArray<Payout>
   readonly endpoints: ReadonlyArray<WebhookEndpoint>
   readonly routing: RoutingConfig
   readonly overview: AnalyticsOverview
@@ -1509,6 +1654,7 @@ export const mockSeed = (): MockSeed => {
     events: store.events,
     accounts: store.accounts,
     refunds: store.refunds,
+    payouts: store.payouts,
     endpoints: store.endpoints,
     routing: store.routing,
     overview: overviewOf(store),
@@ -1556,6 +1702,8 @@ export const mockIds = {
   failedPayment: paymentIdOf(3),
   providerFailurePayment: paymentIdOf(8),
   refund: refundIdOf(1),
+  payout: payoutIdOf(1),
+  failedPayout: payoutIdOf(3),
   endpoint: webhookIdOf(1)
 }
 
@@ -1599,6 +1747,17 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             : Effect.succeed(refund)
         },
         counts: () => Effect.succeed(countsOfRefunds(store.refunds))
+      },
+      payouts: {
+        create: () => Effect.fail(unsupported("payouts.create")),
+        get: (id): Effect.Effect<Payout, ApiError> => {
+          const payout = store.payouts.find((candidate) => candidate.id === id)
+          return payout === undefined
+            ? Effect.fail(apiError("PayoutNotFound", "payout_not_found", `No payout with id ${id}.`))
+            : Effect.succeed(payout)
+        },
+        list: (query) => Effect.succeed(pageOfPayouts(store.payouts, query ?? {})),
+        counts: (query) => Effect.succeed(countsOfPayouts(store.payouts, query ?? {}))
       },
       tokens: {
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })

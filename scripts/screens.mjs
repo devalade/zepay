@@ -72,6 +72,7 @@ const pages = [
     ready: "Billing periods"
   },
   { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
+  { name: "payouts", path: "/payouts?mock=1", ready: "Succeeded" },
   { name: "reconciliation", path: "/reconciliation?mock=1", ready: "Sandbox simulator" },
   { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },
@@ -273,6 +274,21 @@ try {
         await page.getByRole("button", { name: /^View status differs for/ }).first().click()
         await page.waitForTimeout(260)
         await shoot(page, `reconciliation-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+      }
+
+      if (entry.name === "payouts") {
+        await page.getByRole("button", { name: /^Open payout/ }).first().click()
+        await page.getByText("Attempts", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `payouts-detail-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(220)
+        await page.getByRole("button", { name: "Send payout" }).first().click()
+        await page.getByText("Recipient name", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `payouts-send-${viewport.suffix}`)
         await page.keyboard.press("Escape")
         await page.waitForTimeout(180)
       }
