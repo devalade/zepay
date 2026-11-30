@@ -14,7 +14,7 @@ import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AccountMenu } from "./components/AccountMenu.ts"
 import { CommandPalette, PaletteItem } from "./components/CommandPalette.ts"
-import { navItems, AppRoute, paymentsRoute, productsRoute, refundsRoute } from "./routes.ts"
+import { navGroups, AppRoute, paymentsRoute, productsRoute, refundsRoute } from "./routes.ts"
 import { ConnectorsPage } from "./pages/connectors/ConnectorsPage.ts"
 import { DesignSystemPage } from "./pages/DesignSystemPage.ts"
 import { ErrorsPage } from "./pages/errors/ErrorsPage.ts"
@@ -291,15 +291,23 @@ export const AppNoDeps = Html.component({
       h.a.class("skip").attr("href", "#main").children("Skip to content"),
       h.aside.class("sidebar", model.menuOpen && "open").attr("aria-label", "Console").children(
         Brand(h),
-        h.p.class("sidebar-label").children("Workspace"),
-        h.ul.class("nav").children(
-          navItems.map((item) =>
-            h.li.key(item.label).children(
-              h.a
-                .class("nav-link", item.match === model.route._tag && "nav-current")
-                .attr("href", item.href)
-                .attr("aria-current", item.match === model.route._tag ? "page" : undefined)
-                .children(Icon(h, { name: item.icon, size: 18 }), h.span.children(item.label))
+        h.nav.class("sidebar-nav").children(
+          navGroups.map((group, index) =>
+            h.div.key(group.title ?? `group-${index}`).class("nav-group").children(
+              group.title === undefined
+                ? undefined
+                : h.p.class("sidebar-label").children(group.title),
+              h.ul.class("nav").children(
+                group.items.map((item) =>
+                  h.li.key(item.label).children(
+                    h.a
+                      .class("nav-link", item.match === model.route._tag && "nav-current")
+                      .attr("href", item.href)
+                      .attr("aria-current", item.match === model.route._tag ? "page" : undefined)
+                      .children(Icon(h, { name: item.icon, size: 18 }), h.span.children(item.label))
+                  )
+                )
+              )
             )
           )
         ),

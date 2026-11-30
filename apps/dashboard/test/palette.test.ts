@@ -67,6 +67,8 @@ it.effect("moves with the arrow keys and opens the highlighted page", () =>
   Effect.gen(function*() {
     const play = yield* HtmlPlay.make(App, props)
     yield* openPalette(play)
+    // Sell lists Subscriptions before Payments, so Payments is the fourth page.
+    yield* play.keydown(search, "ArrowDown")
     yield* play.keydown(search, "ArrowDown")
     yield* play.keydown(search, "ArrowDown")
     yield* play.keydown(search, "ArrowDown")

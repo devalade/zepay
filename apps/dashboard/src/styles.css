@@ -57,12 +57,24 @@ body {
 }
 
 .sidebar-label {
-  padding: 4px 10px 0;
+  padding: 0 10px;
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-faint);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
 }
 
 .nav {
@@ -1445,6 +1457,8 @@ body {
     background: var(--canvas);
     border-right: 1px solid var(--line);
     box-shadow: 0 24px 60px rgb(25 30 27 / 18%);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .sidebar.open {
