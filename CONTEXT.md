@@ -98,13 +98,9 @@ _Avoid_: card ID, saved card
 Choosing which provider account gets an attempt.
 _Avoid_: switching, dispatch
 
-**Rule**:
-A merchant's instruction for routing ("NGN mobile money goes to Paystack, then Flutterwave").
-_Avoid_: policy, filter
-
-**Split**:
-A fixed share of traffic per provider account ("70% Stripe, 30% Adyen").
-_Avoid_: weighting, load balancing
+**Eligible account**:
+A provider account that can take this payment: enabled, circuit breaker closed, and supporting the payment's method, currency and country. Routing only ever picks among eligible accounts.
+_Avoid_: rule, split, route (merchants do not write routes)
 
 **Success-rate learning**:
 Preferring the provider account that has recently approved the most similar payments.
@@ -279,7 +275,7 @@ _Avoid_: token service provider, TSP (in prose)
 ## Relationships
 
 - The **Platform operator** creates **Merchants** and gives each one **Secret keys** and **Publishable keys**.
-- A **Merchant** has many **Provider accounts**, **Rules**, and **Splits**.
+- A **Merchant** has many **Provider accounts**.
 - A **Payment** belongs to one **Merchant** and has one or more **Attempts**.
 - Each **Attempt** goes to exactly one **Provider account** and carries one **Routing reason**.
 - A **Payment** has zero or more **Captures** and **Refunds**, and its **Events** are its full history.
@@ -318,6 +314,7 @@ _Avoid_: token service provider, TSP (in prose)
 26. **Recovery** retries only **soft declines**, only for payments marked off-session, at most 4 times in 14 days, and stops at the first **hard decline**.
 27. A **fraud check** runs before the first attempt. Block ends the payment as `payment_blocked`. Review authorizes but holds capture until the merchant approves or cancels.
 28. A **network token** is used only with a provider that accepts it, and the card number stays in the vault for every other provider.
+29. Routing is automatic. Zepay ranks the **eligible accounts** by recent approvals for similar payments (and by cost when the merchant chose Balanced) and fails over down that list. Merchants do not write routing rules or fixed splits; turning a provider account on or off is the only manual control.
 
 ## Example dialogue
 
