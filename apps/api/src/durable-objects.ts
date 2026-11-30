@@ -6,6 +6,8 @@ import { BreakerState, RoutingKey, routingKeyId } from "@zepay/core"
 import type { BreakerState as BreakerStateType } from "@zepay/core"
 import { execute } from "./payments/engine.ts"
 import { makeStore } from "./payments/store.ts"
+import { executePayout } from "./payouts/engine.ts"
+import { makePayoutStore, PayoutDoCommandSchema } from "./payouts/store.ts"
 import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from './payments/protocol.ts';
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
@@ -121,6 +123,49 @@ export class PaymentDO extends DurableObject<Env> {
     )
     const result = await Effect.runPromise(program)
     return JSON.stringify(result)
+  }
+}
+
+export class PayoutDO extends DurableObject<Env> {
+  readonly #store = makePayoutStore(this.ctx.storage)
+
+  /**
+   * One command at a time per payout, for the same reason as a payment: the
+   * idempotency read and the provider call that follows must not straddle a
+   * duplicate command.
+   */
+  async execute(commandJson: string): Promise<string> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const command = Schema.decodeUnknownSync(PayoutDoCommandSchema)(JSON.parse(commandJson))
+      const env = this.env
+      const store = this.#store
+      const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
+      const program = Effect.gen(function* () {
+        const ids = yield* IdGenerator
+        return yield* executePayout(
+          {
+            db: env.DB,
+            store,
+            routerStats: (merchantId) => env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId)),
+            ids,
+            vaultKey,
+            connectorFor: (row) => connectorForRow(row, vaultKey),
+            webhooksOut: env.WEBHOOKS_OUT
+          },
+          command
+        )
+      }).pipe(
+        Effect.tapDefect((defect) =>
+          Effect.logError(
+            `payout do defect: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
+          )
+        ),
+        Effect.provide(IdGenerator.layer),
+        Effect.provide(FetchHttpClient.layer)
+      )
+      const result = await Effect.runPromise(program)
+      return JSON.stringify(result)
+    })
   }
 }
 

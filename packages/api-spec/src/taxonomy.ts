@@ -6,6 +6,7 @@ import { requestErrors } from "./errors.ts"
 export const TaxonomyErrorKind = Schema.Literals([
   "connector",
   "payment",
+  "payout",
   "selling",
   "subscription",
   "email",

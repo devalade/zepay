@@ -48,6 +48,11 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PayoutCounts,
+  PayoutCountsQuery,
+  PayoutCreateRequest,
+  PayoutListQuery,
+  PayoutPage,
   PriceCreateRequest,
   PricePage,
   PriceUpdateRequest,
@@ -101,6 +106,8 @@ import type {
   MerchantId,
   PaymentId,
   PaymentIntent,
+  Payout,
+  PayoutId,
   Price,
   PriceId,
   Product,
@@ -119,6 +126,8 @@ type ConnectorAccountPageBody = typeof ConnectorAccountPage.Type
 type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
 
 type ProductPageBody = typeof ProductPage.Type
+
+type PayoutPageBody = typeof PayoutPage.Type
 
 type PricePageBody = typeof PricePage.Type
 
@@ -198,6 +207,15 @@ export interface ZepayClient {
     readonly create: (refund: RefundCreateRequest, idempotencyKey?: string) => Effect.Effect<Refund, ZepayFailure>
     readonly get: (id: RefundId) => Effect.Effect<Refund, ZepayFailure>
     readonly counts: () => Effect.Effect<RefundCounts, ZepayFailure>
+  }
+  readonly payouts: {
+    readonly create: (
+      payout: PayoutCreateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<Payout, ZepayFailure>
+    readonly get: (id: PayoutId) => Effect.Effect<Payout, ZepayFailure>
+    readonly list: (query?: PayoutListQuery) => Effect.Effect<PayoutPageBody, ZepayFailure>
+    readonly counts: (query?: PayoutCountsQuery) => Effect.Effect<PayoutCounts, ZepayFailure>
   }
   readonly tokens: {
     readonly create: (
@@ -480,6 +498,13 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
       create: (refund, idempotencyKey) => call(client.refunds.create({ payload: refund, headers: keyOf(idempotencyKey) })),
       get: (id) => call(client.refunds.get({ params: { id } })),
       counts: () => call(client.refunds.counts())
+    },
+    payouts: {
+      create: (payout, idempotencyKey) =>
+        call(client.payouts.create({ payload: payout, headers: keyOf(idempotencyKey) })),
+      get: (id) => call(client.payouts.get({ params: { id } })),
+      list: (query) => call(client.payouts.list({ query: query ?? {} })),
+      counts: (query) => call(client.payouts.counts({ query: query ?? {} }))
     },
     tokens: {
       create: (token, idempotencyKey) => call(client.tokens.create({ payload: token, headers: keyOf(idempotencyKey) }))

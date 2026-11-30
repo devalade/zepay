@@ -10,6 +10,8 @@ export const webhookEventNames = [
   "payment.failed",
   "payment.canceled",
   "payment.refunded",
+  "payout.succeeded",
+  "payout.failed",
   "subscription.created",
   "subscription.renewed",
   "subscription.past_due",

@@ -96,6 +96,10 @@ export default Stack(
           className: "PaymentDO",
           storage: "sqlite"
         }),
+        PAYOUT: DurableObject("PAYOUT", {
+          className: "PayoutDO",
+          storage: "sqlite"
+        }),
         ROUTER_STATS: DurableObject("ROUTER_STATS", {
           className: "RouterStatsDO",
           storage: "sqlite"

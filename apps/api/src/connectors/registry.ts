@@ -18,6 +18,7 @@ import {
 } from "@zepay/connectors"
 import type { SimulatorConfig } from "@zepay/connectors"
 import type { ConnectorCapabilities, ConnectorShape } from "@zepay/connectors"
+import { PayoutFailureCode } from "@zepay/connectors"
 
 const standardIssues = SchemaIssue.makeFormatterStandardSchemaV1()
 
@@ -123,7 +124,13 @@ const simulatorConfig = (credentials: Readonly<Record<string, string>>): Simulat
     ...simulatorDefaults.chaos,
     failureRate:
       credentials.failureRate === undefined ? simulatorDefaults.chaos.failureRate : Number(credentials.failureRate)
-  }
+  },
+  ...(credentials.payoutRejection === undefined
+    ? undefined
+    : { payoutRejection: Schema.decodeUnknownSync(PayoutFailureCode)(credentials.payoutRejection) }),
+  ...(credentials.payoutSettleMs === undefined
+    ? undefined
+    : { payoutSettleMs: Number(credentials.payoutSettleMs) })
 })
 
 export const connectorOf = Effect.fn("connectorOf")(function* (

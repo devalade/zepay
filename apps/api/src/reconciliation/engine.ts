@@ -39,6 +39,7 @@ import {
   markRunRunning,
   paymentIdOfReference,
   paymentReferenceFor,
+  payoutIdOfReference,
   refundIdOfReference,
   runById,
   saveProgress
@@ -414,7 +415,7 @@ const providerOnlyMismatches = (
           ? yield* paymentIdOfReference(context.env.DB, accountId, transaction.reference)
           : transaction.kind === "refund"
             ? yield* refundIdOfReference(context.env.DB, accountId, transaction.reference)
-            : undefined
+            : yield* payoutIdOfReference(context.env.DB, accountId, transaction.reference)
       if (known !== undefined) {
         continue
       }

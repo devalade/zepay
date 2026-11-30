@@ -3,6 +3,7 @@ import { AdminGroup } from "./admin.ts"
 import { AuthCallbackGroup, AuthGroup } from "./auth-api.ts"
 import { SystemGroup } from "./system.ts"
 import { PaymentsGroup } from "./payments.ts"
+import { PayoutsGroup } from "./payouts.ts"
 import { RefundsGroup } from "./refunds.ts"
 import { TokensGroup } from "./tokens.ts"
 import { ConnectorAccountsGroup } from "./connector-accounts.ts"
@@ -28,6 +29,7 @@ export const ZepayApi = HttpApi.make("Zepay")
     AuthCallbackGroup,
     MerchantGroup,
     PaymentsGroup,
+    PayoutsGroup,
     RefundsGroup,
     TokensGroup,
     ConnectorAccountsGroup,

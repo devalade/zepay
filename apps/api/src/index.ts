@@ -8,6 +8,7 @@ import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
 import { startDailyReconciliation } from "./reconciliation/daily.ts"
+import { settleProcessingPayouts } from "./payouts/maintenance.ts"
 import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
@@ -42,7 +43,7 @@ const appFor = (env: Env): App => {
   return app
 }
 
-export { PaymentDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
+export { PaymentDO, PayoutDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
 export { SubscriptionDO } from "./subscriptions/durable-object.ts"
 export { ZepayWorkflow } from "./workflows/entry.ts"
 
@@ -100,6 +101,14 @@ export default {
           )
         ),
         Effect.catchCause((cause) => Effect.logError(`subscription sweep failed: ${String(cause)}`))
+      )
+    )
+    await Effect.runPromise(
+      settleProcessingPayouts(env, controller.scheduledTime).pipe(
+        Effect.tap((settled) =>
+          settled === 0 ? Effect.void : Effect.logInfo(`payouts: ${settled} processing payouts asked about`)
+        ),
+        Effect.catchCause((cause) => Effect.logError(`payout sweep failed: ${String(cause)}`))
       )
     )
   },

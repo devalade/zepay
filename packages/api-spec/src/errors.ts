@@ -8,6 +8,7 @@ import {
   httpStatus,
   isRetryable,
   paymentErrorSamples,
+  payoutErrorSamples,
   sellingErrorSamples,
   subscriptionErrorSamples,
   emailErrorSamples,
@@ -113,6 +114,18 @@ const messageFor = (error: DomainError): string => {
       return `The checkout session ${error.sessionId} has expired.`
     case "ReconciliationMismatchNotFound":
       return `The mismatch ${error.mismatchId} was not found.`
+    case "PayoutNotFound":
+      return `The payout ${error.payoutId} was not found.`
+    case "RecipientNotFound":
+      return "The recipient's wallet was not found at the provider."
+    case "InsufficientProviderBalance":
+      return "The provider account does not have enough balance for this payout."
+    case "PayoutLimitExceeded":
+      return "The payout amount is outside what the provider or the wallet accepts."
+    case "PayoutNotAllowed":
+      return "Payouts are not allowed on this provider account."
+    case "PayoutRejected":
+      return `The provider rejected the payout (${error.reason}).`
     default:
       return assertNever(error)
   }
@@ -231,6 +244,18 @@ export const ReconciliationMismatchNotFoundError = wireErrorCase(
   "ReconciliationMismatchNotFound",
   reconciliationErrorSamples.ReconciliationMismatchNotFound
 )
+export const PayoutNotFoundError = wireErrorCase("PayoutNotFound", payoutErrorSamples.PayoutNotFound)
+export const RecipientNotFoundError = wireErrorCase("RecipientNotFound", payoutErrorSamples.RecipientNotFound)
+export const InsufficientProviderBalanceError = wireErrorCase(
+  "InsufficientProviderBalance",
+  payoutErrorSamples.InsufficientProviderBalance
+)
+export const PayoutLimitExceededError = wireErrorCase(
+  "PayoutLimitExceeded",
+  payoutErrorSamples.PayoutLimitExceeded
+)
+export const PayoutNotAllowedError = wireErrorCase("PayoutNotAllowed", payoutErrorSamples.PayoutNotAllowed)
+export const PayoutRejectedError = wireErrorCase("PayoutRejected", payoutErrorSamples.PayoutRejected)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -264,7 +289,13 @@ export const apiErrorCases = {
   EmailUnavailable: EmailUnavailableError,
   CheckoutSessionNotFound: CheckoutSessionNotFoundError,
   CheckoutSessionExpired: CheckoutSessionExpiredError,
-  ReconciliationMismatchNotFound: ReconciliationMismatchNotFoundError
+  ReconciliationMismatchNotFound: ReconciliationMismatchNotFoundError,
+  PayoutNotFound: PayoutNotFoundError,
+  RecipientNotFound: RecipientNotFoundError,
+  InsufficientProviderBalance: InsufficientProviderBalanceError,
+  PayoutLimitExceeded: PayoutLimitExceededError,
+  PayoutNotAllowed: PayoutNotAllowedError,
+  PayoutRejected: PayoutRejectedError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)
@@ -330,6 +361,32 @@ export const paymentMutationErrors: ReadonlyArray<WireErrorCase> = [
   ConnectorAuthFailedError,
   ConnectorInvalidRequestError,
   ConnectorUnexpectedResponseError,
+  ...requestErrors
+]
+
+export const payoutReadErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  PayoutNotFoundError,
+  ...requestErrors
+]
+
+export const payoutMutationErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  IdempotencyConflictError,
+  PayoutNotFoundError,
+  RecipientNotFoundError,
+  InsufficientProviderBalanceError,
+  PayoutLimitExceededError,
+  PayoutNotAllowedError,
+  PayoutRejectedError,
+  NoEligibleConnectorError,
+  ConnectorTimeoutError,
+  ConnectorUnavailableError,
+  ConnectorRateLimitedError,
+  ConnectorAuthFailedError,
+  ConnectorInvalidRequestError,
+  ConnectorUnexpectedResponseError,
+  MerchantNotFoundError,
   ...requestErrors
 ]
 

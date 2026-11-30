@@ -1,0 +1,17 @@
+import type { Effect } from "effect"
+import type { ValidationFailed } from "@zepay/domain"
+import type { IdGeneratorShape } from "@zepay/domain"
+import type { ConnectorShape } from "@zepay/connectors"
+import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
+import type { PayoutStore } from "./store.ts"
+import type { RouterStatsStub } from "../payments/protocol.ts"
+
+export interface PayoutDeps {
+  readonly db: D1Database
+  readonly store: PayoutStore
+  readonly routerStats: (merchantId: string) => RouterStatsStub
+  readonly ids: IdGeneratorShape
+  readonly vaultKey: string
+  readonly connectorFor: (row: ConnectorAccountRow) => Effect.Effect<ConnectorShape, ValidationFailed>
+  readonly webhooksOut: Queue
+}

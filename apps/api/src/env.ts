@@ -36,6 +36,7 @@ export const AppBindings = Schema.Struct({
   WEBHOOKS_OUT: binding("WEBHOOKS_OUT", isQueue),
   PSP_EVENTS: binding("PSP_EVENTS", isQueue),
   PAYMENT: namespace("PAYMENT"),
+  PAYOUT: namespace("PAYOUT"),
   ROUTER_STATS: namespace("ROUTER_STATS"),
   FLOWS: binding("FLOWS", isWorkflow),
   EMAIL: binding("EMAIL", isSender)

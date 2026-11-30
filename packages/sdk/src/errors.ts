@@ -36,6 +36,12 @@ export const apiErrorTags = [
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
   "ReconciliationMismatchNotFound",
+  "PayoutNotFound",
+  "RecipientNotFound",
+  "InsufficientProviderBalance",
+  "PayoutLimitExceeded",
+  "PayoutNotAllowed",
+  "PayoutRejected",
   "InternalError"
 ] as const
 

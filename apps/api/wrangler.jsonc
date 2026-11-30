@@ -32,6 +32,7 @@
   "durable_objects": {
     "bindings": [
       { "name": "PAYMENT", "class_name": "PaymentDO" },
+      { "name": "PAYOUT", "class_name": "PayoutDO" },
       { "name": "ROUTER_STATS", "class_name": "RouterStatsDO" },
       { "name": "VAULT", "class_name": "VaultDO" },
       { "name": "SUBSCRIPTION", "class_name": "SubscriptionDO" }
@@ -45,6 +46,10 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["SubscriptionDO"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["PayoutDO"]
     }
   ],
   "queues": {

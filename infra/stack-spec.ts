@@ -89,6 +89,7 @@ const crons: ReadonlyArray<string> = ["10 0 * * *", "*/5 * * * *", "0 3 * * *"]
 
 const durableObjects: ReadonlyArray<DurableObjectSpec> = [
   { binding: "PAYMENT", className: "PaymentDO", storage: "sqlite" },
+  { binding: "PAYOUT", className: "PayoutDO", storage: "sqlite" },
   { binding: "ROUTER_STATS", className: "RouterStatsDO", storage: "sqlite" },
   { binding: "VAULT", className: "VaultDO", storage: "sqlite" },
   { binding: "SUBSCRIPTION", className: "SubscriptionDO", storage: "sqlite" }

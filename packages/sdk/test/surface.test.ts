@@ -36,6 +36,7 @@ const parity = {
   merchant: true,
   payments: true,
   refunds: true,
+  payouts: true,
   tokens: true,
   connectorAccounts: true,
   routing: true,
@@ -87,6 +88,12 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
   "ReconciliationMismatchNotFound",
+  "PayoutNotFound",
+  "RecipientNotFound",
+  "InsufficientProviderBalance",
+  "PayoutLimitExceeded",
+  "PayoutNotAllowed",
+  "PayoutRejected",
   "InternalError"
 ] satisfies ReadonlyArray<ApiErrorTag>
 
@@ -108,5 +115,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(31)
+  expect(coveredTags).toHaveLength(37)
 })

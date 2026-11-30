@@ -320,6 +320,42 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     body: "The payment did not go through and your bank was not charged by this attempt.",
     advice: "Check the payment status before trying again.",
     next: "check_status"
+  },
+  PayoutNotFound: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  RecipientNotFound: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  InsufficientProviderBalance: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  PayoutLimitExceeded: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  PayoutNotAllowed: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
+  },
+  PayoutRejected: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
   }
 }
 

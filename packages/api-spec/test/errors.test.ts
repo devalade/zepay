@@ -8,6 +8,7 @@ import {
   httpStatus,
   isRetryable,
   paymentErrorSamples,
+  payoutErrorSamples,
   sellingErrorSamples,
   subscriptionErrorSamples,
   emailErrorSamples,
@@ -34,6 +35,7 @@ const doc = openApiDocument()
 const domainErrorSamples: ReadonlyArray<DomainError> = [
   ...Object.values(connectorErrorSamples),
   ...Object.values(paymentErrorSamples),
+  ...Object.values(payoutErrorSamples),
   ...Object.values(sellingErrorSamples),
   ...Object.values(subscriptionErrorSamples),
   ...Object.values(emailErrorSamples),

@@ -545,3 +545,20 @@ export const refundIdOfReference = (
     ),
     (row) => row?.refund_id
   )
+
+export const payoutIdOfReference = (
+  db: D1Database,
+  connectorAccountId: string,
+  reference: string
+): Effect.Effect<string | undefined> =>
+  Effect.map(
+    first<{ readonly payout_id: string }>("reconciliation.payoutOfReference", () =>
+      statement(
+        db,
+        "SELECT payout_id FROM payout_references WHERE connector_account_id = ? AND reference = ?",
+        connectorAccountId,
+        reference
+      ).all<{ readonly payout_id: string }>()
+    ),
+    (row) => row?.payout_id
+  )

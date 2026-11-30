@@ -27,6 +27,10 @@ interface SubscriptionNamespace {
 \tidFromName(name: string): DurableObjectId;
 \tget(id: DurableObjectId): { execute(command: string): Promise<string> };
 }
+interface PayoutNamespace {
+\tidFromName(name: string): DurableObjectId;
+\tget(id: DurableObjectId): { execute(command: string): Promise<string> };
+}
 interface VaultNamespace {
 \tidFromName(name: string): DurableObjectId;
 \tget(id: DurableObjectId): {
@@ -50,6 +54,10 @@ const rewrites = [
     replacement: "$1SUBSCRIPTION: SubscriptionNamespace;"
   },
   {
+    pattern: /^([ \t]*)PAYOUT: (?:PayoutNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.PayoutDO>);$/mu,
+    replacement: "$1PAYOUT: PayoutNamespace;"
+  },
+  {
     pattern: /^([ \t]*)VAULT: (?:VaultNamespace|DurableObjectNamespace<import\("\.\/src\/index"\)\.VaultDO>);$/mu,
     replacement: "$1VAULT: VaultNamespace;"
   }
@@ -60,10 +68,12 @@ const required = [
   "interface RouterStatsNamespace",
   "interface SubscriptionNamespace",
   "interface VaultNamespace",
+  "interface PayoutNamespace",
   "PAYMENT: PaymentNamespace;",
   "ROUTER_STATS: RouterStatsNamespace;",
   "SUBSCRIPTION: SubscriptionNamespace;",
-  "VAULT: VaultNamespace;"
+  "VAULT: VaultNamespace;",
+  "PAYOUT: PayoutNamespace;"
 ]
 
 const anchor = "interface __BaseEnv_Env {"
