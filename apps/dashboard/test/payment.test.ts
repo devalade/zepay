@@ -22,6 +22,9 @@ it.effect("shows the stored routing decision and switches to the event log", () 
       .loaded("events", seed.eventPage)
       .loaded("connectors", seed.accountPage)
     s.expect(Locator.text("24,500.00")).toExist()
+    // The method chip names the network token the attempt used.
+    s.expect(Locator.text("Payment method")).toExist()
+    s.expect(Locator.text("Network token")).toExist()
     // Why this connector: the stored decision, its rule and its ranked candidates.
     s.expect(Locator.text("matched rule rule_ngn_cards for NGN cards")).toExist()
     s.expect(Locator.text("Strategy rule · rule_ngn_cards")).toExist()

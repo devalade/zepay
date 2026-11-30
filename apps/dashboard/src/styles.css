@@ -952,6 +952,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.provider-token {
+  color: var(--ink-faint);
+}
+
 .provider-foot {
   display: flex;
   align-items: center;

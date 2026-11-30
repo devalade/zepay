@@ -20,6 +20,7 @@ import {
   Tabs
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { PaymentMethodChip } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, formatScore, shortId, shortRef } from "#domain/money"
 import { declineReason } from "#domain/status"
@@ -178,6 +179,10 @@ export const PaymentPageNoDeps = Html.component({
               children: h.div.children(
                 Facts(h, [
                   ["Merchant", IdChip(h, { key: "merchant-id", props: { value: payment.merchantId, href: "" } })],
+                  [
+                    "Payment method",
+                    PaymentMethodChip(h, payment, finalAttempt?.networkToken === true)
+                  ],
                   ["Provider", finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)],
                   ["Created", RelativeTime(h, payment.createdAt)],
                   ["Updated", AbsoluteTime(h, payment.updatedAt)],

@@ -31,6 +31,8 @@ it.effect("renders the hero, currency cards, provider health and recent payments
     s.expect(Locator.text("1,250.00")).toExist()
     s.expect(Locator.text("0.00")).toExist()
     s.expect(Locator.text("Provider health")).toExist()
+    s.expect(Locator.text("network token 100.0%")).toExist()
+    s.expect(Locator.text("card 50.0%")).toExist()
     s.expect(Locator.text("Decline spike")).toExist()
     s.expect(Locator.text("Recent payments")).toExist()
     s.expect(Locator.text("Order 1042")).toExist()

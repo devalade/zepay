@@ -386,6 +386,19 @@ export const OverviewNoDeps = Html.component({
                                   ? h.span.class("ds-est").children("est.")
                                   : undefined
                               ),
+                              costRow?.networkTokens === undefined
+                                ? undefined
+                                : h.div.class("provider-cost", "provider-token").children(
+                                    h.span.children("Approval"),
+                                    h.span.children("·"),
+                                    h.span.children(
+                                      `network token ${formatRate(costRow.networkTokens.withToken.authorizationRate)}`
+                                    ),
+                                    h.span.children("·"),
+                                    h.span.children(
+                                      `card ${formatRate(costRow.networkTokens.withoutToken.authorizationRate)}`
+                                    )
+                                  ),
                               h.div.class("provider-foot").children(
                                 h.span.children(`${formatCount(row?.payments ?? 0)} payments`),
                                 h.span

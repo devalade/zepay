@@ -199,6 +199,7 @@ interface PaymentSpec {
   readonly providerFailure?: boolean
   readonly failover?: boolean
   readonly fraud?: FraudCheck
+  readonly networkToken?: boolean
   readonly recovery?: {
     readonly startedAt: Timestamp
     readonly tries: ReadonlyArray<{
@@ -222,7 +223,8 @@ const specs: ReadonlyArray<PaymentSpec> = [
     method: card(1),
     description: "Order 1042",
     hour: 1,
-    decline: undefined
+    decline: undefined,
+    networkToken: true
   },
   {
     state: "succeeded",
@@ -283,7 +285,8 @@ const specs: ReadonlyArray<PaymentSpec> = [
     method: card(4),
     description: "Order 1048",
     hour: 7,
-    decline: undefined
+    decline: undefined,
+    networkToken: true
   },
   {
     state: "failed",
@@ -335,7 +338,8 @@ const specs: ReadonlyArray<PaymentSpec> = [
     method: card(7),
     description: "Order 1053",
     hour: 12,
-    decline: undefined
+    decline: undefined,
+    networkToken: true
   },
   {
     state: "succeeded",
@@ -592,6 +596,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
               result,
               routingDecision: decisionOf(account, index),
               ...(attemptError === undefined ? undefined : { error: attemptError }),
+              ...(spec.networkToken === true ? { networkToken: true } : undefined),
               ...feeField(spec.account, spec.currency, spec.amount),
               createdAt,
               updatedAt
@@ -1591,6 +1596,8 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
   interface AccountTotals {
     readonly payments: number
     readonly authorized: number
+    readonly withToken: { readonly payments: number; readonly authorized: number }
+    readonly withoutToken: { readonly payments: number; readonly authorized: number }
     readonly costs: Map<Money["currency"], AccountCost>
   }
   const byAccount = new Map<ConnectorAccountId, AccountTotals>()
@@ -1603,6 +1610,8 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     const current = byAccount.get(account) ?? {
       payments: 0,
       authorized: 0,
+      withToken: { payments: 0, authorized: 0 },
+      withoutToken: { payments: 0, authorized: 0 },
       costs: new Map<Money["currency"], AccountCost>()
     }
     const authorized = isAuthorized(payment.state)
@@ -1624,6 +1633,20 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     byAccount.set(account, {
       payments: current.payments + 1,
       authorized: current.authorized + (authorized ? 1 : 0),
+      withToken:
+        attempt.networkToken === true
+          ? {
+              payments: current.withToken.payments + 1,
+              authorized: current.withToken.authorized + (authorized ? 1 : 0)
+            }
+          : current.withToken,
+      withoutToken:
+        attempt.networkToken === true
+          ? current.withoutToken
+          : {
+              payments: current.withoutToken.payments + 1,
+              authorized: current.withoutToken.authorized + (authorized ? 1 : 0)
+            },
       costs: current.costs
     })
   }
@@ -1683,7 +1706,27 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
         fees: money(paid, fees),
         costPerApproval: money(paid, approvals === 0 ? 0n : fees / BigInt(approvals)),
         effectiveRateBps: volume === 0n ? 0 : Number((fees * 10_000n) / volume),
-        estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported)
+        estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported),
+        ...(value.withToken.payments > 0 && value.withoutToken.payments > 0
+          ? {
+              networkTokens: {
+                withToken: {
+                  attempts: value.withToken.payments,
+                  authorizationRate:
+                    value.withToken.payments === 0
+                      ? 0
+                      : value.withToken.authorized / value.withToken.payments
+                },
+                withoutToken: {
+                  attempts: value.withoutToken.payments,
+                  authorizationRate:
+                    value.withoutToken.payments === 0
+                      ? 0
+                      : value.withoutToken.authorized / value.withoutToken.payments
+                }
+              }
+            }
+          : undefined)
       }
     }),
     byErrorClass: Array.from(errorCounts, ([code, count]) => ({ code, count })).sort(
