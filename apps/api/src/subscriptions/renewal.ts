@@ -1,9 +1,9 @@
 import { DateTime, Effect, Schema } from "effect"
 import { PaymentCreateRequest } from "@zepay/api-spec"
 import { IdGenerator, InvalidSubscriptionTransition, Timestamp, toPublicCode } from "@zepay/domain"
-import type { DomainError, SubscriptionId } from "@zepay/domain"
-import { isAtOrAfter, renewalRetryAt } from "@zepay/core"
-import { hasLiveSecretKey } from "../db/merchants.ts"
+import type { DeclineCode, DomainError, Subscription, SubscriptionId } from "@zepay/domain"
+import { addDays, isAtOrAfter, nextRecovery } from "@zepay/core"
+import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import {
   endSubscription,
@@ -26,6 +26,42 @@ export interface RenewalOutcome {
 const skipped = (attempt = 0): RenewalOutcome => ({ outcome: "skipped", attempt })
 
 const iso = (value: Timestamp): string => DateTime.formatIso(value)
+
+/**
+ * A renewal keeps the recovery plan's timing: the same fixed schedule, the same
+ * fourteen-day window and the same stop at a hard decline. Only the grace
+ * period caps it, because a renewal cannot be tried after the subscription ends.
+ */
+export const nextRenewalTry = (input: {
+  readonly code: DeclineCode | undefined
+  readonly tries: ReadonlyArray<Timestamp>
+  readonly startedAt: Timestamp
+  readonly declinedAt: Timestamp
+  readonly country: string
+  readonly graceEndsAt: Timestamp | undefined
+}): Timestamp | undefined => {
+  const decision =
+    input.code === undefined
+      ? ({ _tag: "retry", at: addDays(input.declinedAt, 1), differentAccount: false } as const)
+      : nextRecovery({
+          code: input.code,
+          tries: input.tries,
+          startedAt: input.startedAt,
+          declinedAt: input.declinedAt,
+          country: input.country
+        })
+  if (decision._tag === "stop") {
+    return undefined
+  }
+  return input.graceEndsAt !== undefined && isAtOrAfter(decision.at, input.graceEndsAt)
+    ? undefined
+    : decision.at
+}
+
+const declinedRenewalsOf = (subscription: Subscription, renewals: ReadonlyArray<{ readonly periodIndex: number; readonly state: string; readonly createdAt: Timestamp }>) =>
+  renewals.filter(
+    (renewal) => renewal.periodIndex === subscription.periodIndex && renewal.state === "declined"
+  )
 
 /**
  * One renewal pass for a card subscription. The pass is idempotent by period
@@ -93,7 +129,7 @@ export const renewalAttempt = (
       })
     )
 
-    const declined = (errorCode: string) =>
+    const declined = (errorCode: string, code: DeclineCode | undefined) =>
       Effect.gen(function* () {
         const missed = yield* missSubscription(env, id, {
           attempt,
@@ -102,7 +138,16 @@ export const renewalAttempt = (
           errorCode,
           at: iso(at)
         })
-        const next = renewalRetryAt(subscription.currentPeriodEnd, attempt + 1)
+        const history = declinedRenewalsOf(subscription, record.renewals)
+        const merchant = yield* findMerchant(env.DB, subscription.merchantId)
+        const next = nextRenewalTry({
+          code,
+          tries: [...history.map((renewal) => renewal.createdAt), at],
+          startedAt: history[0]?.createdAt ?? at,
+          declinedAt: at,
+          country: merchant?.country ?? "NG",
+          graceEndsAt: missed.subscription.graceEndsAt
+        })
         const base: RenewalOutcome = { outcome: "declined", attempt, paymentId }
         const withGrace =
           missed.subscription.graceEndsAt === undefined
@@ -112,7 +157,10 @@ export const renewalAttempt = (
       })
 
     if (charge._tag === "Failure") {
-      return yield* declined(toPublicCode(charge.failure))
+      return yield* declined(
+        toPublicCode(charge.failure),
+        charge.failure._tag === "ConnectorDeclined" ? charge.failure.declineCode : undefined
+      )
     }
     const intent = yield* intentOf(charge.success)
 
@@ -122,7 +170,10 @@ export const renewalAttempt = (
     }
     if (intent.state === "failed" || intent.state === "canceled") {
       const lastError = intent.attempts.at(-1)?.error
-      return yield* declined(lastError === undefined ? "payment_failed" : toPublicCode(lastError))
+      return yield* declined(
+        lastError === undefined ? "payment_failed" : toPublicCode(lastError),
+        lastError?._tag === "ConnectorDeclined" ? lastError.declineCode : undefined
+      )
     }
     return { outcome: "pending", attempt, paymentId: intent.id }
   })

@@ -1,7 +1,7 @@
 import { Effect, Schema, SchemaIssue } from "effect"
 import type { ConnectorName } from "@zepay/api-spec"
 import type { ValidationIssue } from "@zepay/domain"
-import { ValidationFailed } from "@zepay/domain"
+import { DeclineCode, ValidationFailed } from "@zepay/domain"
 import {
   adyen,
   checkout,
@@ -130,7 +130,13 @@ const simulatorConfig = (credentials: Readonly<Record<string, string>>): Simulat
     : { payoutRejection: Schema.decodeUnknownSync(PayoutFailureCode)(credentials.payoutRejection) }),
   ...(credentials.payoutSettleMs === undefined
     ? undefined
-    : { payoutSettleMs: Number(credentials.payoutSettleMs) })
+    : { payoutSettleMs: Number(credentials.payoutSettleMs) }),
+  ...(credentials.declineCode === undefined
+    ? undefined
+    : { declineCode: Schema.decodeUnknownSync(DeclineCode)(credentials.declineCode) }),
+  ...(credentials.declineTimes === undefined
+    ? undefined
+    : { declineTimes: Number(credentials.declineTimes) })
 })
 
 export const connectorOf = Effect.fn("connectorOf")(function* (

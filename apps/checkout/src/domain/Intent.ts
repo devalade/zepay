@@ -13,6 +13,7 @@ export const phaseOf = (intent: PaymentIntent): Phase => {
       return "collect"
     case "requires_action":
     case "processing":
+    case "recovering":
       return "awaiting"
     case "requires_capture":
     case "succeeded":

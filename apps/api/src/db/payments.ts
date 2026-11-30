@@ -82,6 +82,7 @@ export interface PaymentCountRow {
   readonly succeeded: number
   readonly declined: number
   readonly failed: number
+  readonly recovering: number
   readonly needs_action: number
   readonly canceled: number
 }
@@ -123,6 +124,8 @@ const groupClause = (group: string, alias: string): string | undefined => {
       return `${alias}.state = 'canceled'`
     case "needs_action":
       return `${alias}.state IN ('requires_action', 'requires_capture', 'processing')`
+    case "recovering":
+      return `${alias}.state = 'recovering'`
     case "declined":
       return `${alias}.state = 'failed' AND ${endedInDecline(alias)}`
     case "failed":
@@ -245,6 +248,7 @@ export const countPayments = (
         COUNT(*) AS all_count,
         COALESCE(SUM(CASE WHEN payments.state = 'succeeded' THEN 1 ELSE 0 END), 0) AS succeeded,
         COALESCE(SUM(CASE WHEN payments.state = 'canceled' THEN 1 ELSE 0 END), 0) AS canceled,
+        COALESCE(SUM(CASE WHEN payments.state = 'recovering' THEN 1 ELSE 0 END), 0) AS recovering,
         COALESCE(SUM(CASE WHEN payments.state IN ('requires_action', 'requires_capture', 'processing') THEN 1 ELSE 0 END), 0) AS needs_action,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS declined,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed

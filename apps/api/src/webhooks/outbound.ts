@@ -36,6 +36,8 @@ export const webhookEventNameOf = (event: PaymentEvent): WebhookEventName | unde
       return "payment.failed"
     case "payment_canceled":
       return "payment.canceled"
+    case "payment_recovered":
+      return "payment.recovered"
     case "refund_recorded":
       return event.refund.state === "succeeded" ? "payment.refunded" : undefined
     case "payment_created":
@@ -45,6 +47,8 @@ export const webhookEventNameOf = (event: PaymentEvent): WebhookEventName | unde
     case "action_completed":
     case "attempt_recorded":
     case "payment_authorized":
+    case "recovery_scheduled":
+    case "recovery_resumed":
       return undefined
     default: {
       const unreachable: never = event

@@ -44,6 +44,11 @@ interface CostRow {
   readonly reported: number
 }
 
+interface RecoveredRow {
+  readonly currency: string
+  readonly recovered_minor: string
+}
+
 interface CostTotals {
   readonly connectorAccountId: string
   readonly currency: string
@@ -167,8 +172,29 @@ const costsByConnector = (
     ).all<CostRow>()
   )
 
-const dominantTotals = (rows: ReadonlyArray<CostTotals>): CostTotals | undefined => {
-  let best: CostTotals | undefined
+const recoveredByCurrency = (
+  db: D1Database,
+  merchantId: MerchantId,
+  window: OverviewWindow
+): Effect.Effect<ReadonlyArray<RecoveredRow>> =>
+  all<RecoveredRow>("analytics.recovered", () =>
+    statement(
+      db,
+      `SELECT p.currency AS currency,
+              CAST(COALESCE(SUM(CAST(json_extract(e.event_json, '$.amount.amount') AS INTEGER)), 0) AS TEXT) AS recovered_minor
+       FROM payment_events e
+       JOIN payments p ON p.id = e.intent_id AND p.merchant_id = e.merchant_id
+       WHERE e.merchant_id = ? AND e.tag = 'payment_recovered'
+         AND e.occurred_at >= ? AND e.occurred_at <= ?
+       GROUP BY p.currency
+       ORDER BY p.currency`,
+      merchantId,
+      window.from,
+      window.to
+    ).all<RecoveredRow>()
+  )
+
+const dominantTotals = (rows: ReadonlyArray<CostTotals>): CostTotals | undefined => {  let best: CostTotals | undefined
   for (const row of rows) {
     if (best === undefined) {
       best = row
@@ -203,6 +229,7 @@ export const overview = Effect.fn("analytics.overview")(function* (
   const attemptRows = yield* attemptsByConnector(db, merchantId, window)
   const costRows = yield* costsByConnector(db, merchantId, window)
   const errorRows = yield* errorsByCode(db, merchantId, window)
+  const recoveredRows = yield* recoveredByCurrency(db, merchantId, window)
 
   const totals = currencyRows.reduce(
     (sum, row) => ({ intents: sum.intents + row.intents, authorized: sum.authorized + row.authorized }),
@@ -252,6 +279,9 @@ export const overview = Effect.fn("analytics.overview")(function* (
     authorizationRate: totals.intents === 0 ? 0 : totals.authorized / totals.intents,
     volume: currencyRows.map((row) =>
       decodeMoney({ currency: row.currency, amount: row.authorized_minor })
+    ),
+    recovered: recoveredRows.map((row) =>
+      decodeMoney({ currency: row.currency, amount: row.recovered_minor })
     ),
     byConnector: [...perConnector.entries()]
       .map(([account, entry]) => {

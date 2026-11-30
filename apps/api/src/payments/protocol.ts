@@ -59,6 +59,11 @@ export const DoCommandSchema = Schema.Union([
     paymentId: Schema.String,
     refundId: Schema.String,
     ...stamp
+  }),
+  Schema.TaggedStruct("retryRecovery", {
+    paymentId: Schema.String,
+    keyMode: Schema.optionalKey(ApiKeyMode),
+    ...stamp
   })
 ])
 

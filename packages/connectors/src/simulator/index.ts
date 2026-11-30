@@ -187,6 +187,9 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
   const payments = yield* Ref.make(HashMap.empty<ConnectorReference, SimulatedPayment>())
   const refunds = yield* Ref.make(HashMap.empty<string, SimulatedRefund>())
   const payouts = yield* Ref.make(HashMap.empty<ConnectorReference, SimulatedPayout>())
+  // A configured decline counts calls per reference, so `declineTimes: 1`
+  // refuses the first authorize and approves the retry.
+  const calls = yield* Ref.make(HashMap.empty<ConnectorReference, number>())
 
   const find = (reference: ConnectorReference): Effect.Effect<Option.Option<SimulatedPayment>> =>
     Effect.map(Ref.get(payments), (current) => HashMap.get(current, reference))
@@ -221,6 +224,20 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       }
       const reference = connectorReference(`sim_${request.paymentId}`)
       const previous = yield* find(reference)
+      const callNumber = yield* Effect.flatMap(Ref.get(calls), (current) => {
+        const next = Option.getOrElse(HashMap.get(current, reference), () => 0) + 1
+        return Effect.as(Ref.update(calls, HashMap.set(reference, next)), next)
+      })
+      const forcedDecline =
+        config.declineCode !== undefined &&
+        callNumber <= (config.declineTimes ?? Number.MAX_SAFE_INTEGER)
+      if (forcedDecline && config.declineCode !== undefined) {
+        return yield* new ConnectorDeclined({
+          declineCode: config.declineCode,
+          rawCode: config.declineCode,
+          rawMessage: `Simulated decline: ${config.declineCode}`
+        })
+      }
       const outcome = outcomeOf(request.amount, request.paymentMethod)
       const openedAtMillis = Option.isSome(previous)
         ? previous.value.createdAtMillis

@@ -129,6 +129,15 @@ const start = async (input: {
     )
   )
 
+const reminderKindsOf = async (): Promise<ReadonlyArray<string>> => {
+  const rows = await env.DB.prepare(
+    "SELECT kind FROM subscription_reminders WHERE subscription_id = ? ORDER BY sent_at ASC"
+  )
+    .bind(subscriptionId)
+    .all<{ kind: string }>()
+  return rows.results.map((row) => row.kind)
+}
+
 const tokenFor = async (id: SubscriptionId): Promise<string> =>
   Effect.runPromise(
     signSubscriberToken(env.VAULT_KEY ?? "", id, Date.now() + subscriberLinkLifetimeMs)
@@ -247,7 +256,7 @@ describe("subscriptions", () => {
       runRenewal(env, subscriptionId, "2026-02-02T00:00:00.000Z")
     )
     expect(declined.outcome).toBe("declined")
-    expect(declined.nextRetryAt).toBe("2026-02-02T00:00:00.000Z")
+    expect(declined.nextRetryAt).toBe("2026-02-03T00:00:00.000Z")
 
     const grace = await subscriptionOf(subscriptionId)
     expect(grace.subscription.state).toBe("past_due")
@@ -347,6 +356,41 @@ describe("subscriptions", () => {
     )
     expect(after.subscription.state).toBe("active")
     expect(after.subscription.periodIndex).toBe(2)
+  })
+
+  it("sends a renewal link on the recovery plan when mobile money cannot be charged", async () => {
+    const product = await createProduct("Mobile recovery")
+    const price = await createPrice(product.id, "700000")
+    await start({
+      productId: product,
+      priceId: price,
+      amount: 700_000n,
+      methodKind: "mobile_money",
+      at: "2025-12-10T00:00:00.000Z"
+    })
+
+    const sweeps: Array<readonly [string, number]> = []
+    for (const [label, at] of [
+      ["due", "2026-01-10T00:00:00.000Z"],
+      ["day one", "2026-01-11T00:00:00.000Z"],
+      ["day three", "2026-01-13T00:00:00.000Z"],
+      ["quiet", "2026-01-14T12:00:00.000Z"],
+      ["month day", "2026-01-15T08:00:00.000Z"],
+      ["afterwards", "2026-01-16T12:00:00.000Z"]
+    ] as const) {
+      const outcome = await Effect.runPromise(runSubscriptionMaintenance(env, Date.parse(at)))
+      sweeps.push([label, outcome.remindersSent])
+    }
+    expect(sweeps).toEqual([
+      ["due", 1],
+      ["day one", 1],
+      ["day three", 1],
+      ["quiet", 0],
+      ["month day", 1],
+      ["afterwards", 0]
+    ])
+
+    expect(await reminderKindsOf()).toEqual(["due", "recovery_1", "recovery_2", "recovery_3"])
   })
 
   it("cancels at period end and ends only after the paid period", async () => {

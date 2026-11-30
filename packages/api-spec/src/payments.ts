@@ -20,6 +20,9 @@ export const PaymentCreateRequest = Schema.Struct({
   captureMode: Schema.optionalKey(CaptureMode),
   paymentMethod: Schema.optionalKey(PaymentMethod),
   confirm: Schema.optionalKey(Schema.Boolean),
+  // A payment the merchant may charge without the shopper. Recovery applies to
+  // it, so it needs a saved card or a subscription renewal.
+  offSession: Schema.optionalKey(Schema.Boolean),
   description: Schema.optionalKey(Schema.String),
   metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String))
 })
@@ -40,7 +43,14 @@ export type PaymentCancelRequest = typeof PaymentCancelRequest.Type
 
 // One tab of the console's status strip. A decline and a provider failure are
 // both `failed` payments, but CONTEXT.md keeps them apart for the merchant.
-export const paymentStatusGroups = ["succeeded", "declined", "failed", "needs_action", "canceled"] as const
+export const paymentStatusGroups = [
+  "succeeded",
+  "declined",
+  "failed",
+  "recovering",
+  "needs_action",
+  "canceled"
+] as const
 
 export const PaymentStatusGroup = Schema.Literals(paymentStatusGroups)
 
@@ -73,6 +83,7 @@ export const PaymentCounts = Schema.Struct({
   succeeded: Schema.Int,
   declined: Schema.Int,
   failed: Schema.Int,
+  recovering: Schema.Int,
   needsAction: Schema.Int,
   canceled: Schema.Int
 })

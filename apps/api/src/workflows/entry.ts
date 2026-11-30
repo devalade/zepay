@@ -15,6 +15,8 @@ import {
 import type { CaptureOutcome, RefundSyncOutcome, VoidOutcome } from "./steps.ts"
 import { endAfterGrace, runRenewal } from "../subscriptions/renewal.ts"
 import type { RenewalOutcome } from "../subscriptions/renewal.ts"
+import { readRecoveryPlan, recoverPayment } from "../payments/recovery.ts"
+import type { RecoveryOutcome, RecoveryPlan } from "../payments/recovery.ts"
 import { reconcileNextBatch } from "../reconciliation/engine.ts"
 import type { BatchOutcome } from "../reconciliation/engine.ts"
 
@@ -28,6 +30,7 @@ export type FlowResult =
   | ReadonlyArray<VoidOutcome>
   | ReadonlyArray<RefundSyncOutcome>
   | RenewalOutcome
+  | RecoveryOutcome
   | BatchOutcome
   | undefined
 
@@ -122,6 +125,29 @@ export class ZepayWorkflow extends WorkflowEntrypoint<Env, FlowParams> {
             Effect.runPromise(endAfterGrace(env, flow.subscriptionId, outcome.graceEndsAt ?? at))
           )
           return ended ? { ...outcome, outcome: "ended" } : outcome
+        }
+        return last
+      }
+      case "payment_recovery": {
+        let last: RecoveryOutcome | undefined
+        for (let pass = 0; pass < 6; pass += 1) {
+          const plan = await step.do<RecoveryPlan>(`read the recovery plan, pass ${pass}`, async () =>
+            Effect.runPromise(readRecoveryPlan(env, flow.paymentId))
+          )
+          if (plan.state !== "recovering" || plan.nextTryAt === undefined) {
+            return last ?? { outcome: "skipped", paymentId: flow.paymentId }
+          }
+          const nextTryAt = plan.nextTryAt
+          const target = Date.parse(nextTryAt)
+          if (target > (await Effect.runPromise(Clock.currentTimeMillis))) {
+            await step.sleepUntil(`wait for the next recovery try ${pass}`, target)
+          }
+          last = await step.do<RecoveryOutcome>(`try the recovery payment, pass ${pass}`, async () =>
+            Effect.runPromise(recoverPayment(env, flow.paymentId, nextTryAt))
+          )
+          if (last.outcome !== "waiting") {
+            return last
+          }
         }
         return last
       }

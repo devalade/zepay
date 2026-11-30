@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import type { RefundRequest } from "@zepay/connectors"
+import { DateTime } from "effect"
 import {
   AmountExceedsCapturable,
   IdempotencyConflict,
@@ -33,6 +34,7 @@ import { capturable, feeFor, fold, refundable, transition } from "@zepay/core"
 import type { Payment } from "@zepay/core"
 import { connectorReference } from "@zepay/connectors"
 import { PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest } from "@zepay/api-spec"
+import type { PaymentCreateRequest as PaymentCreateRequestType } from "@zepay/api-spec"
 import { accountById, feeScheduleOf } from "../db/connector-accounts.ts"
 import { toValidationFailed } from "../validation.ts"
 import { authorize } from "./authorize.ts"
@@ -92,6 +94,29 @@ const requirePayment = (
   )
 
 const timestamp = (json: string): Effect.Effect<Timestamp, ValidationFailed> => decode(TimestampSchema, json)
+
+/**
+ * A payment may be charged without the shopper only when Zepay already holds
+ * the card, or when it is a subscription renewal. Anything else has no consent
+ * to retry, so recovery never applies to it.
+ */
+const offSessionOf = (request: PaymentCreateRequestType): ValidationFailed | undefined => {
+  if (request.offSession !== true) {
+    return undefined
+  }
+  const renewal = request.metadata?.subscription_renewal === "true"
+  const savedCard = request.paymentMethod?._tag === "card"
+  return renewal || savedCard
+    ? undefined
+    : new ValidationFailed({
+        issues: [
+          {
+            path: ["off_session"],
+            message: "an off-session payment needs a saved card token or a subscription renewal"
+          }
+        ]
+      })
+}
 
 const mutate = (
   deps: PaymentDeps,
@@ -175,6 +200,10 @@ const create = (
     const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
     const merchantId = yield* decode(MerchantIdSchema, command.merchantId)
     const at = yield* timestamp(command.now)
+    const offSessionIssue = offSessionOf(request)
+    if (offSessionIssue !== undefined) {
+      return yield* offSessionIssue
+    }
     const base = yield* envelope(deps, at, paymentId)
     const createCommand: Mutable<Extract<PaymentCommand, { readonly _tag: "create_payment" }>> = {
       _tag: "create_payment",
@@ -186,6 +215,9 @@ const create = (
     }
     if (request.paymentMethod !== undefined) {
       createCommand.paymentMethod = request.paymentMethod
+    }
+    if (request.offSession === true) {
+      createCommand.offSession = true
     }
     if (request.description !== undefined) {
       createCommand.description = request.description
@@ -507,6 +539,35 @@ const syncRefund = (
     })
   )
 
+const retryRecovery = (
+  deps: PaymentDeps,
+  command: Extract<DoCommand, { readonly _tag: "retryRecovery" }>
+): Effect.Effect<DoResult, never, HttpClient.HttpClient> =>
+  mutate(deps, command, Effect.gen(function* () {
+    const paymentId = yield* decode(PaymentIdSchema, command.paymentId)
+    const at = yield* timestamp(command.now)
+    const payment = yield* requirePayment(deps, paymentId)
+    const nextTryAt = payment.intent.recovery?.nextTryAt
+    // A retry that is early, already running or finished answers with the
+    // payment as it stands: the workflow reads the state, not an error.
+    if (payment.intent.state !== "recovering") {
+      return { status: 200, body: encodeIntent(payment.intent) }
+    }
+    if (nextTryAt !== undefined && DateTime.toEpochMillis(at) < DateTime.toEpochMillis(nextTryAt)) {
+      return { status: 200, body: encodeIntent(payment.intent) }
+    }
+    const resumed = yield* apply(deps, payment, at, (base) => ({ _tag: "resume_recovery", ...base }))
+    const charged = yield* Effect.result(
+      authorize(deps, resumed, at, `recovery:${paymentId}:${command.idempotencyKey}`, command.keyMode ?? "test", {
+        recovery: true
+      })
+    )
+    // A plan that stops leaves the payment failed, committed by authorize. The
+    // workflow wants that intent, so the run ends cleanly instead of failing.
+    const settled = charged._tag === "Success" ? charged.success : yield* requirePayment(deps, paymentId)
+    return { status: 200, body: encodeIntent(settled.intent) }
+  }))
+
 export const execute = (
   deps: PaymentDeps,
   command: DoCommand
@@ -535,6 +596,8 @@ export const execute = (
       return refund(deps, command)
     case "syncRefund":
       return syncRefund(deps, command)
+    case "retryRecovery":
+      return retryRecovery(deps, command)
     default: {
       const unreachable: never = command
       return Effect.sync(() => fail(new ValidationFailed({ issues: [{ path: [], message: String(unreachable) }] })))

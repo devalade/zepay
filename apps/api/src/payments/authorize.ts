@@ -11,6 +11,9 @@ import type {
   PaymentError,
   PaymentId,
   PaymentMethod,
+  Recovery,
+  RecoveryTry,
+  RoutingDecision,
   Timestamp
 } from "@zepay/domain"
 import {
@@ -20,8 +23,10 @@ import {
   feeFor,
   closedBreaker,
   nextAttempt,
+  nextRecovery,
   observeOutcome,
   planRoute,
+  prefersDifferentAccount,
   recordBreakerOutcome,
   routingKeyId,
   routingKeyOf,
@@ -32,6 +37,7 @@ import type {
   BreakerState,
   Payment,
   PaymentCommand,
+  RecoveryDecision,
   RoutingAccount,
   RoutingConfig,
   RoutingKey,
@@ -149,6 +155,87 @@ const commitStats = (
 const merchantCountry = (country: string | null): string =>
   country === null || country.length === 0 ? "NG" : country
 
+export interface AuthorizeOptions {
+  /** A retry of a recovering payment, which succeeds with `payment_recovered`. */
+  readonly recovery?: boolean
+}
+
+/** The account that produced the decline a retry is moving away from. */
+const avoidedAccount = (payment: Payment, options: AuthorizeOptions | undefined): ConnectorAccountId | undefined => {
+  if (options?.recovery !== true) {
+    return undefined
+  }
+  const last = payment.intent.recovery?.tries.at(-1)
+  if (last?.declineCode === undefined || !prefersDifferentAccount(last.declineCode)) {
+    return undefined
+  }
+  return last.connectorAccountId
+}
+
+const without = (
+  decision: RoutingDecision,
+  avoided: ConnectorAccountId | undefined
+): RoutingDecision => {
+  if (avoided === undefined) {
+    return decision
+  }
+  const candidates = decision.candidates.filter(
+    (candidate) => candidate.connectorAccountId !== avoided
+  )
+  const [first, ...rest] = candidates
+  // A single eligible account still gets the retry: the plan prefers another
+  // account, it does not require one.
+  return first === undefined ? decision : { ...decision, candidates: [first, ...rest] }
+}
+
+/**
+ * Records the decline and asks the plan for the next try. Stops at a hard
+ * decline, at four tries and at the fourteenth day; anything else stays
+ * recovering with the instant the workflow will wake for.
+ */
+const scheduleRecovery = (
+  deps: PaymentDeps,
+  payment: Payment,
+  at: Timestamp,
+  error: ConnectorError,
+  connectorAccountId: ConnectorAccountId,
+  country: string
+): Effect.Effect<Option.Option<Payment>, PaymentError> =>
+  Effect.gen(function* () {
+    if (error._tag !== "ConnectorDeclined") {
+      return Option.none()
+    }
+    const tryOfThisAttempt: RecoveryTry = {
+      at,
+      connectorAccountId,
+      declineCode: error.declineCode
+    }
+    const previous = payment.intent.recovery
+    const tries = [...(previous?.tries ?? []), tryOfThisAttempt]
+    const startedAt = previous?.startedAt ?? at
+    const decision: RecoveryDecision = nextRecovery({
+      code: error.declineCode,
+      tries: tries.map((entry) => entry.at),
+      startedAt,
+      declinedAt: at,
+      country
+    })
+    if (decision._tag === "stop") {
+      return Option.none()
+    }
+    const recovery: Recovery = {
+      startedAt,
+      nextTryAt: decision.at,
+      tries
+    }
+    const next = yield* apply(deps, payment, at, (envelope) => ({
+      _tag: "schedule_recovery",
+      ...envelope,
+      recovery
+    }))
+    return Option.some(next)
+  })
+
 const observe = (
   stats: Map<string, RoutingStat>,
   key: RoutingKey,
@@ -171,7 +258,8 @@ export const authorize = (
   payment: Payment,
   at: Timestamp,
   idempotencyKey: string,
-  keyMode: "test" | "live"
+  keyMode: "test" | "live",
+  options?: AuthorizeOptions
 ): Effect.Effect<Payment, DomainError, HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const merchantId = payment.intent.merchantId
@@ -207,7 +295,10 @@ export const authorize = (
       country: yield* Schema.decodeUnknownEffect(RoutingCountryCode)(countryCode).pipe(Effect.orDie),
       captureMode: payment.intent.captureMode
     }
-    const decision = yield* planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at })
+    const decision = without(
+      yield* planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at }),
+      avoidedAccount(payment, options)
+    )
 
     const breakers = new Map<string, BreakerState>()
     const stats = new Map<string, RoutingStat>(snapshot.stats.map((stat) => [routingKeyId(stat.key), stat]))
@@ -378,11 +469,11 @@ export const authorize = (
           amount: value.amount
         }))
         if (capture !== undefined) {
-          current = yield* apply(deps, current, at, (envelope) => ({
-            _tag: "capture_payment",
-            ...envelope,
-            amount: value.amount
-          }))
+          current = yield* apply(deps, current, at, (envelope) =>
+            options?.recovery === true
+              ? { _tag: "recover_payment", ...envelope, amount: value.amount }
+              : { _tag: "capture_payment", ...envelope, amount: value.amount }
+          )
         }
         break
       }
@@ -430,6 +521,15 @@ export const authorize = (
         config
       })
       if (step._tag === "stop" && step.reason === "not_retryable") {
+        // An off-session decline that may pass later enters recovery instead of
+        // ending the payment; the plan decides the next try or the stop.
+        if (payment.intent.offSession === true && payment.intent.captureMode === "automatic") {
+          const scheduled = yield* scheduleRecovery(deps, current, at, error, row.id, countryCode)
+          if (Option.isSome(scheduled)) {
+            yield* commitStats(routerStats, stats, breakers)
+            return scheduled.value
+          }
+        }
         yield* apply(deps, current, at, (envelope) => ({
           _tag: "fail_payment",
           ...envelope,

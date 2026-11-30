@@ -461,6 +461,29 @@ export const dueReminderRows = (
     ).all<SubscriptionRow>()
   )
 
+/**
+ * Non-card subscriptions whose renewal link is still payable inside the grace
+ * period. Their recovery is another link, so the sweep keeps them in view.
+ */
+export const dueNonCardRecoveryRows = (
+  db: D1Database,
+  now: string,
+  limit: number
+): Effect.Effect<ReadonlyArray<SubscriptionRow>> =>
+  all<SubscriptionRow>("subscriptions.recoveryLinks", () =>
+    statement(
+      db,
+      `SELECT * FROM subscriptions
+       WHERE state IN ('active', 'past_due') AND method_kind <> 'card'
+         AND current_period_end <= ?
+         AND (grace_ends_at IS NULL OR grace_ends_at > ?)
+       ORDER BY current_period_end ASC LIMIT ?`,
+      now,
+      now,
+      limit
+    ).all<SubscriptionRow>()
+  )
+
 export const dueCancelingRows = (
   db: D1Database,
   now: string,

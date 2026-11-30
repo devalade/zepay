@@ -11,6 +11,7 @@ import type {
   PaymentIntent,
   PaymentId,
   PriceInterval,
+  RenewalReminderKind,
   Subscription,
   SubscriptionMethodKind,
   SubscriptionRecord
@@ -148,7 +149,7 @@ export const endSubscription = (
 export const markReminder = (
   env: Env,
   id: SubscriptionId,
-  input: { readonly periodIndex: number; readonly kind: "before_due" | "due"; readonly at: string }
+  input: { readonly periodIndex: number; readonly kind: RenewalReminderKind; readonly at: string }
 ): Effect.Effect<SubscriptionRecord, DomainError> =>
   sendSubscription(env, id, {
     _tag: "reminder",

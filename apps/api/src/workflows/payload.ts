@@ -30,6 +30,10 @@ export const FlowParams = Schema.Union([
     dueAt: Schema.String
   }),
   Schema.Struct({
+    kind: Schema.Literal("payment_recovery"),
+    paymentId: PaymentId
+  }),
+  Schema.Struct({
     kind: Schema.Literal("reconciliation"),
     runId: ReconciliationRunId
   })

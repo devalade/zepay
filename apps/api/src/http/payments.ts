@@ -18,6 +18,7 @@ import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
+import { startRecovery } from "../payments/recovery.ts"
 import { listPayments, countPayments, countRefunds, refundRow } from "../db/payments.ts"
 import {
   completeIdempotency,
@@ -103,7 +104,9 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             return yield* Effect.fail(new IdempotencyConflict({ key }))
           }
           if (seen !== undefined && seen.status_code !== reservedStatusCode) {
-            return yield* storedIntent(seen)
+            const stored = yield* storedIntent(seen)
+            yield* startRecovery(env, stored)
+            return stored
           }
           const row = seen ?? (yield* claimIdempotency(env.DB, merchantId, key, hash))
           if (row.request_hash !== hash) {
@@ -121,6 +124,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           })
           const intent = yield* intentOf(result)
           yield* completeIdempotency(env.DB, merchantId, key, result.status, result.body)
+          yield* startRecovery(env, intent)
           return intent
         })
       )
@@ -180,6 +184,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             succeeded: counts?.succeeded ?? 0,
             declined: counts?.declined ?? 0,
             failed: counts?.failed ?? 0,
+            recovering: counts?.recovering ?? 0,
             needsAction: counts?.needs_action ?? 0,
             canceled: counts?.canceled ?? 0
           }
@@ -199,7 +204,9 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             requestHash: yield* requestHash(`confirm:${params.id}`),
             now: yield* nowIso
           })
-          return yield* intentOf(result)
+          const intent = yield* intentOf(result)
+          yield* startRecovery(env, intent)
+          return intent
         })
       )
     )

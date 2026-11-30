@@ -38,6 +38,8 @@ export const AnalyticsOverview = Schema.Struct({
   authorized: Schema.Int,
   authorizationRate: Schema.Finite,
   volume: Schema.Array(Money),
+  // Money recovered from soft-declined off-session payments in the window.
+  recovered: Schema.Array(Money),
   byConnector: Schema.Array(ConnectorAnalytics),
   byErrorClass: Schema.Array(ErrorClassAnalytics)
 })

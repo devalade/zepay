@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Timestamp } from "@zepay/domain"
+import { DeclineCode, Timestamp } from "@zepay/domain"
 import { PayoutFailureCode } from "../protocol.ts"
 
 export const OutageWindow = Schema.Struct({
@@ -54,7 +54,14 @@ export const SimulatorConfig = Schema.Struct({
    */
   payoutRejection: Schema.optionalKey(PayoutFailureCode),
   /** How long an accepted simulated payout stays processing. Defaults to a minute. */
-  payoutSettleMs: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt)))
+  payoutSettleMs: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt))),
+  /**
+   * A test account that refuses every authorize with one decline code, or only
+   * its first `declineTimes` calls. Recovery tests use the second form to watch
+   * a soft decline recover on its planned retry.
+   */
+  declineCode: Schema.optionalKey(DeclineCode),
+  declineTimes: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt)))
 })
 
 export type SimulatorConfig = typeof SimulatorConfig.Type

@@ -9,8 +9,22 @@ import { signSubscriberToken, subscriberLink, subscriberLinkLifetimeMs } from ".
 const mailLayer = (env: Env): Layer.Layer<Mailer> =>
   MailerLive.pipe(Layer.provide(bindingsLayer(env)))
 
-const subjectOf = (kind: RenewalReminderKind): string =>
-  kind === "before_due" ? "Your subscription renews in 3 days" : "Your subscription payment is due"
+const subjectOf = (kind: RenewalReminderKind): string => {
+  switch (kind) {
+    case "before_due":
+      return "Your subscription renews in 3 days"
+    case "due":
+      return "Your subscription payment is due"
+    case "recovery_1":
+    case "recovery_2":
+    case "recovery_3":
+      return "Your subscription payment is still due"
+    default: {
+      const unreachable: never = kind
+      return unreachable
+    }
+  }
+}
 
 const bodyOf = (link: string, record: SubscriptionRecord, kind: RenewalReminderKind): string => {
   const subscription = record.subscription
