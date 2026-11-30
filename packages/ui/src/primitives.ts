@@ -356,8 +356,13 @@ export const Tooltip = <M, C extends View.Input<M>>(
 
 export const StatusPill = Badge
 
-export const Toast = <M>(h: Html.H<M>, message: string, options?: { readonly inline?: boolean }) =>
-  h.div.class("ds-toast", options?.inline === true && "ds-toast-static").attr("role", "status").children(
-    Icon(h, { name: "checkCircle", size: 16 }),
-    message
-  )
+export const Toast = <M>(
+  h: Html.H<M>,
+  message: string,
+  options?: { readonly inline?: boolean; readonly life?: boolean }
+) =>
+  h.div
+    .class("ds-toast", options?.inline === true && "ds-toast-static")
+    .attr("role", "status")
+    .attr("data-life", options?.life === true ? "true" : undefined)
+    .children(Icon(h, { name: "checkCircle", size: 16 }), message)
