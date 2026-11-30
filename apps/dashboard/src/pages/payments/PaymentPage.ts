@@ -1,12 +1,14 @@
-import { Component, Head, UiSchema } from "@effect/ui"
+import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { PaymentId } from "@zepay/domain"
+import type { FraudSource } from "@zepay/domain"
 import {
   AbsoluteTime,
   Amount,
   Badge,
+  Button,
   EmptyState,
   Facts,
   Icon,
@@ -24,6 +26,8 @@ import { declineReason } from "#domain/status"
 import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
+import { PaymentsTag } from "#domain/tags"
+import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 const strategyLabel = (strategy: string): string => {
   switch (strategy) {
@@ -38,6 +42,21 @@ const strategyLabel = (strategy: string): string => {
   }
 }
 
+const sourceLabel = (source: FraudSource): string => {
+  switch (source) {
+    case "provider":
+      return "Fraud provider"
+    case "provider_failed":
+      return "Built-in rules · provider did not answer"
+    case "builtin":
+      return "Built-in rules"
+    default: {
+      const unreachable: never = source
+      return unreachable
+    }
+  }
+}
+
 const tabs = ["events", "ledger"] as const
 
 const Tab = Schema.Literals(tabs)
@@ -45,13 +64,60 @@ const Tab = Schema.Literals(tabs)
 type Tab = typeof Tab.Type
 
 export const PaymentPageMessage = UiSchema.TaggedEnum({
-  PickedPaymentTab: { tab: Tab }
+  PickedPaymentTab: { tab: Tab },
+  ClickedApprove: {},
+  ClickedReject: {},
+  CompletedApprove: { payment: Schema.Struct({ id: PaymentId }) },
+  CompletedReject: { payment: Schema.Struct({ id: PaymentId }) },
+  FailedReviewAction: { failure: ZepayFailure }
 })
+
+export class ApproveReview extends Command.Service<ApproveReview>()("dashboard/ApproveReview", {
+  args: { id: PaymentId },
+  success: PaymentPageMessage,
+  invalidates: () => [PaymentsTag]
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const zepay = yield* Zepay
+      return ({ id }) =>
+        zepay.payments.capture(id).pipe(
+          Effect.match({
+            onSuccess: (payment) => PaymentPageMessage.CompletedApprove({ payment: { id: payment.id } }),
+            onFailure: (failure) => PaymentPageMessage.FailedReviewAction({ failure })
+          })
+        )
+    })
+  )
+}
+
+export class RejectReview extends Command.Service<RejectReview>()("dashboard/RejectReview", {
+  args: { id: PaymentId },
+  success: PaymentPageMessage,
+  invalidates: () => [PaymentsTag]
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const zepay = yield* Zepay
+      return ({ id }) =>
+        zepay.payments.cancel(id).pipe(
+          Effect.match({
+            onSuccess: (payment) => PaymentPageMessage.CompletedReject({ payment: { id: payment.id } }),
+            onFailure: (failure) => PaymentPageMessage.FailedReviewAction({ failure })
+          })
+        )
+    })
+  )
+}
 
 export const PaymentPageNoDeps = Html.component({
   name: "PaymentPage",
   props: Schema.Struct({ id: PaymentId }),
-  model: Schema.Struct({ tab: Tab }),
+  model: Schema.Struct({
+    tab: Tab,
+    notice: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(ZepayFailure)
+  }),
   message: PaymentPageMessage,
   queries: {
     payment: { query: GetPayment, args: ({ props }) => ({ id: props.id }) },
@@ -59,8 +125,16 @@ export const PaymentPageNoDeps = Html.component({
     connectors: { query: ListConnectors, args: () => ({}) }
   }
 }).make({
-  init: () => ({ tab: "events" }),
-  update: ($, message) => PaymentPageMessage.match(message, { PickedPaymentTab: ({ tab }) => $.evolve({ tab }) }),
+  init: () => ({ tab: "events", notice: null, failure: null }),
+  update: ($, message) =>
+    PaymentPageMessage.match(message, {
+      PickedPaymentTab: ({ tab }) => $.evolve({ tab }),
+      ClickedApprove: () => $.run(ApproveReview.make({ id: $.props.id })),
+      ClickedReject: () => $.run(RejectReview.make({ id: $.props.id })),
+      CompletedApprove: () => $.evolve({ notice: "Payment approved and captured.", failure: null }),
+      CompletedReject: () => $.evolve({ notice: "Payment rejected and canceled.", failure: null }),
+      FailedReviewAction: ({ failure }) => $.evolve({ failure })
+    }),
   head: ({ props }) => [Head.title(`Payment ${shortId(props.id)}`)],
   view: (h, model) => {
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
@@ -81,7 +155,13 @@ export const PaymentPageNoDeps = Html.component({
             : []
           const finalAttempt = payment.attempts.at(-1)
 
+          const inReview = payment.state === "requires_capture" && payment.fraud?.decision === "review"
+
           return h.div.class("stack").children(
+            model.notice === null
+              ? undefined
+              : h.p.class("ds-notice").attr("role", "status").children(model.notice),
+            model.failure === null ? undefined : FailureBlock(h, model.failure),
             PageHead(h, {
               title: payment.description ?? "Payment",
               actions: [
@@ -101,7 +181,10 @@ export const PaymentPageNoDeps = Html.component({
                   ["Provider", finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)],
                   ["Created", RelativeTime(h, payment.createdAt)],
                   ["Updated", AbsoluteTime(h, payment.updatedAt)],
-                  ["Capture mode", payment.captureMode]
+                  [
+                    "Capture mode",
+                    inReview ? `${payment.captureMode} · held for review` : payment.captureMode
+                  ]
                 ]),
                 h.div.class("ds-card-divider"),
                 KeyValue(h, [
@@ -109,6 +192,59 @@ export const PaymentPageNoDeps = Html.component({
                 ])
               )
             }),
+            payment.fraud === undefined
+              ? undefined
+              : Section(h, {
+                  title: "Fraud check",
+                  children: h.div.class("stack").children(
+                    h.div.class("ds-metrics").children(
+                      h.div.class("ds-metric").children(
+                        h.span.class("ds-metric-label").children("Score"),
+                        h.span.class("ds-metric-value").children(String(payment.fraud.score)),
+                        h.span.class("ds-metric-hint").children("0 to 100")
+                      ),
+                      h.div.class("ds-metric").children(
+                        h.span.class("ds-metric-label").children("Decision"),
+                        h.span.class("ds-metric-value").children(payment.fraud.decision)
+                      ),
+                      h.div.class("ds-metric").children(
+                        h.span.class("ds-metric-label").children("Source"),
+                        h.span.class("ds-metric-value").children(sourceLabel(payment.fraud.source))
+                      )
+                    ),
+                    KeyValue(h, [["Checked", AbsoluteTime(h, payment.fraud.checkedAt)]]),
+                    payment.fraud.reasons.length === 0
+                      ? h.p.class("ds-inline-meta").children("No rule fired.")
+                      : h.table.class("ds-table", "ds-table-sm").children(
+                          h.thead.children(h.tr.children(h.th.children("Reason"))),
+                          h.tbody.children(
+                            payment.fraud.reasons.map((reason, index) =>
+                              h.tr.key(`fraud-reason-${index}`).children(h.td.children(reason))
+                            )
+                          )
+                        ),
+                    payment.fraud.source === "provider_failed"
+                      ? h.p.class("ds-inline-meta").children(
+                          Icon(h, { name: "info", size: 16 }),
+                          "The fraud provider did not answer, so the built-in rules decided."
+                        )
+                      : undefined,
+                    inReview
+                      ? h.div.class("ds-form-actions").children(
+                          Button(h, {
+                            label: "Approve and capture",
+                            variant: "primary",
+                            icon: "check"
+                          }).on("click", PaymentPageMessage.ClickedApprove()),
+                          Button(h, {
+                            label: "Reject and cancel",
+                            variant: "danger",
+                            icon: "close"
+                          }).on("click", PaymentPageMessage.ClickedReject())
+                        )
+                      : undefined
+                  )
+                }),
             h.div.class("detail-grid").children(
               Section(h, {
                 title: "Attempt timeline",
@@ -333,5 +469,11 @@ export const PaymentPageNoDeps = Html.component({
 })
 
 export const PaymentPage = PaymentPageNoDeps.pipe(
-  Component.provide([GetPayment.layer, ListEvents.layer, ListConnectors.layer])
+  Component.provide([
+    GetPayment.layer,
+    ListEvents.layer,
+    ListConnectors.layer,
+    ApproveReview.layer,
+    RejectReview.layer
+  ])
 )

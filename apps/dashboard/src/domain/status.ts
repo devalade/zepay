@@ -38,6 +38,20 @@ const failedAfterProviderFailures = (payment: PaymentIntent): boolean =>
   )
 
 export const paymentStatusOf = (payment: PaymentIntent): PaymentStatus => {
+  if (payment.state === "requires_capture" && payment.fraud?.decision === "review") {
+    return {
+      label: "In review",
+      hint: "Capture is held until you approve.",
+      tone: "warn"
+    }
+  }
+  if (payment.state === "failed" && payment.fraud?.decision === "block") {
+    return {
+      label: "Blocked",
+      hint: `Fraud score ${payment.fraud.score}`,
+      tone: "danger"
+    }
+  }
   if (payment.state !== "failed") {
     return {
       label: payment.state.replaceAll("_", " "),

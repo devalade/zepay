@@ -63,11 +63,17 @@ const pages = [
   { name: "product-new", path: "/products/new?mock=1", ready: "New product" },
   { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
   { name: "payments-recovering", path: "/payments?mock=1&group=recovering", ready: "Order 0992" },
+  { name: "payments-in-review", path: "/payments?mock=1&group=in_review", ready: "Order 0994" },
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
   {
     name: "payment-recovering",
     path: "/payments/pay_01J00000000000000000000018?mock=1",
     ready: "Recovery"
+  },
+  {
+    name: "payment-review",
+    path: "/payments/pay_01J00000000000000000000020?mock=1",
+    ready: "Fraud check"
   },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
   { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
@@ -83,7 +89,7 @@ const pages = [
   { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
   { name: "errors", path: "/errors?mock=1", ready: "Every class" },
   { name: "keys", path: "/keys?mock=1", ready: "New test key" },
-  { name: "settings", path: "/settings?mock=1", ready: "Session" },
+  { name: "settings", path: "/settings?mock=1", ready: "Fraud rules" },
   { name: "design-system", path: "/design-system?mock=1", ready: "Every control, every state" }
 ]
 

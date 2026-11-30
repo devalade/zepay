@@ -28,7 +28,7 @@ import { RefundPage } from "./pages/refunds/RefundPage.ts"
 import { RefundsPage } from "./pages/refunds/RefundsPage.ts"
 import { ReconciliationPage } from "./pages/reconciliation/ReconciliationPage.ts"
 import { RoutingPage } from "./pages/routing/RoutingPage.ts"
-import { SettingsView } from "./pages/Settings.ts"
+import { SettingsPage } from "./pages/Settings.ts"
 import { SubscriptionPage } from "./pages/subscriptions/SubscriptionPage.ts"
 import { SubscriptionsPage } from "./pages/subscriptions/SubscriptionsPage.ts"
 import { WebhooksPage } from "./pages/webhooks/WebhooksPage.ts"
@@ -405,10 +405,13 @@ export const AppNoDeps = Html.component({
             Errors: () => ErrorsPage(h, { key: "Errors" }),
             Keys: () => KeysPage(h, { key: "Keys" }),
             Settings: () =>
-              SettingsView(h, {
-                merchant: h.props.merchant,
-                demo: h.props.demo,
-                dataSource: h.props.dataSource
+              SettingsPage(h, {
+                key: "Settings",
+                props: {
+                  merchant: h.props.merchant,
+                  demo: h.props.demo,
+                  dataSource: h.props.dataSource
+                }
               }),
             DesignSystem: () => DesignSystemPage(h, { key: "DesignSystem" }),
             NotFound: () =>

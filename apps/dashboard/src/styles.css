@@ -1557,6 +1557,19 @@ body {
     gap: 2px;
   }
 
+  .ds-page-head .ds-section-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .ds-page-head .ds-status-hint {
+    display: none;
+  }
+
+  .ds-form-actions {
+    flex-wrap: wrap;
+  }
+
   .ds-page-head .ds-section-copy {
     flex-direction: column;
     align-items: flex-start;
