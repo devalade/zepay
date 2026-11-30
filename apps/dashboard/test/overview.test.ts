@@ -24,8 +24,9 @@ it.effect("renders the hero, currency cards, provider health and recent payments
       .loaded("payments", { data: seed.payments, hasMore: false })
       .loaded("endpoints", seed.endpointPage)
       .loaded("subscriptionCounts", seed.subscriptionCounts)
-    s.expect(Locator.text("96,800.00")).toExist()
-    s.expect(Locator.text("6 of 12 payments authorized · 50.0%")).toExist()
+    s.expect(Locator.text("114,800.00")).toExist()
+    s.expect(Locator.text("7 of 14 payments authorized · 50.0%")).toExist()
+    s.expect(Locator.text("Recovered 18,000.00")).toExist()
     s.expect(Locator.text("4,200,000")).toExist()
     s.expect(Locator.text("1,250.00")).toExist()
     s.expect(Locator.text("0.00")).toExist()
@@ -43,7 +44,7 @@ it.effect("renders the hero, currency cards, provider health and recent payments
     s.expect(HtmlLocator.role("link", { name: "Stripe · NG cards" })).toHaveAttributes({
       href: `/payments?connectorAccountId=${mockAccountIds.stripe}`
     })
-    assert.equal(seed.overview.payments, 12)
+    assert.equal(seed.overview.payments, 14)
   }))
 
 it.effect("renders the typed failure when the overview cannot load", () =>

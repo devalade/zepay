@@ -12,6 +12,7 @@ import {
   SaveConnectorFeeSchedule,
   TestConnectorAccount
 } from "../src/pages/connectors/ConnectorsPage.ts"
+import { formatRate } from "../src/domain/money.ts"
 import { layerMock, mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
@@ -25,7 +26,13 @@ it.effect("lists accounts with their routing volume and tests one", () =>
     s.expect(Locator.text("Accounts")).toExist()
     s.expect(Locator.text("Stripe · NG cards")).toExist()
     // Volume and authorization rate come from the analytics overview.
-    s.expect(Locator.text("60.0%")).toExist()
+    const stripe = seed.overview.byConnector.find(
+      (row) => row.connectorAccountId === mockAccountIds.stripe
+    )
+    if (stripe === undefined) {
+      throw new Error("the mock overview must carry the Stripe account")
+    }
+    s.expect(Locator.text(formatRate(stripe.authorizationRate))).toExist()
     s.expect(Locator.text("disabled")).toExist()
 
     s.click(HtmlLocator.role("button", { name: "Test Stripe · NG cards" }))

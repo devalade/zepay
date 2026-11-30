@@ -38,7 +38,7 @@ const pageSize = 10
 type TabValue = "" | PaymentStatusGroup
 
 const decodeGroup = Schema.decodeUnknownOption(
-  Schema.Literals(["succeeded", "declined", "failed", "needs_action", "canceled"])
+  Schema.Literals(["succeeded", "declined", "failed", "recovering", "needs_action", "canceled"])
 )
 const decodeAccount = Schema.decodeUnknownOption(ConnectorAccountId)
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
@@ -85,6 +85,7 @@ const tabOf = (
     withCount("succeeded", "Succeeded", counts?.succeeded ?? 0),
     withCount("declined", "Declined", counts?.declined ?? 0),
     withCount("failed", "Failed", counts?.failed ?? 0),
+    withCount("recovering", "Recovering", counts?.recovering ?? 0),
     withCount("needs_action", "Needs action", counts?.needsAction ?? 0),
     withCount("canceled", "Canceled", counts?.canceled ?? 0)
   ]

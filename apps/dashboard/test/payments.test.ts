@@ -29,6 +29,7 @@ const countsOfSeed = () => {
     succeeded: seed.payments.filter((payment) => payment.state === "succeeded").length,
     declined: seed.payments.filter((payment) => payment.state === "failed" && declined(payment)).length,
     failed: seed.payments.filter((payment) => payment.state === "failed" && !declined(payment)).length,
+    recovering: seed.payments.filter((payment) => payment.state === "recovering").length,
     needsAction: seed.payments.filter((payment) =>
       ["requires_action", "requires_capture", "processing"].includes(payment.state)
     ).length,

@@ -132,6 +132,8 @@ export const OverviewNoDeps = Html.component({
           const feesInPrimary = overview.byConnector
             .filter((row) => row.fees.currency === primary.currency)
             .reduce((total, row) => total + row.fees.amount, 0n)
+          const recoveredInPrimary =
+            overview.recovered.find((entry) => entry.currency === primary.currency)?.amount ?? 0n
           const feesEstimated = overview.byConnector.some(
             (row) => row.fees.currency === primary.currency && row.estimatedShare > 0
           )
@@ -177,7 +179,8 @@ export const OverviewNoDeps = Html.component({
               ),
               h.p.class("hero-note").children(
                 `${formatCount(overview.authorized)} of ${formatCount(overview.payments)} payments authorized · ${formatRate(overview.authorizationRate)} · Fees ${formatAmount(feesInPrimary, primary.currency)}`,
-                feesEstimated ? h.span.class("ds-est").children("est.") : undefined
+                feesEstimated ? h.span.class("ds-est").children("est.") : undefined,
+                ` · Recovered ${formatAmount(recoveredInPrimary, primary.currency)}`
               )
             ),
             h.div.class("currency-row").children(

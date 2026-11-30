@@ -111,6 +111,7 @@ it.effect("payments copy stays about the merchant's payments", () =>
         succeeded: 0,
         declined: 0,
         failed: 0,
+        recovering: 0,
         needsAction: 0,
         canceled: 0
       })

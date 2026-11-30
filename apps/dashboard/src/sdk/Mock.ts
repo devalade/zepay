@@ -196,6 +196,16 @@ interface PaymentSpec {
   readonly decline: DeclineCode | undefined
   readonly providerFailure?: boolean
   readonly failover?: boolean
+  readonly recovery?: {
+    readonly startedAt: Timestamp
+    readonly tries: ReadonlyArray<{
+      readonly at: Timestamp
+      readonly connectorAccountId: ConnectorAccountId
+      readonly declineCode: DeclineCode
+    }>
+    readonly nextTryAt?: Timestamp
+    readonly stopReason?: "recovered" | "failed" | "canceled"
+  }
 }
 
 const card = (n: number): PaymentMethod => ({ _tag: "card", token: tokenIdOf(n) })
@@ -373,6 +383,48 @@ const specs: ReadonlyArray<PaymentSpec> = [
     description: "Order 0991",
     hour: 1320,
     decline: undefined
+  },
+  {
+    state: "recovering",
+    currency: "NGN",
+    amount: 2_200_000n,
+    account: 3,
+    method: card(11),
+    description: "Order 0992",
+    hour: 700,
+    decline: "insufficient_funds",
+    recovery: {
+      startedAt: momentAt(700),
+      tries: [
+        {
+          at: momentAt(700),
+          connectorAccountId: accountIdOf(3),
+          declineCode: "insufficient_funds"
+        }
+      ],
+      nextTryAt: momentAt(-6)
+    }
+  },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 1_800_000n,
+    account: 2,
+    method: card(12),
+    description: "Order 0993",
+    hour: 300,
+    decline: undefined,
+    recovery: {
+      startedAt: momentAt(300),
+      tries: [
+        {
+          at: momentAt(300),
+          connectorAccountId: accountIdOf(2),
+          declineCode: "insufficient_funds"
+        }
+      ],
+      stopReason: "recovered"
+    }
   }
 ]
 
@@ -466,7 +518,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     spec.providerFailure === true ? new ConnectorUnavailable({ status: 503 }) : declineOf()
 
   const result: PaymentAttempt["result"] =
-    spec.state === "failed"
+    spec.state === "failed" || spec.state === "recovering"
       ? spec.providerFailure === true
         ? "failed"
         : "declined"
@@ -536,7 +588,10 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     description: spec.description,
     metadata: { order: spec.description.replace("Order ", "") },
     createdAt,
-    updatedAt
+    updatedAt,
+    ...(spec.recovery === undefined
+      ? undefined
+      : { recovery: spec.recovery, offSession: true })
   }
 
   const sequence = (n: number): number => index * 10 + n
@@ -574,17 +629,38 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
             occurredAt: updatedAt,
             amount: intent.amount
           },
+          spec.recovery === undefined
+            ? {
+                _tag: "payment_captured" as const,
+                eventId: eventIdOf(sequence(4)),
+                intentId: id,
+                sequence: 4,
+                occurredAt: updatedAt,
+                amount: intent.amount
+              }
+            : {
+                _tag: "payment_recovered" as const,
+                eventId: eventIdOf(sequence(4)),
+                intentId: id,
+                sequence: 4,
+                occurredAt: updatedAt,
+                amount: intent.amount
+              }
+        ]
+      : []),
+    ...(spec.state === "recovering" && spec.recovery !== undefined
+      ? [
           {
-            _tag: "payment_captured" as const,
-            eventId: eventIdOf(sequence(4)),
+            _tag: "recovery_scheduled" as const,
+            eventId: eventIdOf(sequence(3)),
             intentId: id,
-            sequence: 4,
+            sequence: 3,
             occurredAt: updatedAt,
-            amount: intent.amount
+            recovery: spec.recovery
           }
         ]
       : []),
-    ...(attemptError === undefined
+    ...(attemptError === undefined || spec.state === "recovering"
       ? []
       : [
           {
@@ -1189,6 +1265,8 @@ const inGroup = (payment: PaymentIntent, group: string): boolean => {
       )
     case "declined":
       return payment.state === "failed" && endedInDecline(payment)
+    case "recovering":
+      return payment.state === "recovering"
     case "failed":
       return payment.state === "failed" && !endedInDecline(payment)
     default:
@@ -1218,6 +1296,7 @@ const countsOfPayments = (
     succeeded: inRange.filter((payment) => inGroup(payment, "succeeded")).length,
     declined: inRange.filter((payment) => inGroup(payment, "declined")).length,
     failed: inRange.filter((payment) => inGroup(payment, "failed")).length,
+    recovering: inRange.filter((payment) => inGroup(payment, "recovering")).length,
     needsAction: inRange.filter((payment) => inGroup(payment, "needs_action")).length,
     canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length
   }
@@ -1515,6 +1594,19 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     authorized: authorized.length,
     authorizationRate: payments.length === 0 ? 0 : authorized.length / payments.length,
     volume: sumVolume(authorized),
+    recovered: Array.from(
+      payments
+        .filter((payment) => payment.recovery?.stopReason === "recovered")
+        .reduce((totals, payment) => {
+          totals.set(
+            payment.amount.currency,
+            (totals.get(payment.amount.currency) ?? 0n) + payment.amount.amount
+          )
+          return totals
+        }, new Map<Money["currency"], bigint>())
+        .entries(),
+      ([currency, amount]) => money(currency, amount)
+    ).sort((left, right) => (left.currency < right.currency ? -1 : 1)),
     byConnector: Array.from(byAccount, ([connectorAccountId, value]) => {
       let currency: Money["currency"] | undefined
       let chosen: AccountCost | undefined
@@ -1700,6 +1792,7 @@ export const mockMerchant = { id: merchantId, country: "NG" } as const
 export const mockIds = {
   payment: paymentIdOf(1),
   failedPayment: paymentIdOf(3),
+  recoveringPayment: paymentIdOf(18),
   providerFailurePayment: paymentIdOf(8),
   refund: refundIdOf(1),
   payout: payoutIdOf(1),

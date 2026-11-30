@@ -17,6 +17,7 @@ export const paymentTone: Record<PaymentState, Tone> = {
   requires_action: "warn",
   requires_capture: "warn",
   partially_captured: "ok",
+  recovering: "warn",
   succeeded: "ok",
   failed: "danger",
   canceled: "neutral"

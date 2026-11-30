@@ -15,7 +15,9 @@ export interface TabItem<V extends string> {
 }
 
 // A narrow screen scrolls the strip, so the picked tab has to come back into
-// view after a filter change or a deep link.
+// view after a filter change or a deep link. Centering it keeps both
+// neighbours visible, which `scrollIntoView` with `nearest` does not do when
+// the tab is wider than the space left at the end of the strip.
 export const TabScrollIntoView = Mount.make(
   "TabScrollIntoView",
   { args: { value: Schema.String } },
@@ -23,7 +25,13 @@ export const TabScrollIntoView = Mount.make(
     Stream.runForEach(changes, () =>
       Effect.sync(() => {
         const selected = node.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-        selected?.scrollIntoView({ block: "nearest", inline: "nearest" })
+        if (selected === null) {
+          return
+        }
+        const list = node.getBoundingClientRect()
+        const tab = selected.getBoundingClientRect()
+        const target = node.scrollLeft + (tab.left - list.left) - (list.width - tab.width) / 2
+        node.scrollTo({ left: Math.max(0, target) })
       })
     ).pipe(Effect.as(Component.noop))
 )

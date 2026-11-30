@@ -62,7 +62,13 @@ const pages = [
   { name: "product", path: "/products/prod_01J00000000000000000000001?mock=1", ready: "Pictures" },
   { name: "product-new", path: "/products/new?mock=1", ready: "New product" },
   { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
+  { name: "payments-recovering", path: "/payments?mock=1&group=recovering", ready: "Order 0992" },
   { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
+  {
+    name: "payment-recovering",
+    path: "/payments/pay_01J00000000000000000000018?mock=1",
+    ready: "Recovery"
+  },
   { name: "routing", path: "/routing?mock=1", ready: "Rules (" },
   { name: "providers", path: "/connectors?mock=1", ready: "Accounts" },
   { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Subscriber" },

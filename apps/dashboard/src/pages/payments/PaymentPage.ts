@@ -20,6 +20,7 @@ import {
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { PaymentStatus } from "#components/PaymentStatus"
 import { formatAmount, formatScore, shortId, shortRef } from "#domain/money"
+import { declineReason } from "#domain/status"
 import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
 import { GetPayment, ListEvents } from "#queries/payments"
@@ -189,6 +190,59 @@ export const PaymentPageNoDeps = Html.component({
                 )
               })
             ),
+            payment.recovery === undefined
+              ? undefined
+              : Section(h, {
+                  title: "Recovery",
+                  children: h.div.class("stack").children(
+                    KeyValue(h, [
+                      [
+                        "Started",
+                        AbsoluteTime(h, payment.recovery.startedAt)
+                      ],
+                      [
+                        "Next try",
+                        payment.recovery.nextTryAt === undefined
+                          ? payment.recovery.stopReason === "recovered"
+                            ? "Recovered"
+                            : payment.recovery.stopReason === "canceled"
+                              ? "Canceled"
+                              : "No more tries"
+                          : AbsoluteTime(h, payment.recovery.nextTryAt)
+                      ]
+                    ]),
+                    payment.recovery.tries.length === 0
+                      ? undefined
+                      : h.table.class("ds-table ds-table-sm attempt-table").children(
+                          h.thead.children(
+                            h.tr.children(
+                              h.th.class("num").children("#"),
+                              h.th.children("Tried"),
+                              h.th.children("Provider"),
+                              h.th.children("Decline")
+                            )
+                          ),
+                          h.tbody.children(
+                            payment.recovery.tries.map((entry, index) =>
+                              h.tr.key(`${payment.id}-recovery-${index}`).children(
+                                h.td.class("num").children(String(index + 1)),
+                                h.td.children(AbsoluteTime(h, entry.at)),
+                                h.td.children(
+                                  entry.connectorAccountId === undefined
+                                    ? "—"
+                                    : labelOf(entry.connectorAccountId)
+                                ),
+                                h.td.children(
+                                  entry.declineCode === undefined
+                                    ? "—"
+                                    : declineReason[entry.declineCode]
+                                )
+                              )
+                            )
+                          )
+                        )
+                  )
+                }),
             Tabs(h, {
               label: "Payment detail",
               value: model.tab,
