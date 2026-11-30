@@ -80,7 +80,7 @@ export const networkTokenOf = (
       Effect.orDie
     )
     return result.ok ? Option.some(result.networkToken) : Option.none()
-  }).pipe(Effect.orElseSucceed(() => Option.none()))
+  }).pipe(Effect.catchCause(() => Effect.succeed(Option.none())))
 
 export const cryptogramOf = (
   env: Env,
@@ -97,7 +97,7 @@ export const cryptogramOf = (
       JSON.parse(response)
     ).pipe(Effect.orDie)
     return result.ok ? Option.some({ cryptogram: result.cryptogram, eci: result.eci }) : Option.none()
-  }).pipe(Effect.orElseSucceed(() => Option.none()))
+  }).pipe(Effect.catchCause(() => Effect.succeed(Option.none())))
 
 export const provisionNetworkTokenOf = (
   env: Env,
@@ -115,7 +115,7 @@ export const provisionNetworkTokenOf = (
     if (!result.ok) {
       yield* Effect.logWarning(`network token was not provisioned for ${token}`)
     }
-  }).pipe(Effect.ignore)
+  }).pipe(Effect.ignoreCause)
 
 export const refreshNetworkTokenOf = (
   env: Env,
@@ -134,7 +134,7 @@ export const refreshNetworkTokenOf = (
     if (!result.ok) {
       yield* Effect.logWarning(`network token was not refreshed for ${token}`)
     }
-  }).pipe(Effect.ignore)
+  }).pipe(Effect.ignoreCause)
 
 export const setNetworkTokenStatusOf = (
   env: Env,
@@ -153,6 +153,6 @@ export const setNetworkTokenStatusOf = (
     if (!result.ok) {
       yield* Effect.logWarning(`network token status was not changed for ${token}`)
     }
-  }).pipe(Effect.ignore)
+  }).pipe(Effect.ignoreCause)
 
 
