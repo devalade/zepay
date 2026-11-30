@@ -101,6 +101,6 @@ describe("the worker configuration", () => {
   it("keeps the daily archive and the workflow sweep on one cron schedule", () => {
     const lists = cronLists(source)
     expect(lists).toHaveLength(1)
-    expect(lists[0]).toEqual(["10 0 * * *", "*/5 * * * *"])
+    expect(lists[0]).toEqual(["10 0 * * *", "*/5 * * * *", "0 3 * * *"])
   })
 })

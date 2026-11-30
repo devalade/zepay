@@ -1,11 +1,13 @@
 import { Context, DateTime, Effect, Layer, Scheduler } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
+import { IdGenerator } from "@zepay/domain"
 import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
+import { startDailyReconciliation } from "./reconciliation/daily.ts"
 import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
@@ -81,6 +83,15 @@ export default {
       )
     }
     await Effect.runPromise(startScheduledFlows(env, controller.scheduledTime))
+    await Effect.runPromise(
+      startDailyReconciliation(env, controller.scheduledTime).pipe(
+        Effect.provide(IdGenerator.layer),
+        Effect.tap((started) =>
+          started === 0 ? Effect.void : Effect.logInfo(`reconciliation: ${started} runs started`)
+        ),
+        Effect.catchCause((cause) => Effect.logError(`reconciliation start failed: ${String(cause)}`))
+      )
+    )
     await Effect.runPromise(
       runSubscriptionMaintenance(env, controller.scheduledTime).pipe(
         Effect.tap((outcome) =>

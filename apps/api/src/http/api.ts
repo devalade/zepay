@@ -18,6 +18,7 @@ import { CheckoutSessionsLive, PublicCheckoutSessionsLive } from "./checkout.ts"
 import { PricesLive, ProductsLive, PublicProductsLive } from "./products.ts"
 import { RatesLive } from "../rates/service.ts"
 import { PublicSubscriptionsLive, SubscriptionsLive } from "./subscriptions.ts"
+import { ReconciliationLive } from "./reconciliation.ts"
 
 const Groups = Layer.mergeAll(
   SystemLive,
@@ -41,7 +42,8 @@ const Groups = Layer.mergeAll(
   PricesLive,
   PublicProductsLive,
   SubscriptionsLive,
-  PublicSubscriptionsLive
+  PublicSubscriptionsLive,
+  ReconciliationLive
 )
 
 const Handlers = Groups.pipe(

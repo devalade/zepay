@@ -1,6 +1,9 @@
 import { WorkflowEntrypoint } from "cloudflare:workers"
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers"
 import { Clock, DateTime, Effect, Option, Schema } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { IdGenerator } from "@zepay/domain"
+import type { IdGeneratorShape } from "@zepay/domain"
 import { FlowParams } from "./payload.ts"
 import {
   authorizationWindowMs,
@@ -12,9 +15,12 @@ import {
 import type { CaptureOutcome, RefundSyncOutcome, VoidOutcome } from "./steps.ts"
 import { endAfterGrace, runRenewal } from "../subscriptions/renewal.ts"
 import type { RenewalOutcome } from "../subscriptions/renewal.ts"
+import { reconcileNextBatch } from "../reconciliation/engine.ts"
+import type { BatchOutcome } from "../reconciliation/engine.ts"
 
 const defaultRounds = 5
 const defaultIntervalSeconds = 300
+const maximumReconciliationBatches = 500
 
 /** What a finished run leaves as its instance output. */
 export type FlowResult =
@@ -22,6 +28,7 @@ export type FlowResult =
   | ReadonlyArray<VoidOutcome>
   | ReadonlyArray<RefundSyncOutcome>
   | RenewalOutcome
+  | BatchOutcome
   | undefined
 
 /**
@@ -115,6 +122,32 @@ export class ZepayWorkflow extends WorkflowEntrypoint<Env, FlowParams> {
             Effect.runPromise(endAfterGrace(env, flow.subscriptionId, outcome.graceEndsAt ?? at))
           )
           return ended ? { ...outcome, outcome: "ended" } : outcome
+        }
+        return last
+      }
+      case "reconciliation": {
+        const ids: IdGeneratorShape = await Effect.runPromise(
+          Effect.gen(function* () {
+            return yield* IdGenerator
+          }).pipe(Effect.provide(IdGenerator.layer))
+        )
+        let last: BatchOutcome | undefined
+        for (let batch = 1; batch <= maximumReconciliationBatches; batch += 1) {
+          const outcome = await step.do<BatchOutcome>(`reconcile, batch ${batch}`, async () =>
+            Effect.runPromise(
+              reconcileNextBatch(env, flow.runId, ids).pipe(Effect.provide(FetchHttpClient.layer))
+            )
+          )
+          last = outcome
+          if (outcome.done) {
+            return outcome
+          }
+          if (outcome.retryAfterMs !== undefined) {
+            await step.sleep(
+              `wait for the provider, batch ${batch}`,
+              `${Math.max(1, Math.ceil(outcome.retryAfterMs / 1000))} seconds`
+            )
+          }
         }
         return last
       }

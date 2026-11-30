@@ -14,7 +14,8 @@ export const webhookEventNames = [
   "subscription.renewed",
   "subscription.past_due",
   "subscription.canceled",
-  "subscription.ended"
+  "subscription.ended",
+  "reconciliation.mismatch_found"
 ] as const
 
 export const WebhookEventName = Schema.Literals(webhookEventNames)

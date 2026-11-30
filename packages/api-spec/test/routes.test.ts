@@ -66,6 +66,11 @@ const specRoutes = [
   "POST /v1/webhook_deliveries/:id/replay",
   "GET /v1/errors",
   "GET /v1/analytics/overview",
+  "POST /v1/reconciliation/runs",
+  "GET /v1/reconciliation/runs",
+  "GET /v1/reconciliation/mismatches",
+  "GET /v1/reconciliation/mismatches/counts",
+  "POST /v1/reconciliation/mismatches/:id/resolve",
   "POST /webhooks/:connector/:connectorAccountId",
   "GET /health"
 ] as const
@@ -103,6 +108,7 @@ it("declares the expected groups", () => {
       "publicCheckoutSessions",
       "publicProducts",
       "publicSubscriptions",
+      "reconciliation",
       "refunds",
       "routing",
       "subscriptions",
@@ -125,6 +131,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("publicProducts")).toHaveLength(2)
   expect(byGroup.get("subscriptions")).toHaveLength(4)
   expect(byGroup.get("publicSubscriptions")).toHaveLength(3)
+  expect(byGroup.get("reconciliation")).toHaveLength(5)
   expect(ZepayApi.groups.system.endpoints.health.path).toBe("/health")
 })
 
@@ -165,10 +172,16 @@ const creationRoutes = [
   "publicSubscriptions.renewal"
 ] as const
 
-it("answers creations with 201 and everything else with 200", () => {
+const acceptedRoutes = ["reconciliation.start"] as const
+
+it("answers creations with 201, accepted work with 202 and everything else with 200", () => {
   for (const { group, endpoint, successStatuses } of declaredEndpoints()) {
     const route = `${group}.${endpoint.identifier}`
-    const expected = creationRoutes.some((creation) => creation === route) ? 201 : 200
+    const expected = creationRoutes.some((creation) => creation === route)
+      ? 201
+      : acceptedRoutes.some((accepted) => accepted === route)
+        ? 202
+        : 200
 
     expect(successStatuses).toEqual([expected])
   }

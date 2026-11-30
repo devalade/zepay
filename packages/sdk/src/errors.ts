@@ -35,6 +35,7 @@ export const apiErrorTags = [
   "EmailUnavailable",
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
+  "ReconciliationMismatchNotFound",
   "InternalError"
 ] as const
 

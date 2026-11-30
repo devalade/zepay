@@ -68,6 +68,16 @@ import type {
   SubscriptionPage,
   CurrencyPricesReplaceRequest,
   PspWebhookAcknowledgement,
+  ReconciliationMismatch,
+  ReconciliationMismatchCountQuery,
+  ReconciliationMismatchCounts,
+  ReconciliationMismatchPage,
+  ReconciliationMismatchesQuery,
+  ReconciliationResolveRequest,
+  ReconciliationRunPage,
+  ReconciliationRunsQuery,
+  ReconciliationRunsStarted,
+  ReconciliationRunRequest,
   RefundCounts,
   RefundCreateRequest,
   RoutingConfig,
@@ -95,6 +105,7 @@ import type {
   PriceId,
   Product,
   ProductId,
+  ReconciliationMismatchId,
   Refund,
   RefundId,
   Subscription,
@@ -333,6 +344,24 @@ export interface ZepayClient {
       token: string,
       request: PublicRenewalRequest
     ) => Effect.Effect<PublicCheckout, ZepayFailure>
+  }
+  readonly reconciliation: {
+    readonly start: (
+      request: ReconciliationRunRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<ReconciliationRunsStarted, ZepayFailure>
+    readonly listRuns: (query?: ReconciliationRunsQuery) => Effect.Effect<ReconciliationRunPage, ZepayFailure>
+    readonly listMismatches: (
+      query?: ReconciliationMismatchesQuery
+    ) => Effect.Effect<ReconciliationMismatchPage, ZepayFailure>
+    readonly countMismatches: (
+      query?: ReconciliationMismatchCountQuery
+    ) => Effect.Effect<ReconciliationMismatchCounts, ZepayFailure>
+    readonly resolve: (
+      id: ReconciliationMismatchId,
+      request: ReconciliationResolveRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<ReconciliationMismatch, ZepayFailure>
   }
 }
 
@@ -578,6 +607,22 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
             params: { token },
             payload: request,
             headers: keyOf(undefined)
+          })
+        )
+    },
+    reconciliation: {
+      start: (request, idempotencyKey) =>
+        call(client.reconciliation.start({ payload: request, headers: keyOf(idempotencyKey) })),
+      listRuns: (query) => call(client.reconciliation.listRuns({ query: query ?? {} })),
+      listMismatches: (query) => call(client.reconciliation.listMismatches({ query: query ?? {} })),
+      countMismatches: (query) =>
+        call(client.reconciliation.countMismatches({ query: query ?? {} })),
+      resolve: (id, request, idempotencyKey) =>
+        call(
+          client.reconciliation.resolve({
+            params: { id },
+            payload: request,
+            headers: keyOf(idempotencyKey)
           })
         )
     }

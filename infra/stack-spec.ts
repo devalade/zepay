@@ -85,7 +85,7 @@ export interface StackSpec {
 
 const compatibilityDate = "2026-11-28"
 
-const crons: ReadonlyArray<string> = ["10 0 * * *", "*/5 * * * *"]
+const crons: ReadonlyArray<string> = ["10 0 * * *", "*/5 * * * *", "0 3 * * *"]
 
 const durableObjects: ReadonlyArray<DurableObjectSpec> = [
   { binding: "PAYMENT", className: "PaymentDO", storage: "sqlite" },

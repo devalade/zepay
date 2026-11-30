@@ -9,10 +9,19 @@ export interface PaymentReferenceLink {
   readonly merchant_id: string
 }
 
+const refundReferencePrefix = "refund:"
+
+const refundIdOfAttempt = (attemptId: string): string | undefined =>
+  attemptId.startsWith(refundReferencePrefix) ? attemptId.slice(refundReferencePrefix.length) : undefined
+
 /**
  * A webhook arrives knowing only the PSP reference and the account that sent
  * it, so the reference each attempt stored in its payment's DO is projected into
  * D1, which is the only store a webhook consumer can query by reference.
+ *
+ * A refund's reference is stored under the same attempt key the refund call
+ * used, so it lands in its own table and reconciliation can ask a provider about
+ * that refund without reading the payment's Durable Object.
  */
 export const projectReferences = (
   db: D1Database,
@@ -23,8 +32,25 @@ export const projectReferences = (
 ): Effect.Effect<void> =>
   Effect.forEach(
     references,
-    (entry) =>
-      run("payment_references.upsert", () =>
+    (entry) => {
+      const refundId = refundIdOfAttempt(entry.attemptId)
+      if (refundId !== undefined) {
+        return run("refund_references.upsert", () =>
+          statement(
+            db,
+            `INSERT INTO refund_references (connector_account_id, reference, refund_id, payment_id, merchant_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (connector_account_id, reference) DO UPDATE SET refund_id = excluded.refund_id`,
+            entry.connectorAccountId,
+            entry.reference,
+            refundId,
+            paymentId,
+            merchantId,
+            at
+          ).run()
+        )
+      }
+      return run("payment_references.upsert", () =>
         statement(
           db,
           `INSERT INTO payment_references (connector_account_id, reference, payment_id, merchant_id, created_at)
@@ -36,7 +62,8 @@ export const projectReferences = (
           merchantId,
           at
         ).run()
-      ),
+      )
+    },
     { discard: true }
   )
 

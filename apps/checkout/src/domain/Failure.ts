@@ -314,6 +314,12 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     body: "The link was only valid for a short time.",
     advice: "Ask the merchant for a new payment link.",
     next: "new_link"
+  },
+  ReconciliationMismatchNotFound: {
+    title: "Something on our side failed",
+    body: "The payment did not go through and your bank was not charged by this attempt.",
+    advice: "Check the payment status before trying again.",
+    next: "check_status"
   }
 }
 
