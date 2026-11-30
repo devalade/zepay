@@ -15,6 +15,16 @@ export const formatAmount = (amount: bigint, currency: CurrencyCode): string => 
 
 export const formatMoney = (money: Money): string => `${money.currency} ${formatAmount(money.amount, money.currency)}`
 
+// A cost is only meaningful in the currency it was measured in. Never show a
+// figure from another currency under a route's own currency.
+export const formatCostPerApproval = (
+  cost: Money | undefined,
+  currency: CurrencyCode
+): string =>
+  cost === undefined || cost.currency !== currency
+    ? "No cost data"
+    : `${formatAmount(cost.amount, currency)} ${currency} / approval`
+
 export const formatRate = (rate: number): string => `${(rate * 100).toFixed(1)}%`
 
 export const formatCount = (value: number): string => value.toLocaleString("en-US")

@@ -408,7 +408,11 @@ export const AppNoDeps = Html.component({
               ReconciliationPage(h, { key: "Reconciliation", props: { route } }),
             Connectors: () =>
               ConnectorsPage(h, { key: "Connectors", props: { mode: h.props.mode } }),
-            Routing: () => RoutingPage(h, { key: "Routing" }),
+            Routing: () =>
+              RoutingPage(h, {
+                key: "Routing",
+                props: { mode: h.props.mode, country: h.props.country }
+              }),
             Webhooks: () => WebhooksPage(h, { key: "Webhooks" }),
             Errors: () => ErrorsPage(h, { key: "Errors" }),
             Keys: () => KeysPage(h, { key: "Keys" }),

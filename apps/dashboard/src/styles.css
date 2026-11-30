@@ -977,82 +977,69 @@ body {
   color: var(--ink-faint);
 }
 
-.route-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.route-row {
+.routing-selectors {
   display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
+  grid-template-columns: minmax(140px, 180px) minmax(0, max-content) minmax(180px, 240px);
   gap: 16px;
-  padding: 14px 16px;
+  align-items: end;
+  padding: 16px;
   border-bottom: 1px solid var(--line);
-  align-items: start;
 }
 
-.route-row:last-child {
-  border-bottom: 0;
-}
-
-.route-pair {
+.routing-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
-.route-currency {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.route-method {
-  font-size: 11px;
-  color: var(--ink-faint);
-  text-transform: capitalize;
-}
-
-.route-accounts {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.route-account {
-  display: flex;
-  flex-wrap: wrap;
+.routing-account {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 88px minmax(140px, max-content) auto;
+  gap: 12px;
   align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
   line-height: 1.4;
 }
 
-.route-account.is-out {
+.routing-account:last-child {
+  border-bottom: 0;
+}
+
+.routing-account.is-out {
   color: var(--ink-faint);
 }
 
-.route-rank {
-  width: 16px;
+.routing-rank {
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.route-name {
+.routing-name {
+  min-width: 0;
   font-weight: 550;
 }
 
-.route-meta {
+.routing-rate,
+.routing-cost {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.route-account.is-out .route-meta {
+.routing-account.is-out .routing-rate,
+.routing-account.is-out .routing-cost {
   color: var(--ink-faint);
 }
 
-.route-optimize {
+.routing-sim {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.routing-optimize {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1816,44 +1803,45 @@ body {
     line-height: 1.15;
   }
 
-  .route-row {
+  .routing-selectors {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    align-items: stretch;
+  }
+
+  .routing-selectors .ds-seg {
+    flex-wrap: wrap;
+  }
+
+  .routing-account {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 2px 8px;
     padding: 12px 16px;
   }
 
-  .route-pair {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 6px;
-  }
-
-  .route-account {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-    gap: 2px 8px;
-    align-items: center;
-  }
-
-  .route-rank {
+  .routing-rank {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .route-name {
+  .routing-name {
     grid-column: 2;
     grid-row: 1;
   }
 
-  .route-account .ds-badge {
+  .routing-account .ds-badge {
     grid-column: 3;
     grid-row: 1;
     justify-self: end;
   }
 
-  .route-meta {
-    grid-column: 2 / -1;
+  .routing-rate {
+    grid-column: 2;
     grid-row: 2;
+  }
+
+  .routing-cost {
+    grid-column: 2 / -1;
+    grid-row: 3;
   }
 
   .attempt-table th:nth-child(3),

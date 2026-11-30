@@ -181,10 +181,11 @@ it.effect("providers copy stays about provider accounts", () =>
 
 it.effect("routing copy stays about routing", () =>
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
+    const s = yield* HtmlScene.make(RoutingPageNoDeps, { mode: "test", country: "NG" })
     s.loaded("routing", seed.routing)
       .loaded("connectors", seed.accountPage)
       .loaded("overview", seed.overview)
+      .loaded("payments", seed.paymentPage)
     expectClean("routing", s.root)
   }))
 
