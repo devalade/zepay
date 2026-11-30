@@ -28,6 +28,7 @@ export const ConnectorsPageMessage = UiSchema.TaggedEnum({
   UpdatedLabel: { value: Schema.String },
   UpdatedApiKey: { value: Schema.String },
   UpdatedWebhookSecret: { value: Schema.String },
+  UpdatedShopId: { value: Schema.String },
   ClickedAddAccount: {},
   CompletedAddAccount: {},
   FailedAddAccount: { failure: ZepayFailure },
@@ -120,6 +121,7 @@ const credentialsOf = (
   model: {
     readonly apiKey: string
     readonly webhookSecret: string
+    readonly shopId: string
   }
 ): ConnectorCredentials => {
   const credentials: CredentialRecord = {}
@@ -135,6 +137,27 @@ const credentialsOf = (
     }
     if (model.webhookSecret !== "") {
       credentials.webhookSecret = model.webhookSecret
+    }
+    return credentials
+  }
+  if (connector === "feexpay") {
+    if (model.apiKey !== "") {
+      credentials.apiKey = model.apiKey
+    }
+    if (model.shopId !== "") {
+      credentials.shopId = model.shopId
+    }
+    if (model.webhookSecret !== "") {
+      credentials.webhookSecret = model.webhookSecret
+    }
+    return credentials
+  }
+  if (connector === "payplus") {
+    if (model.apiKey !== "") {
+      credentials.apiKey = model.apiKey
+    }
+    if (model.webhookSecret !== "") {
+      credentials.token = model.webhookSecret
     }
     return credentials
   }
@@ -168,6 +191,10 @@ const connectorLabel = (name: string): string => {
       return "pawaPay"
     case "fedapay":
       return "FedaPay"
+    case "feexpay":
+      return "FeexPay"
+    case "payplus":
+      return "PayPlus Africa"
     default:
       return name
   }
@@ -197,6 +224,16 @@ const credentialCopy = (connector: string): CredentialCopySet => {
         apiKey: { label: "Secret key", placeholder: "Paste the FedaPay secret key" },
         webhook: { label: "Webhook secret", placeholder: "Paste the FedaPay endpoint secret" }
       }
+    case "feexpay":
+      return {
+        apiKey: { label: "API key", placeholder: "Paste the FeexPay API key" },
+        webhook: { label: "Webhook secret", placeholder: "Paste the FeexPay webhook secret" }
+      }
+    case "payplus":
+      return {
+        apiKey: { label: "API key", placeholder: "Paste the PayPlus API key" },
+        webhook: { label: "Token", placeholder: "Paste the PayPlus token" }
+      }
     default:
       return {
         apiKey: { label: "API key", placeholder: "Paste the provider API key" },
@@ -212,6 +249,7 @@ export const ConnectorsPageNoDeps = Html.component({
     label: Schema.String,
     apiKey: Schema.String,
     webhookSecret: Schema.String,
+    shopId: Schema.String,
     tests: Schema.Record(Schema.String, Schema.String),
     notice: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(ZepayFailure)
@@ -227,6 +265,7 @@ export const ConnectorsPageNoDeps = Html.component({
     label: "",
     apiKey: "",
     webhookSecret: "",
+    shopId: "",
     tests: {},
     notice: null,
     failure: null
@@ -237,6 +276,7 @@ export const ConnectorsPageNoDeps = Html.component({
       UpdatedLabel: ({ value }) => $.evolve({ label: value }),
       UpdatedApiKey: ({ value }) => $.evolve({ apiKey: value }),
       UpdatedWebhookSecret: ({ value }) => $.evolve({ webhookSecret: value }),
+      UpdatedShopId: ({ value }) => $.evolve({ shopId: value }),
       // The API takes credentials as a free record. The console sends only
       // what the operator typed, so an update never blanks a stored secret.
       ClickedAddAccount: () => {
@@ -260,6 +300,7 @@ export const ConnectorsPageNoDeps = Html.component({
           notice: "Provider account added.",
           apiKey: "",
           webhookSecret: "",
+          shopId: "",
           label: ""
         }),
       FailedAddAccount: ({ failure }) => $.evolve({ failure }),
@@ -407,7 +448,16 @@ export const ConnectorsPageNoDeps = Html.component({
                       placeholder: "Stripe · Main account",
                       optional: true,
                       onInput: (value) => ConnectorsPageMessage.UpdatedLabel({ value })
-                    })
+                    }),
+                    model.connector === "feexpay"
+                      ? TextField(h, {
+                        name: "shop-id",
+                        label: "Shop ID",
+                        value: model.shopId,
+                        placeholder: "Paste the FeexPay shop ID",
+                        onInput: (value) => ConnectorsPageMessage.UpdatedShopId({ value })
+                      })
+                      : undefined
                   ),
                   h.div.class("ds-form-row").children(
                     SecretField(h, {

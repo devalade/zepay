@@ -121,7 +121,9 @@ const accountPlan = [
   { connector: "paystack", label: "Paystack · NGN", status: "enabled" },
   { connector: "flutterwave", label: "Flutterwave · XOF/XAF", status: "disabled" },
   { connector: "pawapay", label: "pawaPay · XOF", status: "enabled" },
-  { connector: "fedapay", label: "FedaPay · Benin", status: "enabled" }
+  { connector: "fedapay", label: "FedaPay · Benin", status: "enabled" },
+  { connector: "feexpay", label: "FeexPay · XOF", status: "enabled" },
+  { connector: "payplus", label: "PayPlus Africa · XOF", status: "disabled" }
 ] as const satisfies ReadonlyArray<{
   readonly connector: ConnectorName
   readonly label: string
@@ -1172,7 +1174,9 @@ export const mockAccountIds = {
   paystack: accountIdOf(3),
   flutterwave: accountIdOf(4),
   pawapay: accountIdOf(5),
-  fedapay: accountIdOf(6)
+  fedapay: accountIdOf(6),
+  feexpay: accountIdOf(7),
+  payplus: accountIdOf(8)
 }
 
 export const mockMerchant = { id: merchantId, country: "NG" } as const

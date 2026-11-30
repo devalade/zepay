@@ -6,8 +6,10 @@ import {
   adyen,
   checkout,
   fedapay,
+  feexpay,
   flutterwave,
   pawapay,
+  payplus,
   paystack,
   stripe,
   makeSimulatorConnector,
@@ -73,6 +75,19 @@ const FedapayCredentials = Schema.Struct({
   baseUrl: Schema.optionalKey(Schema.String)
 })
 
+const FeexpayCredentials = Schema.Struct({
+  apiKey: Schema.NonEmptyString,
+  shopId: Schema.NonEmptyString,
+  webhookSecret: Schema.NonEmptyString,
+  baseUrl: Schema.optionalKey(Schema.String)
+})
+
+const PayplusCredentials = Schema.Struct({
+  apiKey: Schema.NonEmptyString,
+  token: Schema.NonEmptyString,
+  baseUrl: Schema.optionalKey(Schema.String)
+})
+
 // stripeDefaults and adyenDefaults only carry the knobs a merchant should not
 // have to repeat; the secret fields still have to come from the account.
 const stripes = (credentials: Readonly<Record<string, string>>) => ({
@@ -125,6 +140,10 @@ export const connectorOf = Effect.fn("connectorOf")(function* (
       return pawapay.makePawapayConnector(yield* decodeConfig(PawapayCredentials, credentials))
     case "fedapay":
       return fedapay.makeFedapayConnector(yield* decodeConfig(FedapayCredentials, credentials))
+    case "feexpay":
+      return feexpay.makeFeexpayConnector(yield* decodeConfig(FeexpayCredentials, credentials))
+    case "payplus":
+      return payplus.makePayplusConnector(yield* decodeConfig(PayplusCredentials, credentials))
     default: {
       const unreachable: never = kind
       return unreachable
