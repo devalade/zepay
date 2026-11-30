@@ -1,0 +1,7 @@
+{
+  "response_code": "00",
+  "token": "pp_token_1",
+  "response_text": "https://app.payplus.africa/pay/pp_token_1",
+  "description": "Invoice created",
+  "customdata": { "payment_id": "pay_01ARZ3NDEKTSV4RRFFQ69G5FAV" }
+}

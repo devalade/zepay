@@ -1,0 +1,8 @@
+{
+  "response_code": "00",
+  "token": "pp_token_1",
+  "response_text": "Payment completed",
+  "description": "completed",
+  "montant": 1500,
+  "devise": "XOF"
+}
