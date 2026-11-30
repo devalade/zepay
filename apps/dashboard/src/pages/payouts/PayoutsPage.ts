@@ -21,6 +21,7 @@ import {
   Amount,
   Badge,
   Button,
+  ConfirmDialog,
   Drawer,
   EmptyState,
   Facts,
@@ -31,7 +32,8 @@ import {
   Section,
   SelectField,
   TabBar,
-  TextField
+  TextField,
+  Toast
 } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
@@ -117,7 +119,10 @@ export const PayoutsPageMessage = UiSchema.TaggedEnum({
   ClosedPayout: {},
   SettledPayout: {},
   OpenedForm: {},
+  RequestedCloseForm: {},
   ClosedForm: {},
+  CancelledDiscard: {},
+  ConfirmedDiscard: {},
   SettledForm: {},
   UpdatedName: { value: Schema.String },
   UpdatedPhone: { value: Schema.String },
@@ -128,8 +133,7 @@ export const PayoutsPageMessage = UiSchema.TaggedEnum({
   PickedNetwork: { value: Schema.String },
   SubmittedForm: {},
   CompletedSend: { payout: Schema.Struct({ id: PayoutId }) },
-  FailedSend: { failure: Schema.Struct({ message: Schema.String }) },
-  DismissedNotice: {}
+  FailedSend: { failure: Schema.Struct({ message: Schema.String }) }
 })
 
 export class SendPayout extends Command.Service<SendPayout>()("dashboard/SendPayout", {
@@ -156,6 +160,8 @@ export class SendPayout extends Command.Service<SendPayout>()("dashboard/SendPay
 const PayoutModel = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   formOpen: Schema.Boolean,
+  dirty: Schema.Boolean,
+  confirmClose: Schema.Boolean,
   name: Schema.String,
   phone: Schema.String,
   amount: Schema.String,
@@ -163,7 +169,7 @@ const PayoutModel = Schema.Struct({
   country: Schema.String,
   network: Schema.String,
   reason: Schema.String,
-  notice: Schema.NullOr(Schema.String),
+  notice: Schema.NullOr(Schema.Struct({ id: Schema.Int, text: Schema.String })),
   failure: Schema.NullOr(Schema.String)
 })
 
@@ -172,6 +178,8 @@ type PayoutModel = typeof PayoutModel.Type
 const emptyModel: PayoutModel = {
   selected: null,
   formOpen: false,
+  dirty: false,
+  confirmClose: false,
   name: "",
   phone: "",
   amount: "",
@@ -239,23 +247,33 @@ export const PayoutsPageNoDeps = Html.component({
       OpenedPayout: ({ id }) => $.evolve({ selected: id }),
       ClosedPayout: () => $.evolve({ selected: null }),
       SettledPayout: () => $.model,
-      OpenedForm: () => $.evolve({ formOpen: true, failure: null, notice: null }),
-      ClosedForm: () => $.evolve({ formOpen: false, failure: null }),
+      OpenedForm: () =>
+        $.evolve({ formOpen: true, dirty: false, confirmClose: false, failure: null }),
+      RequestedCloseForm: () =>
+        $.model.dirty
+          ? $.evolve({ confirmClose: true })
+          : $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
+      ClosedForm: () =>
+        $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
+      CancelledDiscard: () => $.evolve({ confirmClose: false }),
+      ConfirmedDiscard: () =>
+        $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
       SettledForm: () => $.model,
-      UpdatedName: ({ value }) => $.evolve({ name: value }),
-      UpdatedPhone: ({ value }) => $.evolve({ phone: value }),
-      UpdatedAmount: ({ value }) => $.evolve({ amount: value }),
-      UpdatedReason: ({ value }) => $.evolve({ reason: value }),
+      UpdatedName: ({ value }) => $.evolve({ name: value, dirty: true }),
+      UpdatedPhone: ({ value }) => $.evolve({ phone: value, dirty: true }),
+      UpdatedAmount: ({ value }) => $.evolve({ amount: value, dirty: true }),
+      UpdatedReason: ({ value }) => $.evolve({ reason: value, dirty: true }),
       PickedCurrency: ({ value }) => {
         const currency = Option.getOrUndefined(Schema.decodeUnknownOption(CurrencyCode)(value)) ?? "XOF"
         return $.evolve({
           currency,
           country: countriesFor(currency)[0] ?? "BJ",
-          network: mobileMoneyProvidersFor(currency)[0] ?? "mtn"
+          network: mobileMoneyProvidersFor(currency)[0] ?? "mtn",
+          dirty: true
         })
       },
-      PickedCountry: ({ value }) => $.evolve({ country: value }),
-      PickedNetwork: ({ value }) => $.evolve({ network: value }),
+      PickedCountry: ({ value }) => $.evolve({ country: value, dirty: true }),
+      PickedNetwork: ({ value }) => $.evolve({ network: value, dirty: true }),
       SubmittedForm: () => {
         const request = requestOf($.model)
         return request === undefined
@@ -263,15 +281,17 @@ export const PayoutsPageNoDeps = Html.component({
           : $.run(SendPayout.make({ request }))
       },
       CompletedSend: ({ payout }) => {
-        const base = {
+        const base: PayoutModel = {
           ...emptyModel,
           selected: payout.id,
-          notice: `Payout ${shortId(payout.id)} sent.`
+          notice: {
+            id: ($.model.notice?.id ?? 0) + 1,
+            text: `Payout ${shortId(payout.id)} sent.`
+          }
         }
         return $.evolve(base)
       },
-      FailedSend: ({ failure }) => $.evolve({ failure: failure.message }),
-      DismissedNotice: () => $.evolve({ notice: null })
+      FailedSend: ({ failure }) => $.evolve({ failure: failure.message })
     }),
   head: () => [Head.title("Payouts")],
   view: (h, model) => {
@@ -437,12 +457,7 @@ export const PayoutsPageNoDeps = Html.component({
     return h.div.class("page").children(
       model.notice === null
         ? undefined
-        : h.button
-            .class("ds-notice")
-            .attr("type", "button")
-            .attr("role", "status")
-            .on("click", PayoutsPageMessage.DismissedNotice())
-            .children(model.notice),
+        : Toast(h, model.notice.text, { life: true }).key(String(model.notice.id)),
       h.section.class("ds-card", "list-card").children(
         h.div.class("list-bar").children(
           TabBar(h, {
@@ -475,7 +490,7 @@ export const PayoutsPageNoDeps = Html.component({
                   icon: "money"
                 })
               }
-              return h.table.class("ds-table").children(
+              return h.table.class("ds-table", "payouts-table").children(
                 h.thead.children(
                   h.tr.children(
                     h.th.children("Payout"),
@@ -494,10 +509,10 @@ export const PayoutsPageNoDeps = Html.component({
                       .class("is-clickable")
                       .on("click", PayoutsPageMessage.OpenedPayout({ id: payout.id }))
                       .children(
-                      h.td.children(
+                      h.td.class("cell-id").children(
                         IdChip(h, { key: payout.id, props: { value: payout.id, href: "" } })
                       ),
-                      h.td.children(
+                      h.td.class("cell-main").children(
                         h.div.class("ds-cell-stack").children(
                           h.span.class("ds-cell-title").children(
                             payout.recipient.name ??
@@ -509,16 +524,18 @@ export const PayoutsPageNoDeps = Html.component({
                           h.span.class("ds-cell-meta").children(payout.recipient.phoneNumber)
                         )
                       ),
-                      h.td.children(RelativeTime(h, payout.createdAt)),
-                      h.td.children(h.span.class("ds-inline-meta").children(payout.reason ?? "none")),
-                      h.td.class("num").children(
+                      h.td.class("cell-created").children(RelativeTime(h, payout.createdAt)),
+                      h.td.class("cell-reason").children(
+                        h.span.class("ds-inline-meta").children(payout.reason ?? "none")
+                      ),
+                      h.td.class("num cell-amount").children(
                         Amount(h, {
                           code: payout.amount.currency,
                           value: formatAmount(payout.amount.amount, payout.amount.currency)
                         })
                       ),
-                      h.td.children(Badge(h, payout.state, payoutTone[payout.state])),
-                      h.td.children(
+                      h.td.class("cell-state").children(Badge(h, payout.state, payoutTone[payout.state])),
+                      h.td.class("cell-action").children(
                         IconButton(h, {
                           label: `Open payout ${shortId(payout.id)}`,
                           icon: "arrowRight",
@@ -556,7 +573,7 @@ export const PayoutsPageNoDeps = Html.component({
         open: model.formOpen,
         title: "Send payout",
         subtitle: "Money leaves the provider balance you route to.",
-        onClose: () => PayoutsPageMessage.ClosedForm(),
+        onClose: () => PayoutsPageMessage.RequestedCloseForm(),
         onOpen: () => PayoutsPageMessage.OpenedForm(),
         onSettled: () => PayoutsPageMessage.SettledForm(),
         body: form,
@@ -567,10 +584,21 @@ export const PayoutsPageNoDeps = Html.component({
           ),
           Button(h, { label: "Cancel", variant: "ghost" }).on(
             "click",
-            PayoutsPageMessage.ClosedForm()
+            PayoutsPageMessage.RequestedCloseForm()
           )
         ]
-      })
+      }),
+      model.confirmClose
+        ? ConfirmDialog(h, {
+            key: "discard-payout",
+            title: "Discard this payout?",
+            body: "The recipient and amount you entered will be lost.",
+            confirm: "Discard",
+            onCancel: PayoutsPageMessage.CancelledDiscard(),
+            onConfirm: PayoutsPageMessage.ConfirmedDiscard(),
+            onSettled: PayoutsPageMessage.SettledForm()
+          })
+        : undefined
     )
   }
 })

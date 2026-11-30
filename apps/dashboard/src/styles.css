@@ -1789,6 +1789,63 @@ body {
     display: none;
   }
 
+  .payouts-table thead {
+    display: none;
+  }
+
+  .payouts-table,
+  .payouts-table tbody {
+    display: block;
+  }
+
+  .payouts-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main amount"
+      "main state";
+    gap: 4px 10px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .payouts-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .payouts-table td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .payouts-table tbody tr:has(.ds-cell-stack) td {
+    height: auto;
+    padding: 0;
+  }
+
+  .payouts-table td.cell-id,
+  .payouts-table td.cell-created,
+  .payouts-table td.cell-reason,
+  .payouts-table td.cell-action {
+    display: none;
+  }
+
+  .payouts-table td.cell-main {
+    grid-area: main;
+  }
+
+  .payouts-table td.cell-amount {
+    grid-area: amount;
+    align-self: start;
+  }
+
+  .payouts-table td.cell-state {
+    grid-area: state;
+    justify-self: end;
+  }
+
   .ds-section-head {
     flex-wrap: nowrap;
     gap: 8px;
