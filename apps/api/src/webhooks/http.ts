@@ -49,7 +49,9 @@ export const PspWebhooksLive = HttpApiBuilder.group(ZepayApi, "pspWebhooks", (ha
       )
       const outcome = yield* ingest(connector, account.connector, {
         rawBody: payload,
-        headers: request.headers
+        headers: request.headers,
+        method: request.method,
+        url: request.url
       }).pipe(Effect.provide(FetchHttpClient.layer))
       switch (outcome._tag) {
         case "rejected":

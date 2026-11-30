@@ -11,7 +11,7 @@ import {
 } from "@zepay/domain"
 import type { ConnectorAccountId, PaymentId, PaymentMethod, RefundId } from "@zepay/domain"
 
-export const connectorKinds = ["simulator", "stripe", "adyen", "checkout", "paystack", "flutterwave"] as const
+export const connectorKinds = ["simulator", "stripe", "adyen", "checkout", "paystack", "flutterwave", "pawapay"] as const
 
 export const ConnectorKind = Schema.Literals(connectorKinds)
 
@@ -251,6 +251,9 @@ export interface SyncRefundRequest {
 export interface WebhookRequest {
   readonly rawBody: string
   readonly headers: Readonly<Record<string, string>>
+  /** Present when the caller knows them, for RFC 9421 signature bases. */
+  readonly method?: string
+  readonly url?: string
 }
 
 export const PaymentWebhookEvent = Schema.TaggedStruct("payment", {

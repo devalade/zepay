@@ -1,0 +1,11 @@
+{
+  "status": "FOUND",
+  "data": {
+    "depositId": "dep_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "FAILED",
+    "failureReason": {
+      "failureCode": "INSUFFICIENT_BALANCE",
+      "failureMessage": "The payer does not have enough money"
+    }
+  }
+}

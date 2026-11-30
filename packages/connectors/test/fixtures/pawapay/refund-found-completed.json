@@ -1,0 +1,9 @@
+{
+  "status": "FOUND",
+  "data": {
+    "refundId": "ref_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "COMPLETED",
+    "amount": "500",
+    "currency": "XOF"
+  }
+}

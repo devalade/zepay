@@ -1,0 +1,11 @@
+{
+  "status": "FOUND",
+  "data": {
+    "refundId": "ref_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "FAILED",
+    "failureReason": {
+      "failureCode": "UNSPECIFIED_FAILURE",
+      "failureMessage": "The refund failed"
+    }
+  }
+}
