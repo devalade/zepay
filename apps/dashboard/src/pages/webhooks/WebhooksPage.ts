@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  countLabel,
   EmptyState,
   IdChip,
   RelativeTime,
@@ -16,7 +17,6 @@ import {
   TextField
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
-import { formatCount } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { WebhooksTag } from "#domain/tags"
 import { ListEvents } from "#queries/payments"
@@ -311,7 +311,7 @@ export const WebhooksPageNoDeps = Html.component({
                     model.replay === null
                       ? undefined
                       : h.span.class("ds-inline-meta").children(
-                          `Replayed · ${model.replay.status} · ${formatCount(model.replay.attempts)} attempts`
+                          `Replayed · ${model.replay.status} · ${countLabel(model.replay.attempts, "attempt")}`
                         )
                   )
                 )

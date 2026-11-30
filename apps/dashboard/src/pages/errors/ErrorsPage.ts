@@ -2,7 +2,7 @@ import { Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, EmptyState, Section, SelectField, TextField } from "@zepay/ui"
+import { Badge, countLabel, EmptyState, Section, SelectField, TextField } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { formatCount } from "#domain/money"
 import { GetTaxonomy } from "#queries/errors"
@@ -86,7 +86,7 @@ export const ErrorsPageNoDeps = Html.component({
             return needle === "" || entry.tag.toLowerCase().includes(needle) || entry.code.includes(needle)
           })
           return Section(h, {
-            title: `${formatCount(rows.length)} of ${formatCount(taxonomy.errors.length)} errors`,
+            title: `${formatCount(rows.length)} of ${countLabel(taxonomy.errors.length, "error")}`,
             flush: true,
             children:
               rows.length === 0

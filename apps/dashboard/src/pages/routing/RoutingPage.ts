@@ -9,6 +9,7 @@ import {
   BarList,
   Button,
   Checkbox,
+  countLabel,
   EmptyState,
   Icon,
   MoneyField,
@@ -770,7 +771,7 @@ export const RoutingPageNoDeps = Html.component({
                     RoutingPageMessage.ClickedSaveBandit()
                   ),
                   h.span.class("ds-inline-meta").children(
-                    `Saved · floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · ${config.maxAttempts} attempts per payment`
+                    `Saved · floor ${config.bandit.explorationFloor} · decay ${config.bandit.decay} · ${countLabel(config.maxAttempts, "attempt")} per payment`
                   )
                 )
               )
@@ -899,7 +900,7 @@ export const RoutingPageNoDeps = Html.component({
                       label:
                         model.runState.phase === "running"
                           ? `Running ${model.runState.index + 1} of ${slices}`
-                          : `Run ${model.run.sampleSize} payments`,
+                          : `Run ${countLabel(Number(model.run.sampleSize), "payment")}`,
                       variant: "primary",
                       icon: "chart",
                       loading: model.runState.phase === "running",
@@ -926,7 +927,7 @@ export const RoutingPageNoDeps = Html.component({
                     .attr("value", String(model.runState.index)),
                   h.div.class("ds-grid-2").children(
                     Section(h, {
-                      title: `After (${formatCount(model.runState.total)} payments)`,
+                      title: `After (${countLabel(model.runState.total, "payment")})`,
                       subtitle:
                         shown.down === undefined
                           ? undefined
@@ -934,7 +935,7 @@ export const RoutingPageNoDeps = Html.component({
                       children: barsOf(shown.entries, "Share after")
                     }),
                     Section(h, {
-                      title: `Before (${formatCount(model.runState.previousTotal)} payments)`,
+                      title: `Before (${countLabel(model.runState.previousTotal, "payment")})`,
                       children: barsOf(shownPrevious.entries, "Share before")
                     })
                   ),

@@ -20,6 +20,7 @@ import { AsyncResult } from "effect/reactivity"
 import {
   Badge,
   Button,
+  countLabel,
   Drawer,
   EmptyState,
   Facts,
@@ -249,10 +250,7 @@ export const ReconciliationPageNoDeps = Html.component({
       },
       StartedRun: ({ runs }) =>
         $.evolve({
-          notice:
-            runs === 1
-              ? "Reconciliation started for one provider account."
-              : `Reconciliation started for ${formatCount(runs)} provider accounts.`
+          notice: `Reconciliation started for ${countLabel(runs, "provider account")}.`
         }),
       FailedRun: ({ failure }) => $.evolve({ failure }),
       ClickedResolve: () => {

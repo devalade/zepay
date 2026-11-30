@@ -31,7 +31,7 @@ it.effect("runs the simulator in slices and moves the split", () =>
     s.expect(Locator.text("Rules (2)")).toExist()
     s.expect(Locator.text("rule_ngn_cards")).toExist()
 
-    s.click(HtmlLocator.role("button", { name: "Run 1000 payments" }))
+    s.click(HtmlLocator.role("button", { name: "Run 1,000 payments" }))
       .expectExact(RunRoutingSimulation)
       .resolve(RunRoutingSimulation, RoutingPageMessage.CompletedRoutingSlice({ result: slice() }))
     s.expect(Locator.text("Running 2 of 10")).toExist()
@@ -41,7 +41,7 @@ it.effect("runs the simulator in slices and moves the split", () =>
     }
     s.expect(Locator.text("After (1,000 payments)")).toExist()
     s.expect(Locator.text("600 · 60.0%")).toExist()
-    s.expect(HtmlLocator.role("button", { name: "Run 1000 payments" })).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Run 1,000 payments" })).toExist()
   }))
 
 it.effect("saves the balanced cost setting", () =>

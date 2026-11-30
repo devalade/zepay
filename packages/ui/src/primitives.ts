@@ -187,7 +187,8 @@ export const splitId = (value: string): IdParts => {
 const formatAbsolute = (moment: DateTime.Utc): string =>
   `${DateTime.formatIso(moment).slice(0, 19).replace("T", " ")} UTC`
 
-const plural = (value: number, unit: string): string => `${value} ${unit}${value === 1 ? "" : "s"}`
+export const countLabel = (value: number, noun: string): string =>
+  `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`
 
 export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string => {
   const seconds = Math.round((DateTime.toEpochMillis(now) - DateTime.toEpochMillis(moment)) / 1000)
@@ -197,11 +198,11 @@ export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string =
     magnitude < 45
       ? "just now"
       : magnitude < 3600
-        ? plural(Math.round(magnitude / 60), "min")
+        ? countLabel(Math.round(magnitude / 60), "min")
         : magnitude < 86_400
-          ? plural(Math.round(magnitude / 3600), "hour")
+          ? countLabel(Math.round(magnitude / 3600), "hour")
           : magnitude < 2_592_000
-            ? plural(Math.round(magnitude / 86_400), "day")
+            ? countLabel(Math.round(magnitude / 86_400), "day")
             : formatAbsolute(moment).slice(0, 11)
   if (text === "just now") {
     return text

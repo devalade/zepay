@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { CurrencyCode, PaymentIntent } from "@zepay/domain"
 import {
   Amount,
+  countLabel,
   CurrencyFlag,
   EmptyState,
   Icon,
@@ -178,7 +179,7 @@ export const OverviewNoDeps = Html.component({
                 )
               ),
               h.p.class("hero-note").children(
-                `${formatCount(overview.authorized)} of ${formatCount(overview.payments)} payments authorized · ${formatRate(overview.authorizationRate)} · Fees ${formatAmount(feesInPrimary, primary.currency)}`,
+                `${formatCount(overview.authorized)} of ${countLabel(overview.payments, "payment")} authorized · ${formatRate(overview.authorizationRate)} · Fees ${formatAmount(feesInPrimary, primary.currency)}`,
                 feesEstimated ? h.span.class("ds-est").children("est.") : undefined,
                 ` · Recovered ${formatAmount(recoveredInPrimary, primary.currency)}`
               )
@@ -197,7 +198,7 @@ export const OverviewNoDeps = Html.component({
                         h.span.class("currency-code").children(row.currency)
                       ),
                       h.span.class("currency-count").children(
-                        `${formatCount(row.count)} ${row.count === 1 ? "payment" : "payments"}`
+                        countLabel(row.count, "payment")
                       )
                     ),
                     h.p.class("currency-amount", volume === 0n && "is-zero").children(
@@ -400,7 +401,7 @@ export const OverviewNoDeps = Html.component({
                                     )
                                   ),
                               h.div.class("provider-foot").children(
-                                h.span.children(`${formatCount(row?.payments ?? 0)} payments`),
+                                h.span.children(countLabel(row?.payments ?? 0, "payment")),
                                 h.span
                                   .class("breaker", breakerOpen && "open", provider.status === "disabled" && "disabled")
                                   .children(
@@ -432,7 +433,7 @@ export const OverviewNoDeps = Html.component({
                           h.div.class("attention-copy").children(
                             h.p.class("attention-title").children("Decline spike"),
                             h.p.class("attention-hint").children(
-                              `${formatCount(declineCount)} declined ${declineCount === 1 ? "payment" : "payments"} in this window.`
+                              `${countLabel(declineCount, "declined payment")} in this window.`
                             )
                           )
                         ),
