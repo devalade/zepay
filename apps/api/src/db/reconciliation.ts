@@ -495,6 +495,34 @@ export const dayRefunds = (
     ).all<DayRefundRow>()
   )
 
+export interface DayPayoutRow {
+  readonly id: string
+  readonly payout_json: string
+  readonly reference: string
+}
+
+/** Payouts the provider holds a reference for, oldest first. */
+export const dayPayouts = (
+  db: D1Database,
+  connectorAccountId: string,
+  range: { readonly from: string; readonly to: string; readonly cursor: string; readonly limit: number }
+): Effect.Effect<ReadonlyArray<DayPayoutRow>> =>
+  all<DayPayoutRow>("reconciliation.dayPayouts", () =>
+    statement(
+      db,
+      `SELECT p.id, p.payout_json, MAX(pr.reference) AS reference FROM payouts p
+       JOIN payout_references pr ON pr.payout_id = p.id AND pr.connector_account_id = ?
+       WHERE p.updated_at >= ? AND p.updated_at < ? AND p.id > ?
+       GROUP BY p.id
+       ORDER BY p.id ASC LIMIT ?`,
+      connectorAccountId,
+      range.from,
+      range.to,
+      range.cursor,
+      range.limit
+    ).all<DayPayoutRow>()
+  )
+
 export const paymentReferenceFor = (
   db: D1Database,
   connectorAccountId: string,

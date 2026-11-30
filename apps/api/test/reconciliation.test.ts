@@ -178,6 +178,30 @@ describe("reconciliation", () => {
     expect(counts).toEqual({ all: 2, open: 1, resolved: 1 })
   })
 
+  it("compares a payout against what the provider says happened", async () => {
+    await addSimulator()
+    const created = await post("/v1/payouts", {
+      amount: { currency: "XOF", amount: "15000" },
+      recipient: { phoneNumber: "22997000000", network: "mtn", country: "BJ" }
+    })
+    expect(created.status).toBe(201)
+    const payout = decodePaymentId(await created.json())
+
+    // Zepay now says failed while the simulator still holds a succeeded payout.
+    await env.DB.prepare(
+      "UPDATE payouts SET state = 'failed', payout_json = json_set(payout_json, '$.state', 'failed') WHERE id = ?"
+    )
+      .bind(payout.id)
+      .run()
+
+    const run = await waitForRun(await startRun(day()))
+    const found = await mismatchesOf(run?.id ?? "")
+    const difference = found.find((mismatch) => mismatch.subject === "payout")
+    expect(difference?.kind).toBe("status_differs")
+    expect(difference?.zepay.status).toBe("failed")
+    expect(difference?.provider.status).toBe("succeeded")
+  })
+
   it("resumes from the progress a finished step committed", async () => {
     const account = await addSimulator()
     for (const amount of ["1000", "2000", "3000"]) {

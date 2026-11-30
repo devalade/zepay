@@ -1,6 +1,12 @@
 import { Effect, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
-import type { ConnectorShape, ConnectorSyncStatus, ProviderTransaction, RefundSyncStatus } from "@zepay/connectors"
+import type {
+  ConnectorShape,
+  ConnectorSyncStatus,
+  PayoutSyncResult,
+  ProviderTransaction,
+  RefundSyncStatus
+} from "@zepay/connectors"
 import { connectorReference } from "@zepay/connectors"
 import type {
   DomainError,
@@ -20,6 +26,7 @@ import {
   MerchantId as MerchantIdSchema,
   PaymentId as PaymentIdSchema,
   PaymentIntent as PaymentIntentSchema,
+  Payout as PayoutSchemaValue,
   ReconciliationMismatch as ReconciliationMismatchSchema,
   ReconciliationRunId as ReconciliationRunIdSchema,
   ReconciliationRunState as ReconciliationRunStateSchema,
@@ -32,6 +39,7 @@ import { accountByAnyId } from "../db/connector-accounts.ts"
 import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
 import {
   dayPayments,
+  dayPayouts,
   dayRefunds,
   failRun,
   finishRun,
@@ -64,6 +72,8 @@ const nextDay = (day: string): string => {
 const decodeIntent = Schema.decodeUnknownOption(Schema.fromJsonString(PaymentIntentSchema))
 
 const decodeRefund = Schema.decodeUnknownOption(Schema.fromJsonString(RefundSchema))
+
+const decodePayout = Schema.decodeUnknownOption(Schema.fromJsonString(PayoutSchemaValue))
 
 const decodeTimestamp = Schema.decodeUnknownSync(TimestampSchema)
 const decodeRunId = Schema.decodeUnknownSync(ReconciliationRunIdSchema)
@@ -395,6 +405,89 @@ const reconcileRefund = (
     return { compared: 1, matched: kinds.length === 0 ? 1 : 0, kinds, skipped: 0 }
   })
 
+const zepayPayoutSide = (payout: {
+  readonly state: "pending" | "processing" | "succeeded" | "failed"
+  readonly amount: Money
+  readonly fee?: { readonly amount: Money }
+}): MismatchSide => ({
+  status: payout.state === "succeeded" ? "succeeded" : payout.state === "failed" ? "failed" : "pending",
+  amountMinor: payout.amount.amount,
+  currency: payout.amount.currency,
+  ...feeFields(payout.fee?.amount)
+})
+
+const providerPayoutSide = (status: PayoutSyncResult): MismatchSide => {
+  switch (status._tag) {
+    case "accepted":
+      return { status: "pending" }
+    case "succeeded":
+      return {
+        status: "succeeded",
+        amountMinor: status.amount.amount,
+        currency: status.amount.currency
+      }
+    case "failed":
+      return { status: "failed" }
+  }
+}
+
+const reconcilePayout = (
+  context: BatchContext,
+  row: { readonly id: string; readonly payout_json: string; readonly reference: string }
+): Effect.Effect<RecordOutcome, never, HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const decoded = decodePayout(row.payout_json)
+    if (Option.isNone(decoded)) {
+      return emptyOutcome()
+    }
+    const payout = decoded.value
+    const connectorAccountId = decodeAccountId(context.run.connector_account_id)
+    const attempt = payout.attempts
+      .slice()
+      .reverse()
+      .find((entry) => entry.connectorAccountId === connectorAccountId)
+    if (attempt === undefined) {
+      return emptyOutcome()
+    }
+    const syncPayout = context.connector.syncPayout
+    if (syncPayout === undefined) {
+      return emptyOutcome()
+    }
+    const answer = yield* Effect.result(
+      retryOnce(
+        syncPayout({
+          payoutId: payout.id,
+          connectorAccountId,
+          amount: payout.amount,
+          recipient: payout.recipient,
+          idempotencyKey: `${payout.id}:${attempt.id}`,
+          reference: connectorReference(row.reference),
+          ...(payout.reason === undefined ? undefined : { reason: payout.reason })
+        })
+      )
+    )
+    if (answer._tag === "Failure") {
+      const limited = rateLimited(answer.failure)
+      if (limited !== undefined) {
+        return { ...emptyOutcome(), retryAfterMs: limited }
+      }
+      return { ...emptyOutcome(), skipped: 1 }
+    }
+    const zepay = zepayPayoutSide(payout)
+    const provider = providerPayoutSide(answer.success)
+    const kinds = compareSides(zepay, provider)
+    for (const kind of kinds) {
+      yield* record(context, {
+        kind,
+        subject: "payout",
+        reference: row.reference,
+        zepay,
+        provider
+      })
+    }
+    return { compared: 1, matched: kinds.length === 0 ? 1 : 0, kinds, skipped: 0 }
+  })
+
 const providerSideOf = (transaction: ProviderTransaction): MismatchSide => ({
   status: transaction.status,
   amountMinor: transaction.amountMinor,
@@ -527,7 +620,47 @@ export const reconcileNextBatch = Effect.fn("reconciliation.reconcileNextBatch")
       const exhausted = retryAfterMs === undefined && rows.length < batchSize
       yield* saveProgress(env.DB, {
         id: run.id,
-        phase: exhausted ? "history" : "refunds",
+        phase: exhausted ? "payouts" : "refunds",
+        cursor: exhausted ? null : (lastProcessed ?? run.cursor),
+        checked: next,
+        matched: nextMatched,
+        mismatches: nextMismatches
+      })
+      return {
+        runId: run.id,
+        state: "running",
+        checked: next,
+        matched: nextMatched,
+        mismatches: nextMismatches,
+        done: false,
+        ...(retryAfterMs === undefined ? undefined : { retryAfterMs })
+      }
+    }
+    case "payouts": {
+      const rows = yield* dayPayouts(env.DB, run.connector_account_id, range)
+      let compared = 0
+      let matched = 0
+      let mismatches = 0
+      let retryAfterMs: number | undefined
+      let lastProcessed: string | undefined
+      for (const row of rows) {
+        const outcome = yield* reconcilePayout(context, row)
+        if (outcome.retryAfterMs !== undefined) {
+          retryAfterMs = outcome.retryAfterMs
+          break
+        }
+        compared += outcome.compared
+        matched += outcome.matched
+        mismatches += outcome.kinds.length
+        lastProcessed = row.id
+      }
+      const next = run.checked + compared
+      const nextMatched = run.matched + matched
+      const nextMismatches = run.mismatches + mismatches
+      const exhausted = retryAfterMs === undefined && rows.length < batchSize
+      yield* saveProgress(env.DB, {
+        id: run.id,
+        phase: exhausted ? "history" : "payouts",
         cursor: exhausted ? null : (lastProcessed ?? run.cursor),
         checked: next,
         matched: nextMatched,
