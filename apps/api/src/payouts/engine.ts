@@ -30,6 +30,7 @@ import {
   RoutingCapabilities as RoutingCapabilitiesSchema,
   admitBreakerProbe,
   closedBreaker,
+  banditSettings,
   feeFor,
   foldPayout,
   observeOutcome,
@@ -45,7 +46,6 @@ import type {
   BreakerState,
   PayoutRecord,
   RoutingAccount,
-  RoutingConfig,
   RoutingKey,
   RoutingStat
 } from "@zepay/core"
@@ -125,11 +125,10 @@ const commitStats = (
 const observe = (
   stats: Map<string, RoutingStat>,
   key: RoutingKey,
-  outcome: "success" | "failure",
-  config: RoutingConfig
+  outcome: "success" | "failure"
 ): void => {
-  const before = statsFor([...stats.values()], key, config.bandit)
-  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, config.bandit))
+  const before = statsFor([...stats.values()], key, banditSettings)
+  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, banditSettings))
 }
 
 const routingAccountOf = (row: ConnectorAccountRow): Effect.Effect<RoutingAccount> =>
@@ -488,7 +487,7 @@ const create = (
               { ...attemptBase, result: "rejected", reason: value.code },
               at
             )
-            observe(stats, key, "failure", config)
+            observe(stats, key, "failure")
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -507,7 +506,7 @@ const create = (
               { ...attemptBase, result: "failed", reason: value.code, reference: value.rawCode },
               at
             )
-            observe(stats, key, "failure", config)
+            observe(stats, key, "failure")
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -538,7 +537,7 @@ const create = (
               },
               at
             )
-            observe(stats, key, "success", config)
+            observe(stats, key, "success")
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -570,7 +569,7 @@ const create = (
             { ...attemptBase, result: "rejected", error },
             at
           )
-          observe(stats, key, "failure", config)
+          observe(stats, key, "failure")
           breakers.set(
             row.id,
             recordBreakerOutcome(
@@ -590,7 +589,7 @@ const create = (
           { ...attemptBase, result: "accepted", error },
           at
         )
-        observe(stats, key, "failure", config)
+        observe(stats, key, "failure")
         breakers.set(
           row.id,
           recordBreakerOutcome(

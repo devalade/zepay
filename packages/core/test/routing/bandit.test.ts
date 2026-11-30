@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Random } from "effect"
+import { Effect, Random, Schema } from "effect"
 import {
   decayStats,
   observeOutcome,
@@ -9,12 +9,15 @@ import {
   statsFor
 } from "../../src/routing/bandit.ts"
 import type { BetaStats, RoutingStat } from "../../src/routing/bandit.ts"
+import { BanditSettings } from "../../src/routing/config.ts"
 import { routingKeyId, routingKeyOf } from "../../src/routing/model.ts"
-import { config, connectorAccountIdAt, payment } from "./fixtures.ts"
+import { connectorAccountIdAt, payment } from "./fixtures.ts"
 
-const settings = config({
-  bandit: { prior: { alpha: 1, beta: 1 }, explorationFloor: 0, decay: 0.5 }
-}).bandit
+const settings = Schema.decodeUnknownSync(BanditSettings)({
+  prior: { alpha: 1, beta: 1 },
+  explorationFloor: 0,
+  decay: 0.5
+})
 
 describe("bandit counters", () => {
   it("decays both counters toward the prior by the configured factor", () => {

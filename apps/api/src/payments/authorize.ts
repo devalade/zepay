@@ -29,6 +29,7 @@ import {
   admitBreakerProbe,
   feeFor,
   closedBreaker,
+  banditSettings,
   nextAttempt,
   nextRecovery,
   observeOutcome,
@@ -46,7 +47,6 @@ import type {
   PaymentCommand,
   RecoveryDecision,
   RoutingAccount,
-  RoutingConfig,
   RoutingKey,
   RoutingStat
 } from "@zepay/core"
@@ -250,11 +250,10 @@ const scheduleRecovery = (
 const observe = (
   stats: Map<string, RoutingStat>,
   key: RoutingKey,
-  outcome: "success" | "failure",
-  config: RoutingConfig
+  outcome: "success" | "failure"
 ): void => {
-  const before = statsFor([...stats.values()], key, config.bandit)
-  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, config.bandit))
+  const before = statsFor([...stats.values()], key, banditSettings)
+  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, banditSettings))
 }
 
 /**
@@ -465,7 +464,7 @@ export const authorize = (
             at
           )
           yield* recordAttemptOutcome(resultForError(capture.failure), capture.failure)
-          observe(stats, key, "failure", config)
+          observe(stats, key, "failure")
           breakers.set(
             row.id,
             recordBreakerOutcome(
@@ -513,7 +512,7 @@ export const authorize = (
           connectorAccountId: row.id,
           reference: connectorReference(value.reference)
         })
-        observe(stats, key, "success", config)
+        observe(stats, key, "success")
         breakers.set(
           row.id,
           recordBreakerOutcome(breakers.get(row.id) ?? closedBreaker, { _tag: "succeeded" }, at, config.breaker)
@@ -562,7 +561,7 @@ export const authorize = (
         },
         at
       )
-      observe(stats, key, "failure", config)
+      observe(stats, key, "failure")
       breakers.set(
         row.id,
         recordBreakerOutcome(

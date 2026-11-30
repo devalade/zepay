@@ -1,21 +1,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { decodeRoutingConfig, defaultRoutingConfig } from "../../src/routing/config.ts"
+import { banditSettings, decodeRoutingConfig, defaultRoutingConfig } from "../../src/routing/config.ts"
 
 describe("RoutingConfig", () => {
   it.effect("fills the documented defaults when the config is empty", () =>
     Effect.gen(function* () {
       const config = yield* decodeRoutingConfig({})
 
+      expect(config.optimize).toBe("approval")
       expect(config.maxAttempts).toBe(3)
       expect(config.timeBudgetMs).toBe(120_000)
-      expect(config.rules).toEqual([])
-      expect(config.split).toBeUndefined()
-      expect(config.bandit).toEqual({
-        prior: { alpha: 1, beta: 1 },
-        explorationFloor: 0.05,
-        decay: 0.999
-      })
       expect(config.breaker).toEqual({
         failureThreshold: 5,
         windowMs: 30_000,
@@ -25,29 +19,13 @@ describe("RoutingConfig", () => {
     })
   )
 
-  it.effect("decodes a rule with an amount band from its JSON form", () =>
-    Effect.gen(function* () {
-      const config = yield* decodeRoutingConfig({
-        rules: [
-          {
-            id: "ngn-momo",
-            when: {
-              currency: "NGN",
-              method: "mobile_money",
-              country: "NG",
-              amount: { minMinor: "1000", maxMinor: "500000" }
-            },
-            accounts: ["ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"]
-          }
-        ]
-      })
-
-      const [rule] = config.rules
-      expect(rule?.id).toBe("ngn-momo")
-      expect(rule?.when.amount?.minMinor).toBe(1000n)
-      expect(rule?.when.amount?.maxMinor).toBe(500_000n)
+  it("keeps learning settings fixed instead of merchant-configurable", () => {
+    expect(banditSettings).toEqual({
+      prior: { alpha: 1, beta: 1 },
+      explorationFloor: 0.05,
+      decay: 0.999
     })
-  )
+  })
 
   it.effect("rejects an unknown field instead of ignoring it", () =>
     Effect.gen(function* () {
@@ -61,24 +39,14 @@ describe("RoutingConfig", () => {
     })
   )
 
-  it.effect("rejects a rule with no accounts, a zero split weight and an impossible risk setting", () =>
+  it.effect("rejects rules, splits and learning settings that are no longer merchant settings", () =>
     Effect.gen(function* () {
       const cases = [
-        { rules: [{ id: "empty", when: {}, accounts: [] }] },
-        { split: { weights: [{ connectorAccountId: "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV", weight: 0 }] } },
-        { bandit: { explorationFloor: 2 } },
+        { rules: [] },
+        { split: { weights: [{ connectorAccountId: "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV", weight: 1 }] } },
+        { bandit: { explorationFloor: 0.05 } },
         { maxAttempts: 0 },
-        { bandit: { unknownRiskFactor: 1 } },
-        {
-          rules: [
-            {
-              id: "leaky",
-              when: {},
-              accounts: ["ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"],
-              unknownField: true
-            }
-          ]
-        }
+        { optimize: "cheapest" }
       ]
 
       for (const input of cases) {
