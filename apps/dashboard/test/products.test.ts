@@ -4,6 +4,7 @@ import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { Price, Product, PriceId, ProductId } from "@zepay/domain"
 import { Effect, Option, Schema } from "effect"
+import { ProductsPageNoDeps } from "../src/pages/products/ProductsPage.ts"
 import {
   LoadSheet,
   ProductSheetMessage,
@@ -12,6 +13,7 @@ import {
   SaveProduct,
   pictureProblems
 } from "../src/pages/products/ProductSheet.ts"
+import { AppRoute } from "../src/routes.ts"
 
 const productId = Schema.decodeSync(ProductId)("prod_01J00000000000000000000001")
 const priceId = Schema.decodeSync(PriceId)("price_01J00000000000000000000001")
@@ -45,6 +47,20 @@ const props = (id: ProductId | undefined) => ({
   creating: id === undefined,
   tab: Option.none<"active" | "archived">()
 })
+
+it.effect("lists products with no product form on the page", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ProductsPageNoDeps, {
+      route: AppRoute.Products(),
+      sheet: Option.none(),
+      creating: false
+    })
+    s.loaded("products", { data: [product], hasMore: false })
+    s.expect(Locator.text("Ledger for small shops")).toExist()
+    s.expect(HtmlLocator.role("link", { name: "New product" })).toExist()
+    s.expect(HtmlLocator.label("Name", { exact: false })).toBeAbsent()
+    s.expect(HtmlLocator.label("Description", { exact: false })).toBeAbsent()
+  }))
 
 it.effect("loads a product in the sheet, saves an edited name and shows the saved notice", () =>
   Effect.gen(function*() {
