@@ -25,6 +25,7 @@ import {
   EmptyState,
   Facts,
   IconButton,
+  IdChip,
   MoneyField,
   RelativeTime,
   Section,
@@ -488,7 +489,9 @@ export const PayoutsPageNoDeps = Html.component({
                       .class("is-clickable")
                       .on("click", PayoutsPageMessage.OpenedPayout({ id: payout.id }))
                       .children(
-                      h.td.children(shortId(payout.id)),
+                      h.td.children(
+                        IdChip(h, { key: payout.id, props: { value: payout.id, href: "" } })
+                      ),
                       h.td.children(
                         h.div.class("ds-cell-stack").children(
                           h.span.class("ds-cell-title").children(
