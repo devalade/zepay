@@ -214,6 +214,68 @@ _Avoid_: invoice link, reminder
 The days after a missed renewal during which the subscription stays usable while payment is retried or awaited.
 _Avoid_: dunning window
 
+### Operations
+
+**Provider fee**:
+What a provider charges for one attempt, payout or refund. It is **reported** when the provider says it, and **estimated** from the provider account's fee schedule when it does not.
+_Avoid_: MDR, commission (in prose)
+
+**Fee schedule**:
+A merchant's statement of what a provider account charges: a percentage plus a fixed amount per currency.
+_Avoid_: pricing, rate card
+
+**Cost per approval**:
+All provider fees in a period divided by approved payments. The number routing can lower.
+_Avoid_: effective rate
+
+**Reconciliation**:
+Checking every payment, refund and payout in Zepay against what the provider says happened, and listing each difference.
+_Avoid_: recon, settlement matching (in prose)
+
+**Mismatch**:
+One difference found by reconciliation: a status, an amount or a fee that differs, or a record that only one side has.
+_Avoid_: break, discrepancy
+
+**Payout**:
+Money a merchant sends from its provider balance to someone's mobile money wallet or bank account.
+_Avoid_: disbursement, transfer, withdrawal (in prose)
+
+**Recipient**:
+The person or business a payout goes to.
+_Avoid_: beneficiary, payee
+
+**Soft decline**:
+A decline that may succeed later without the shopper doing anything (insufficient funds, issuer busy, processing error).
+_Avoid_: temporary decline
+
+**Hard decline**:
+A decline that will not succeed if retried (stolen card, closed account, wrong number, fraud).
+_Avoid_: permanent failure
+
+**Recovery**:
+Trying a soft-declined payment again later, when the shopper is not present, by a fixed plan. Only for payments Zepay may charge without the shopper (renewals and saved-card payments the merchant marked off-session).
+_Avoid_: dunning, retry (in prose)
+
+**Fraud check**:
+The step before routing that scores a payment and decides allow, review or block.
+_Avoid_: risk screening
+
+**Fraud provider**:
+An outside service that scores a payment for fraud. Zepay also has built-in rules.
+_Avoid_: risk engine
+
+**Review**:
+A fraud check outcome: the payment is authorized but not captured until the merchant approves it.
+_Avoid_: manual review queue (in prose), hold
+
+**Network token**:
+A card stand-in issued by the card network (Visa, Mastercard) through a **tokenization provider**. It keeps working when the shopper's card is reissued and often gets higher approval.
+_Avoid_: card token (that is Zepay's vault token)
+
+**Tokenization provider**:
+An outside service that issues network tokens and the one-time cryptogram that goes with each use.
+_Avoid_: token service provider, TSP (in prose)
+
 ## Relationships
 
 - The **Platform operator** creates **Merchants** and gives each one **Secret keys** and **Publishable keys**.
@@ -249,6 +311,13 @@ _Avoid_: dunning window
 19. A missed **renewal** starts a **grace period**. If it is not paid by the end of it, the subscription ends.
 20. A **subscriber** can cancel at any time. Access continues until the end of the paid **billing period**, and nothing is refunded automatically.
 21. Every payment goes through the Zepay **payment page**, and Zepay starts every attempt from its own server, so **failover** can move it to another provider account. Zepay never uses a provider's browser widget. A provider without a server API to start a payment is not added. A provider screen that a server call returns (a 3-D Secure or card page) opens from the Zepay page as a **next action**, and the shopper comes back to the Zepay page for the result.
+22. Every attempt, refund and payout records its **provider fee**, reported or estimated, and says which.
+23. Routing may weigh cost only when the merchant turns it on, and only among provider accounts likely to approve.
+24. **Reconciliation** runs every day for every provider account. A **mismatch** never changes a payment by itself. It is shown until someone resolves it.
+25. A **payout** moves to another provider account only when the first one refused it before accepting it. After a provider accepts a payout, Zepay waits for its final status and never sends it twice.
+26. **Recovery** retries only **soft declines**, only for payments marked off-session, at most 4 times in 14 days, and stops at the first **hard decline**.
+27. A **fraud check** runs before the first attempt. Block ends the payment as `payment_blocked`. Review authorizes but holds capture until the merchant approves or cancels.
+28. A **network token** is used only with a provider that accepts it, and the card number stays in the vault for every other provider.
 
 ## Example dialogue
 
