@@ -58,6 +58,18 @@ export const providerName = (provider: MobileMoneyProvider): string => {
       return "Orange Money"
     case "mpesa":
       return "M-Pesa"
+    case "moov":
+      return "Moov Money"
+    case "wave":
+      return "Wave"
+    case "celtiis":
+      return "Celtiis Cash"
+    case "togocom":
+      return "Togocom"
+    case "free":
+      return "Free Money"
+    case "airtel":
+      return "Airtel Money"
     default:
       return assertNever(provider)
   }
@@ -72,6 +84,18 @@ export const providerShortName = (provider: MobileMoneyProvider): string => {
       return "Orange"
     case "mpesa":
       return "M-Pesa"
+    case "moov":
+      return "Moov"
+    case "wave":
+      return "Wave"
+    case "celtiis":
+      return "Celtiis"
+    case "togocom":
+      return "Togocom"
+    case "free":
+      return "Free"
+    case "airtel":
+      return "Airtel"
     default:
       return assertNever(provider)
   }

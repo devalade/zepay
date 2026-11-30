@@ -11,7 +11,7 @@ import {
   ConnectorUnexpectedResponse,
   Timestamp
 } from "@zepay/domain"
-import type { CurrencyCode } from "@zepay/domain"
+import type { CurrencyCode, MobileMoneyProvider } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
 import { connectorReference, countryCode } from "../protocol.ts"
@@ -116,16 +116,16 @@ const currencyCountry = (currency: CurrencyCode): Option.Option<CountryCode> => 
   }
 }
 
-const mobileMoneyNetwork = (provider: "mtn" | "orange" | "mpesa"): string => {
+const mobileMoneyNetwork = (provider: MobileMoneyProvider): Option.Option<string> => {
   switch (provider) {
     case "mtn":
-      return "MTN"
+      return Option.some("MTN")
     case "orange":
-      return "ORANGEMONEY"
+      return Option.some("ORANGEMONEY")
     case "mpesa":
-      return "MPESA"
+      return Option.some("MPESA")
     default:
-      return unreachable(provider)
+      return Option.none()
   }
 }
 
@@ -414,6 +414,10 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
         if (Option.isNone(chargeType)) {
           return { _tag: "invalid", field: "amount.currency" }
         }
+        const network = mobileMoneyNetwork(request.paymentMethod.provider)
+        if (Option.isNone(network)) {
+          return { _tag: "invalid", field: "paymentMethod.provider" }
+        }
         const country = Option.firstSomeOf([
           Option.fromNullishOr(request.country),
           currencyCountry(currency),
@@ -429,7 +433,7 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
           country: country.value,
           email: email.value,
           phone_number: request.paymentMethod.phoneNumber,
-          network: mobileMoneyNetwork(request.paymentMethod.provider),
+          network: network.value,
           meta: request.metadata
         }
         return { _tag: "call", path: `/charges?type=${chargeType.value}`, body }

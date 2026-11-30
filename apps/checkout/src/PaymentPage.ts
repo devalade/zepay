@@ -10,7 +10,8 @@ import {
   PaymentMethod,
   PriceId,
   ProductId,
-  TokenId
+  TokenId,
+  mobileMoneyProviderFor
 } from "@zepay/domain"
 import { Checkbox, Icon, SelectField, TextField } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
@@ -631,23 +632,28 @@ export const PaymentPageNoDeps = Html.component({
       }
       if (model.method === "mobile_money") {
         const problem = phoneProblem(model.phone)
-        return Option.isSome(problem)
-          ? $.set({
-              ...model,
-              phoneProblem: problem,
-              phase: "collect" as const,
-              paying: false
-            })
-          : $.set({ ...model, phase: "submitting" as const, paying: true }).run(
-              ConfirmPayment.make({
-                id: session,
-                method: {
-                  _tag: "mobile_money",
-                  provider: model.provider,
-                  phoneNumber: model.phone.trim()
-                }
-              })
-            )
+        if (Option.isSome(problem)) {
+          return $.set({
+            ...model,
+            phoneProblem: problem,
+            phase: "collect" as const,
+            paying: false
+          })
+        }
+        const currency = Option.getOrUndefined(model.currency) ??
+          Option.getOrUndefined(model.payment)?.amount.currency
+        return $.set({ ...model, phase: "submitting" as const, paying: true }).run(
+          ConfirmPayment.make({
+            id: session,
+            method: {
+              _tag: "mobile_money",
+              provider: currency === undefined
+                ? model.provider
+                : mobileMoneyProviderFor(currency, model.provider),
+              phoneNumber: model.phone.trim()
+            }
+          })
+        )
       }
       return $.set({ ...model, phase: "submitting" as const, paying: true }).run(
         ConfirmPayment.make({ id: session, method: { _tag: "bank_transfer" } })

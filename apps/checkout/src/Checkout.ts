@@ -1,6 +1,6 @@
 import { Command, Component, Subscription } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { CheckoutSessionId, PaymentMethod } from "@zepay/domain"
+import { CheckoutSessionId, PaymentMethod, mobileMoneyProviderFor } from "@zepay/domain"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
 import type { CheckoutSummary } from "@zepay/api-spec"
 import { CheckoutGateway } from "./api/Gateway.ts"
@@ -184,7 +184,7 @@ const submitMobile = CheckoutDef.update("SubmittedMobilePayment", ($) => {
           id: session,
           method: {
             _tag: "mobile_money",
-            provider: $.model.provider,
+            provider: mobileMoneyProviderFor(payment.amount.currency, $.model.provider),
             phoneNumber: $.model.phone.trim()
           }
         })

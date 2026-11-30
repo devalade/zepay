@@ -2,7 +2,7 @@ import type { Validation, View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Option, Redacted } from "effect"
 import type { MobileMoneyProvider, Money, PaymentMethod, PriceInterval } from "@zepay/domain"
-import { mobileMoneyProviders } from "@zepay/domain"
+import { mobileMoneyProvidersFor } from "@zepay/domain"
 import { Button, Icon, Segmented, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
 import type { CardStateValue, Today } from "../domain/Card.ts"
@@ -205,13 +205,15 @@ const mobileForm = <M>(
   pay: PayOptions<M>
 ) => {
   const problem = Option.getOrUndefined(state.phoneProblem)
+  const providers = mobileMoneyProvidersFor(pay.amount.currency)
+  const selected = providers.includes(state.provider) ? state.provider : providers[0] ?? state.provider
   return h.form.class("form").attr("novalidate", "").on("submit", handlers.submittedMobile()).children(
     h.div.class("provider-picker").children(
       h.span.class("ds-label").children("Mobile money provider"),
       Segmented(h, {
         label: "Mobile money provider",
-        value: state.provider,
-        segments: mobileMoneyProviders.map((provider: MobileMoneyProvider) => ({
+        value: selected,
+        segments: providers.map((provider: MobileMoneyProvider) => ({
           value: provider,
           label: providerShortName(provider),
           icon: "mobile" as const

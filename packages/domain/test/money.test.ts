@@ -22,9 +22,12 @@ describe("currency table", () => {
   it("carries the real exponent per currency", () => {
     expect(exponentOf("NGN")).toBe(2)
     expect(exponentOf("XOF")).toBe(0)
+    expect(exponentOf("RWF")).toBe(0)
+    expect(exponentOf("UGX")).toBe(0)
+    expect(exponentOf("ZMW")).toBe(2)
     expect(exponentOf("JPY")).toBe(0)
     expect(exponentOf("KWD")).toBe(3)
-    expect(Object.keys(currencies)).toHaveLength(11)
+    expect(Object.keys(currencies)).toHaveLength(14)
   })
 })
 

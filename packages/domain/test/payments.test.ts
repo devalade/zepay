@@ -19,6 +19,8 @@ import {
   RefundId,
   RoutingDecision,
   TokenId,
+  mobileMoneyProviderFor,
+  mobileMoneyProvidersFor,
   paymentStates
 } from "../src/index.ts"
 import type { CaptureMode } from "../src/index.ts"
@@ -248,4 +250,22 @@ it("carries the amount as a decimal string on the wire", () => {
   }
   const encoded = Schema.encodeSync(PaymentIntent)(intent)
   expect(encoded.amount).toEqual({ amount: "1050", currency: "NGN" })
+})
+
+it("offers only the mobile money networks that exist for the payment currency", () => {
+  expect(mobileMoneyProvidersFor("XOF")).toEqual(["mtn", "moov", "orange", "wave", "celtiis", "togocom", "free"])
+  expect(mobileMoneyProvidersFor("XAF")).toEqual(["mtn", "orange", "airtel"])
+  expect(mobileMoneyProvidersFor("GHS")).toEqual(["mtn", "airtel"])
+  expect(mobileMoneyProvidersFor("KES")).toEqual(["mpesa", "airtel"])
+  expect(mobileMoneyProvidersFor("NGN")).toEqual(["mtn"])
+  expect(mobileMoneyProvidersFor("RWF")).toEqual(["mtn", "airtel"])
+  expect(mobileMoneyProvidersFor("UGX")).toEqual(["mtn", "airtel"])
+  expect(mobileMoneyProvidersFor("ZMW")).toEqual(["mtn", "airtel"])
+  expect(mobileMoneyProvidersFor("USD")).toEqual([])
+})
+
+it("keeps a valid network pick and falls back to the currency's first one", () => {
+  expect(mobileMoneyProviderFor("XOF", "wave")).toBe("wave")
+  expect(mobileMoneyProviderFor("KES", "mtn")).toBe("mpesa")
+  expect(mobileMoneyProviderFor("USD", "mtn")).toBe("mtn")
 })

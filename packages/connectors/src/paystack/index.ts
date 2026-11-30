@@ -4,7 +4,7 @@ import {
   ConnectorInvalidRequest,
   ConnectorUnexpectedResponse
 } from "@zepay/domain"
-import type { ConnectorError, PaymentMethod } from "@zepay/domain"
+import type { ConnectorError, MobileMoneyProvider, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
 import { connectorReference, countryCode } from "../protocol.ts"
@@ -65,17 +65,36 @@ const refundReferenceOf = (request: RefundRequest): string => paystackReference(
 const metadataOf = (request: AuthorizeRequest): JsonObject =>
   Object.keys(request.metadata).length === 0 ? {} : { metadata: request.metadata }
 
-const methodBodyOf = (method: PaymentMethod): Option.Option<JsonObject> => {
+type MethodBody =
+  | { readonly _tag: "body"; readonly body: JsonObject }
+  | { readonly _tag: "invalid"; readonly field: string }
+
+const paystackMobileProviderOf = (provider: MobileMoneyProvider): Option.Option<string> => {
+  switch (provider) {
+    case "mtn":
+      return Option.some("mtn")
+    case "mpesa":
+      return Option.some("mpesa")
+    default:
+      return Option.none()
+  }
+}
+
+const methodBodyOf = (method: PaymentMethod): MethodBody => {
   switch (method._tag) {
     case "card":
       // Paystack charges a saved card by its authorization code; the domain token
       // resolves to one in the vault that sits outside this adapter.
-      return Option.some({ authorization_code: method.token })
-    case "mobile_money":
-      return Option.some({ mobile_money: { phone: method.phoneNumber, provider: method.provider } })
+      return { _tag: "body", body: { authorization_code: method.token } }
+    case "mobile_money": {
+      const provider = paystackMobileProviderOf(method.provider)
+      return Option.isNone(provider)
+        ? { _tag: "invalid", field: "paymentMethod.provider" }
+        : { _tag: "body", body: { mobile_money: { phone: method.phoneNumber, provider: provider.value } } }
+    }
     case "bank_transfer":
     case "wallet_redirect":
-      return Option.none()
+      return { _tag: "invalid", field: "paymentMethod" }
     default:
       return unreachable(method)
   }
@@ -178,8 +197,8 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
         return yield* new ConnectorInvalidRequest({ field: "amount" })
       }
       const methodBody = methodBodyOf(request.paymentMethod)
-      if (Option.isNone(methodBody)) {
-        return yield* new ConnectorInvalidRequest({ field: "paymentMethod" })
+      if (methodBody._tag === "invalid") {
+        return yield* new ConnectorInvalidRequest({ field: methodBody.field })
       }
       const reference = chargeReferenceOf(request)
       const body = {
@@ -188,7 +207,7 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
         currency: request.amount.currency,
         reference,
         ...metadataOf(request),
-        ...methodBody.value
+        ...methodBody.body
       }
       const sent = yield* sendJson(config, { method: "POST", path: "/charge", body })
       if (isDuplicateReference(sent)) {
