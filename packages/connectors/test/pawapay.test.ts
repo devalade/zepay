@@ -724,6 +724,25 @@ describe("pawaPay webhooks", () => {
     })
   )
 
+  it.effect("rejects a signature that does not verify against the public key", () =>
+    Effect.gen(function*() {
+      const now = 1_764_504_000_000
+      yield* TestClock.setTime(now)
+      const rawBody = yield* fixtures.text("webhook-deposit.json")
+      const request = signedWebhook(rawBody, Math.floor(now / 1000))
+      const badSignature = createSign("sha256").update("not the signature base").sign(privateKey).toString("base64")
+      const { result } = yield* withMock([publicKeyRoute()], (connector) =>
+        Effect.flip(
+          connector.verifyWebhook({
+            ...request,
+            headers: { ...request.headers, signature: `sig1=:${badSignature}:` }
+          })
+        )
+      )
+      expect(result._tag).toBe("ConnectorAuthFailed")
+    })
+  )
+
   it.effect("rejects a stale signature", () =>
     Effect.gen(function*() {
       const now = 1_764_504_000_000

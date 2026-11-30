@@ -454,6 +454,25 @@ describe("FedaPay webhooks", () => {
     })
   )
 
+  it.effect("rejects a signature made with another secret", () =>
+    Effect.gen(function*() {
+      const now = 1_764_504_000_000
+      yield* TestClock.setTime(now)
+      const rawBody = yield* fixtures.text("webhook-approved.json")
+      const seconds = Math.floor(now / 1000)
+      const wrong = createHmac("sha256", "whsec_other").update(`${seconds}.${rawBody}`).digest("hex")
+      const { result } = yield* withMock([], (connector) =>
+        Effect.flip(
+          connector.verifyWebhook({
+            rawBody,
+            headers: { "x-fedapay-signature": `t=${seconds},s=${wrong}` }
+          })
+        )
+      )
+      expect(result._tag).toBe("ConnectorAuthFailed")
+    })
+  )
+
   it.effect("rejects a signature older than five minutes", () =>
     Effect.gen(function*() {
       const now = 1_764_504_000_000
