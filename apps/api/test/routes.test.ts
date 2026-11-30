@@ -260,7 +260,7 @@ describe("routes", () => {
 
   it("rejects unknown fields on the routing document", async () => {
     await expectErrorBody(
-      await put("/v1/routing", { rules: [], bandit: { explorationFloor: 0.1, decay: 0.99 }, maxAttempts: 3, extra: true }),
+      await put("/v1/routing", { maxAttempts: 3, extra: true }),
       {
         status: 422,
         type: "ValidationFailed",
@@ -269,5 +269,18 @@ describe("routes", () => {
         retryable: false
       }
     )
+  })
+
+  it("has no routing rule or split endpoints left", async () => {
+    const legacy = [
+      await get("/v1/routing/rules"),
+      await post("/v1/routing/rules", { id: "ngn", when: {}, accounts: [] }),
+      await get("/v1/routing/splits"),
+      await put("/v1/routing/splits", { weights: [] })
+    ]
+
+    for (const response of legacy) {
+      expect(response.status).toBe(404)
+    }
   })
 })

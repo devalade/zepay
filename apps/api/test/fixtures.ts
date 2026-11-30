@@ -2,7 +2,9 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { expect } from "vitest"
+import { RoutingKey } from "@zepay/core"
 import { ERRORS_DOC_URL, WireErrorBody } from "@zepay/api-spec"
+import { encodePatch } from "../src/payments/protocol.ts"
 
 export const merchantId = "mer_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 export const otherMerchantId = "mer_01ARZ3NDEKTSV4RRFFQ69G5FBW"
@@ -117,6 +119,34 @@ export const addSimulator = async (credentials: Record<string, string> = {}) => 
   const response = await post("/v1/connector_accounts", { connector: "simulator", credentials })
   expect(response.status).toBe(201)
   return Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await response.json())
+}
+
+export interface PreferredRoute {
+  readonly method?: "card" | "mobile_money" | "bank_transfer" | "wallet_redirect"
+  readonly currency?: string
+  readonly country?: string
+  readonly amountBand?: "under_1e3" | "1e3_to_1e4" | "1e4_to_1e5" | "1e5_to_1e6" | "over_1e6"
+  readonly direction?: "payment" | "payout"
+}
+
+/**
+ * Seeds a strong success record for one account on one routing key, so a test
+ * can force the first pick now that merchants no longer write routing rules.
+ */
+export const preferAccount = async (
+  connectorAccountId: string,
+  options: PreferredRoute = {}
+): Promise<void> => {
+  const key = Schema.decodeUnknownSync(RoutingKey)({
+    connectorAccountId,
+    method: options.method ?? "card",
+    currency: options.currency ?? "NGN",
+    country: options.country ?? "NG",
+    amountBand: options.amountBand ?? "1e3_to_1e4",
+    ...(options.direction === undefined ? undefined : { direction: options.direction })
+  })
+  const stub = env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId))
+  await stub.commit(encodePatch({ stats: [{ key, stats: { alpha: 1000, beta: 1 } }], breakers: {} }))
 }
 
 export const cardPayment = (amount: string = "5000") => ({

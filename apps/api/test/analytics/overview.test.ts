@@ -13,7 +13,7 @@ import {
   otherMerchantId,
   patch,
   post,
-  put,
+  preferAccount,
   resetData,
   seed,
   seedMerchant
@@ -55,12 +55,7 @@ describe("analytics overview", () => {
     expect(declined.status).toBe(402)
 
     const second = await addSimulator()
-    const routed = await put("/v1/routing", {
-      rules: [{ id: "to-second", when: { currency: "NGN" }, accounts: [second.id] }],
-      bandit: { explorationFloor: 0, decay: 1 },
-      maxAttempts: 2
-    })
-    expect(routed.status).toBe(200)
+    await preferAccount(second.id, { amountBand: "under_1e3" })
     const held = await post("/v1/payments", { ...cardPayment("700"), captureMode: "manual" })
     expect(held.status).toBe(201)
 

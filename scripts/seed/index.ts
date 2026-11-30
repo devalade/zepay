@@ -57,7 +57,7 @@ const phaseLabel = (kind: string, window: OutageWindow | undefined, payments: Re
   const to = payments.at(-1)?.index ?? 0
   return window === undefined
     ? `${kind}: payments ${from}..${to}`
-    : `${kind}: payments ${from}..${to} (degraded account first)`
+    : `${kind}: payments ${from}..${to} (degraded account enabled)`
 }
 
 interface MergedRuns {
@@ -139,7 +139,7 @@ const main = async (): Promise<void> => {
   const ids = await ensureAccounts(client, slug)
   const degraded = required(ids.get("degraded"), "the degraded account")
   await setAccountStatus(client, slug, degraded, "disabled")
-  await putRouting(client, ids, slug, "base", "1")
+  await putRouting(client, slug, "base", "1")
   const waited = await awaitRouting(client, slug)
   if (waited < 0) {
     write("routing: circuit breakers are still open; some payments may report no_eligible_connector")
@@ -164,11 +164,11 @@ const main = async (): Promise<void> => {
   const first = await runPayments(client, before, tokens, slug, concurrency)
   if (during.length > 0) {
     await setAccountStatus(client, slug, degraded, "enabled")
-    await putRouting(client, ids, slug, "outage", "window")
+    await putRouting(client, slug, "outage", "window")
     write(phaseLabel("outage", plan.outage, during))
   }
   const middle = await runPayments(client, during, tokens, slug, concurrency)
-  await putRouting(client, ids, slug, "base", "2")
+  await putRouting(client, slug, "base", "2")
   await setAccountStatus(client, slug, degraded, "disabled")
   write(phaseLabel("recovering", undefined, after))
   const last = await runPayments(client, after, tokens, slug, concurrency)

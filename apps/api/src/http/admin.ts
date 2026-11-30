@@ -11,6 +11,7 @@ import type {
   WebhookDelivery as WireWebhookDelivery,
   WebhookEndpoint as WireWebhookEndpoint
 } from "@zepay/api-spec"
+import type { Mutable } from "../optional.ts"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   EventId as EventIdSchema,
@@ -74,43 +75,10 @@ const vaultKey = (env: Env): Effect.Effect<string> =>
     onSome: (value) => Effect.succeed(value)
   })
 
-import type { Mutable } from "../optional.ts"
-
-type WireCondition = typeof WireRoutingConfig.Type["rules"][number]["when"]
-
-const wireCondition = (condition: RoutingConfig["rules"][number]["when"]): WireCondition => {
-  const when: Mutable<WireCondition> = {}
-  if (condition.currency !== undefined) {
-    when.currency = condition.currency
-  }
-  if (condition.method !== undefined) {
-    when.method = condition.method
-  }
-  if (condition.country !== undefined) {
-    when.country = condition.country
-  }
-  if (condition.captureMode !== undefined) {
-    when.captureMode = condition.captureMode
-  }
-  if (condition.amount !== undefined) {
-    when.amount = condition.amount
-  }
-  return when
-}
-
-const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => {
-  const base = {
-    rules: config.rules.map((rule) => ({
-      id: rule.id,
-      when: wireCondition(rule.when),
-      accounts: rule.accounts
-    })),
-    bandit: { explorationFloor: config.bandit.explorationFloor, decay: config.bandit.decay },
-    maxAttempts: config.maxAttempts,
-    optimize: config.optimize
-  }
-  return config.split === undefined ? base : { ...base, split: config.split }
-}
+const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => ({
+  maxAttempts: config.maxAttempts,
+  optimize: config.optimize
+})
 
 const capabilitiesJson = (capabilities: ConnectorCapabilities): string =>
   JSON.stringify(Schema.encodeSync(ConnectorCapabilities)(capabilities))

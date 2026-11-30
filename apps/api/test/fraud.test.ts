@@ -9,6 +9,7 @@ import {
   get,
   post,
   postWithKey,
+  preferAccount,
   put,
   resetData,
   seed
@@ -143,12 +144,7 @@ describe("fraud check", () => {
   it("runs the check once across failover tries", async () => {
     const down = await addSimulator({ failureRate: "1" })
     const up = await addSimulator()
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-down", when: {}, accounts: [down.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 3
-    })
-    expect(routing.status).toBe(200)
+    await preferAccount(down.id)
 
     const response = await post("/v1/payments", withEmail("ada@example.com", "Failover order"))
     expect(response.status).toBe(201)

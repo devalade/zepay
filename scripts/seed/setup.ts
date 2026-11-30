@@ -74,45 +74,23 @@ export const setAccountStatus = async (
   }
 }
 
-const routingBase = (ids: ReadonlyMap<string, string>): JsonObject => ({
-  rules: [],
-  split: {
-    weights: [
-      { connectorAccountId: required(ids.get("primary"), "the primary account"), weight: 70 },
-      { connectorAccountId: required(ids.get("secondary"), "the secondary account"), weight: 20 },
-      { connectorAccountId: required(ids.get("standby"), "the standby account"), weight: 10 }
-    ]
-  },
-  bandit: { explorationFloor: 0.05, decay: 0.999 },
+const routingBase = (): JsonObject => ({
   maxAttempts: 2
 })
 
-const routingOutage = (ids: ReadonlyMap<string, string>): JsonObject => ({
-  rules: [
-    {
-      id: "seed-outage",
-      when: {},
-      accounts: [
-        required(ids.get("degraded"), "the degraded account"),
-        required(ids.get("primary"), "the primary account"),
-        required(ids.get("secondary"), "the secondary account")
-      ]
-    }
-  ],
-  bandit: { explorationFloor: 0.05, decay: 0.999 },
+const routingOutage = (): JsonObject => ({
   maxAttempts: 3
 })
 
 export const putRouting = async (
   client: Client,
-  ids: ReadonlyMap<string, string>,
   slug: string,
   phase: "base" | "outage",
   suffix: string
 ): Promise<void> => {
   const reply = await client.put(
     "/v1/routing",
-    phase === "base" ? routingBase(ids) : routingOutage(ids),
+    phase === "base" ? routingBase() : routingOutage(),
     `seed-${slug}-routing-${phase}-${suffix}`
   )
   if (reply.status !== 200) {

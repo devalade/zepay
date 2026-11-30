@@ -1,6 +1,6 @@
 import { Cause, Context, Effect, Exit } from "effect"
 import type { Types } from "effect"
-import { Headers, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Headers, HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiError } from "effect/http-api"
 import { toWireError } from "@zepay/api-spec"
 import { ValidationFailed } from "@zepay/domain"
@@ -39,6 +39,11 @@ const fail500 = (
   const squashed = Cause.squash(cause)
   if (HttpApiError.HttpApiSchemaError.is(squashed)) {
     return Effect.succeed(decodeFailure(traceId, squashed))
+  }
+  // A path or method with no route is the caller's mistake, not a defect, and
+  // answering 500 would hide an endpoint that was removed.
+  if (HttpServerError.isHttpServerError(squashed) && squashed.reason._tag === "RouteNotFound") {
+    return Effect.succeed(HttpServerResponse.empty({ status: 404 }))
   }
   return Effect.as(
     Effect.logError(

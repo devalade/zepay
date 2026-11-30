@@ -11,7 +11,7 @@ import {
   get,
   post,
   postWithKey,
-  put,
+  preferAccount,
   resetData,
   seed
 } from "./fixtures.ts"
@@ -51,7 +51,7 @@ const ConnectorAccountPage = Schema.Struct({
 
 const RoutingDocument = Schema.Struct({
   maxAttempts: Schema.Int,
-  rules: Schema.Array(Schema.Unknown)
+  optimize: Schema.optionalKey(Schema.String)
 })
 
 const Taxonomy = Schema.Struct({
@@ -161,14 +161,9 @@ describe("payments", () => {
   it("cascades to the second connector when the first is down", async () => {
     const down = await addSimulator({ failureRate: "1" })
     const up = await addSimulator()
-    // A rule puts the broken account first, so the cascade is deterministic
-    // instead of depending on a Thompson draw.
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-down", when: {}, accounts: [down.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 3
-    })
-    expect(routing.status).toBe(200)
+    // A strong success record on the broken account puts it first, so the
+    // cascade is deterministic instead of depending on a Thompson draw.
+    await preferAccount(down.id)
     const created = await post("/v1/payments", cardPayment())
     expect(created.status).toBe(201)
     const payment = decode(PaymentIntent, await created.json())

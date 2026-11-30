@@ -11,7 +11,7 @@ import {
   ledgerNet,
   merchantId,
   post,
-  put,
+  preferAccount,
   resetData,
   seed
 } from "./fixtures.ts"
@@ -203,12 +203,7 @@ describe("recovery", () => {
   it("prefers another provider account for a processing error", async () => {
     const declining = await addSimulator({ declineCode: "generic_decline" })
     const healthy = await addSimulator()
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-declining", when: {}, accounts: [declining.id, healthy.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 3
-    })
-    expect(routing.status).toBe(200)
+    await preferAccount(declining.id)
 
     const payment = await offSessionPayment()
     expect(payment.state).toBe("recovering")

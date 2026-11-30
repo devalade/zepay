@@ -10,6 +10,7 @@ import {
   ledgerNet,
   post,
   postWithKey,
+  preferAccount,
   put,
   resetData,
   seed
@@ -135,12 +136,13 @@ describe("payouts", () => {
   it("fails over to the next account when the first refuses before accepting", async () => {
     const refusing = await addSimulator({ payoutRejection: "recipient_not_found" })
     const paying = await addSimulator()
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-refusing", when: {}, accounts: [refusing.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 3
+    await preferAccount(refusing.id, {
+      method: "mobile_money",
+      currency: "XOF",
+      country: "BJ",
+      amountBand: "1e4_to_1e5",
+      direction: "payout"
     })
-    expect(routing.status).toBe(200)
 
     const created = await post("/v1/payouts", payoutRequest())
     expect(created.status).toBe(201)
@@ -159,12 +161,13 @@ describe("payouts", () => {
   it("never retries a timeout elsewhere and lets sync settle the processing payout", async () => {
     const timingOut = await addSimulator({ payoutSettleMs: "0" })
     const other = await addSimulator()
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-timeout", when: {}, accounts: [timingOut.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 3
+    await preferAccount(timingOut.id, {
+      method: "mobile_money",
+      currency: "XOF",
+      country: "BJ",
+      amountBand: "under_1e3",
+      direction: "payout"
     })
-    expect(routing.status).toBe(200)
 
     const created = await post("/v1/payouts", payoutRequest("408"))
     expect(created.status).toBe(201)
@@ -212,11 +215,14 @@ describe("payouts", () => {
     expect(succeeded.status).toBe(201)
 
     const rejecting = await addSimulator({ payoutRejection: "insufficient_provider_balance" })
-    const routing = await put("/v1/routing", {
-      rules: [{ id: "prefer-rejecting", when: {}, accounts: [rejecting.id] }],
-      bandit: { explorationFloor: 0, decay: 0.99 },
-      maxAttempts: 1
+    await preferAccount(rejecting.id, {
+      method: "mobile_money",
+      currency: "XOF",
+      country: "BJ",
+      amountBand: "1e3_to_1e4",
+      direction: "payout"
     })
+    const routing = await put("/v1/routing", { maxAttempts: 1 })
     expect(routing.status).toBe(200)
     const failed = await post("/v1/payouts", payoutRequest("8000"))
     await expectErrorBody(failed, {
