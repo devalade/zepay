@@ -363,3 +363,71 @@ describe("bandit", () => {
     }).pipe(Random.withSeed("bandit-convergence"))
   )
 })
+
+const fixedFeeSchedule = (fixedMinor: bigint) => ({
+  basisPoints: 0,
+  fixed: [{ currency: "NGN" as const, amount: fixedMinor }],
+  cap: []
+})
+
+describe("balanced cost routing", () => {
+  const routedPayment = payment({ amount: { currency: "NGN", amount: 10_000n } })
+  const statsAt = (
+    accounts: ReadonlyArray<RoutingAccount>,
+    approvals: ReadonlyArray<number>
+  ): ReadonlyArray<RoutingStat> =>
+    accounts.flatMap((entry, index) => {
+      const approval = approvals[index]
+      if (approval === undefined) {
+        return []
+      }
+      return [
+        {
+          key: routingKeyOf(routedPayment, entry.connectorAccountId),
+          stats: { alpha: approval * 100, beta: (1 - approval) * 100 }
+        }
+      ]
+    })
+
+  it.effect("picks the cheaper account when both approve about as often", () =>
+    Effect.gen(function* () {
+      const accounts = [
+        account({ connectorAccountId: firstId, feeSchedule: fixedFeeSchedule(500n) }),
+        account({ connectorAccountId: secondId, feeSchedule: fixedFeeSchedule(50n) })
+      ]
+      const decision = yield* planRoute({
+        config: config({ optimize: "balanced", bandit: { explorationFloor: 0 } }),
+        payment: routedPayment,
+        accounts,
+        stats: statsAt(accounts, [0.9, 0.87]),
+        at: at(1000)
+      })
+
+      expect(decision.strategy).toBe("balanced")
+      expect(decision.candidates[0]?.connectorAccountId).toBe(secondId)
+      expect(decision.candidates[0]?.expectedFee).toEqual({
+        currency: "NGN",
+        amount: 50n
+      })
+      expect(decision.candidates[0]?.reason).toBe("lower cost at similar approval")
+    })
+  )
+
+  it.effect("never picks a much worse approval for a lower fee", () =>
+    Effect.gen(function* () {
+      const accounts = [
+        account({ connectorAccountId: firstId, feeSchedule: fixedFeeSchedule(500n) }),
+        account({ connectorAccountId: secondId, feeSchedule: fixedFeeSchedule(0n) })
+      ]
+      const decision = yield* planRoute({
+        config: config({ optimize: "balanced", bandit: { explorationFloor: 0 } }),
+        payment: routedPayment,
+        accounts,
+        stats: statsAt(accounts, [0.9, 0.5]),
+        at: at(1000)
+      })
+
+      expect(decision.candidates[0]?.connectorAccountId).toBe(firstId)
+    })
+  )
+})

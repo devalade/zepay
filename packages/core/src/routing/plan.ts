@@ -7,6 +7,7 @@ import type {
   Timestamp
 } from "@zepay/domain"
 import { Effect, Random } from "effect"
+import { feeFor } from "../fees.ts"
 import { sampleBeta, statsFor } from "./bandit.ts"
 import type { BetaStats, RoutingStat } from "./bandit.ts"
 import { breakerAllowsAttempt } from "./breaker.ts"
@@ -44,12 +45,20 @@ interface BanditStage {
   readonly _tag: "bandit"
 }
 
-type RouteStage = OnlyEligibleStage | RuleStage | SplitStage | BanditStage
+interface BalancedStage {
+  readonly _tag: "balanced"
+  readonly band: number
+}
+
+type RouteStage = OnlyEligibleStage | RuleStage | SplitStage | BanditStage | BalancedStage
 
 interface ScoredAccount {
   readonly account: RoutingAccount
   readonly stats: BetaStats
   readonly score: number
+  readonly approvalEstimate: number
+  readonly expectedFee: ReturnType<typeof feeFor>["amount"]
+  readonly expectedNet: number
 }
 
 const compareAccountIds = (left: ConnectorAccountId, right: ConnectorAccountId): number => {
@@ -248,7 +257,18 @@ const scoreAccounts = Effect.fnUntraced(function* (
     const key = routingKeyOf(payment, account.connectorAccountId)
     const accountStats = statsFor(stats, key, settings)
     const score = yield* sampleBeta(accountStats)
-    scored.push({ account, stats: accountStats, score })
+    const approvalEstimate = accountStats.alpha / (accountStats.alpha + accountStats.beta)
+    const expectedFee = feeFor({ amount: payment.amount }, account.feeSchedule, undefined).amount
+    scored.push({
+      account,
+      stats: accountStats,
+      score,
+      approvalEstimate,
+      expectedFee,
+      expectedNet:
+        approvalEstimate *
+        (Number(payment.amount.amount) - Number(expectedFee.amount))
+    })
   }
   return scored
 })
@@ -278,6 +298,21 @@ const byPreference = (
   })
 }
 
+const byApproval = (scored: ReadonlyArray<ScoredAccount>): ReadonlyArray<ScoredAccount> =>
+  scored.toSorted(
+    (left, right) =>
+      right.approvalEstimate - left.approvalEstimate ||
+      compareAccountIds(left.account.connectorAccountId, right.account.connectorAccountId)
+  )
+
+const byExpectedNet = (scored: ReadonlyArray<ScoredAccount>): ReadonlyArray<ScoredAccount> =>
+  scored.toSorted(
+    (left, right) =>
+      right.expectedNet - left.expectedNet ||
+      right.approvalEstimate - left.approvalEstimate ||
+      compareAccountIds(left.account.connectorAccountId, right.account.connectorAccountId)
+  )
+
 const orderCandidates = Effect.fnUntraced(function* (
   stage: RouteStage,
   scored: ReadonlyArray<ScoredAccount>,
@@ -289,6 +324,13 @@ const orderCandidates = Effect.fnUntraced(function* (
     case "rule":
     case "volume_split":
       return byPreference(scored, stage.accounts)
+    case "balanced": {
+      const inside = scored.filter((entry) => entry.approvalEstimate >= stage.band)
+      const outside = byApproval(
+        scored.filter((entry) => entry.approvalEstimate < stage.band)
+      )
+      return [...byExpectedNet(inside), ...outside]
+    }
     case "bandit": {
       const explore = (yield* Random.next) < settings.explorationFloor
       if (explore) {
@@ -312,6 +354,8 @@ const decisionReason = (
       return `Rule "${stage.rule.id}" matched ${describePayment(payment)} and ranked ${eligibleCount} eligible accounts`
     case "volume_split":
       return `Volume split picked ${stage.selected} for ${payment.paymentId} (bucket ${stage.bucket} of ${stage.total})`
+    case "balanced":
+      return `Balanced cost routing ranked ${eligibleCount} eligible accounts by expected net within 5 points of the best approval estimate`
     case "bandit":
       return `Success-rate bandit ranked ${eligibleCount} eligible accounts with exploration floor ${settings.explorationFloor}`
   }
@@ -332,6 +376,10 @@ const candidateReason = (
       return position === 1
         ? `Volume split selected bucket ${stage.bucket} of ${stage.total}`
         : `Volume split fallback, position ${position}`
+    case "balanced":
+      return entry.approvalEstimate >= stage.band
+        ? "lower cost at similar approval"
+        : "outside the 5-point approval band, ranked by approval only"
     case "bandit":
       return `Thompson sample ${entry.score.toFixed(4)} from alpha ${entry.stats.alpha.toFixed(2)} and beta ${entry.stats.beta.toFixed(2)}`
   }
@@ -346,6 +394,7 @@ const buildDecision = (
   const candidates: Array<RoutingCandidate> = ordered.map((entry, index) => ({
     connectorAccountId: entry.account.connectorAccountId,
     score: entry.score,
+    expectedFee: entry.expectedFee,
     reason: candidateReason(stage, entry, index + 1, payment)
   }))
   const [first, ...rest] = candidates
@@ -368,8 +417,15 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
   if (eligible.length === 0) {
     return yield* new NoEligibleConnector()
   }
-  const stage = routeStage(input.config, eligible, input.payment)
+  const planned = routeStage(input.config, eligible, input.payment)
   const scored = yield* scoreAccounts(eligible, input.payment, input.stats, input.config.bandit)
+  const stage: RouteStage =
+    planned._tag === "bandit" && input.config.optimize === "balanced"
+      ? {
+          _tag: "balanced",
+          band: Math.max(...scored.map((entry) => entry.approvalEstimate)) - 0.05
+        }
+      : planned
   const ordered = yield* orderCandidates(stage, scored, input.config.bandit)
   const decision = buildDecision(stage, ordered, input.payment, input.config.bandit)
   if (decision === undefined) {

@@ -63,11 +63,16 @@ export type BanditSettings = typeof BanditSettings.Type
 // These names and bounds are the core engine's RoutingConfig, so a PUT body
 // decodes with decodeRoutingConfig unchanged. Engine-only knobs (breaker,
 // timeBudgetMs, the bandit prior) stay off the merchant surface.
+export const RoutingOptimization = Schema.Literals(["approval", "balanced"])
+
+export type RoutingOptimization = typeof RoutingOptimization.Type
+
 export const RoutingConfig = Schema.Struct({
   rules: Schema.Array(RoutingRule),
   split: Schema.optionalKey(WeightedSplit),
   bandit: BanditSettings,
-  maxAttempts: PositiveInt
+  maxAttempts: PositiveInt,
+  optimize: Schema.optionalKey(RoutingOptimization)
 })
 
 export type RoutingConfig = typeof RoutingConfig.Type

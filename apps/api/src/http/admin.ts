@@ -38,6 +38,8 @@ import { nowIso } from "../time.ts"
 import { capabilitiesOf, connectorOf } from "../connectors/registry.ts"
 import {
   accountById,
+  encodeFeeSchedule,
+  feeScheduleOf,
   insertAccount,
   listAccounts,
   toWireAccount,
@@ -100,7 +102,8 @@ const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => {
       accounts: rule.accounts
     })),
     bandit: { explorationFloor: config.bandit.explorationFloor, decay: config.bandit.decay },
-    maxAttempts: config.maxAttempts
+    maxAttempts: config.maxAttempts,
+    optimize: config.optimize
   }
   return config.split === undefined ? base : { ...base, split: config.split }
 }
@@ -147,6 +150,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             credentials_sealed: yield* sealCredentials(key, payload.credentials),
             credentials_key_version: 1,
             capabilities_json: capabilitiesJson(capabilities),
+            fee_schedule_json: null,
             created_at: at,
             updated_at: at
           }
@@ -183,6 +187,10 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
               credentials === undefined
                 ? row.capabilities_json
                 : capabilitiesJson(credentials.capabilities),
+            fee_schedule_json:
+              payload.feeSchedule === undefined
+                ? row.fee_schedule_json
+                : encodeFeeSchedule(payload.feeSchedule),
             updated_at: yield* nowIso
           }
           yield* updateAccount(env.DB, next)
@@ -239,12 +247,16 @@ const simulation = (env: Env, merchantId: MerchantId, request: typeof RoutingSim
     const rows = (yield* listAccounts(env.DB, merchantId, 200)).filter((row) => row.status === "enabled")
     const accounts: ReadonlyArray<RoutingAccount> = yield* Effect.forEach(rows, (row) =>
       Schema.decodeUnknownEffect(Schema.fromJsonString(RoutingCapabilities))(row.capabilities_json).pipe(
-        Effect.map((capabilities) => ({
-          connectorAccountId: row.id,
-          enabled: true,
-          capabilities,
-          breaker: { _tag: "closed" as const, failures: [] }
-        })),
+        Effect.map((capabilities) => {
+          const schedule = feeScheduleOf(row)
+          return {
+            connectorAccountId: row.id,
+            enabled: true,
+            capabilities,
+            breaker: { _tag: "closed" as const, failures: [] },
+            ...(schedule === undefined ? undefined : { feeSchedule: schedule })
+          }
+        }),
         Effect.orDie
       )
     )

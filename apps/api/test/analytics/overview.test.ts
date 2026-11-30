@@ -6,6 +6,7 @@ import {
   cardPayment,
   get,
   otherMerchantId,
+  patch,
   post,
   put,
   resetData,
@@ -52,10 +53,58 @@ describe("analytics overview", () => {
     // The declined 10002 is not volume; only money that authorized counts.
     expect(overview.volume).toEqual([{ currency: "NGN", amount: 5700n }])
     expect(overview.byConnector).toEqual([
-      { connectorAccountId: first.id, payments: 2, authorizationRate: 0.5 },
-      { connectorAccountId: second.id, payments: 1, authorizationRate: 1 }
+      {
+        connectorAccountId: first.id,
+        payments: 2,
+        authorizationRate: 0.5,
+        approvals: 1,
+        currency: "NGN",
+        fees: { currency: "NGN", amount: 0n },
+        costPerApproval: { currency: "NGN", amount: 0n },
+        effectiveRateBps: 0,
+        estimatedShare: 0
+      },
+      {
+        connectorAccountId: second.id,
+        payments: 1,
+        authorizationRate: 1,
+        approvals: 1,
+        currency: "NGN",
+        fees: { currency: "NGN", amount: 0n },
+        costPerApproval: { currency: "NGN", amount: 0n },
+        effectiveRateBps: 0,
+        estimatedShare: 0
+      }
     ])
     expect(overview.byErrorClass).toEqual([{ code: "payment_declined", count: 1 }])
+  })
+
+  it("reports fees, cost per approval and the effective rate from the fee schedule", async () => {
+    const account = await addSimulator()
+    const patched = await patch(`/v1/connector_accounts/${account.id}`, {
+      feeSchedule: {
+        basisPoints: 150,
+        fixed: [{ currency: "NGN", amount: "100" }],
+        cap: []
+      }
+    })
+    expect(patched.status).toBe(200)
+    expect((await post("/v1/payments", cardPayment("5000"))).status).toBe(201)
+
+    const overview = await overviewOf()
+    expect(overview.byConnector).toEqual([
+      {
+        connectorAccountId: account.id,
+        payments: 1,
+        authorizationRate: 1,
+        approvals: 1,
+        currency: "NGN",
+        fees: { currency: "NGN", amount: 175n },
+        costPerApproval: { currency: "NGN", amount: 175n },
+        effectiveRateBps: 350,
+        estimatedShare: 1
+      }
+    ])
   })
 
   it("aggregates over the requested window only", async () => {

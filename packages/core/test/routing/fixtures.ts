@@ -9,6 +9,7 @@ import type {
   CaptureMode,
   ConnectorAccountId,
   CurrencyCode,
+  FeeSchedule,
   Money,
   PaymentId,
   PaymentMethod,
@@ -77,6 +78,7 @@ export interface AccountOptions {
   readonly captureModes?: ReadonlyArray<CaptureMode>
   readonly enabled?: boolean
   readonly breaker?: BreakerState
+  readonly feeSchedule?: FeeSchedule
 }
 
 export const account = (options: AccountOptions = {}): RoutingAccount => ({
@@ -88,5 +90,6 @@ export const account = (options: AccountOptions = {}): RoutingAccount => ({
     countries: options.countries ?? [country("NG"), country("GH"), country("KE")],
     captureModes: options.captureModes ?? ["automatic", "manual"]
   },
-  breaker: options.breaker ?? closedBreaker
+  breaker: options.breaker ?? closedBreaker,
+  ...(options.feeSchedule === undefined ? undefined : { feeSchedule: options.feeSchedule })
 })

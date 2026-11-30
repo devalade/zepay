@@ -3,7 +3,9 @@ import type { AnalyticsOverview } from "@zepay/api-spec"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   ConnectorError,
+  CurrencyCode as CurrencyCodeSchema,
   Money as MoneySchema,
+  makeMoney,
   toPublicCode
 } from "@zepay/domain"
 import type { MerchantId } from "@zepay/domain"
@@ -30,6 +32,26 @@ interface AttemptRow {
 interface ErrorRow {
   readonly error_json: string
   readonly count: number
+}
+
+interface CostRow {
+  readonly account: string | null
+  readonly currency: string
+  readonly approvals: number
+  readonly volume_minor: string
+  readonly fee_minor: string
+  readonly estimated: number
+  readonly reported: number
+}
+
+interface CostTotals {
+  readonly connectorAccountId: string
+  readonly currency: string
+  readonly approvals: number
+  readonly volumeMinor: bigint
+  readonly feeMinor: bigint
+  readonly estimated: number
+  readonly reported: number
 }
 
 const decodeMoney = Schema.decodeUnknownSync(MoneySchema)
@@ -112,6 +134,57 @@ const errorsByCode = (
     ).all<ErrorRow>()
   )
 
+const costsByConnector = (
+  db: D1Database,
+  merchantId: MerchantId,
+  window: OverviewWindow
+): Effect.Effect<ReadonlyArray<CostRow>> =>
+  all<CostRow>("analytics.costs", () =>
+    statement(
+      db,
+      `SELECT json_extract(e.event_json, '$.attempt.connectorAccountId') AS account,
+              p.currency AS currency,
+              SUM(CASE WHEN json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults} THEN 1 ELSE 0 END) AS approvals,
+              CAST(COALESCE(SUM(
+                CASE WHEN json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults}
+                  THEN CAST(p.amount_minor AS INTEGER) ELSE 0 END
+              ), 0) AS TEXT) AS volume_minor,
+              CAST(COALESCE(SUM(
+                CASE WHEN json_extract(e.event_json, '$.attempt.fee.source') IN ('reported', 'estimated')
+                  THEN CAST(json_extract(e.event_json, '$.attempt.fee.amount.amount') AS INTEGER)
+                  ELSE 0 END
+              ), 0) AS TEXT) AS fee_minor,
+              SUM(CASE WHEN json_extract(e.event_json, '$.attempt.fee.source') = 'estimated' THEN 1 ELSE 0 END) AS estimated,
+              SUM(CASE WHEN json_extract(e.event_json, '$.attempt.fee.source') = 'reported' THEN 1 ELSE 0 END) AS reported
+       FROM payment_events e
+       JOIN payments p ON p.id = e.intent_id AND p.merchant_id = e.merchant_id
+       WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
+         AND e.occurred_at >= ? AND e.occurred_at <= ?
+       GROUP BY account, currency`,
+      merchantId,
+      window.from,
+      window.to
+    ).all<CostRow>()
+  )
+
+const dominantTotals = (rows: ReadonlyArray<CostTotals>): CostTotals | undefined => {
+  let best: CostTotals | undefined
+  for (const row of rows) {
+    if (best === undefined) {
+      best = row
+      continue
+    }
+    if (row.volumeMinor > best.volumeMinor) {
+      best = row
+      continue
+    }
+    if (row.volumeMinor === best.volumeMinor && row.feeMinor > best.feeMinor) {
+      best = row
+    }
+  }
+  return best
+}
+
 const codeOf = (errorJson: string): string =>
   Option.match(decodeError(errorJson), { onNone: () => "unknown_error", onSome: toPublicCode })
 
@@ -128,6 +201,7 @@ export const overview = Effect.fn("analytics.overview")(function* (
 ): Effect.fn.Return<Omit<AnalyticsOverview, "window">> {
   const currencyRows = yield* intentsByCurrency(db, merchantId, window)
   const attemptRows = yield* attemptsByConnector(db, merchantId, window)
+  const costRows = yield* costsByConnector(db, merchantId, window)
   const errorRows = yield* errorsByCode(db, merchantId, window)
 
   const totals = currencyRows.reduce(
@@ -148,6 +222,24 @@ export const overview = Effect.fn("analytics.overview")(function* (
     perConnector.set(row.account, entry)
   }
 
+  const costs = new Map<string, Array<CostTotals>>()
+  for (const row of costRows) {
+    if (row.account === null) {
+      continue
+    }
+    const bucket = costs.get(row.account) ?? []
+    bucket.push({
+      connectorAccountId: row.account,
+      currency: row.currency,
+      approvals: row.approvals,
+      volumeMinor: BigInt(row.volume_minor),
+      feeMinor: BigInt(row.fee_minor),
+      estimated: row.estimated,
+      reported: row.reported
+    })
+    costs.set(row.account, bucket)
+  }
+
   const perError = new Map<string, number>()
   for (const row of errorRows) {
     const code = codeOf(row.error_json)
@@ -162,11 +254,28 @@ export const overview = Effect.fn("analytics.overview")(function* (
       decodeMoney({ currency: row.currency, amount: row.authorized_minor })
     ),
     byConnector: [...perConnector.entries()]
-      .map(([account, entry]) => ({
-        connectorAccountId: decodeAccountId(account),
-        payments: entry.attempts,
-        authorizationRate: entry.attempts === 0 ? 0 : entry.authorized / entry.attempts
-      }))
+      .map(([account, entry]) => {
+        const totals = dominantTotals(costs.get(account) ?? [])
+        const currency = Schema.decodeUnknownSync(CurrencyCodeSchema)(
+          totals === undefined ? "NGN" : totals.currency
+        )
+        const approvals = totals === undefined ? 0 : totals.approvals
+        const feeMinor = totals === undefined ? 0n : totals.feeMinor
+        const volumeMinor = totals === undefined ? 0n : totals.volumeMinor
+        const estimated = totals === undefined ? 0 : totals.estimated
+        const reported = totals === undefined ? 0 : totals.reported
+        return {
+          connectorAccountId: decodeAccountId(account),
+          payments: entry.attempts,
+          authorizationRate: entry.attempts === 0 ? 0 : entry.authorized / entry.attempts,
+          approvals,
+          currency,
+          fees: makeMoney(feeMinor, currency),
+          costPerApproval: makeMoney(approvals === 0 ? 0n : feeMinor / BigInt(approvals), currency),
+          effectiveRateBps: volumeMinor === 0n ? 0 : Number((feeMinor * 10_000n) / volumeMinor),
+          estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported)
+        }
+      })
       .toSorted((left, right) =>
         right.payments - left.payments ||
         (left.connectorAccountId < right.connectorAccountId ? -1 : 1)

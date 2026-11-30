@@ -98,6 +98,13 @@ export const put = (path: string, body: unknown, key: string = apiKey): Promise<
 export const get = (path: string, key: string = apiKey): Promise<Response> =>
   SELF.fetch(`https://api.zepay.test${path}`, { headers: { authorization: `Bearer ${key}` } })
 
+export const patch = (path: string, body: unknown, key: string = apiKey): Promise<Response> =>
+  SELF.fetch(`https://api.zepay.test${path}`, {
+    method: "PATCH",
+    headers: authHeaders(key),
+    body: JSON.stringify(body)
+  })
+
 export const addSimulator = async (credentials: Record<string, string> = {}) => {
   const response = await post("/v1/connector_accounts", { connector: "simulator", credentials })
   expect(response.status).toBe(201)

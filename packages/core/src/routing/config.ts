@@ -71,8 +71,13 @@ export const BanditSettings = Schema.Struct({
 
 export type BanditSettings = typeof BanditSettings.Type
 
+export const RoutingOptimization = Schema.Literals(["approval", "balanced"])
+
+export type RoutingOptimization = typeof RoutingOptimization.Type
+
 export const RoutingConfig = Schema.Struct({
   rules: Schema.Array(RoutingRule).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  optimize: RoutingOptimization.pipe(Schema.withDecodingDefaultKey(Effect.succeed("approval"))),
   split: Schema.optionalKey(WeightedSplit),
   bandit: BanditSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   breaker: BreakerSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),

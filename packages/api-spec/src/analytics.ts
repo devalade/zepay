@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { ConnectorAccountId, Money, Timestamp } from "@zepay/domain"
+import { ConnectorAccountId, CurrencyCode, Money, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import { requestErrors } from "./errors.ts"
 
@@ -14,7 +14,13 @@ export type AnalyticsWindow = typeof AnalyticsWindow.Type
 export const ConnectorAnalytics = Schema.Struct({
   connectorAccountId: ConnectorAccountId,
   payments: Schema.Int,
-  authorizationRate: Schema.Finite
+  authorizationRate: Schema.Finite,
+  approvals: Schema.Int,
+  currency: CurrencyCode,
+  fees: Money,
+  costPerApproval: Money,
+  effectiveRateBps: Schema.Int,
+  estimatedShare: Schema.Finite
 })
 
 export type ConnectorAnalytics = typeof ConnectorAnalytics.Type
