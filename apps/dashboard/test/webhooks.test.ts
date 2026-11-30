@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import { Checkbox, CheckboxEvents } from "@zepay/ui"
 import {
   CreateWebhookEndpoint,
+  LoadWebhookEndpoint,
   WebhooksPageMessage,
   WebhooksPageNoDeps
 } from "../src/pages/webhooks/WebhooksPage.ts"
@@ -13,23 +14,61 @@ import { mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
 
-it.effect("lists endpoints, then creates one and shows its signing secret", () =>
+const firstEndpoint = seed.endpoints[0]
+
+if (firstEndpoint === undefined) {
+  throw new Error("the mock seed must carry a webhook endpoint")
+}
+
+it.effect("lists endpoints, then creates one and shows its signing secret once", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(WebhooksPageNoDeps, {})
     s.loaded("endpoints", seed.endpointPage).loaded("events", seed.eventPage)
     s.expect(Locator.text("Endpoints")).toExist()
     s.expect(Locator.text("https://merchant.example/webhooks/zepay")).toExist()
-    s.expect(Locator.text("payment.succeeded")).toExist()
+    s.expect(Locator.text("3 events")).toExist()
 
-    // Unchecking refunds leaves two events, so the request carries them both.
+    s.click(HtmlLocator.role("button", { name: "Add endpoint" }))
+    s.expect(Locator.text("Choose the events this endpoint receives")).toExist()
     s.childEmit(Checkbox, "payment.refunded", CheckboxEvents.Toggled({ checked: true }))
     s.type(HtmlLocator.label("Endpoint address"), "https://new.example/hooks")
       .click(HtmlLocator.role("button", { name: "Create endpoint" }))
       .expectExact(CreateWebhookEndpoint)
       .resolve(
         CreateWebhookEndpoint,
-        WebhooksPageMessage.CompletedCreateEndpoint({ secret: "whsec_test_123" })
+        WebhooksPageMessage.CreatedEndpoint({ secret: "whsec_test_shown_once" })
       )
-    s.expect(Locator.text("whsec_test_123")).toExist()
-    s.expect(Locator.text("Endpoint created. Copy the signing secret now.")).toExist()
+    s.expect(Locator.text("whsec_test_shown_once")).toExist()
+    s.expect(Locator.text("Shown once. Store it now.")).toExist()
+  }))
+
+it.effect("opens an endpoint sheet with its deliveries and expands a failed one", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(WebhooksPageNoDeps, {})
+    s.loaded("endpoints", seed.endpointPage).loaded("events", seed.eventPage)
+
+    s.click(Locator.text("https://merchant.example/webhooks/zepay"))
+      .expectExact(LoadWebhookEndpoint)
+      .resolve(
+        LoadWebhookEndpoint,
+        WebhooksPageMessage.LoadedEndpoint({
+          endpoint: firstEndpoint,
+          deliveries: seed.deliveries
+        })
+      )
+
+    s.expect(Locator.text("Deliveries")).toExist()
+    s.expect(Locator.text("500")).toExist()
+    s.click(Locator.text("500"))
+    s.expect(Locator.text("Internal Server Error")).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Replay" })).toExist()
+  }))
+
+it.effect("moves the event feed to its own tab", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(WebhooksPageNoDeps, {})
+    s.loaded("endpoints", seed.endpointPage).loaded("events", seed.eventPage)
+
+    s.click(HtmlLocator.role("tab", { name: "Events" }))
+    s.expect(Locator.text("payment_captured")).toExist()
   }))

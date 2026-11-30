@@ -2869,3 +2869,120 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* Webhooks: event families in the sheet, delivery rows, clickable endpoint rows. */
+
+.row-clickable {
+  cursor: pointer;
+}
+
+.event-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.event-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.event-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+}
+
+.event-group-title {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.event-group .ds-checks {
+  padding-left: 24px;
+}
+
+.secret-value {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.delivery-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.delivery + .delivery {
+  border-top: 1px solid var(--line);
+}
+
+.delivery-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.delivery-summary:hover {
+  background: var(--surface-hover);
+}
+
+.delivery-summary .ds-cell-stack {
+  flex: 1;
+  min-width: 0;
+}
+
+.delivery-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.delivery-response {
+  margin: 0;
+  padding: 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.delivery-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.delivery-event-id {
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.ds-sheet-title {
+  overflow-wrap: anywhere;
+}

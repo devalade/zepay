@@ -68,5 +68,6 @@ export const connectorTone: Record<ConnectorAccountStatus, Tone> = {
 export const deliveryTone: Record<WebhookDeliveryStatus, Tone> = {
   pending: "warn",
   succeeded: "ok",
+  failing: "warn",
   failed: "danger"
 }

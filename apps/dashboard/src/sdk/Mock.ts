@@ -91,8 +91,10 @@ import type {
   TokenCreateRequest,
   TokenCreateResponse,
   WebhookDelivery,
+  WebhookDeliveryEventName,
   WebhookEndpoint,
   WebhookEndpointCreateRequest,
+  WebhookEndpointStats,
   WebhookEndpointCreated,
   WebhookEndpointPage,
   CurrencyPricesReplaceRequest,
@@ -115,6 +117,21 @@ import { Zepay } from "./Zepay.ts"
 
 type ConnectorAccountPageBody = typeof ConnectorAccountPage.Type
 type WebhookEndpointPageBody = typeof WebhookEndpointPage.Type
+
+interface EndpointListExtras {
+  description?: string
+  stats24h?: WebhookEndpointStats
+}
+
+interface EndpointUpdateExtras {
+  secret?: string
+  stats24h?: WebhookEndpointStats
+  description?: string
+}
+
+interface DeliveryEventTypePart {
+  eventType?: WebhookDeliveryEventName
+}
 
 const ulid = (n: number): string => "01J" + String(n).padStart(23, "0")
 
@@ -783,6 +800,8 @@ const seedEndpoints = (): ReadonlyArray<WebhookEndpoint> => [
     description: "Production listener",
     events: ["payment.succeeded", "payment.failed", "payment.refunded"],
     status: "enabled",
+    secret: "whsec_mock_a1",
+    stats24h: { succeeded: 128, failed: 3 },
     createdAt: momentAt(0)
   },
   {
@@ -791,6 +810,8 @@ const seedEndpoints = (): ReadonlyArray<WebhookEndpoint> => [
     description: "Staging listener",
     events: ["payment.succeeded"],
     status: "disabled",
+    secret: "whsec_mock_a2",
+    stats24h: { succeeded: 9, failed: 0 },
     createdAt: momentAt(2)
   }
 ]
@@ -799,13 +820,59 @@ const deliveryId = "whd_01J00000000000000000000AA"
 
 const seedDeliveries = (): ReadonlyArray<WebhookDelivery> => [
   {
+    id: "whd_01J00000000000000000000AD",
+    endpointId: webhookIdOf(1),
+    eventId: eventIdOf(3),
+    eventType: "payment.failed",
+    status: "failed",
+    attempts: 5,
+    lastStatusCode: 500,
+    lastError: "the endpoint answered 500: Internal Server Error",
+    lastResponseExcerpt: "Internal Server Error",
+    lastAttemptAt: momentAt(37),
+    createdAt: momentAt(38),
+    updatedAt: momentAt(37)
+  },
+  {
+    id: "whd_01J00000000000000000000AC",
+    endpointId: webhookIdOf(1),
+    eventId: eventIdOf(2),
+    eventType: "payment.refunded",
+    status: "failing",
+    attempts: 2,
+    lastStatusCode: 503,
+    lastError: "the endpoint answered 503: upstream unavailable",
+    lastResponseExcerpt: "upstream unavailable",
+    lastAttemptAt: momentAt(39),
+    nextRetryAt: momentAt(-0.01),
+    createdAt: momentAt(39.5),
+    updatedAt: momentAt(39)
+  },
+  {
+    id: "whd_01J00000000000000000000AB",
+    endpointId: webhookIdOf(1),
+    eventId: eventIdOf(1),
+    eventType: "payment.succeeded",
+    status: "succeeded",
+    attempts: 1,
+    lastStatusCode: 200,
+    lastResponseExcerpt: "{\"ok\":true}",
+    lastAttemptAt: momentAt(40),
+    createdAt: momentAt(40),
+    updatedAt: momentAt(40)
+  },
+  {
     id: deliveryId,
     endpointId: webhookIdOf(1),
     eventId: eventIdOf(1),
+    eventType: "payment.succeeded",
     status: "succeeded",
     attempts: 1,
-    createdAt: momentAt(40),
-    updatedAt: momentAt(40)
+    lastStatusCode: 200,
+    lastResponseExcerpt: "{\"received\":true}",
+    lastAttemptAt: momentAt(41),
+    createdAt: momentAt(41),
+    updatedAt: momentAt(41)
   }
 ]
 
@@ -1780,6 +1847,7 @@ export interface MockSeed {
   readonly refunds: ReadonlyArray<Refund>
   readonly payouts: ReadonlyArray<Payout>
   readonly endpoints: ReadonlyArray<WebhookEndpoint>
+  readonly deliveries: ReadonlyArray<WebhookDelivery>
   readonly routing: RoutingConfig
   readonly fraud: FraudRules
   readonly overview: AnalyticsOverview
@@ -1804,6 +1872,7 @@ export const mockSeed = (): MockSeed => {
     refunds: store.refunds,
     payouts: store.payouts,
     endpoints: store.endpoints,
+    deliveries: store.deliveries,
     routing: store.routing,
     fraud: store.fraud,
     overview: overviewOf(store),
@@ -1982,22 +2051,123 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         }
       },
       webhooks: {
-        listEndpoints: () => Effect.succeed<WebhookEndpointPageBody>({ data: store.endpoints, hasMore: false }),
+        listEndpoints: () =>
+          Effect.succeed<WebhookEndpointPageBody>({
+            data: store.endpoints.map((endpoint) => {
+              const extras: EndpointListExtras = {}
+              if (endpoint.description !== undefined) {
+                extras.description = endpoint.description
+              }
+              if (endpoint.stats24h !== undefined) {
+                extras.stats24h = endpoint.stats24h
+              }
+              return {
+                id: endpoint.id,
+                url: endpoint.url,
+                events: endpoint.events,
+                status: endpoint.status,
+                createdAt: endpoint.createdAt,
+                ...extras
+              }
+            }),
+            hasMore: false
+          }),
         createEndpoint: (endpoint: WebhookEndpointCreateRequest) => {
+          const secret = `whsec_mock_${ulid(store.endpoints.length)}`
           const created: WebhookEndpoint = {
             id: webhookIdOf(store.endpoints.length + 1),
             url: endpoint.url,
             ...(endpoint.description === undefined ? undefined : { description: endpoint.description }),
             events: endpoint.events,
             status: "enabled",
+            secret,
+            stats24h: { succeeded: 0, failed: 0 },
             createdAt: momentAt(52)
           }
           store.endpoints.push(created)
-          const result: WebhookEndpointCreated = {
-            endpoint: created,
-            secret: `whsec_mock_${ulid(store.endpoints.length)}`
-          }
+          const result: WebhookEndpointCreated = { endpoint: created, secret }
           return Effect.succeed(result)
+        },
+        getEndpoint: (id) => {
+          const found = store.endpoints.find((endpoint) => endpoint.id === id)
+          return found === undefined
+            ? Effect.fail(
+                apiError("WebhookEndpointNotFound", "webhook_endpoint_not_found", `No endpoint with id ${id}.`)
+              )
+            : Effect.succeed(found)
+        },
+        updateEndpoint: (id, request) => {
+          const found = store.endpoints.find((endpoint) => endpoint.id === id)
+          if (found === undefined) {
+            return Effect.fail(
+              apiError("WebhookEndpointNotFound", "webhook_endpoint_not_found", `No endpoint with id ${id}.`)
+            )
+          }
+          const description =
+            request.description === undefined
+              ? found.description
+              : request.description === ""
+                ? undefined
+                : request.description
+          const extras: EndpointUpdateExtras = {}
+          if (found.secret !== undefined) {
+            extras.secret = found.secret
+          }
+          if (found.stats24h !== undefined) {
+            extras.stats24h = found.stats24h
+          }
+          if (description !== undefined) {
+            extras.description = description
+          }
+          const updated: WebhookEndpoint = {
+            id: found.id,
+            url: request.url ?? found.url,
+            events: request.events ?? found.events,
+            status: request.enabled === undefined ? found.status : request.enabled ? "enabled" : "disabled",
+            createdAt: found.createdAt,
+            ...extras
+          }
+          store.endpoints = store.endpoints.map((endpoint) => (endpoint.id === id ? updated : endpoint))
+          return Effect.succeed(updated)
+        },
+        rollSecret: (id) => {
+          const found = store.endpoints.find((endpoint) => endpoint.id === id)
+          if (found === undefined) {
+            return Effect.fail(
+              apiError("WebhookEndpointNotFound", "webhook_endpoint_not_found", `No endpoint with id ${id}.`)
+            )
+          }
+          const secret = `whsec_rolled_${found.secret?.slice(-6) ?? "new"}`
+          store.endpoints = store.endpoints.map((endpoint) =>
+            endpoint.id === id ? { ...endpoint, secret } : endpoint
+          )
+          return Effect.succeed({ secret })
+        },
+        testEndpoint: (id) => {
+          const found = store.endpoints.find((endpoint) => endpoint.id === id)
+          if (found === undefined) {
+            return Effect.fail(
+              apiError("WebhookEndpointNotFound", "webhook_endpoint_not_found", `No endpoint with id ${id}.`)
+            )
+          }
+          const delivery: WebhookDelivery = {
+            id: `whd_${ulid(200 + store.deliveries.length)}`,
+            endpointId: id,
+            eventId: eventIdOf(900 + store.deliveries.length),
+            eventType: "webhook.test",
+            status: "pending",
+            attempts: 0,
+            createdAt: momentAt(0),
+            updatedAt: momentAt(0)
+          }
+          store.deliveries = [delivery, ...store.deliveries]
+          return Effect.succeed(delivery)
+        },
+        listDeliveries: (id, query) => {
+          const rows = store.deliveries
+            .filter((delivery) => delivery.endpointId === id)
+            .slice(0, query?.limit ?? 50)
+          return Effect.succeed({ data: rows, hasMore: false })
         },
         listEvents: (query) => {
           const needle = (query?.q ?? "").trim().toLowerCase()
@@ -2011,15 +2181,34 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         replayDelivery: (id) => {
           const delivery = store.deliveries.find((candidate) => candidate.id === id)
           if (delivery === undefined) {
-            return Effect.fail(apiError("ValidationFailed", "delivery_not_found", `No delivery with id ${id}.`))
+            return Effect.fail(
+              apiError("WebhookDeliveryNotFound", "webhook_delivery_not_found", `No delivery with id ${id}.`)
+            )
+          }
+          if (delivery.status === "succeeded") {
+            return Effect.fail(
+              apiError(
+                "WebhookDeliveryNotReplayable",
+                "webhook_delivery_not_replayable",
+                `The delivery ${id} already succeeded, so it cannot be replayed.`
+              )
+            )
+          }
+          const eventTypePart: DeliveryEventTypePart = {}
+          if (delivery.eventType !== undefined) {
+            eventTypePart.eventType = delivery.eventType
           }
           const replayed: WebhookDelivery = {
-            ...delivery,
-            status: "succeeded",
-            attempts: delivery.attempts + 1,
-            updatedAt: momentAt(53)
+            id: `whd_${ulid(300 + store.deliveries.length)}`,
+            endpointId: delivery.endpointId,
+            eventId: delivery.eventId,
+            status: "pending",
+            attempts: 0,
+            createdAt: momentAt(0),
+            updatedAt: momentAt(0),
+            ...eventTypePart
           }
-          store.deliveries = store.deliveries.map((candidate) => (candidate.id === id ? replayed : candidate))
+          store.deliveries = [replayed, ...store.deliveries]
           return Effect.succeed(replayed)
         }
       },
