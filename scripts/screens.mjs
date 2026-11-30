@@ -292,7 +292,7 @@ try {
       }
 
       if (entry.name === "payouts") {
-        await page.getByRole("button", { name: /^Open payout/ }).first().click()
+        await page.locator(".payouts-table tbody tr").first().click()
         await page.getByText("Attempts", { exact: false }).first().waitFor({ state: "visible" })
         await page.waitForTimeout(260)
         await shoot(page, `payouts-detail-${viewport.suffix}`)
@@ -321,14 +321,24 @@ try {
         await page.waitForTimeout(180)
       }
 
-      if (entry.name === "keys") {        await page.getByRole("button", { name: "New test key" }).click()
+      if (entry.name === "keys") {
+        await page.getByRole("button", { name: "New test key" }).click()
         await page.waitForTimeout(260)
-        await shoot(page, `keys-new-dialog-${viewport.suffix}`)
+        await shoot(page, `keys-new-sheet-${viewport.suffix}`)
         await page.getByRole("button", { name: "Create key" }).click()
         await page.waitForTimeout(360)
-        await shoot(page, `keys-revealed-dialog-${viewport.suffix}`)
+        await shoot(page, `keys-revealed-sheet-${viewport.suffix}`)
         await page.getByRole("button", { name: "Done" }).click()
         await page.waitForTimeout(220)
+      }
+
+      if (entry.name === "settings") {
+        await page.getByRole("button", { name: "Edit fraud rules" }).click()
+        await page.getByText("Blocked emails", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `settings-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(200)
       }
 
       if (entry.name === "signin") {
