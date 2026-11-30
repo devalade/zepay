@@ -45,7 +45,8 @@ export const idPrefixes = [
   "price_",
   "sub_",
   "rcn_",
-  "rcm_"
+  "rcm_",
+  "po_"
 ] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
@@ -150,6 +151,12 @@ export const ReconciliationMismatchId = Schema.String.pipe(
 )
 export type ReconciliationMismatchId = typeof ReconciliationMismatchId.Type
 
+export const PayoutId = Schema.String.pipe(
+  Schema.check(prefixedUlid("po_")),
+  Schema.brand("PayoutId")
+)
+export type PayoutId = typeof PayoutId.Type
+
 export type Id =
   | PaymentId
   | AttemptId
@@ -166,6 +173,7 @@ export type Id =
   | SubscriptionId
   | ReconciliationRunId
   | ReconciliationMismatchId
+  | PayoutId
 
 const mint = <S extends Schema.Constraint & { readonly "DecodingServices": never }>(
   prefix: string,
@@ -206,6 +214,7 @@ export interface IdGeneratorShape {
   readonly subscriptionId: () => Effect.Effect<SubscriptionId>
   readonly reconciliationRunId: () => Effect.Effect<ReconciliationRunId>
   readonly reconciliationMismatchId: () => Effect.Effect<ReconciliationMismatchId>
+  readonly payoutId: () => Effect.Effect<PayoutId>
 }
 
 export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>()(
@@ -269,7 +278,10 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
           function*(): Effect.fn.Return<ReconciliationMismatchId> {
             return yield* mint("rcm_", ReconciliationMismatchId)
           }
-        )
+        ),
+        payoutId: Effect.fn("IdGenerator.payoutId")(function*(): Effect.fn.Return<PayoutId> {
+          return yield* mint("po_", PayoutId)
+        })
       })
     )
   )

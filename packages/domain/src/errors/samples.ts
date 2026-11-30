@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ConnectorAccountId, PaymentId, PriceId, ProductId, ReconciliationMismatchId, SubscriptionId, CheckoutSessionId } from "../ids.ts"
+import { ConnectorAccountId, PaymentId, PriceId, ProductId, ReconciliationMismatchId, SubscriptionId, CheckoutSessionId, PayoutId } from "../ids.ts"
 import { makeMoney } from "../money.ts"
 import {
   ConnectorAuthFailed,
@@ -32,6 +32,15 @@ import {
   VaultTokenInvalid
 } from "./payment.ts"
 import type { PaymentError } from "./payment.ts"
+import {
+  InsufficientProviderBalance,
+  PayoutLimitExceeded,
+  PayoutNotAllowed,
+  PayoutNotFound,
+  PayoutRejected,
+  RecipientNotFound
+} from "./payout.ts"
+import type { PayoutError } from "./payout.ts"
 import { CurrencyNotOffered, ImageTooLarge, ImageTypeNotAllowed, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired } from "./selling.ts"
 import type { SellingError } from "./selling.ts"
 import {
@@ -117,7 +126,25 @@ export const reconciliationErrorSamples = {
   ReconciliationMismatchNotFound: new ReconciliationMismatchNotFound({ mismatchId: sampleMismatchId })
 } satisfies Record<ReconciliationError["_tag"], ReconciliationError>
 
-export type ErrorKind = "connector" | "payment" | "selling" | "subscription" | "email" | "reconciliation"
+const samplePayoutId = Schema.decodeSync(PayoutId)("po_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+
+export const payoutErrorSamples = {
+  PayoutNotFound: new PayoutNotFound({ payoutId: samplePayoutId }),
+  RecipientNotFound: new RecipientNotFound({}),
+  InsufficientProviderBalance: new InsufficientProviderBalance({}),
+  PayoutLimitExceeded: new PayoutLimitExceeded({}),
+  PayoutNotAllowed: new PayoutNotAllowed({}),
+  PayoutRejected: new PayoutRejected({ reason: "UNSPECIFIED_FAILURE" })
+} satisfies Record<PayoutError["_tag"], PayoutError>
+
+export type ErrorKind =
+  | "connector"
+  | "payment"
+  | "payout"
+  | "selling"
+  | "subscription"
+  | "email"
+  | "reconciliation"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -138,6 +165,7 @@ const entry = (kind: ErrorKind, error: DomainError): ErrorTaxonomyEntry => ({
 export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(connectorErrorSamples).map((error) => entry("connector", error)),
   ...Object.values(paymentErrorSamples).map((error) => entry("payment", error)),
+  ...Object.values(payoutErrorSamples).map((error) => entry("payout", error)),
   ...Object.values(sellingErrorSamples).map((error) => entry("selling", error)),
   ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error)),
   ...Object.values(emailErrorSamples).map((error) => entry("email", error)),

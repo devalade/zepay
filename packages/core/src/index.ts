@@ -1,6 +1,7 @@
 export * from "./fees.ts"
 export * from "./ledger/index.ts"
 export * from "./payment/index.ts"
+export * from "./payout/index.ts"
 export * from "./pricing/index.ts"
 export * from "./reconciliation/index.ts"
 export * from "./routing/index.ts"

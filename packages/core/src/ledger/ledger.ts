@@ -1,5 +1,5 @@
-import { EventId, MerchantId, Money, PaymentId, isZero, subtract } from "@zepay/domain"
-import type { PaymentEvent } from "@zepay/domain"
+import { EventId, MerchantId, Money, isZero, subtract } from "@zepay/domain"
+import type { PaymentEvent, Payout, PayoutEvent } from "@zepay/domain"
 import { Option, Schema } from "effect"
 import type { Payment } from "../payment/state.ts"
 
@@ -8,7 +8,9 @@ export const ledgerAccounts = [
   "authorized",
   "captured",
   "refunded",
-  "fees"
+  "fees",
+  "payouts_pending",
+  "payouts"
 ] as const
 
 export const LedgerAccount = Schema.Literals(ledgerAccounts)
@@ -23,7 +25,8 @@ export type LedgerDirection = typeof LedgerDirection.Type
 
 export const LedgerEntry = Schema.Struct({
   eventId: EventId,
-  intentId: PaymentId,
+  /** The payment or payout this entry belongs to. */
+  intentId: Schema.String,
   merchantId: MerchantId,
   account: LedgerAccount,
   direction: LedgerDirection,
@@ -93,6 +96,74 @@ export const post = (event: PaymentEvent, payment: Payment): ReadonlyArray<Ledge
     case "action_required":
     case "action_completed":
     case "payment_failed":
+      return []
+    default: {
+      const unreachable: never = event
+      return unreachable
+    }
+  }
+}
+
+const payoutEntry = (
+  event: PayoutEvent,
+  payout: Payout,
+  account: LedgerAccount,
+  direction: LedgerDirection,
+  money: Money
+): LedgerEntry => ({
+  eventId: event.eventId,
+  intentId: event.payoutId,
+  merchantId: payout.merchantId,
+  account,
+  direction,
+  money
+})
+
+const payoutPair = (
+  event: PayoutEvent,
+  payout: Payout,
+  debitAccount: LedgerAccount,
+  creditAccount: LedgerAccount,
+  money: Money
+): ReadonlyArray<LedgerEntry> =>
+  isZero(money)
+    ? []
+    : [
+        payoutEntry(event, payout, debitAccount, "debit", money),
+        payoutEntry(event, payout, creditAccount, "credit", money)
+      ]
+
+/**
+ * An accepted payout reserves the amount against the merchant's balance until
+ * the provider settles it. A success moves the reservation out; a failure that
+ * followed an acceptance releases it. A payout refused before acceptance never
+ * reserved anything, so it posts nothing.
+ */
+export const postPayout = (
+  event: PayoutEvent,
+  payout: Payout
+): ReadonlyArray<LedgerEntry> => {
+  switch (event._tag) {
+    case "payout_processing":
+      return payoutPair(event, payout, "merchant_receivable", "payouts_pending", payout.amount)
+    case "payout_succeeded": {
+      const settled = payoutPair(event, payout, "payouts_pending", "payouts", payout.amount)
+      const fee =
+        event.fee === undefined
+          ? []
+          : payoutPair(event, payout, "merchant_receivable", "fees", event.fee.amount)
+      return [...settled, ...fee]
+    }
+    case "payout_failed": {
+      const accepted = payout.attempts.some(
+        (attempt) => attempt.result === "accepted" || attempt.result === "succeeded"
+      )
+      return accepted
+        ? payoutPair(event, payout, "payouts_pending", "merchant_receivable", payout.amount)
+        : []
+    }
+    case "payout_created":
+    case "payout_attempt_recorded":
       return []
     default: {
       const unreachable: never = event

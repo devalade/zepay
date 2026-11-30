@@ -34,6 +34,12 @@ export type PublicCode =
   | "checkout_session_not_found"
   | "checkout_session_expired"
   | "reconciliation_mismatch_not_found"
+  | "payout_not_found"
+  | "recipient_not_found"
+  | "insufficient_provider_balance"
+  | "payout_limit_exceeded"
+  | "payouts_not_allowed"
+  | "payout_rejected"
 
 export type HttpStatus =
   | 400
@@ -92,6 +98,12 @@ export const isRetryable = (error: DomainError): boolean => {
     case "CheckoutSessionNotFound":
     case "CheckoutSessionExpired":
     case "ReconciliationMismatchNotFound":
+    case "PayoutNotFound":
+    case "RecipientNotFound":
+    case "InsufficientProviderBalance":
+    case "PayoutLimitExceeded":
+    case "PayoutNotAllowed":
+    case "PayoutRejected":
       return false
     default:
       return assertNever(error)
@@ -164,6 +176,18 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "checkout_session_expired"
     case "ReconciliationMismatchNotFound":
       return "reconciliation_mismatch_not_found"
+    case "PayoutNotFound":
+      return "payout_not_found"
+    case "RecipientNotFound":
+      return "recipient_not_found"
+    case "InsufficientProviderBalance":
+      return "insufficient_provider_balance"
+    case "PayoutLimitExceeded":
+      return "payout_limit_exceeded"
+    case "PayoutNotAllowed":
+      return "payouts_not_allowed"
+    case "PayoutRejected":
+      return "payout_rejected"
     default:
       return assertNever(error)
   }
@@ -235,6 +259,18 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 410
     case "ReconciliationMismatchNotFound":
       return 404
+    case "PayoutNotFound":
+      return 404
+    case "RecipientNotFound":
+      return 422
+    case "InsufficientProviderBalance":
+      return 402
+    case "PayoutLimitExceeded":
+      return 422
+    case "PayoutNotAllowed":
+      return 403
+    case "PayoutRejected":
+      return 402
     default:
       return assertNever(error)
   }

@@ -13,7 +13,7 @@ import type { BetaStats, RoutingStat } from "./bandit.ts"
 import { breakerAllowsAttempt } from "./breaker.ts"
 import type { BanditSettings, RoutingConfig, RoutingRule, RuleClause } from "./config.ts"
 import { describePayment, methodKindOf, routingKeyOf } from "./model.ts"
-import type { RoutingAccount, RoutingPayment } from "./model.ts"
+import type { RoutingAccount, RoutingMode, RoutingPayment } from "./model.ts"
 
 export interface RoutingInput {
   readonly config: RoutingConfig
@@ -21,6 +21,7 @@ export interface RoutingInput {
   readonly accounts: ReadonlyArray<RoutingAccount>
   readonly stats: ReadonlyArray<RoutingStat>
   readonly at: Timestamp
+  readonly mode?: RoutingMode
 }
 
 interface OnlyEligibleStage {
@@ -78,15 +79,32 @@ const supportsPayment = (account: RoutingAccount, payment: RoutingPayment): bool
   )
 }
 
+const supportsPayout = (account: RoutingAccount, payment: RoutingPayment): boolean => {
+  const payouts = account.capabilities.payouts
+  return (
+    payouts !== undefined &&
+    payouts.currencies.includes(payment.amount.currency) &&
+    payouts.countries.includes(payment.country)
+  )
+}
+
+const supports = (
+  account: RoutingAccount,
+  payment: RoutingPayment,
+  mode: RoutingMode
+): boolean => (mode === "payout" ? supportsPayout(account, payment) : supportsPayment(account, payment))
+
 const eligibleAccounts = (
   input: RoutingInput
-): ReadonlyArray<RoutingAccount> =>
-  input.accounts.filter(
+): ReadonlyArray<RoutingAccount> => {
+  const mode: RoutingMode = input.mode ?? "payment"
+  return input.accounts.filter(
     (account) =>
       account.enabled &&
-      supportsPayment(account, input.payment) &&
+      supports(account, input.payment, mode) &&
       breakerAllowsAttempt(account.breaker, input.at, input.config.breaker)
   )
+}
 
 const clauseMatches = (clause: RuleClause, payment: RoutingPayment): boolean => {
   if (clause.currency !== undefined && clause.currency !== payment.amount.currency) {
@@ -250,11 +268,12 @@ const scoreAccounts = Effect.fnUntraced(function* (
   eligible: ReadonlyArray<RoutingAccount>,
   payment: RoutingPayment,
   stats: ReadonlyArray<RoutingStat>,
-  settings: BanditSettings
+  settings: BanditSettings,
+  mode: RoutingMode
 ): Effect.fn.Return<ReadonlyArray<ScoredAccount>, never> {
   const scored: Array<ScoredAccount> = []
   for (const account of eligible) {
-    const key = routingKeyOf(payment, account.connectorAccountId)
+    const key = routingKeyOf(payment, account.connectorAccountId, mode)
     const accountStats = statsFor(stats, key, settings)
     const score = yield* sampleBeta(accountStats)
     const approvalEstimate = accountStats.alpha / (accountStats.alpha + accountStats.beta)
@@ -418,7 +437,13 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
     return yield* new NoEligibleConnector()
   }
   const planned = routeStage(input.config, eligible, input.payment)
-  const scored = yield* scoreAccounts(eligible, input.payment, input.stats, input.config.bandit)
+  const scored = yield* scoreAccounts(
+    eligible,
+    input.payment,
+    input.stats,
+    input.config.bandit,
+    input.mode ?? "payment"
+  )
   const stage: RouteStage =
     planned._tag === "bandit" && input.config.optimize === "balanced"
       ? {

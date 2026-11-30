@@ -37,6 +37,19 @@ Domain and API failures. Validation issues carry the offending field path.
 | `ValidationFailed` | `validation_failed` | 422 | no |
 | `RateLimited` | `rate_limited` | 429 | yes |
 
+## Payout errors
+
+Failures that decide whether a payout may move to another provider account or has ended.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `PayoutNotFound` | `payout_not_found` | 404 | no |
+| `RecipientNotFound` | `recipient_not_found` | 422 | no |
+| `InsufficientProviderBalance` | `insufficient_provider_balance` | 402 | no |
+| `PayoutLimitExceeded` | `payout_limit_exceeded` | 422 | no |
+| `PayoutNotAllowed` | `payouts_not_allowed` | 403 | no |
+| `PayoutRejected` | `payout_rejected` | 402 | no |
+
 ## Selling errors
 
 Product, price and currency failures on the seller and payment page surfaces.

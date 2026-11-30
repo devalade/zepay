@@ -4,7 +4,6 @@ import {
   CurrencyCode as CurrencyCodeSchema,
   FeeSchedule as FeeScheduleSchema,
   Money as MoneySchema,
-  PaymentId as PaymentIdSchema,
   PaymentMethod as PaymentMethodSchema
 } from "@zepay/domain"
 import type { ConnectorAccountId, PaymentMethod } from "@zepay/domain"
@@ -24,7 +23,8 @@ export const CountryCode = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/)).p
 export type CountryCode = typeof CountryCode.Type
 
 export const RoutingPayment = Schema.Struct({
-  paymentId: PaymentIdSchema,
+  /** A payment id or a payout id: the split hashes either the same way. */
+  paymentId: Schema.String,
   amount: MoneySchema,
   method: PaymentMethodSchema,
   country: CountryCode,
@@ -33,11 +33,29 @@ export const RoutingPayment = Schema.Struct({
 
 export type RoutingPayment = typeof RoutingPayment.Type
 
+export const routingModes = ["payment", "payout"] as const
+
+export const RoutingMode = Schema.Literals(routingModes)
+
+export type RoutingMode = typeof RoutingMode.Type
+
+/**
+ * What an account may send out. A payout has no capture mode and always uses
+ * mobile money, so only the currency and the recipient's country narrow it.
+ */
+export const PayoutCapabilities = Schema.Struct({
+  currencies: Schema.Array(CurrencyCodeSchema),
+  countries: Schema.Array(CountryCode)
+})
+
+export type PayoutCapabilities = typeof PayoutCapabilities.Type
+
 export const RoutingCapabilities = Schema.Struct({
   methods: Schema.Array(RoutingMethod),
   currencies: Schema.Array(CurrencyCodeSchema),
   countries: Schema.Array(CountryCode),
-  captureModes: Schema.Array(CaptureModeSchema)
+  captureModes: Schema.Array(CaptureModeSchema),
+  payouts: Schema.optionalKey(PayoutCapabilities)
 })
 
 export type RoutingCapabilities = typeof RoutingCapabilities.Type
@@ -71,7 +89,9 @@ export const RoutingKey = Schema.Struct({
   method: RoutingMethod,
   currency: CurrencyCodeSchema,
   country: CountryCode,
-  amountBand: AmountBand
+  amountBand: AmountBand,
+  /** Absent on payment keys and on rows written before payouts existed. */
+  direction: Schema.optionalKey(RoutingMode)
 })
 
 export type RoutingKey = typeof RoutingKey.Type
@@ -99,17 +119,19 @@ export const amountBandOf = (amount: bigint): AmountBand => {
 
 export const routingKeyOf = (
   payment: RoutingPayment,
-  connectorAccountId: ConnectorAccountId
+  connectorAccountId: ConnectorAccountId,
+  mode: RoutingMode = "payment"
 ): RoutingKey => ({
   connectorAccountId,
   method: methodKindOf(payment.method),
   currency: payment.amount.currency,
   country: payment.country,
-  amountBand: amountBandOf(payment.amount.amount)
+  amountBand: amountBandOf(payment.amount.amount),
+  direction: mode
 })
 
 export const routingKeyId = (key: RoutingKey): string =>
-  `${key.connectorAccountId}|${key.method}|${key.currency}|${key.country}|${key.amountBand}`
+  `${key.connectorAccountId}|${key.method}|${key.currency}|${key.country}|${key.amountBand}|${key.direction ?? "payment"}`
 
 export const describePayment = (payment: RoutingPayment): string =>
   `${methodKindOf(payment.method)} in ${payment.amount.currency} from ${payment.country} (${payment.captureMode} capture)`

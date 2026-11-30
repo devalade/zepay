@@ -67,7 +67,17 @@ const expected = {
     code: "reconciliation_mismatch_not_found",
     status: 404,
     retryable: false
-  }
+  },
+  PayoutNotFound: { code: "payout_not_found", status: 404, retryable: false },
+  RecipientNotFound: { code: "recipient_not_found", status: 422, retryable: false },
+  InsufficientProviderBalance: {
+    code: "insufficient_provider_balance",
+    status: 402,
+    retryable: false
+  },
+  PayoutLimitExceeded: { code: "payout_limit_exceeded", status: 422, retryable: false },
+  PayoutNotAllowed: { code: "payouts_not_allowed", status: 403, retryable: false },
+  PayoutRejected: { code: "payout_rejected", status: 402, retryable: false }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>
