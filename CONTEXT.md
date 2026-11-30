@@ -21,7 +21,7 @@ The person who pays a merchant.
 _Avoid_: customer, payer, user
 
 **Provider**:
-An outside payment company that moves the money (Stripe, Adyen, Checkout.com, Paystack, Flutterwave).
+An outside payment company that moves the money (Stripe, Adyen, Checkout.com, Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa). API facts per provider are in `docs/providers.md`.
 _Avoid_: PSP, gateway, processor (in prose; "connector" is the code name)
 
 **Provider account**:
@@ -83,6 +83,10 @@ _Avoid_: challenge, step-up
 **Payment method**:
 How the shopper pays: card, mobile money, bank transfer, or wallet redirect.
 _Avoid_: instrument, source
+
+**Mobile money network**:
+The shopper's mobile money operator (MTN, Moov, Orange, Wave, Celtiis, Togocom, Free, Airtel, M-Pesa). Each provider names it its own way.
+_Avoid_: operator, correspondent, channel (in prose)
 
 **Card token**:
 A stand-in for a card's numbers, held in Zepay's vault (`tok_…`).
