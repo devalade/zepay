@@ -70,6 +70,14 @@ Sign-in link and renewal mail failures.
 | --- | --- | --- | --- |
 | `EmailUnavailable` | `email_unavailable` | 503 | yes |
 
+## Reconciliation errors
+
+Failures when resolving a mismatch. A mismatch is a record, so these never move money.
+
+| Tag | Public code | HTTP status | Retryable |
+| --- | --- | --- | --- |
+| `ReconciliationMismatchNotFound` | `reconciliation_mismatch_not_found` | 404 | no |
+
 ## Decline codes
 
 `ConnectorDeclined` is retryable only for `processing_error`; every other decline is final for that connector.

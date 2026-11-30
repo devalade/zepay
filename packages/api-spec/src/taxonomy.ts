@@ -8,7 +8,8 @@ export const TaxonomyErrorKind = Schema.Literals([
   "payment",
   "selling",
   "subscription",
-  "email"
+  "email",
+  "reconciliation"
 ])
 
 export type TaxonomyErrorKind = typeof TaxonomyErrorKind.Type

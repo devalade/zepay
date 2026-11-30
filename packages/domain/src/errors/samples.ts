@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ConnectorAccountId, PaymentId, PriceId, ProductId, SubscriptionId, CheckoutSessionId } from "../ids.ts"
+import { ConnectorAccountId, PaymentId, PriceId, ProductId, ReconciliationMismatchId, SubscriptionId, CheckoutSessionId } from "../ids.ts"
 import { makeMoney } from "../money.ts"
 import {
   ConnectorAuthFailed,
@@ -15,6 +15,8 @@ import { httpStatus, isRetryable, toPublicCode } from "./derive.ts"
 import type { HttpStatus, PublicCode } from "./derive.ts"
 import { EmailUnavailable } from "./email.ts"
 import type { EmailError } from "./email.ts"
+import { ReconciliationMismatchNotFound } from "./reconciliation.ts"
+import type { ReconciliationError } from "./reconciliation.ts"
 import {
   AllConnectorsFailed,
   AmountExceedsCapturable,
@@ -109,7 +111,13 @@ export const emailErrorSamples = {
   EmailUnavailable: new EmailUnavailable({})
 } satisfies Record<EmailError["_tag"], EmailError>
 
-export type ErrorKind = "connector" | "payment" | "selling" | "subscription" | "email"
+const sampleMismatchId = Schema.decodeSync(ReconciliationMismatchId)("rcm_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+
+export const reconciliationErrorSamples = {
+  ReconciliationMismatchNotFound: new ReconciliationMismatchNotFound({ mismatchId: sampleMismatchId })
+} satisfies Record<ReconciliationError["_tag"], ReconciliationError>
+
+export type ErrorKind = "connector" | "payment" | "selling" | "subscription" | "email" | "reconciliation"
 
 export interface ErrorTaxonomyEntry {
   readonly tag: DomainErrorTag
@@ -132,5 +140,6 @@ export const errorTaxonomy: ReadonlyArray<ErrorTaxonomyEntry> = [
   ...Object.values(paymentErrorSamples).map((error) => entry("payment", error)),
   ...Object.values(sellingErrorSamples).map((error) => entry("selling", error)),
   ...Object.values(subscriptionErrorSamples).map((error) => entry("subscription", error)),
-  ...Object.values(emailErrorSamples).map((error) => entry("email", error))
+  ...Object.values(emailErrorSamples).map((error) => entry("email", error)),
+  ...Object.values(reconciliationErrorSamples).map((error) => entry("reconciliation", error))
 ]

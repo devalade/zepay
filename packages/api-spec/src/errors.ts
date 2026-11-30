@@ -11,6 +11,7 @@ import {
   sellingErrorSamples,
   subscriptionErrorSamples,
   emailErrorSamples,
+  reconciliationErrorSamples,
   toPublicCode
 } from "@zepay/domain"
 import type { DomainError, DomainErrorTag, HttpStatus, Money, PublicCode } from "@zepay/domain"
@@ -110,6 +111,8 @@ const messageFor = (error: DomainError): string => {
       return `The checkout session ${error.sessionId} was not found.`
     case "CheckoutSessionExpired":
       return `The checkout session ${error.sessionId} has expired.`
+    case "ReconciliationMismatchNotFound":
+      return `The mismatch ${error.mismatchId} was not found.`
     default:
       return assertNever(error)
   }
@@ -224,6 +227,10 @@ export const CheckoutSessionExpiredError = wireErrorCase(
   "CheckoutSessionExpired",
   sellingErrorSamples.CheckoutSessionExpired
 )
+export const ReconciliationMismatchNotFoundError = wireErrorCase(
+  "ReconciliationMismatchNotFound",
+  reconciliationErrorSamples.ReconciliationMismatchNotFound
+)
 
 export const apiErrorCases = {
   ConnectorDeclined: PaymentDeclinedError,
@@ -256,7 +263,8 @@ export const apiErrorCases = {
   SubscriptionLinkInvalid: SubscriptionLinkInvalidError,
   EmailUnavailable: EmailUnavailableError,
   CheckoutSessionNotFound: CheckoutSessionNotFoundError,
-  CheckoutSessionExpired: CheckoutSessionExpiredError
+  CheckoutSessionExpired: CheckoutSessionExpiredError,
+  ReconciliationMismatchNotFound: ReconciliationMismatchNotFoundError
 } satisfies Record<DomainErrorTag, WireErrorCase>
 
 export const apiErrors: ReadonlyArray<WireErrorCase> = Object.values(apiErrorCases)
@@ -285,6 +293,19 @@ export const requestErrors: ReadonlyArray<WireErrorCase> = [
 ]
 
 export const writeErrors: ReadonlyArray<WireErrorCase> = [ValidationFailedError, ...requestErrors]
+
+export const reconciliationReadErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  ReconciliationMismatchNotFoundError,
+  ...requestErrors
+]
+
+export const reconciliationWriteErrors: ReadonlyArray<WireErrorCase> = [
+  ValidationFailedError,
+  ReconciliationMismatchNotFoundError,
+  MerchantNotFoundError,
+  ...requestErrors
+]
 
 export const paymentReadErrors: ReadonlyArray<WireErrorCase> = [
   ValidationFailedError,

@@ -43,7 +43,9 @@ export const idPrefixes = [
   "cs_",
   "prod_",
   "price_",
-  "sub_"
+  "sub_",
+  "rcn_",
+  "rcm_"
 ] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
@@ -136,6 +138,18 @@ export const SubscriptionId = Schema.String.pipe(
 )
 export type SubscriptionId = typeof SubscriptionId.Type
 
+export const ReconciliationRunId = Schema.String.pipe(
+  Schema.check(prefixedUlid("rcn_")),
+  Schema.brand("ReconciliationRunId")
+)
+export type ReconciliationRunId = typeof ReconciliationRunId.Type
+
+export const ReconciliationMismatchId = Schema.String.pipe(
+  Schema.check(prefixedUlid("rcm_")),
+  Schema.brand("ReconciliationMismatchId")
+)
+export type ReconciliationMismatchId = typeof ReconciliationMismatchId.Type
+
 export type Id =
   | PaymentId
   | AttemptId
@@ -150,6 +164,8 @@ export type Id =
   | ProductId
   | PriceId
   | SubscriptionId
+  | ReconciliationRunId
+  | ReconciliationMismatchId
 
 const mint = <S extends Schema.Constraint & { readonly "DecodingServices": never }>(
   prefix: string,
@@ -188,6 +204,8 @@ export interface IdGeneratorShape {
   readonly productId: () => Effect.Effect<ProductId>
   readonly priceId: () => Effect.Effect<PriceId>
   readonly subscriptionId: () => Effect.Effect<SubscriptionId>
+  readonly reconciliationRunId: () => Effect.Effect<ReconciliationRunId>
+  readonly reconciliationMismatchId: () => Effect.Effect<ReconciliationMismatchId>
 }
 
 export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>()(
@@ -240,6 +258,16 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
         subscriptionId: Effect.fn("IdGenerator.subscriptionId")(
           function*(): Effect.fn.Return<SubscriptionId> {
             return yield* mint("sub_", SubscriptionId)
+          }
+        ),
+        reconciliationRunId: Effect.fn("IdGenerator.reconciliationRunId")(
+          function*(): Effect.fn.Return<ReconciliationRunId> {
+            return yield* mint("rcn_", ReconciliationRunId)
+          }
+        ),
+        reconciliationMismatchId: Effect.fn("IdGenerator.reconciliationMismatchId")(
+          function*(): Effect.fn.Return<ReconciliationMismatchId> {
+            return yield* mint("rcm_", ReconciliationMismatchId)
           }
         )
       })

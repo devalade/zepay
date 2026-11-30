@@ -11,6 +11,7 @@ import {
   isRetryable,
   isRetryableDecline,
   paymentErrorSamples,
+  reconciliationErrorSamples,
   subscriptionErrorSamples,
   toPublicCode
 } from "../src/errors/index.ts"
@@ -61,7 +62,12 @@ const expected = {
   SubscriptionLinkInvalid: { code: "subscription_link_invalid", status: 401, retryable: false },
   EmailUnavailable: { code: "email_unavailable", status: 503, retryable: true },
   CheckoutSessionNotFound: { code: "checkout_session_not_found", status: 404, retryable: false },
-  CheckoutSessionExpired: { code: "checkout_session_expired", status: 410, retryable: false }
+  CheckoutSessionExpired: { code: "checkout_session_expired", status: 410, retryable: false },
+  ReconciliationMismatchNotFound: {
+    code: "reconciliation_mismatch_not_found",
+    status: 404,
+    retryable: false
+  }
 } as const satisfies Record<DomainErrorTag, ExpectedError>
 
 type MissingTags = Exclude<DomainErrorTag, keyof typeof expected>
@@ -111,13 +117,19 @@ it("keeps the three derived functions in agreement with the samples", () => {
     expect(httpStatus(error)).toBe(expected[error._tag].status)
     expect(isRetryable(error)).toBe(expected[error._tag].retryable)
   }
+  for (const error of Object.values(reconciliationErrorSamples)) {
+    expect(toPublicCode(error)).toBe(expected[error._tag].code)
+    expect(httpStatus(error)).toBe(expected[error._tag].status)
+    expect(isRetryable(error)).toBe(expected[error._tag].retryable)
+  }
 })
 
 it("round trips every error through the closed DomainError schema", () => {
   const all = [
     ...Object.values(connectorErrorSamples),
     ...Object.values(paymentErrorSamples),
-    ...Object.values(subscriptionErrorSamples)
+    ...Object.values(subscriptionErrorSamples),
+    ...Object.values(reconciliationErrorSamples)
   ]
   for (const error of all) {
     const encoded = Schema.encodeSync(DomainError)(error)
