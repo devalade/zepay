@@ -1,7 +1,7 @@
 import { Clock, Effect, Option, Schema } from "effect"
 import { ConnectorAuthFailed, ConnectorUnexpectedResponse, Timestamp } from "@zepay/domain"
 import type { ConnectorError } from "@zepay/domain"
-import { connectorReference } from "../protocol.ts"
+import { connectorReference } from "../primitives.ts"
 import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
 import { constantTimeEqual, fromHex, hmacSha256, toHex } from "../simulator/hmac.ts"
 import type { StripeConfig } from "./config.ts"

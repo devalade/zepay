@@ -10,5 +10,5 @@
     "src",
     "test"
   ],
-  "references": [{ "path": "../domain" }, { "path": "../core" }]
+  "references": [{ "path": "../domain" }, { "path": "../connectors" }, { "path": "../core" }]
 }

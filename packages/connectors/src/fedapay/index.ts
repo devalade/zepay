@@ -8,7 +8,9 @@ import {
 import type { ConnectorError, DeclineCode, NextAction } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -25,7 +27,7 @@ import type {
 } from "../protocol.ts"
 import { callFedapay, decodeReply, sendJson, unexpectedFrom } from "./client.ts"
 import type { JsonValue, RawReply } from "./client.ts"
-import type { FedapayConfig } from "./config.ts"
+import { FedapayConfig, fedapaySandboxBaseUrl } from "./config.ts"
 import { digitsOf, amountOf, feeOf, wholeAmountOf } from "./money.ts"
 import { modeOf } from "./modes.ts"
 import { verifyFedapayWebhook } from "./webhook.ts"
@@ -288,6 +290,37 @@ export const makeFedapayConnector = (config: FedapayConfig): ConnectorShape => {
 
 export const makeFedapayLayer = (config: FedapayConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeFedapayConnector(config))
+
+const fedapayCredentialFields = [
+  {
+    name: "secretKey",
+    key: "api-key",
+    label: "Secret key",
+    placeholder: "Paste the FedaPay secret key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "webhookSecret",
+    key: "webhook-secret",
+    label: "Webhook secret",
+    placeholder: "Paste the FedaPay endpoint secret",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const fedapayDefinition = {
+  kind: "fedapay",
+  label: "FedaPay",
+  logo: "fedapay",
+  credentials: credentialSchemaOf(fedapayCredentialFields),
+  credentialFields: fedapayCredentialFields,
+  sandboxBaseUrl: fedapaySandboxBaseUrl,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(FedapayConfig, credentials), (config) => makeFedapayConnector(config))
+} satisfies ConnectorDefinition
 
 export { FedapayConfig, fedapayDefaults, fedapayLiveBaseUrl, fedapaySandboxBaseUrl } from "./config.ts"
 export { fedapayModeRows, modeOf } from "./modes.ts"

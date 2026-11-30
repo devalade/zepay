@@ -15,7 +15,9 @@ import {
 import type { ConnectorError, CurrencyCode, Money, NextAction } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -418,6 +420,42 @@ export const makeCheckoutConnector = (input: CheckoutConfigInput): ConnectorShap
 
 export const makeCheckoutLayer = (input: CheckoutConfigInput): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeCheckoutConnector(input))
+
+const CheckoutCredentials = Schema.Struct({
+  secretKey: Schema.NonEmptyString,
+  webhookSecret: Schema.NonEmptyString,
+  baseUrl: Schema.optionalKey(Schema.String)
+})
+
+const checkoutCredentialFields = [
+  {
+    name: "secretKey",
+    key: "api-key",
+    label: "Secret key",
+    placeholder: "Paste the Checkout.com secret key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "webhookSecret",
+    key: "webhook-secret",
+    label: "Webhook secret",
+    placeholder: "Paste the Checkout.com webhook secret",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const checkoutDefinition = {
+  kind: "checkout",
+  label: "Checkout.com",
+  logo: "checkout",
+  credentials: credentialSchemaOf(checkoutCredentialFields),
+  credentialFields: checkoutCredentialFields,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(CheckoutCredentials, credentials), (config) => makeCheckoutConnector(config))
+} satisfies ConnectorDefinition
 
 export type { CheckoutConfig, CheckoutConfigInput } from "./config.ts"
 export { checkoutConfig, checkoutSandboxBaseUrl } from "./config.ts"

@@ -5,7 +5,9 @@ import { ConnectorDeclined, ConnectorInvalidRequest } from "@zepay/domain"
 import type { CaptureMode, ConnectorError, CurrencyCode, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -23,7 +25,7 @@ import type {
   WebhookEvent,
   WebhookRequest
 } from "../protocol.ts"
-import { StripeConfig, stripeApiBase } from "./config.ts"
+import { StripeConfig, stripeApiBase, stripeDefaults } from "./config.ts"
 import { apiErrorOf } from "./errors.ts"
 import { isSuccess, requestBody, unexpectedOf } from "./http.ts"
 import type { StripeResponse } from "./http.ts"
@@ -399,6 +401,49 @@ export const makeStripeConnector = Effect.fn("makeStripeConnector")(function*(
 
 export const makeStripeLayer = (config: StripeConfig): Layer.Layer<Connector> =>
   Layer.effect(Connector, makeStripeConnector(config))
+
+const stripeCredentialFields = [
+  {
+    name: "secretKey",
+    key: "api-key",
+    label: "Secret key",
+    placeholder: "Paste the Stripe secret key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "webhookSecret",
+    key: "webhook-secret",
+    label: "Webhook secret",
+    placeholder: "Paste the Stripe webhook secret",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+// stripeDefaults only carry the knobs a merchant should not have to repeat; the
+// secret fields still have to come from the account.
+const stripeConfigOf = (credentials: Readonly<Record<string, string>>) => ({
+  ...stripeDefaults,
+  ...credentials,
+  timeoutMs: Number(credentials.timeoutMs ?? stripeDefaults.timeoutMs),
+  webhookToleranceSeconds: Number(
+    credentials.webhookToleranceSeconds ?? stripeDefaults.webhookToleranceSeconds
+  )
+})
+
+export const stripeDefinition = {
+  kind: "stripe",
+  label: "Stripe",
+  logo: "stripe",
+  credentials: credentialSchemaOf(stripeCredentialFields),
+  credentialFields: stripeCredentialFields,
+  capabilities,
+  make: (credentials) =>
+    Effect.flatMap(decodeConfig(StripeConfig, stripeConfigOf(credentials)), (config) =>
+      makeStripeConnector(config)
+    )
+} satisfies ConnectorDefinition
 
 export { StripeConfig, stripeDefaults, stripeApiBase } from "./config.ts"
 export { stripeDeclineTable, declineCodeOf, defaultDeclineCode } from "./declines.ts"

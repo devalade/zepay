@@ -7,7 +7,9 @@ import {
 import type { ConnectorError, MobileMoneyProvider, Money, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -25,7 +27,7 @@ import type {
 import { callPaystack, decodeReply, isDuplicateReference, sendJson, unexpectedFrom } from "./client.ts"
 import type { JsonObject } from "./client.ts"
 import { declinedFrom, nextActionOf, syncStatusOf } from "./codes.ts"
-import type { PaystackConfig } from "./config.ts"
+import { PaystackConfig } from "./config.ts"
 import { toMinorUnits, toMoney } from "./money.ts"
 import { ChargeResponse, RefundListResponse, RefundResponse, VerifyResponse } from "./schemas.ts"
 import type { RefundData } from "./schemas.ts"
@@ -413,6 +415,28 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
 
 export const makePaystackLayer = (config: PaystackConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makePaystackConnector(config))
+
+const paystackCredentialFields = [
+  {
+    name: "secretKey",
+    key: "api-key",
+    label: "Secret key",
+    placeholder: "Paste the Paystack secret key",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const paystackDefinition = {
+  kind: "paystack",
+  label: "Paystack",
+  logo: "paystack",
+  credentials: credentialSchemaOf(paystackCredentialFields),
+  credentialFields: paystackCredentialFields,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(PaystackConfig, credentials), (config) => makePaystackConnector(config))
+} satisfies ConnectorDefinition
 
 export { PaystackConfig, paystackBaseUrl, paystackDefaults } from "./config.ts"
 export { declineCodeOf, paystackDeclineRows } from "./codes.ts"

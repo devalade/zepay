@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { connectorKinds } from "@zepay/connectors"
 
 export const IdempotencyKey = Schema.String.pipe(
   Schema.check(Schema.isMinLength(1)),
@@ -27,19 +28,7 @@ export const pageOf = <S extends Schema.Constraint>(item: S) =>
     nextCursor: Schema.optionalKey(Schema.String)
   })
 
-export const connectorNames = [
-  "simulator",
-  "stripe",
-  "adyen",
-  "checkout",
-  "paystack",
-  "flutterwave",
-  "pawapay",
-  "fedapay",
-  "feexpay",
-  "payplus",
-  "kkiapay"
-] as const
+export const connectorNames = connectorKinds
 
 export const ConnectorName = Schema.Literals(connectorNames)
 

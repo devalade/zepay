@@ -105,6 +105,7 @@ import type {
   SubscriptionPage
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk"
+import { definitionOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { formatAmount } from "#domain/money"
 import { Zepay } from "./Zepay.ts"
@@ -140,11 +141,13 @@ const momentAt = (hours: number): DateTime.Utc =>
 
 const money = (currency: Money["currency"], amount: bigint): Money => ({ amount, currency })
 
+const providerLabel = (kind: ConnectorName): string => definitionOf(kind)?.label ?? kind
+
 const accountPlan = [
   { connector: "simulator", label: "Sandbox simulator", status: "enabled" },
   {
     connector: "stripe",
-    label: "Stripe · NG cards",
+    label: `${providerLabel("stripe")} · NG cards`,
     status: "enabled",
     feeBasisPoints: 290,
     feeFixedMinor: 30n,
@@ -152,7 +155,7 @@ const accountPlan = [
   },
   {
     connector: "paystack",
-    label: "Paystack · NGN",
+    label: `${providerLabel("paystack")} · NGN`,
     status: "enabled",
     feeBasisPoints: 150,
     feeFixedMinor: 100n,
@@ -160,24 +163,24 @@ const accountPlan = [
   },
   {
     connector: "flutterwave",
-    label: "Flutterwave · XOF/XAF",
+    label: `${providerLabel("flutterwave")} · XOF/XAF`,
     status: "disabled",
     feeBasisPoints: 140,
     feeFixedMinor: 0n,
     feeCurrency: "XOF"
   },
-  { connector: "pawapay", label: "pawaPay · XOF", status: "enabled" },
+  { connector: "pawapay", label: `${providerLabel("pawapay")} · XOF`, status: "enabled" },
   {
     connector: "fedapay",
-    label: "FedaPay · Benin",
+    label: `${providerLabel("fedapay")} · Benin`,
     status: "enabled",
     feeBasisPoints: 100,
     feeFixedMinor: 25n,
     feeCurrency: "XOF"
   },
-  { connector: "feexpay", label: "FeexPay · XOF", status: "enabled" },
-  { connector: "payplus", label: "PayPlus Africa · XOF", status: "disabled" },
-  { connector: "kkiapay", label: "KkiaPay · XOF", status: "disabled" }
+  { connector: "feexpay", label: `${providerLabel("feexpay")} · XOF`, status: "enabled" },
+  { connector: "payplus", label: `${providerLabel("payplus")} · XOF`, status: "disabled" },
+  { connector: "kkiapay", label: `${providerLabel("kkiapay")} · XOF`, status: "disabled" }
 ] as const satisfies ReadonlyArray<{
   readonly connector: ConnectorName
   readonly label: string

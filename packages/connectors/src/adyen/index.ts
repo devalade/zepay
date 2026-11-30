@@ -15,7 +15,9 @@ import {
 import type { ConnectorError, Money, NextAction, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -35,8 +37,7 @@ import type {
   WebhookEvent,
   WebhookRequest
 } from "../protocol.ts"
-import { baseUrlOf } from "./config.ts"
-import type { AdyenConfig } from "./config.ts"
+import { AdyenConfig, adyenDefaults, baseUrlOf } from "./config.ts"
 import { declineCodeOf } from "./declines.ts"
 import type { AdyenDeclineInput } from "./declines.ts"
 import {
@@ -49,7 +50,12 @@ import {
   AdyenServiceError
 } from "./wire.ts"
 import type { AdyenAmount, AdyenPaymentMethod } from "./wire.ts"
-import { decodeAdyenNotification, parsedNotificationOf, verifyAdyenNotification } from "./webhook.ts"
+import {
+  adyenWebhookPayloads,
+  decodeAdyenNotification,
+  parsedNotificationOf,
+  verifyAdyenNotification
+} from "./webhook.ts"
 
 const unreachable = (value: never): never => value
 
@@ -641,6 +647,55 @@ export const makeAdyenConnector = Effect.fn("makeAdyenConnector")(function*(
 
 export const makeAdyenLayer = (config: AdyenConfig): Layer.Layer<Connector> =>
   Layer.effect(Connector, makeAdyenConnector(config))
+
+const adyenCredentialFields = [
+  {
+    name: "apiKey",
+    key: "api-key",
+    label: "API key",
+    placeholder: "Paste the Adyen API key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "merchantAccount",
+    key: "merchant-account",
+    label: "Merchant account",
+    placeholder: "Paste the Adyen merchant account name",
+    secret: false,
+    optional: false
+  },
+  {
+    name: "hmacKey",
+    key: "webhook-secret",
+    label: "HMAC key",
+    placeholder: "Paste the Adyen HMAC key",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+// adyenDefaults only carry the knobs a merchant should not have to repeat; the
+// secret fields still have to come from the account.
+const adyenConfigOf = (credentials: Readonly<Record<string, string>>) => ({
+  ...adyenDefaults,
+  ...credentials,
+  timeoutMs: Number(credentials.timeoutMs ?? adyenDefaults.timeoutMs)
+})
+
+export const adyenDefinition = {
+  kind: "adyen",
+  label: "Adyen",
+  logo: "adyen",
+  credentials: credentialSchemaOf(adyenCredentialFields),
+  credentialFields: adyenCredentialFields,
+  capabilities,
+  make: (credentials) =>
+    Effect.flatMap(decodeConfig(AdyenConfig, adyenConfigOf(credentials)), (config) =>
+      makeAdyenConnector(config)
+    ),
+  webhookPayloads: adyenWebhookPayloads
+} satisfies ConnectorDefinition
 
 export { AdyenConfig, adyenDefaults } from "./config.ts"
 export type { AdyenLiveConfig, AdyenTestConfig } from "./config.ts"

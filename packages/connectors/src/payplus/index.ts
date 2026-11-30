@@ -8,7 +8,9 @@ import {
 import type { ConnectorError } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -24,8 +26,7 @@ import type {
   WebhookRequest
 } from "../protocol.ts"
 import { callPayplus, unexpectedFrom } from "./client.ts"
-import { payplusCallbackUrlOf } from "./config.ts"
-import type { PayplusConfig } from "./config.ts"
+import { payplusCallbackUrlOf, PayplusConfig } from "./config.ts"
 import { moneyFrom, wholeAmountOf } from "./money.ts"
 import { PayplusAnswer, PayplusConfirm, PayplusWebhookJson } from "./wire.ts"
 import type { PayplusConfirm as PayplusConfirmValue } from "./wire.ts"
@@ -241,6 +242,36 @@ export const makePayplusConnector = (config: PayplusConfig): ConnectorShape => {
 
 export const makePayplusLayer = (config: PayplusConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makePayplusConnector(config))
+
+const payplusCredentialFields = [
+  {
+    name: "apiKey",
+    key: "api-key",
+    label: "API key",
+    placeholder: "Paste the PayPlus API key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "token",
+    key: "webhook-secret",
+    label: "Token",
+    placeholder: "Paste the PayPlus token",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const payplusDefinition = {
+  kind: "payplus",
+  label: "PayPlus Africa",
+  logo: "payplus",
+  credentials: credentialSchemaOf(payplusCredentialFields),
+  credentialFields: payplusCredentialFields,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(PayplusConfig, credentials), (config) => makePayplusConnector(config))
+} satisfies ConnectorDefinition
 
 export {
   PayplusConfig,

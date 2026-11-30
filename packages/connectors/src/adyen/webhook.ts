@@ -3,7 +3,7 @@ import type { RefundState } from "@zepay/domain"
 import { ConnectorDeclined, CurrencyCode, makeMoney, Timestamp } from "@zepay/domain"
 import type { Money } from "@zepay/domain"
 import { fromHex, sha256, utf8 } from "../simulator/hmac.ts"
-import { connectorReference } from "../protocol.ts"
+import { connectorReference } from "../primitives.ts"
 import type { ConnectorSyncStatus, RefundSyncStatus, WebhookEvent } from "../protocol.ts"
 import { declineCodeOf } from "./declines.ts"
 
@@ -38,6 +38,30 @@ export type AdyenNotification = typeof AdyenNotification.Type
 
 export const decodeAdyenNotification = (rawBody: string): Option.Option<AdyenNotification> =>
   Schema.decodeUnknownOption(Schema.fromJsonString(AdyenNotification))(rawBody)
+
+const AdyenBatch = Schema.Struct({
+  live: Schema.optionalKey(Schema.Union([Schema.String, Schema.Boolean])),
+  notificationItems: Schema.Array(Schema.Unknown)
+})
+
+/**
+ * Adyen sends a `notificationItems` array and its adapter normalizes exactly one
+ * item, so a batch is split into single-item payloads first. Everything else is
+ * already one payload.
+ */
+export const adyenWebhookPayloads = (rawBody: string): ReadonlyArray<string> => {
+  const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(AdyenBatch))(rawBody)
+  if (Option.isNone(decoded) || decoded.value.notificationItems.length <= 1) {
+    return [rawBody]
+  }
+  return decoded.value.notificationItems.map((item: unknown) =>
+    JSON.stringify(
+      decoded.value.live === undefined
+        ? { notificationItems: [item] }
+        : { live: decoded.value.live, notificationItems: [item] }
+    )
+  )
+}
 
 const successText = (success: string | boolean): string =>
   typeof success === "string" ? success : String(success)

@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import type { MobileMoneyProvider } from "@zepay/domain"
-import { countryCode } from "../protocol.ts"
+import { countryCode } from "../primitives.ts"
 import type { CountryCode } from "../protocol.ts"
 
 export interface FeexpayNetworkRow {

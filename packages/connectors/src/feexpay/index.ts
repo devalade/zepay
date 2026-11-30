@@ -9,7 +9,9 @@ import {
 import type { ConnectorError, NextAction } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -32,7 +34,7 @@ import { callFeexpay, unexpectedFrom } from "./client.ts"
 import type { JsonObject } from "./client.ts"
 import { declineCodeOf, failureOf, payoutFailureOf } from "./codes.ts"
 import type { FeexpayFailure } from "./codes.ts"
-import type { FeexpayConfig } from "./config.ts"
+import { FeexpayConfig, feexpaySandboxBaseUrl } from "./config.ts"
 import { listFeexpayTransactions } from "./history.ts"
 import { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
 import { networkCodeOf, payoutRowOf, redirectsWithUrl } from "./networks.ts"
@@ -544,6 +546,45 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
 
 export const makeFeexpayLayer = (config: FeexpayConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeFeexpayConnector(config))
+
+const feexpayCredentialFields = [
+  {
+    name: "apiKey",
+    key: "api-key",
+    label: "API key",
+    placeholder: "Paste the FeexPay API key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "shopId",
+    key: "shop-id",
+    label: "Shop ID",
+    placeholder: "Paste the FeexPay shop ID",
+    secret: false,
+    optional: false
+  },
+  {
+    name: "webhookSecret",
+    key: "webhook-secret",
+    label: "Webhook secret",
+    placeholder: "Paste the FeexPay webhook secret",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const feexpayDefinition = {
+  kind: "feexpay",
+  label: "FeexPay",
+  logo: "feexpay",
+  credentials: credentialSchemaOf(feexpayCredentialFields),
+  credentialFields: feexpayCredentialFields,
+  sandboxBaseUrl: feexpaySandboxBaseUrl,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(FeexpayConfig, credentials), (config) => makeFeexpayConnector(config))
+} satisfies ConnectorDefinition
 
 export { FeexpayConfig, feexpayDefaults, feexpayLiveBaseUrl, feexpaySandboxBaseUrl } from "./config.ts"
 export { declineCodeOf, failureOf, feexpayFailureRows, payoutFailureOf } from "./codes.ts"

@@ -1,6 +1,7 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect } from "effect"
 import type { HttpClient } from "effect/http"
 import type { ConnectorShape, WebhookEvent, WebhookRequest } from "@zepay/connectors"
+import { definitionOf } from "@zepay/connectors"
 import type { ConnectorError } from "@zepay/domain"
 import type { ConnectorName } from "@zepay/api-spec"
 
@@ -10,35 +11,12 @@ export type Ingest =
   | { readonly _tag: "dropped"; readonly reason: string }
   | { readonly _tag: "retry"; readonly reason: string }
 
-// The adapter normalizes exactly one notification item, so a batch has to be
-// split before it sees one. Only the envelope is read here; each item stays an
-// opaque JSON value the adapter parses.
-const AdyenBatch = Schema.Struct({
-  live: Schema.optionalKey(Schema.Union([Schema.String, Schema.Boolean])),
-  notificationItems: Schema.Array(Schema.Unknown)
-})
-
 /**
- * Adyen sends a `notificationItems` array and its adapter normalizes exactly one
- * item, so a batch is split into single-item payloads first. Everything else is
- * already one payload.
+ * A provider that batches callbacks declares how to split them; everything else
+ * is already one payload.
  */
-export const payloadsOf = (connector: ConnectorName, rawBody: string): ReadonlyArray<string> => {
-  if (connector !== "adyen") {
-    return [rawBody]
-  }
-  const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(AdyenBatch))(rawBody)
-  if (Option.isNone(decoded) || decoded.value.notificationItems.length <= 1) {
-    return [rawBody]
-  }
-  return decoded.value.notificationItems.map((item: unknown) =>
-    JSON.stringify(
-      decoded.value.live === undefined
-        ? { notificationItems: [item] }
-        : { live: decoded.value.live, notificationItems: [item] }
-    )
-  )
-}
+export const payloadsOf = (connector: ConnectorName, rawBody: string): ReadonlyArray<string> =>
+  definitionOf(connector)?.webhookPayloads?.(rawBody) ?? [rawBody]
 
 /**
  * A signature failure is the caller's problem, a payload this adapter does not

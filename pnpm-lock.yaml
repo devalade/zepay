@@ -167,6 +167,9 @@ importers:
 
   packages/api-spec:
     dependencies:
+      '@zepay/connectors':
+        specifier: workspace:*
+        version: link:../connectors
       '@zepay/domain':
         specifier: workspace:*
         version: link:../domain

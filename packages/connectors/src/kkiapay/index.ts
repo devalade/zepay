@@ -13,7 +13,9 @@ import {
 import type { ConnectorError, Money } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -34,8 +36,7 @@ import { decodeReply, retryAfterMsOf, sendJson, snippetOf } from "./client.ts"
 import type { JsonObject, RawReply } from "./client.ts"
 import { declineCodeOf, failureOf } from "./codes.ts"
 import type { KkiapayFailure } from "./codes.ts"
-import { kkiapayCallbackUrlOf } from "./config.ts"
-import type { KkiapayConfig } from "./config.ts"
+import { kkiapayCallbackUrlOf, KkiapayConfig, kkiapaySandboxBaseUrl } from "./config.ts"
 import { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
 import { verifyKkiapayWebhook } from "./signature.ts"
 import {
@@ -483,6 +484,53 @@ export const makeKkiapayConnector = (config: KkiapayConfig): ConnectorShape => {
 
 export const makeKkiapayLayer = (config: KkiapayConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeKkiapayConnector(config))
+
+const kkiapayCredentialFields = [
+  {
+    name: "publicKey",
+    key: "api-key",
+    label: "Public key",
+    placeholder: "Paste the KkiaPay public key",
+    secret: false,
+    optional: false
+  },
+  {
+    name: "privateKey",
+    key: "private-key",
+    label: "Private key",
+    placeholder: "Paste the KkiaPay private key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "secretKey",
+    key: "secret-key",
+    label: "Secret key",
+    placeholder: "Paste the KkiaPay secret key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "webhookSecret",
+    key: "webhook-secret",
+    label: "Webhook secret",
+    placeholder: "Paste the KkiaPay dashboard secret",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const kkiapayDefinition = {
+  kind: "kkiapay",
+  label: "KkiaPay",
+  logo: "kkiapay",
+  credentials: credentialSchemaOf(kkiapayCredentialFields),
+  credentialFields: kkiapayCredentialFields,
+  sandboxBaseUrl: kkiapaySandboxBaseUrl,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(KkiapayConfig, credentials), (config) => makeKkiapayConnector(config))
+} satisfies ConnectorDefinition
 
 export {
   KkiapayConfig,

@@ -11,7 +11,9 @@ import {
 import type { ConnectorError, Money } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -37,7 +39,7 @@ import { callPawapay, decodeReply, sendJson, unexpectedFrom } from "./client.ts"
 import type { JsonObject } from "./client.ts"
 import { declineCodeOf, failureOf, payoutFailureOf, refundFailureOf } from "./codes.ts"
 import type { PawapayFailure } from "./codes.ts"
-import type { PawapayConfig } from "./config.ts"
+import { PawapayConfig, pawapaySandboxBaseUrl } from "./config.ts"
 import { digitsOf, majorAmountOf, moneyFrom } from "./money.ts"
 import { countryFor, providerCodeOf } from "./providers.ts"
 import { verifyPawapayWebhook } from "./signature.ts"
@@ -788,6 +790,29 @@ export const makePawapayConnector = (config: PawapayConfig): ConnectorShape => {
 
 export const makePawapayLayer = (config: PawapayConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makePawapayConnector(config))
+
+const pawapayCredentialFields = [
+  {
+    name: "apiToken",
+    key: "api-key",
+    label: "API token",
+    placeholder: "Paste the pawaPay API token",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const pawapayDefinition = {
+  kind: "pawapay",
+  label: "pawaPay",
+  logo: "pawapay",
+  credentials: credentialSchemaOf(pawapayCredentialFields),
+  credentialFields: pawapayCredentialFields,
+  sandboxBaseUrl: pawapaySandboxBaseUrl,
+  capabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(PawapayConfig, credentials), (config) => makePawapayConnector(config))
+} satisfies ConnectorDefinition
 
 export { PawapayConfig, pawapayDefaults, pawapayLiveBaseUrl, pawapaySandboxBaseUrl } from "./config.ts"
 export { declineCodeOf, failureOf, pawapayFailureRows, payoutFailureOf, refundFailureOf } from "./codes.ts"

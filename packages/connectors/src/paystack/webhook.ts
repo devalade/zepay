@@ -1,7 +1,7 @@
 import { DateTime, Effect, Option, Schema } from "effect"
 import { ConnectorAuthFailed, ConnectorUnexpectedResponse, Timestamp } from "@zepay/domain"
 import type { ConnectorError, Money, RefundState } from "@zepay/domain"
-import { connectorReference } from "../protocol.ts"
+import { connectorReference } from "../primitives.ts"
 import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
 import { refundStateOf, syncStatusOf } from "./codes.ts"
 import { toMoney } from "./money.ts"

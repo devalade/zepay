@@ -14,7 +14,9 @@ import {
 import type { CurrencyCode, MobileMoneyProvider } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode } from "../protocol.ts"
+import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
 import type { CountryCode } from "../protocol.ts"
 import type {
   AuthorizeRequest,
@@ -705,6 +707,44 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
 
 export const makeFlutterwaveLayer = (config: FlutterwaveConfig): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeFlutterwaveConnector(config))
+
+const FlutterwaveCredentials = Schema.Struct({
+  secretKey: Schema.NonEmptyString,
+  webhookSecretHash: Schema.NonEmptyString,
+  baseUrl: Schema.optionalKey(Schema.String)
+})
+
+const flutterwaveCredentialFields = [
+  {
+    name: "secretKey",
+    key: "api-key",
+    label: "Secret key",
+    placeholder: "Paste the Flutterwave secret key",
+    secret: true,
+    optional: false
+  },
+  {
+    name: "webhookSecretHash",
+    key: "webhook-secret",
+    label: "Secret hash",
+    placeholder: "Paste the Flutterwave secret hash",
+    secret: true,
+    optional: false
+  }
+] as const satisfies ReadonlyArray<ConnectorCredentialField>
+
+export const flutterwaveDefinition = {
+  kind: "flutterwave",
+  label: "Flutterwave",
+  logo: "flutterwave",
+  credentials: credentialSchemaOf(flutterwaveCredentialFields),
+  credentialFields: flutterwaveCredentialFields,
+  capabilities: flutterwaveCapabilities,
+  make: (credentials) =>
+    Effect.map(decodeConfig(FlutterwaveCredentials, credentials), (config) =>
+      makeFlutterwaveConnector(config)
+    )
+} satisfies ConnectorDefinition
 
 export { resolveFlutterwaveConfig, flutterwaveApiBaseUrl } from "./config.ts"
 export type { FlutterwaveConfig, ResolvedFlutterwaveConfig } from "./config.ts"

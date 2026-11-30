@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import {
-  CaptureMode,
   ConnectorError,
   CurrencyCode,
   DeclineCode,
@@ -10,95 +9,33 @@ import {
   RefundState,
   Timestamp
 } from "@zepay/domain"
-import type { ConnectorAccountId, PaymentId, PaymentMethod, PayoutId, Recipient, RefundId } from "@zepay/domain"
+import type {
+  CaptureMode,
+  ConnectorAccountId,
+  PaymentId,
+  PaymentMethod,
+  PayoutId,
+  Recipient,
+  RefundId
+} from "@zepay/domain"
+import { ConnectorReference } from "./primitives.ts"
+import type { CountryCode } from "./primitives.ts"
+import { PayoutFailureCode } from "./payout-failure.ts"
 
-export const connectorKinds = [
-  "simulator",
-  "stripe",
-  "adyen",
-  "checkout",
-  "paystack",
-  "flutterwave",
-  "pawapay",
-  "fedapay",
-  "feexpay",
-  "payplus",
-  "kkiapay"
-] as const
+export {
+  ConnectorCapabilities,
+  ConnectorKind,
+  PayoutCapabilities,
+  connectorKinds
+} from "./definitions.ts"
+export { ConnectorReference, CountryCode, connectorReference, countryCode } from "./primitives.ts"
 
-export const ConnectorKind = Schema.Literals(connectorKinds)
-
-export type ConnectorKind = typeof ConnectorKind.Type
-
-export const paymentMethodKinds = ["card", "mobile_money", "bank_transfer", "wallet_redirect"] as const
-
-export const PaymentMethodKind = Schema.Literals(paymentMethodKinds)
-
-export type PaymentMethodKind = typeof PaymentMethodKind.Type
-
-/**
- * ISO 3166-1 alpha-2 country code. Kept as a local brand because the domain
- * package models money, ids and payments, not addresses.
- */
-export const CountryCode = Schema.String.pipe(Schema.brand("CountryCode"))
-
-export type CountryCode = typeof CountryCode.Type
-
-export const countryCode = (value: string): CountryCode => Schema.decodeSync(CountryCode)(value)
-
-/**
- * The identifier a PSP assigns to an object it holds (a payment, a refund).
- * Opaque and only meaningful to the connector that produced it.
- */
-export const ConnectorReference = Schema.String.pipe(Schema.brand("ConnectorReference"))
-
-export type ConnectorReference = typeof ConnectorReference.Type
-
-export const connectorReference = (value: string): ConnectorReference => Schema.decodeSync(ConnectorReference)(value)
-
-export const webhookStyles = [
-  "hmac_sha256",
-  "hmac_sha512",
-  "asymmetric_signature",
-  "basic_auth",
-  "shared_secret",
-  "none"
-] as const
-
-export const WebhookStyle = Schema.Literals(webhookStyles)
-
-export type WebhookStyle = typeof WebhookStyle.Type
-
-/**
- * What a connector account can do. Routing reads this to decide eligibility,
- * the dashboard renders it, and adapters declare it once.
- */
-export const PayoutCapabilities = Schema.Struct({
-  currencies: Schema.Array(CurrencyCode),
-  countries: Schema.Array(CountryCode)
-})
-
-export type PayoutCapabilities = typeof PayoutCapabilities.Type
-
-export const ConnectorCapabilities = Schema.Struct({
-  connector: ConnectorKind,
-  methods: Schema.Array(PaymentMethodKind),
-  currencies: Schema.Array(CurrencyCode),
-  countries: Schema.Array(CountryCode),
-  captureModes: Schema.Array(CaptureMode),
-  webhook: WebhookStyle,
-  partialCapture: Schema.Boolean,
-  partialRefund: Schema.Boolean,
-  multipleCapture: Schema.Boolean,
-  voidAuthorization: Schema.Boolean,
-  sync: Schema.Boolean,
-  /** True only when the provider accepts a network token instead of the card. */
-  networkTokens: Schema.Boolean,
-  /** Present only on accounts that can send money out. */
-  payouts: Schema.optionalKey(PayoutCapabilities)
-})
-
-export type ConnectorCapabilities = typeof ConnectorCapabilities.Type
+export {
+  PaymentMethodKind,
+  WebhookStyle,
+  paymentMethodKinds,
+  webhookStyles
+} from "./capability.ts"
 
 /**
  * Normalized state of a payment at the PSP. A decline is a status here, not an
@@ -264,26 +201,7 @@ export const SyncResult = Schema.Struct({
 
 export type SyncResult = typeof SyncResult.Type
 
-/**
- * Why a provider refused a payout before accepting it, in the one language
- * routing and the merchant see. `recipient_not_found` and
- * `insufficient_provider_balance` are the two an operator can act on; the rest
- * are reported as a rejection with their raw code kept beside them.
- */
-export const payoutFailureCodes = [
-  "recipient_not_found",
-  "insufficient_provider_balance",
-  "payout_limit_exceeded",
-  "payouts_not_allowed",
-  "invalid_recipient",
-  "provider_unavailable",
-  "processing_error",
-  "unknown"
-] as const
-
-export const PayoutFailureCode = Schema.Literals(payoutFailureCodes)
-
-export type PayoutFailureCode = typeof PayoutFailureCode.Type
+export { PayoutFailureCode, payoutFailureCodes } from "./payout-failure.ts"
 
 export interface PayoutRequest {
   readonly payoutId: PayoutId

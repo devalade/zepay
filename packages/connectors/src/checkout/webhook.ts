@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect"
 import { ConnectorAuthFailed, ConnectorUnexpectedResponse } from "@zepay/domain"
 import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
-import { connectorReference } from "../protocol.ts"
+import { connectorReference } from "../primitives.ts"
 import { CkoWebhook } from "./schemas.ts"
 import { constantTimeEqual, fromHex, hmacSha256, toHex } from "./signature.ts"
 import { refundWebhookStatusOf, webhookPaymentStatusOf } from "./status.ts"

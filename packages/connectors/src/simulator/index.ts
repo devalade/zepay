@@ -14,7 +14,10 @@ import {
 import type { ConnectorError, Money, NextAction } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { connectorReference, countryCode, WebhookEvent } from "../protocol.ts"
+import { credentialSchemaOf } from "../definition.ts"
+import type { ConnectorDefinition } from "../definition.ts"
+import { connectorReference, countryCode } from "../primitives.ts"
+import { WebhookEvent } from "../protocol.ts"
 import type {
   AuthorizeRequest,
   AuthorizeResult,
@@ -40,6 +43,7 @@ import type {
   WebhookRequest
 } from "../protocol.ts"
 import type { SimulatorConfig } from "./config.ts"
+import { simulatorConfigOf } from "./config.ts"
 import { outcomeOf, payoutOutcomeOf } from "./outcomes.ts"
 import { challengeCompleted, payoutStatusOf, refundStatusOf, statusOf } from "./state.ts"
 import type { PendingAction, SimulatedPayment, SimulatedPayout, SimulatedRefund } from "./state.ts"
@@ -633,6 +637,16 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
 
 export const makeSimulatorLayer = (config: SimulatorConfig): Layer.Layer<Connector> =>
   Layer.effect(Connector, makeSimulatorConnector(config))
+
+export const simulatorDefinition = {
+  kind: "simulator",
+  label: "Simulator",
+  logo: "simulator",
+  credentials: credentialSchemaOf([]),
+  credentialFields: [],
+  capabilities,
+  make: (credentials) => makeSimulatorConnector(simulatorConfigOf(credentials))
+} satisfies ConnectorDefinition
 
 export { SimulatorConfig, simulatorDefaults } from "./config.ts"
 export type { ChaosConfig, LatencyConfig, OutageWindow } from "./config.ts"

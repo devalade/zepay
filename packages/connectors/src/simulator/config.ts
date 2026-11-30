@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { DeclineCode, Timestamp } from "@zepay/domain"
-import { PayoutFailureCode } from "../protocol.ts"
+import { PayoutFailureCode } from "../payout-failure.ts"
 
 export const OutageWindow = Schema.Struct({
   start: Timestamp,
@@ -76,3 +76,36 @@ export const simulatorDefaults: SimulatorConfig = {
   latency: { minMs: 0, maxMs: 0 },
   chaos: { failureRate: 0, outageWindows: [] }
 }
+
+/**
+ * The simulator is the one connector whose behaviour a test can configure
+ * through its credential record: `failureRate` of 1 turns every call into an
+ * availability failure, which is how a cascade test produces a real outage.
+ */
+export const simulatorConfigOf = (
+  credentials: Readonly<Record<string, string>>
+): SimulatorConfig => ({
+  ...simulatorDefaults,
+  chaos: {
+    ...simulatorDefaults.chaos,
+    failureRate:
+      credentials.failureRate === undefined
+        ? simulatorDefaults.chaos.failureRate
+        : Number(credentials.failureRate)
+  },
+  ...(credentials.payoutRejection === undefined
+    ? undefined
+    : { payoutRejection: Schema.decodeUnknownSync(PayoutFailureCode)(credentials.payoutRejection) }),
+  ...(credentials.payoutSettleMs === undefined
+    ? undefined
+    : { payoutSettleMs: Number(credentials.payoutSettleMs) }),
+  ...(credentials.declineCode === undefined
+    ? undefined
+    : { declineCode: Schema.decodeUnknownSync(DeclineCode)(credentials.declineCode) }),
+  ...(credentials.declineTimes === undefined
+    ? undefined
+    : { declineTimes: Number(credentials.declineTimes) }),
+  ...(credentials.networkTokens === undefined
+    ? undefined
+    : { networkTokens: credentials.networkTokens === "true" })
+})

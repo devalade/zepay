@@ -1,4 +1,6 @@
 export * from "./Connector.ts"
+export * from "./definition.ts"
+export { definitionOf, definitions, definitionsByKind, kindSchemaOf } from "./definitions.ts"
 export * from "./fraud.ts"
 export * from "./protocol.ts"
 export * as adyen from "./adyen/index.ts"
