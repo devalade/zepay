@@ -1,0 +1,6 @@
+{
+  "reference": "fxp_ref_3",
+  "status": "PENDING",
+  "message": "Open the payment page",
+  "payment_url": "https://pay.feexpay.me/wave/fxp_ref_3"
+}

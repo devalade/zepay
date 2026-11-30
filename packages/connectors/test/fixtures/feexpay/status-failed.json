@@ -1,0 +1,6 @@
+{
+  "reference": "fxp_ref_4",
+  "status": "FAILED",
+  "reason": "LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED",
+  "message": "The payer has no balance"
+}

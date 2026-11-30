@@ -1,0 +1,6 @@
+{
+  "reference": "fxp_ref_5",
+  "status": "FAILED",
+  "reason": "PAYER_NOT_FOUND",
+  "message": "The payer was not found"
+}

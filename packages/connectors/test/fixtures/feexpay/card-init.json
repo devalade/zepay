@@ -1,0 +1,5 @@
+{
+  "reference": "fxp_card_1",
+  "payment_url": "https://pay.feexpay.me/card/fxp_card_1",
+  "expires_at": "2026-11-30T12:00:00.000Z"
+}

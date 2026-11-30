@@ -19,7 +19,8 @@ export const connectorKinds = [
   "paystack",
   "flutterwave",
   "pawapay",
-  "fedapay"
+  "fedapay",
+  "feexpay"
 ] as const
 
 export const ConnectorKind = Schema.Literals(connectorKinds)

@@ -1,0 +1,6 @@
+{
+  "reference": "fxp_ref_6",
+  "status": "FAILED",
+  "reason": "SOMETHING_UNMAPPED",
+  "message": "The payment failed"
+}
