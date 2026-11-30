@@ -133,6 +133,11 @@ const icons = {
 
 export type IconName = keyof typeof icons
 
+export const isIconName = (value: string): value is IconName => Object.hasOwn(icons, value)
+
+/** The icon a stored name points at, or nothing when the name is unknown. */
+export const iconNamed = (value: string): IconName | undefined => (isIconName(value) ? value : undefined)
+
 const asString = (value: string | number | undefined): string => (value === undefined ? "" : String(value))
 
 export interface IconOptions {

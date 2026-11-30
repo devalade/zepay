@@ -12,11 +12,13 @@ import {
   countLabel,
   EmptyState,
   IdChip,
+  Icon,
   RelativeTime,
   Section,
   TextField
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { eventIcon } from "#domain/events"
 import { connectorTone } from "#domain/tone"
 import { WebhooksTag } from "#domain/tags"
 import { ListEvents } from "#queries/payments"
@@ -274,7 +276,8 @@ export const WebhooksPageNoDeps = Html.component({
                         label: name,
                         checked: model.events[name] === true,
                         name,
-                        disabled: false
+                        disabled: false,
+                        icon: eventIcon(name)
                       },
                       onEmit: ({ checked }) => WebhooksPageMessage.ToggledEvent({ name, checked })
                     })
@@ -344,8 +347,13 @@ export const WebhooksPageNoDeps = Html.component({
                             page.data.slice(0, 12).map((event) =>
                               h.tr.key(event.eventId).children(
                                 h.td.children(
-                                  h.code.children(event._tag),
-                                  h.span.class("ds-inline-meta").children(` #${event.sequence}`)
+                                  h.div.class("ds-cell-main").children(
+                                    Icon(h, { name: eventIcon(event._tag), size: 16 }),
+                                    h.div.class("ds-cell-stack").children(
+                                      h.code.children(event._tag),
+                                      h.span.class("ds-inline-meta").children(` #${event.sequence}`)
+                                    )
+                                  )
                                 ),
                                 h.td.children(
                                   IdChip(h, {

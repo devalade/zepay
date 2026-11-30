@@ -30,6 +30,7 @@ import {
 } from "@zepay/ui"
 import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { ProviderBrand } from "#components/ProviderName"
 import { formatAmount, formatCount, formatMoney, formatRate, formatShare } from "#domain/money"
 import { ConnectorsTag, RoutingTag } from "#domain/tags"
 import { GetOverview } from "#queries/analytics"
@@ -245,6 +246,7 @@ const projectedRate = (
 
 interface AccountRoute {
   readonly id: string
+  readonly connector: string
   readonly name: string
   readonly enabled: boolean
   readonly breakerOpen: boolean
@@ -313,6 +315,7 @@ const routesOf = (
     const row = analytics.get(account.id)
     const route: AccountRoute = {
       id: account.id,
+      connector: account.connector,
       name: account.label ?? definition.label,
       enabled: account.status === "enabled",
       breakerOpen: row !== undefined && row.payments >= 3 && row.authorizationRate < 0.5,
@@ -522,7 +525,9 @@ export const RoutingPageNoDeps = Html.component({
                               const eligible = isEligible(account)
                               return h.div.key(account.id).class("route-account", !eligible && "is-out").children(
                                 h.span.class("route-rank").children(eligible ? `${index + 1}.` : ""),
-                                h.span.class("route-name").children(account.name),
+                                h.span.class("route-name").children(
+                                  ProviderBrand(h, { connector: account.connector, name: account.name })
+                                ),
                                 h.span.class("route-meta").children(
                                   account.rate === undefined ? "No approval data" : formatRate(account.rate),
                                   " · ",

@@ -24,9 +24,11 @@ import {
 } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock } from "#components/FailureBlock"
+import { ProviderName } from "#components/ProviderName"
 import { ReachedEnd } from "#components/ReachedEnd"
 import { PaymentMethodIcon } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
+import { accountBrandOf } from "#domain/accounts"
 import { formatAmount, shortRef } from "#domain/money"
 import { ListConnectors } from "#queries/connectors"
 import { GetPaymentCounts, PagePayments } from "#queries/payments"
@@ -194,8 +196,6 @@ export const PaymentsPageNoDeps = Html.component({
   view: (h, model) => {
     const search = h.props.route.search
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
-    const labelOf = (id: ConnectorAccountId): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
 
     const counts = AsyncResult.isSuccess(h.queries.counts) ? h.queries.counts.value : undefined
     const activeTab: TabValue = search.group ?? ""
@@ -241,7 +241,8 @@ export const PaymentsPageNoDeps = Html.component({
               { value: "", label: "Any provider" },
               ...accounts.map((account) => ({
                 value: account.id,
-                label: account.label ?? shortRef(account.id)
+                label: account.label ?? shortRef(account.id),
+                logo: accountBrandOf(accounts, account.id)?.brand ?? account.connector
               }))
             ]
           },
@@ -330,7 +331,9 @@ export const PaymentsPageNoDeps = Html.component({
               ),
               h.td.class("cell-provider").children(
                 h.span.class("ds-inline-meta").children(
-                  attempt === undefined ? "Not routed" : labelOf(attempt.connectorAccountId)
+                  attempt === undefined
+                    ? "Not routed"
+                    : ProviderName(h, { accounts, accountId: attempt.connectorAccountId })
                 )
               ),
               h.td.class("cell-status").children(PaymentStatus(h, payment)),

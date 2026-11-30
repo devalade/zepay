@@ -2,9 +2,15 @@ import { Combobox, Field, Select } from "@effect/ui-kit"
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
+import { BrandMark } from "./brand.ts"
 import { Icon } from "./Icon.ts"
 
-export const SelectItem = Schema.Struct({ value: Schema.String, label: Schema.String })
+export const SelectItem = Schema.Struct({
+  value: Schema.String,
+  label: Schema.String,
+  /** A provider or network brand id, drawn before the label. */
+  logo: Schema.optionalKey(Schema.String)
+})
 export type SelectItem = typeof SelectItem.Type
 
 export const SelectFieldMessage = UiSchema.TaggedEnum({
@@ -50,6 +56,7 @@ export const SelectField = Html.component({
   view: (h, model) => {
     const invalid = h.props.invalid !== ""
     const describedBy = invalid ? `${h.props.name}-error` : h.props.hint === "" ? undefined : `${h.props.name}-hint`
+    const selected = h.props.items.find((item) => item.value === h.props.value)
     return Select(h, {
       props: {
         open: model.open,
@@ -86,6 +93,9 @@ export const SelectField = Html.component({
                   .attr("aria-describedby", describedBy)
                   .attr("data-compact", h.props.compact ? "true" : undefined)
                   .children(
+                    selected?.logo === undefined
+                      ? undefined
+                      : BrandMark(h, { brand: selected.logo, name: selected.label, size: 16 }),
                     select.value(h.span.class("ds-trigger-value").attr("data-placeholder", h.props.value === "" ? "true" : undefined)).children(
                       h.props.value === "" ? h.props.placeholder : undefined
                     ),
@@ -95,6 +105,9 @@ export const SelectField = Html.component({
                   select.popup(h.div.class("ds-popup")).children(
                     h.props.items.map((item) =>
                       select.item({ element: h.div.class("ds-option"), value: item.value }).children(
+                        item.logo === undefined
+                          ? undefined
+                          : BrandMark(h, { brand: item.logo, name: item.label, size: 16 }),
                         select.itemText(h.div.class("ds-option-text")).children(item.label),
                         select.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
                           Icon(h, { name: "check", size: 16 })

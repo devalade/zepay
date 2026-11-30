@@ -5,7 +5,6 @@ import {
   mismatchKinds
 } from "@zepay/domain"
 import type {
-  ConnectorAccountId,
   MismatchKind,
   MismatchSide,
   MismatchState,
@@ -35,8 +34,9 @@ import {
 import type { Tone } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock } from "#components/FailureBlock"
+import { ProviderName } from "#components/ProviderName"
 import { ReachedEnd } from "#components/ReachedEnd"
-import { formatAmount, formatCount, formatMoment, shortRef } from "#domain/money"
+import { formatAmount, formatCount, formatMoment } from "#domain/money"
 import { ReconciliationTag } from "#domain/tags"
 import { ListConnectors } from "#queries/connectors"
 import {
@@ -282,8 +282,6 @@ export const ReconciliationPageNoDeps = Html.component({
     const search = h.props.route.search
     const activeTab: TabValue = search.state ?? "open"
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
-    const labelOf = (id: ConnectorAccountId): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
     const counts = AsyncResult.isSuccess(h.queries.counts) ? h.queries.counts.value : undefined
     const runs = AsyncResult.isSuccess(h.queries.runs) ? h.queries.runs.value.data : []
     const selectedRun = runs.find((run) => run.id === search.run)
@@ -338,7 +336,11 @@ export const ReconciliationPageNoDeps = Html.component({
                       .attr("href", AppRoute.print(AppRoute.Reconciliation({ search: { run: run.id } })))
                       .children(run.day)
                   ),
-                  h.td.children(h.span.class("ds-inline-meta").children(labelOf(run.connectorAccountId))),
+                  h.td.children(
+                    h.span.class("ds-inline-meta").children(
+                      ProviderName(h, { accounts, accountId: run.connectorAccountId })
+                    )
+                  ),
                   h.td.class("num").children(formatCount(run.checked)),
                   h.td.class("num").children(formatCount(run.matched)),
                   h.td.class("num").children(formatCount(run.mismatches)),
@@ -403,7 +405,9 @@ export const ReconciliationPageNoDeps = Html.component({
                 )
               ),
               h.td.children(
-                h.span.class("ds-inline-meta").children(labelOf(mismatch.connectorAccountId))
+                h.span.class("ds-inline-meta").children(
+                  ProviderName(h, { accounts, accountId: mismatch.connectorAccountId })
+                )
               ),
               h.td.children(h.span.class("ds-inline-meta").children(mismatch.day)),
               h.td.class("num").children(
@@ -442,7 +446,9 @@ export const ReconciliationPageNoDeps = Html.component({
             ])
           ),
           h.div.class("recon-side").children(
-            h.h3.class("recon-side-title").children(labelOf(mismatch.connectorAccountId)),
+            h.h3.class("recon-side-title").children(
+              ProviderName(h, { accounts, accountId: mismatch.connectorAccountId, size: 20 })
+            ),
             Facts(h, [
               ["Status", sideStatus(mismatch.provider)],
               ["Amount", sideAmount(mismatch.provider)],

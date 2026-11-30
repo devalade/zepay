@@ -35,6 +35,7 @@ import {
 } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { NetworkName, ProviderName } from "#components/ProviderName"
 import { formatAmount, shortId } from "#domain/money"
 import { payoutAttemptTone, payoutTone } from "#domain/tone"
 import { PayoutsTag } from "#domain/tags"
@@ -83,7 +84,11 @@ const networkNames: Record<MobileMoneyProvider, string> = {
 const networkLabel = (network: MobileMoneyProvider): string => networkNames[network]
 
 const networkItems = (currency: CurrencyCodeType) =>
-  mobileMoneyProvidersFor(currency).map((network) => ({ value: network, label: networkLabel(network) }))
+  mobileMoneyProvidersFor(currency).map((network) => ({
+    value: network,
+    label: networkLabel(network),
+    logo: network
+  }))
 
 const countryItems = (currency: CurrencyCodeType) =>
   countriesFor(currency).map((country) => ({ value: country, label: country }))
@@ -273,8 +278,6 @@ export const PayoutsPageNoDeps = Html.component({
     const state = h.props.route.search.state
     const counts = AsyncResult.isSuccess(h.queries.counts) ? h.queries.counts.value : undefined
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
-    const labelOf = (id: string): string =>
-      accounts.find((account) => account.id === id)?.label ?? `Account ${id.slice(-6)}`
 
     const detail = (payout: Payout) =>
       h.div.class("stack").children(
@@ -292,7 +295,7 @@ export const PayoutsPageNoDeps = Html.component({
           children: Facts(h, [
             ["Recipient", payout.recipient.name ?? "No name"],
             ["Phone", payout.recipient.phoneNumber],
-            ["Network", networkLabel(payout.recipient.network)],
+            ["Network", NetworkName(h, { network: payout.recipient.network, name: networkLabel(payout.recipient.network) })],
             ["Country", payout.recipient.country],
             ["Reason", payout.reason ?? "none"],
             ["Created", RelativeTime(h, payout.createdAt)],
@@ -322,7 +325,9 @@ export const PayoutsPageNoDeps = Html.component({
                   payout.attempts.map((attempt) =>
                     h.article.key(attempt.id).class("attempt").children(
                       h.header.class("attempt-head").children(
-                        h.span.class("attempt-connector").children(labelOf(attempt.connectorAccountId)),
+                        h.span.class("attempt-connector").children(
+                          ProviderName(h, { accounts, accountId: attempt.connectorAccountId })
+                        ),
                         Badge(h, attempt.result, payoutAttemptTone[attempt.result]),
                         h.span.class("ds-inline-meta").children(RelativeTime(h, attempt.createdAt))
                       ),
@@ -495,7 +500,11 @@ export const PayoutsPageNoDeps = Html.component({
                       h.td.children(
                         h.div.class("ds-cell-stack").children(
                           h.span.class("ds-cell-title").children(
-                            payout.recipient.name ?? networkLabel(payout.recipient.network)
+                            payout.recipient.name ??
+                              NetworkName(h, {
+                                network: payout.recipient.network,
+                                name: networkLabel(payout.recipient.network)
+                              })
                           ),
                           h.span.class("ds-cell-meta").children(payout.recipient.phoneNumber)
                         )

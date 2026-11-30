@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html"
 import { Option, Redacted } from "effect"
 import type { MobileMoneyProvider, Money, PaymentMethod, PriceInterval } from "@zepay/domain"
 import { mobileMoneyProvidersFor } from "@zepay/domain"
-import { Button, Icon, Segmented, TextField } from "@zepay/ui"
+import { BrandMark, Button, Icon, Segmented, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
 import type { CardStateValue, Today } from "../domain/Card.ts"
 import { methodName, providerName, providerShortName } from "../domain/Intent.ts"
@@ -218,14 +218,21 @@ const mobileForm = <M>(
     h.div.class("provider-picker").children(
       h.span.class("ds-label").children("Mobile money provider"),
       providers.length === 1
-        ? h.span.class("provider-static").children(providerName(selected))
+        ? h.span.class("provider-static").children(
+          BrandMark(h, { brand: selected, name: providerName(selected), size: 20 }),
+          providerName(selected)
+        )
         : Segmented(h, {
           label: "Mobile money provider",
           value: selected,
           segments: providers.map((provider: MobileMoneyProvider) => ({
             value: provider,
             label: providerShortName(provider),
-            icon: "mobile" as const
+            mark: BrandMark(h, {
+              brand: provider,
+              name: providerShortName(provider),
+              size: 20
+            })
           })),
           onPick: handlers.updatedMobileProvider
         })

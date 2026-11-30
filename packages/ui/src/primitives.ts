@@ -248,10 +248,12 @@ export const Facts = <M>(
     )
   )
 
-export interface SegmentOption<V> {
+export interface SegmentOption<V, M = never> {
   readonly value: V
   readonly label: string
   readonly icon?: IconName
+  /** A mark drawn before the label, such as a brand. */
+  readonly mark?: View.Input<M>
 }
 
 export const Segmented = <M, V extends string>(
@@ -259,7 +261,7 @@ export const Segmented = <M, V extends string>(
   options: {
     readonly label: string
     readonly value: V
-    readonly segments: ReadonlyArray<SegmentOption<V>>
+    readonly segments: ReadonlyArray<SegmentOption<V, M>>
     readonly onPick: (value: V) => M
   }
 ) =>
@@ -271,6 +273,7 @@ export const Segmented = <M, V extends string>(
         .attr("aria-pressed", String(segment.value === options.value))
         .on("click", options.onPick(segment.value))
         .children(
+          segment.mark,
           segment.icon === undefined ? undefined : Icon(h, { name: segment.icon, size: 16 }),
           segment.label
         )

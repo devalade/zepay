@@ -22,7 +22,9 @@ import {
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { PaymentMethodChip } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
-import { formatAmount, formatScore, shortId, shortRef } from "#domain/money"
+import { ProviderName } from "#components/ProviderName"
+import { eventIcon } from "#domain/events"
+import { formatAmount, formatScore, shortId } from "#domain/money"
 import { declineReason } from "#domain/status"
 import { attemptTone } from "#domain/tone"
 import { ListConnectors } from "#queries/connectors"
@@ -145,8 +147,6 @@ export const PaymentPageNoDeps = Html.component({
   head: ({ props }) => [Head.title(`Payment ${shortId(props.id)}`)],
   view: (h, model) => {
     const accounts = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
-    const labelOf = (id: string): string =>
-      accounts.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
 
     return h.div.class("page").children(
       AsyncResult.matchWithError(h.queries.payment, {
@@ -189,7 +189,7 @@ export const PaymentPageNoDeps = Html.component({
                     "Payment method",
                     PaymentMethodChip(h, payment, finalAttempt?.networkToken === true)
                   ],
-                  ["Provider", finalAttempt === undefined ? "Not routed" : labelOf(finalAttempt.connectorAccountId)],
+                  ["Provider", finalAttempt === undefined ? "Not routed" : ProviderName(h, { accounts, accountId: finalAttempt.connectorAccountId })],
                   ["Created", RelativeTime(h, payment.createdAt)],
                   ["Updated", AbsoluteTime(h, payment.updatedAt)],
                   [
@@ -271,7 +271,9 @@ export const PaymentPageNoDeps = Html.component({
                         payment.attempts.map((attempt) => (
                           h.article.key(attempt.id).class("attempt").children(
                             h.header.class("attempt-head").children(
-                              h.span.class("attempt-connector").children(labelOf(attempt.connectorAccountId)),
+                              h.span.class("attempt-connector").children(
+                                ProviderName(h, { accounts, accountId: attempt.connectorAccountId })
+                              ),
                               Badge(h, attempt.result, attemptTone[attempt.result]),
                               h.span.class("ds-inline-meta").children(
                                 RelativeTime(h, attempt.createdAt)
@@ -301,7 +303,9 @@ export const PaymentPageNoDeps = Html.component({
                                     h.tbody.children(
                                       attempt.routingDecision.candidates.map((candidate) =>
                                         h.tr.key(candidate.connectorAccountId).children(
-                                          h.td.children(labelOf(candidate.connectorAccountId)),
+                                          h.td.children(
+                                            ProviderName(h, { accounts, accountId: candidate.connectorAccountId })
+                                          ),
                                           h.td.class("num").children(formatScore(candidate.score)),
                                           h.td.children(
                                             h.span.class("ds-inline-meta").children(candidate.reason)
@@ -377,7 +381,7 @@ export const PaymentPageNoDeps = Html.component({
                                 h.td.children(
                                   entry.connectorAccountId === undefined
                                     ? "—"
-                                    : labelOf(entry.connectorAccountId)
+                                    : ProviderName(h, { accounts, accountId: entry.connectorAccountId })
                                 ),
                                 h.td.children(
                                   entry.declineCode === undefined
@@ -423,7 +427,12 @@ export const PaymentPageNoDeps = Html.component({
                             events.map((event) =>
                               h.tr.key(event.eventId).children(
                                 h.td.class("num").children(String(event.sequence)),
-                                h.td.children(event._tag.replaceAll("_", " ")),
+                                h.td.children(
+                                  h.span.class("ds-inline-icon").children(
+                                    Icon(h, { name: eventIcon(event._tag), size: 16 }),
+                                    event._tag.replaceAll("_", " ")
+                                  )
+                                ),
                                 h.td.children(AbsoluteTime(h, event.occurredAt))
                               )
                             )

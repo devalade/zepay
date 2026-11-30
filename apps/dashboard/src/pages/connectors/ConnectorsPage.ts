@@ -20,6 +20,7 @@ import {
   TextField
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { ProviderBrand } from "#components/ProviderName"
 import { formatCount, formatRate } from "#domain/money"
 import { connectorTone } from "#domain/tone"
 import { ConnectorsTag } from "#domain/tags"
@@ -186,9 +187,11 @@ const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 
-const connectorLabel = (name: string): string => definitionOf(name)?.label ?? name
-
-const connectorItems = definitions.map((definition) => ({ value: definition.kind, label: definition.label }))
+const connectorItems = definitions.map((definition) => ({
+  value: definition.kind,
+  label: definition.label,
+  logo: definition.logo
+}))
 
 export const ConnectorsPageNoDeps = Html.component({
   name: "ConnectorsPage",
@@ -392,7 +395,11 @@ export const ConnectorsPageNoDeps = Html.component({
                                 )
                               )
                             ),
-                            h.td.children(h.span.class("ds-inline-meta").children(connectorLabel(account.connector))),
+                            h.td.children(
+                              h.span.class("ds-inline-meta").children(
+                                ProviderBrand(h, { connector: account.connector })
+                              )
+                            ),
                             h.td.children(Badge(h, account.status, connectorTone[account.status])),
                             h.td.class("num").children(formatCount(volumes.get(account.id) ?? 0)),
                             h.td.class("num").children(

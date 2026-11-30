@@ -2,7 +2,7 @@ import { Checkbox as KitCheckbox, Switch as KitSwitch } from "@effect/ui-kit"
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { Icon } from "./Icon.ts"
+import { Icon, iconNamed } from "./Icon.ts"
 
 export const CheckboxMessage = UiSchema.TaggedEnum({ ToggledCheckbox: { checked: Schema.Boolean } })
 
@@ -18,7 +18,9 @@ export const Checkbox = Html.component({
     label: Schema.String,
     checked: Schema.Boolean,
     name: Schema.String,
-    disabled: Schema.Boolean
+    disabled: Schema.Boolean,
+    /** An icon name shown before the label; unknown names show nothing. */
+    icon: Schema.optionalKey(Schema.String)
   }),
   model: Schema.Struct({}),
   message: CheckboxMessage,
@@ -29,8 +31,9 @@ export const Checkbox = Html.component({
     CheckboxMessage.match(message, {
       ToggledCheckbox: ({ checked }) => $.emit(CheckboxEvents.Toggled({ checked }))
     }),
-  view: (h) =>
-    KitCheckbox(h, {
+  view: (h) => {
+    const icon = h.props.icon === undefined ? undefined : iconNamed(h.props.icon)
+    return KitCheckbox(h, {
       props: {
         checked: h.props.checked,
         name: h.props.name === "" ? undefined : h.props.name,
@@ -44,9 +47,13 @@ export const Checkbox = Html.component({
           checkbox.root(h.button.class("ds-check-box")).children(
             checkbox.indicator(h.span).children(Icon(h, { name: "check", size: 16 }))
           ),
-          h.span.children(h.props.label)
+          h.span.class("ds-check-label").children(
+            icon === undefined ? undefined : Icon(h, { name: icon, size: 16 }),
+            h.span.children(h.props.label)
+          )
         )
     })
+  }
 })
 
 export const SwitchMessage = UiSchema.TaggedEnum({ ToggledSwitch: { checked: Schema.Boolean } })

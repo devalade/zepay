@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { DateTime } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { CurrencyCode, PaymentIntent } from "@zepay/domain"
+import type { CurrencyCode } from "@zepay/domain"
 import {
   Amount,
   countLabel,
@@ -17,18 +17,14 @@ import {
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { PaymentMethodIcon } from "#components/PaymentMethodIcon"
 import { PaymentStatus } from "#components/PaymentStatus"
-import { formatAmount, formatCount, formatRate, shortRef } from "#domain/money"
+import { ProviderBrand, ProviderName } from "#components/ProviderName"
+import { formatAmount, formatCount, formatRate } from "#domain/money"
 import { ListConnectors } from "#queries/connectors"
 import { GetOverview } from "#queries/analytics"
 import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListPayments } from "#queries/payments"
 import { ListWebhookEndpoints } from "#queries/webhooks"
 import { AppRoute, paymentsRoute } from "../routes.ts"
-
-const providerOf = (payment: PaymentIntent, labelOf: (id: string) => string): string => {
-  const attempt = payment.attempts.at(-1)
-  return attempt === undefined ? "Not routed" : labelOf(attempt.connectorAccountId)
-}
 
 interface CurrencyRow {
   readonly currency: CurrencyCode
@@ -74,8 +70,6 @@ export const OverviewNoDeps = Html.component({
   head: () => [Head.title("Overview")],
   view: (h) => {
     const connectors = AsyncResult.isSuccess(h.queries.connectors) ? h.queries.connectors.value.data : []
-    const labelOf = (id: string): string =>
-      connectors.find((candidate) => candidate.id === id)?.label ?? `Account ${shortRef(id)}`
 
     return h.div.class("page").children(
       AsyncResult.matchWithError(h.queries.overview, {
@@ -250,8 +244,9 @@ export const OverviewNoDeps = Html.component({
                             )
                           ),
                           h.tbody.children(
-                            recent.map((payment) =>
-                              h.tr.key(payment.id).children(
+                            recent.map((payment) => {
+                              const attempt = payment.attempts.at(-1)
+                              return h.tr.key(payment.id).children(
                                 h.td.children(
                                   h.div.class("ds-cell-main").children(
                                     PaymentMethodIcon(h, payment),
@@ -275,7 +270,14 @@ export const OverviewNoDeps = Html.component({
                                   )
                                 ),
                                 h.td.class("cell-provider").children(
-                                  h.span.class("ds-inline-meta").children(providerOf(payment, labelOf))
+                                  h.span.class("ds-inline-meta").children(
+                                    attempt === undefined
+                                      ? "Not routed"
+                                      : ProviderName(h, {
+                                        accounts: connectors,
+                                        accountId: attempt.connectorAccountId
+                                      })
+                                  )
                                 ),
                                 h.td.class("cell-status").children(PaymentStatus(h, payment)),
                                 h.td.class("num cell-amount").children(
@@ -285,7 +287,7 @@ export const OverviewNoDeps = Html.component({
                                   })
                                 )
                               )
-                            )
+                            })
                           )
                         )
                 }),
@@ -367,7 +369,12 @@ export const OverviewNoDeps = Html.component({
                                       AppRoute.Payments({ search: { connectorAccountId: provider.id } })
                                     )
                                   )
-                                  .children(provider.label ?? provider.connector),
+                                  .children(
+                                    ProviderBrand(h, {
+                                      connector: provider.connector,
+                                      name: provider.label ?? undefined
+                                    })
+                                  ),
                                 h.span.class("provider-rate").children(rate === undefined ? "—" : formatRate(rate))
                               ),
                               h.div.class("ds-bar-track").children(
