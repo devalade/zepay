@@ -59,6 +59,7 @@ const capabilities: ConnectorCapabilities = {
   multipleCapture: true,
   voidAuthorization: true,
   sync: true,
+  networkTokens: true,
   payouts: {
     currencies: [...currencyCodes],
     countries: simulatorCountries
@@ -222,6 +223,9 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
       if (chaos !== null) {
         return yield* chaos
       }
+      if (request.networkToken !== undefined && config.networkTokens === false) {
+        return yield* new ConnectorInvalidRequest({ field: "networkToken" })
+      }
       const reference = connectorReference(`sim_${request.paymentId}`)
       const previous = yield* find(reference)
       const callNumber = yield* Effect.flatMap(Ref.get(calls), (current) => {
@@ -238,7 +242,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
           rawMessage: `Simulated decline: ${config.declineCode}`
         })
       }
-      const outcome = outcomeOf(request.amount, request.paymentMethod)
+      const outcome = outcomeOf(request.amount, request.paymentMethod, request.networkToken)
       const openedAtMillis = Option.isSome(previous)
         ? previous.value.createdAtMillis
         : yield* Clock.currentTimeMillis
@@ -611,7 +615,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
     })
 
   const shape: ConnectorShape = {
-    capabilities,
+    capabilities: { ...capabilities, networkTokens: config.networkTokens ?? true },
     authorize,
     capture,
     void: voidAuthorization,

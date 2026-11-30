@@ -42,7 +42,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: false,
   voidAuthorization: false,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 const unreachable = (value: never): never => value

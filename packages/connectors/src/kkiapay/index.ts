@@ -57,7 +57,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: false,
   multipleCapture: false,
   voidAuthorization: false,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 const mobileConfirmationMessage = "Confirm the payment on your phone to complete this payment"

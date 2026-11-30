@@ -16,6 +16,8 @@ export const PaymentAttempt = Schema.Struct({
   nextAction: Schema.optionalKey(NextAction),
   error: Schema.optionalKey(ConnectorError),
   fee: Schema.optionalKey(ProviderFee),
+  /** True when this attempt sent a network token instead of the vaulted card. */
+  networkToken: Schema.optionalKey(Schema.Boolean),
   createdAt: Timestamp,
   updatedAt: Timestamp
 })

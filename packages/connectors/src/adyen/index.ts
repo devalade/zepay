@@ -427,7 +427,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: true,
   voidAuthorization: true,
-  sync: false
+  sync: false,
+  networkTokens: false
 }
 
 export const makeAdyenConnector = Effect.fn("makeAdyenConnector")(function*(

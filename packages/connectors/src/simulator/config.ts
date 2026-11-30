@@ -61,7 +61,12 @@ export const SimulatorConfig = Schema.Struct({
    * a soft decline recover on its planned retry.
    */
   declineCode: Schema.optionalKey(DeclineCode),
-  declineTimes: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt)))
+  declineTimes: Schema.optionalKey(Schema.Int.pipe(Schema.check(nonNegativeInt))),
+  /**
+   * The simulator accepts network tokens by default. A test account can turn
+   * that off to prove a non-accepting provider never receives one.
+   */
+  networkTokens: Schema.optionalKey(Schema.Boolean)
 })
 
 export type SimulatorConfig = typeof SimulatorConfig.Type

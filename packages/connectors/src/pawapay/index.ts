@@ -70,6 +70,7 @@ const capabilities: ConnectorCapabilities = {
   multipleCapture: false,
   voidAuthorization: false,
   sync: true,
+  networkTokens: false,
   payouts: {
     currencies: [...payoutCurrencies],
     countries: payoutCountries.map(countryCode)

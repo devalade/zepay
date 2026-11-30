@@ -55,6 +55,7 @@ const capabilities: ConnectorCapabilities = {
   multipleCapture: false,
   voidAuthorization: false,
   sync: true,
+  networkTokens: false,
   payouts: {
     currencies: ["XOF", "XAF"],
     countries: ["BJ", "CI", "SN", "CG"].map(countryCode)

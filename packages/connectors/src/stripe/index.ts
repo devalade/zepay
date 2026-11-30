@@ -106,7 +106,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: false,
   voidAuthorization: true,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 const stripeRefundReasons = new Set(["duplicate", "fraudulent", "requested_by_customer"])

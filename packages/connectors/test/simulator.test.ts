@@ -3,7 +3,8 @@ import { Clock, DateTime, Effect, Random, Schema } from "effect"
 import type { ConnectorDeclined, ConnectorError } from "@zepay/domain"
 import { Connector } from "../src/Connector.ts"
 import { connectorReference, WebhookEvent } from "../src/protocol.ts"
-import type { WebhookRequest } from "../src/protocol.ts"
+import type { NetworkTokenUse, WebhookRequest } from "../src/protocol.ts"
+import { outcomeOf } from "../src/simulator/outcomes.ts"
 import {
   makeSimulatorLayer,
   signSimulatorWebhook,
@@ -80,6 +81,59 @@ it.effect.each([{ amount: 2000n }, { amount: 1234n }, { amount: 0n }])("authoriz
       expect(result.amount.amount).toBe(amount)
       expect(result.reference).toBe(connectorReference(`sim_${paymentId}`))
     }
+  })
+)
+
+const networkTokenUse = (tokenRef: string): NetworkTokenUse => ({
+  tokenRef,
+  networkToken: "4000000000000001",
+  last4: "4242",
+  expiry: { month: 12, year: 2030 },
+  cryptogram: "cryptogram",
+  eci: "05"
+})
+
+const approvingTokenRef = (): string => {
+  for (let index = 0; index < 100; index += 1) {
+    const tokenRef = `nt_${index}`
+    if (outcomeOf(ngn(2n), card(plainToken), networkTokenUse(tokenRef))._tag === "success") {
+      return tokenRef
+    }
+  }
+  return "nt_none"
+}
+
+it.effect("approves a little more often with a network token, seeded", () =>
+  Effect.gen(function*() {
+    const declined = yield* Effect.flip(
+      withConnector(config({}), (connector) =>
+        connector.authorize(authorizeRequest({ amount: ngn(2n) }))
+      )
+    )
+    expect(declined._tag).toBe("ConnectorDeclined")
+
+    const approved = yield* withConnector(config({}), (connector) =>
+      connector.authorize(
+        authorizeRequest({
+          amount: ngn(2n),
+          networkToken: networkTokenUse(approvingTokenRef())
+        })
+      )
+    )
+    expect(approved._tag).toBe("authorized")
+  })
+)
+
+it.effect("refuses a network token when the account does not accept one", () =>
+  Effect.gen(function*() {
+    const error = yield* Effect.flip(
+      withConnector(config({ networkTokens: false }), (connector) =>
+        connector.authorize(
+          authorizeRequest({ amount: ngn(2000n), networkToken: networkTokenUse("nt_1") })
+        )
+      )
+    )
+    expect(error._tag).toBe("ConnectorInvalidRequest")
   })
 )
 

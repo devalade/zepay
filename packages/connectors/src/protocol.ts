@@ -5,6 +5,7 @@ import {
   CurrencyCode,
   DeclineCode,
   Money,
+  NetworkTokenExpiry,
   NextAction,
   RefundState,
   Timestamp
@@ -91,6 +92,8 @@ export const ConnectorCapabilities = Schema.Struct({
   multipleCapture: Schema.Boolean,
   voidAuthorization: Schema.Boolean,
   sync: Schema.Boolean,
+  /** True only when the provider accepts a network token instead of the card. */
+  networkTokens: Schema.Boolean,
   /** Present only on accounts that can send money out. */
   payouts: Schema.optionalKey(PayoutCapabilities)
 })
@@ -154,12 +157,28 @@ export interface AuthorizeRequest {
   readonly amount: Money
   readonly captureMode: CaptureMode
   readonly paymentMethod: PaymentMethod
+  /**
+   * Present only when the provider accepts network tokens and the vaulted card
+   * has an active one. The card itself stays in the vault.
+   */
+  readonly networkToken?: NetworkTokenUse
   readonly idempotencyKey: string
   readonly metadata: Readonly<Record<string, string>>
   readonly description?: string
   readonly country?: CountryCode
   readonly returnUrl?: string
 }
+
+export const NetworkTokenUse = Schema.Struct({
+  tokenRef: Schema.String,
+  networkToken: Schema.String,
+  last4: Schema.String,
+  expiry: NetworkTokenExpiry,
+  cryptogram: Schema.String,
+  eci: Schema.String
+})
+
+export type NetworkTokenUse = typeof NetworkTokenUse.Type
 
 /**
  * `captured` means the provider keeps the money without a capture call from

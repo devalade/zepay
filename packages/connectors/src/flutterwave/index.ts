@@ -68,7 +68,8 @@ export const flutterwaveCapabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: true,
   voidAuthorization: true,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 interface RawResponse {

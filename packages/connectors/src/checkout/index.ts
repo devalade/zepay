@@ -50,7 +50,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: true,
   multipleCapture: true,
   voidAuthorization: true,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 interface Exchange {

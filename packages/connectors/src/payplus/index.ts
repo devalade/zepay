@@ -41,7 +41,8 @@ const capabilities: ConnectorCapabilities = {
   partialRefund: false,
   multipleCapture: false,
   voidAuthorization: false,
-  sync: true
+  sync: true,
+  networkTokens: false
 }
 
 const successCode = "00"
