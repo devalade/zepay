@@ -19,7 +19,9 @@ import { AsyncResult } from "effect/reactivity"
 import {
   Badge,
   Button,
+  ConfirmDialog,
   countLabel,
+  DateField,
   Drawer,
   EmptyState,
   Facts,
@@ -29,7 +31,8 @@ import {
   SelectField,
   Skeleton,
   TabBar,
-  TextField
+  TextField,
+  Toast
 } from "@zepay/ui"
 import type { Tone } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
@@ -111,7 +114,10 @@ export const ReconciliationPageMessage = UiSchema.TaggedEnum({
   PickedKind: { value: Schema.String },
   ClearedRun: {},
   OpenedMismatch: { id: Schema.String },
+  RequestedCloseMismatch: {},
   ClosedMismatch: {},
+  CancelledDiscard: {},
+  ConfirmedDiscard: {},
   SettledSheet: {},
   UpdatedNote: { value: Schema.String },
   UpdatedDate: { value: Schema.String },
@@ -192,9 +198,11 @@ export const ReconciliationPageNoDeps = Html.component({
   props: Schema.Struct({ route: ReconciliationRoute }),
   model: Schema.Struct({
     selected: Schema.NullOr(Schema.String),
+    confirmClose: Schema.Boolean,
     note: Schema.String,
     date: Schema.String,
-    notice: Schema.NullOr(Schema.String),
+    problem: Schema.NullOr(Schema.String),
+    notice: Schema.NullOr(Schema.Struct({ id: Schema.Int, text: Schema.String })),
     failure: Schema.NullOr(ZepayFailure)
   }),
   message: ReconciliationPageMessage,
@@ -226,7 +234,15 @@ export const ReconciliationPageNoDeps = Html.component({
     connectors: { query: ListConnectors, args: () => ({}) }
   }
 }).make({
-  init: () => ({ selected: null, note: "", date: today(), notice: null, failure: null }),
+  init: () => ({
+    selected: null,
+    confirmClose: false,
+    note: "",
+    date: today(),
+    problem: null,
+    notice: null,
+    failure: null
+  }),
   update: ($, message) =>
     ReconciliationPageMessage.match(message, {
       PickedTab: ({ value }) =>
@@ -234,15 +250,24 @@ export const ReconciliationPageNoDeps = Html.component({
       PickedKind: ({ value }) =>
         $.run(patch($.props.route, { kind: Option.getOrUndefined(decodeKind(value)) })),
       ClearedRun: () => $.run(patch($.props.route, { run: undefined })),
-      OpenedMismatch: ({ id }) => $.evolve({ selected: id, note: "", notice: null, failure: null }),
-      ClosedMismatch: () => $.evolve({ selected: null, note: "" }),
+      OpenedMismatch: ({ id }) =>
+        $.evolve({ selected: id, confirmClose: false, note: "", problem: null, failure: null }),
+      RequestedCloseMismatch: () =>
+        $.model.note.trim() === ""
+          ? $.evolve({ selected: null, confirmClose: false, note: "", problem: null, failure: null })
+          : $.evolve({ confirmClose: true }),
+      ClosedMismatch: () =>
+        $.evolve({ selected: null, confirmClose: false, note: "", problem: null, failure: null }),
+      CancelledDiscard: () => $.evolve({ confirmClose: false }),
+      ConfirmedDiscard: () =>
+        $.evolve({ selected: null, confirmClose: false, note: "", problem: null, failure: null }),
       SettledSheet: () => $.model,
-      UpdatedNote: ({ value }) => $.evolve({ note: value }),
+      UpdatedNote: ({ value }) => $.evolve({ note: value, problem: null }),
       UpdatedDate: ({ value }) => $.evolve({ date: value }),
       ClickedRun: () => {
         const day = $.model.date.trim()
         if (!/^\d{4}-\d{2}-\d{2}$/u.test(day)) {
-          return $.evolve({ notice: "Write the day as 2026-11-29." })
+          return $.evolve({ notice: { id: ($.model.notice?.id ?? 0) + 1, text: "Write the day as 2026-11-29." } })
         }
         return $.evolve({ notice: null, failure: null }).run(
           StartReconciliation.make({ date: day })
@@ -250,7 +275,10 @@ export const ReconciliationPageNoDeps = Html.component({
       },
       StartedRun: ({ runs }) =>
         $.evolve({
-          notice: `Reconciliation started for ${countLabel(runs, "provider account")}.`
+          notice: {
+            id: ($.model.notice?.id ?? 0) + 1,
+            text: `Reconciliation started for ${countLabel(runs, "provider account")}.`
+          }
         }),
       FailedRun: ({ failure }) => $.evolve({ failure }),
       ClickedResolve: () => {
@@ -260,14 +288,20 @@ export const ReconciliationPageNoDeps = Html.component({
           return $.model
         }
         if ($.model.note.trim() === "") {
-          return $.evolve({ notice: "Add a note that says what was decided." })
+          return $.evolve({ problem: "Add a note that says what was decided." })
         }
         return $.evolve({ notice: null, failure: null }).run(
           ResolveReconciliationMismatch.make({ id: id.value, note: $.model.note.trim() })
         )
       },
       CompletedResolve: () =>
-        $.evolve({ selected: null, note: "", notice: "Difference resolved." }),
+        $.evolve({
+          selected: null,
+          confirmClose: false,
+          note: "",
+          problem: null,
+          notice: { id: ($.model.notice?.id ?? 0) + 1, text: "Difference resolved." }
+        }),
       FailedResolve: ({ failure }) => $.evolve({ failure }),
       ReachedListEnd: () => {
         const result = $.queries.mismatches
@@ -292,18 +326,13 @@ export const ReconciliationPageNoDeps = Html.component({
       model.selected === null ? undefined : items.find((mismatch) => mismatch.id === model.selected)
 
     const runForm = h.div.class("recon-run-form").children(
-      TextField(h, {
-        name: "reconciliation-day",
-        label: "Day",
-        value: model.date,
-        size: "sm",
-        placeholder: "YYYY-MM-DD",
-        hideLabel: true,
-        onInput: (value) => ReconciliationPageMessage.UpdatedDate({ value })
+      DateField(h, {
+        key: "reconciliation-day",
+        props: { label: "Day", value: model.date, hint: "" },
+        onEmit: { Picked: ({ date }) => ReconciliationPageMessage.UpdatedDate({ value: date }) }
       }),
       Button(h, {
         label: "Run now",
-        size: "sm",
         icon: "reload",
         loading: false
       }).on("click", ReconciliationPageMessage.ClickedRun())
@@ -496,6 +525,10 @@ export const ReconciliationPageNoDeps = Html.component({
               ]
             : [])
         ]),
+        model.problem === null
+          ? undefined
+          : h.p.class("ds-error").attr("role", "alert").children(model.problem),
+        model.failure === null ? undefined : FailureBlock(h, model.failure),
         mismatch.state === "open"
           ? TextField(h, {
               name: "reconciliation-note",
@@ -512,8 +545,8 @@ export const ReconciliationPageNoDeps = Html.component({
     return h.div.class("page").children(
       model.notice === null
         ? undefined
-        : h.p.class("ds-notice").attr("role", "status").children(model.notice),
-      model.failure === null ? undefined : FailureBlock(h, model.failure),
+        : Toast(h, model.notice.text, { life: true }).key(String(model.notice.id)),
+      selected === undefined && model.failure !== null ? FailureBlock(h, model.failure) : undefined,
       h.section.class("ds-card").children(
         h.header.class("ds-section-head").children(
           h.div.class("ds-section-copy").children(h.h2.class("ds-section-title").children("Days")),
@@ -584,7 +617,7 @@ export const ReconciliationPageNoDeps = Html.component({
             open: true,
             title: kindLabels[selected.kind],
             subtitle: `${subjectLabels[selected.subject]} · ${selected.day}`,
-            onClose: () => ReconciliationPageMessage.ClosedMismatch(),
+            onClose: () => ReconciliationPageMessage.RequestedCloseMismatch(),
             onOpen: () => ReconciliationPageMessage.SettledSheet(),
             onSettled: () => ReconciliationPageMessage.SettledSheet(),
             body: sheetBody(selected),
@@ -597,11 +630,22 @@ export const ReconciliationPageNoDeps = Html.component({
                     ),
                     Button(h, { label: "Cancel", variant: "ghost" }).on(
                       "click",
-                      ReconciliationPageMessage.ClosedMismatch()
+                      ReconciliationPageMessage.RequestedCloseMismatch()
                     )
                   ]
                 : undefined
+          }),
+      model.confirmClose
+        ? ConfirmDialog(h, {
+            key: "discard-reconciliation-note",
+            title: "Discard your note?",
+            body: "The note you wrote will be lost and the difference stays open.",
+            confirm: "Discard",
+            onCancel: ReconciliationPageMessage.CancelledDiscard(),
+            onConfirm: ReconciliationPageMessage.ConfirmedDiscard(),
+            onSettled: ReconciliationPageMessage.SettledSheet()
           })
+        : undefined
     )
   }
 })
