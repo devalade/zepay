@@ -82,8 +82,21 @@ Checked against each provider's public docs on 2026-11-30. Adapters follow these
 - Refund: none. The adapter refuses refunds.
 - Callback: POST to `callback_url`, no documented signature. The adapter never trusts the body; it reads the token and asks the status endpoint.
 
-## KkiaPay (Benin and region): not added
+## KkiaPay (Benin, Côte d'Ivoire, Togo, Senegal, Niger; mobile money, cards, wallet)
 
-KkiaPay has no server API to start a payment. A payment starts only in its browser widget, and the server can then
-check a `transactionId` (`POST /api/v1/transactions/status`) or refund it (`POST /api/v1/transactions/revert`). Supporting it
-means loading the widget on the Zepay checkout page, which is a separate piece of work.
+KkiaPay has no server call to start a payment. Its portal is a widget that the Zepay payment page opens (business rule 21).
+
+- Widget: script `https://cdn.kkiapay.me/k.js`. `openKkiapayWidget({ amount, key (public key), sandbox, phone, name, email,
+  paymentmethod: "momo" | "card" | "wallet", countries, partnerId, data, theme, position })`.
+  `addSuccessListener(response => …)` gives an object with the `transactionId`. Failure listener and payload shape are unconfirmed:
+  treat closing the widget without success as "not paid yet".
+- Server: live `https://api.kkiapay.me`, sandbox `https://api-sandbox.kkiapay.me`. Headers `X-API-KEY` (public), `X-PRIVATE-KEY`, `X-SECRET-KEY`.
+  - Verify: `POST /api/v1/transactions/status` with `{ transactionId }` → `status` (`SUCCESS`, `FAILED`, …), `amount`, `fees`,
+    `source` (`MOBILE_MONEY`, `CARD`, `WALLET`), `reason`, `failureCode`, `failureMessage`, `partnerId`, `transactionId`, `performedAt`.
+  - Refund: `POST /api/v1/transactions/revert` with `{ transactionId }`. Full refund only, mobile money only, fees not returned.
+- Never trust the browser: the shopper's page only hands Zepay a `transactionId`. Zepay verifies it with the private key, checks the
+  amount, and binds a `transactionId` to one attempt at most.
+- Currency XOF only. Amounts are whole francs.
+- Webhook: header `x-kkiapay-secret` carries the dashboard hash secret (compare in constant time). Body: `transactionId`, `isPaymentSucces`,
+  `event` (`transaction.success` | `transaction.failed`), `partnerId`, `amount`, `failureCode`. Always re-verify with the status call.
+- Sandbox test numbers (MTN Benin): `61000000` success, `61000001` processing error, `61000002` insufficient funds, `61000003` declined.

@@ -248,6 +248,7 @@ _Avoid_: dunning window
 18. A card **subscription** renews automatically from the saved card. A mobile money or bank **subscription** gets a **renewal link** each **billing period**.
 19. A missed **renewal** starts a **grace period**. If it is not paid by the end of it, the subscription ends.
 20. A **subscriber** can cancel at any time. Access continues until the end of the paid **billing period**, and nothing is refunded automatically.
+21. Every payment goes through the Zepay **payment page**. A merchant never sends a shopper straight to a provider. When a provider needs its own screen (a hosted card page, a payment widget), the Zepay page opens it as a **next action** and the shopper comes back to the Zepay page for the result. Zepay confirms the outcome with the provider's server before showing it.
 
 ## Example dialogue
 
