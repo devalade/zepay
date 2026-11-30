@@ -88,7 +88,8 @@ it.effect("overview copy stays about the merchant's payments", () =>
     const s = yield* HtmlScene.make(OverviewNoDeps, {
       merchant: "Ogunlesi & Sons Trading Company",
       mode: "test",
-      demo: true
+      demo: true,
+      country: "NG"
     })
     s.loaded("overview", seed.overview)
       .loaded("previous", seed.overview)

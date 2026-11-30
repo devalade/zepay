@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { CurrencyCode, PaymentIntent } from "@zepay/domain"
 import {
   Amount,
+  CurrencyFlag,
   EmptyState,
   Icon,
   IdChip,
@@ -39,7 +40,8 @@ export const OverviewNoDeps = Html.component({
   props: Schema.Struct({
     merchant: Schema.String,
     mode: Schema.Literals(["test", "live"]),
-    demo: Schema.Boolean
+    demo: Schema.Boolean,
+    country: Schema.String
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -178,7 +180,10 @@ export const OverviewNoDeps = Html.component({
                 return [
                   h.div.key(row.currency).class("currency-card").children(
                     h.div.class("currency-head").children(
-                      h.span.class("currency-code").children(row.currency),
+                      h.span.class("currency-label").children(
+                        CurrencyFlag(h, { currency: row.currency, country: h.props.country }),
+                        h.span.class("currency-code").children(row.currency)
+                      ),
                       h.span.class("currency-count").children(
                         `${formatCount(row.count)} ${row.count === 1 ? "payment" : "payments"}`
                       )

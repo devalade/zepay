@@ -753,6 +753,14 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+.currency-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .currency-code {
@@ -1750,7 +1758,7 @@ body {
   }
 
   .currency-card {
-    flex: 0 0 140px;
+    flex: 0 0 152px;
   }
 
   .quick-grid {

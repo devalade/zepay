@@ -8,7 +8,12 @@ import { OverviewNoDeps } from "../src/pages/Overview.ts"
 import { mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
-const props = { merchant: "Ogunlesi & Sons Trading Company", mode: "test", demo: true } as const
+const props = {
+  merchant: "Ogunlesi & Sons Trading Company",
+  mode: "test",
+  demo: true,
+  country: "NG"
+} as const
 
 it.effect("renders the hero, currency cards, provider health and recent payments", () =>
   Effect.gen(function*() {

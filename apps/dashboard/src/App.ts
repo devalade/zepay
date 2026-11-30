@@ -345,7 +345,12 @@ export const AppNoDeps = Html.component({
             Overview: () =>
               Overview(h, {
                 key: "Overview",
-                props: { merchant: h.props.merchant, mode: h.props.mode, demo: h.props.demo }
+                props: {
+                  merchant: h.props.merchant,
+                  mode: h.props.mode,
+                  demo: h.props.demo,
+                  country: h.props.country
+                }
               }),
             Products: (route) =>
               ProductsPage(h, {

@@ -2415,3 +2415,15 @@ button {
 .ds-trigger:focus-visible {
   box-shadow: none;
 }
+
+/* Flags */
+
+.ds-flag {
+  display: block;
+  width: 16px;
+  height: 12px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  object-fit: cover;
+}
