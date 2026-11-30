@@ -64,6 +64,8 @@ const specRoutes = [
   "GET /v1/routing",
   "PUT /v1/routing",
   "POST /v1/routing/simulate",
+  "GET /v1/fraud_rules",
+  "PUT /v1/fraud_rules",
   "GET /v1/webhook_endpoints",
   "POST /v1/webhook_endpoints",
   "GET /v1/events",
@@ -104,6 +106,7 @@ it("declares the expected groups", () => {
       "checkoutSessions",
       "connectorAccounts",
       "errors",
+      "fraud",
       "merchant",
       "payments",
       "payouts",
@@ -123,6 +126,7 @@ it("declares the expected groups", () => {
     ].sort()
   )
   expect(byGroup.get("payments")).toHaveLength(7)
+  expect(byGroup.get("fraud")).toHaveLength(2)
   expect(byGroup.get("merchant")).toHaveLength(1)
   expect(byGroup.get("auth")).toHaveLength(2)
   expect(byGroup.get("apiKeys")).toHaveLength(3)

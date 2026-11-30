@@ -32,6 +32,7 @@ const Counts = Schema.Struct({
   succeeded: Schema.Int,
   declined: Schema.Int,
   failed: Schema.Int,
+  inReview: Schema.Int,
   needsAction: Schema.Int,
   canceled: Schema.Int
 })
@@ -109,6 +110,7 @@ describe("payments", () => {
     expect(await eventsOf(payment.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_authorized",
       "payment_captured"
@@ -185,6 +187,7 @@ describe("payments", () => {
     expect(await eventsOf(payment.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "attempt_recorded",
       "payment_authorized",
@@ -270,7 +273,15 @@ describe("payments", () => {
     const response = await get("/v1/payments/counts")
     expect(response.status).toBe(200)
     const counts = decode(Counts, await response.json())
-    expect(counts).toEqual({ all: 5, succeeded: 1, declined: 1, failed: 1, needsAction: 1, canceled: 1 })
+    expect(counts).toEqual({
+      all: 5,
+      succeeded: 1,
+      declined: 1,
+      failed: 1,
+      inReview: 0,
+      needsAction: 1,
+      canceled: 1
+    })
 
     // Each tab's count is the size of the list that tab opens.
     for (const [group, expected] of [
@@ -291,6 +302,7 @@ describe("payments", () => {
       succeeded: 0,
       declined: 0,
       failed: 0,
+      inReview: 0,
       needsAction: 0,
       canceled: 0
     })
@@ -378,7 +390,7 @@ describe("payments", () => {
 
     const taxonomy = await get("/v1/errors")
     expect(taxonomy.status).toBe(200)
-    expect(decode(Taxonomy, await taxonomy.json()).errors).toHaveLength(38)
+    expect(decode(Taxonomy, await taxonomy.json()).errors).toHaveLength(39)
 
     const analytics = await get("/v1/analytics/overview")
     expect(analytics.status).toBe(200)

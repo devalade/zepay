@@ -43,6 +43,7 @@ export const webhookEventNameOf = (event: PaymentEvent): WebhookEventName | unde
     case "payment_created":
     case "payment_method_attached":
     case "payment_confirmed":
+    case "fraud_checked":
     case "action_required":
     case "action_completed":
     case "attempt_recorded":

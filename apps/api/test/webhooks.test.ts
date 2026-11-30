@@ -222,6 +222,7 @@ describe("inbound psp webhooks", () => {
     expect(await eventTags(intent.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_authorized"
     ])

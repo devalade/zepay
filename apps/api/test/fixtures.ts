@@ -56,6 +56,8 @@ export const resetData = async (): Promise<void> => {
     "payment_events",
     "refunds",
     "payments",
+    "fraud_velocity",
+    "fraud_configs",
     "routing_configs",
     "connector_accounts",
     "currency_prices",

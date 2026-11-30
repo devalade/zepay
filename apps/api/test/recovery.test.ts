@@ -77,6 +77,7 @@ describe("recovery", () => {
     expect(await eventsOf(row.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_failed"
     ])
@@ -95,6 +96,7 @@ describe("recovery", () => {
     expect(await eventsOf(payment.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "recovery_scheduled"
     ])
@@ -128,6 +130,7 @@ describe("recovery", () => {
     expect(await eventsOf(payment.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "recovery_scheduled",
       "recovery_resumed",
@@ -172,6 +175,7 @@ describe("recovery", () => {
     expect(await eventsOf(row.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_failed"
     ])

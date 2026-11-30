@@ -83,6 +83,7 @@ export interface PaymentCountRow {
   readonly declined: number
   readonly failed: number
   readonly recovering: number
+  readonly in_review: number
   readonly needs_action: number
   readonly canceled: number
 }
@@ -116,6 +117,16 @@ const endedInDecline = (alias: string): string =>
       AND json_extract(attempt.value, '$.error._tag') = 'ConnectorDeclined'
   )`
 
+const fraudDecision = (alias: string): string =>
+  `COALESCE(json_extract(${alias}.intent_json, '$.fraud.decision'), '')`
+
+const inReview = (alias: string): string =>
+  `(${alias}.state = 'requires_capture' AND ${fraudDecision(alias)} = 'review')`
+
+// A review is its own tab, so it is not also a payment that needs action.
+const needsAction = (alias: string): string =>
+  `(${alias}.state IN ('requires_action', 'processing') OR (${alias}.state = 'requires_capture' AND NOT ${inReview(alias)}))`
+
 const groupClause = (group: string, alias: string): string | undefined => {
   switch (group) {
     case "succeeded":
@@ -123,7 +134,9 @@ const groupClause = (group: string, alias: string): string | undefined => {
     case "canceled":
       return `${alias}.state = 'canceled'`
     case "needs_action":
-      return `${alias}.state IN ('requires_action', 'requires_capture', 'processing')`
+      return needsAction(alias)
+    case "in_review":
+      return inReview(alias)
     case "recovering":
       return `${alias}.state = 'recovering'`
     case "declined":
@@ -249,7 +262,8 @@ export const countPayments = (
         COALESCE(SUM(CASE WHEN payments.state = 'succeeded' THEN 1 ELSE 0 END), 0) AS succeeded,
         COALESCE(SUM(CASE WHEN payments.state = 'canceled' THEN 1 ELSE 0 END), 0) AS canceled,
         COALESCE(SUM(CASE WHEN payments.state = 'recovering' THEN 1 ELSE 0 END), 0) AS recovering,
-        COALESCE(SUM(CASE WHEN payments.state IN ('requires_action', 'requires_capture', 'processing') THEN 1 ELSE 0 END), 0) AS needs_action,
+        COALESCE(SUM(CASE WHEN ${inReview("payments")} THEN 1 ELSE 0 END), 0) AS in_review,
+        COALESCE(SUM(CASE WHEN ${needsAction("payments")} THEN 1 ELSE 0 END), 0) AS needs_action,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS declined,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed
        FROM payments WHERE ${where.join(" AND ")}`,

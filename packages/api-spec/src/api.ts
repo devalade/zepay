@@ -8,6 +8,7 @@ import { RefundsGroup } from "./refunds.ts"
 import { TokensGroup } from "./tokens.ts"
 import { ConnectorAccountsGroup } from "./connector-accounts.ts"
 import { RoutingGroup } from "./routing.ts"
+import { FraudGroup } from "./fraud.ts"
 import { WebhooksGroup } from "./webhooks.ts"
 import { ErrorsGroup } from "./taxonomy.ts"
 import { SellerKeysGroup } from "./keys.ts"
@@ -34,6 +35,7 @@ export const ZepayApi = HttpApi.make("Zepay")
     TokensGroup,
     ConnectorAccountsGroup,
     RoutingGroup,
+    FraudGroup,
     WebhooksGroup,
     ErrorsGroup,
     SellerKeysGroup,

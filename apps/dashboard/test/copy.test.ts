@@ -19,7 +19,7 @@ import { RefundPageNoDeps } from "../src/pages/refunds/RefundPage.ts"
 import { RefundsPageNoDeps } from "../src/pages/refunds/RefundsPage.ts"
 import { ReconciliationPageNoDeps } from "../src/pages/reconciliation/ReconciliationPage.ts"
 import { RoutingPageNoDeps } from "../src/pages/routing/RoutingPage.ts"
-import { SettingsView } from "../src/pages/Settings.ts"
+import { SettingsPage } from "../src/pages/Settings.ts"
 import { WebhooksPageNoDeps } from "../src/pages/webhooks/WebhooksPage.ts"
 import { layerMock, mockIds, mockSeed } from "../src/sdk/Mock.ts"
 import { AppRoute, paymentsRoute } from "../src/routes.ts"
@@ -71,10 +71,13 @@ const SettingsHarness = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) =>
-    SettingsView(h, {
-      merchant: "Ogunlesi & Sons Trading Company",
-      demo: true,
-      dataSource: "Demo data"
+    SettingsPage(h, {
+      key: "Settings",
+      props: {
+        merchant: "Ogunlesi & Sons Trading Company",
+        demo: true,
+        dataSource: "Demo data"
+      }
     })
 })
 
@@ -112,6 +115,7 @@ it.effect("payments copy stays about the merchant's payments", () =>
         declined: 0,
         failed: 0,
         recovering: 0,
+        inReview: 0,
         needsAction: 0,
         canceled: 0
       })

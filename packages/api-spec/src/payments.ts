@@ -48,6 +48,7 @@ export const paymentStatusGroups = [
   "declined",
   "failed",
   "recovering",
+  "in_review",
   "needs_action",
   "canceled"
 ] as const
@@ -84,6 +85,7 @@ export const PaymentCounts = Schema.Struct({
   declined: Schema.Int,
   failed: Schema.Int,
   recovering: Schema.Int,
+  inReview: Schema.Int,
   needsAction: Schema.Int,
   canceled: Schema.Int
 })

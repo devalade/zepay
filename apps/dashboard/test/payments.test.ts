@@ -30,8 +30,14 @@ const countsOfSeed = () => {
     declined: seed.payments.filter((payment) => payment.state === "failed" && declined(payment)).length,
     failed: seed.payments.filter((payment) => payment.state === "failed" && !declined(payment)).length,
     recovering: seed.payments.filter((payment) => payment.state === "recovering").length,
-    needsAction: seed.payments.filter((payment) =>
-      ["requires_action", "requires_capture", "processing"].includes(payment.state)
+    inReview: seed.payments.filter(
+      (payment) => payment.state === "requires_capture" && payment.fraud?.decision === "review"
+    ).length,
+    needsAction: seed.payments.filter(
+      (payment) =>
+        payment.state === "requires_action" ||
+        (payment.state === "requires_capture" && payment.fraud?.decision !== "review") ||
+        payment.state === "processing"
     ).length,
     canceled: seed.payments.filter((payment) => payment.state === "canceled").length
   }

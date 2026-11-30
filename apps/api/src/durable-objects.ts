@@ -12,6 +12,7 @@ import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from '
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
 import { connectorForRow } from "./connectors/cache.ts"
+import { fraudProviderOf } from "./fraud/registry.ts"
 import { Card } from "./vault/card.ts"
 import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
 import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
@@ -28,6 +29,7 @@ import { nowIso } from "./time.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
+const fraudProvider = fraudProviderOf()
 
 export class PaymentDO extends DurableObject<Env> {
   readonly #store = makeStore(this.ctx.storage)
@@ -56,6 +58,7 @@ export class PaymentDO extends DurableObject<Env> {
             ids,
             vaultKey,
             connectorFor: (row) => connectorForRow(row, vaultKey),
+            fraudProvider,
             webhooksOut: env.WEBHOOKS_OUT
           },
           command
@@ -96,6 +99,7 @@ export class PaymentDO extends DurableObject<Env> {
             ids,
             vaultKey,
             connectorFor: (row) => connectorForRow(row, vaultKey),
+            fraudProvider,
             metrics: env.METRICS,
             webhooksOut: env.WEBHOOKS_OUT
           },

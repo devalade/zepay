@@ -40,6 +40,7 @@ describe("workflows, delayed capture", () => {
     expect(await eventsOf(payment.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_authorized",
       "payment_captured"

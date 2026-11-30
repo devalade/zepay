@@ -103,6 +103,7 @@ import type {
   ApiKeyId,
   CheckoutSessionId,
   ConnectorAccountId,
+  FraudRules,
   MerchantId,
   PaymentId,
   PaymentIntent,
@@ -265,6 +266,10 @@ export interface ZepayClient {
       request: RoutingSimulationRequest,
       idempotencyKey?: string
     ) => Effect.Effect<RoutingSimulation, ZepayFailure>
+  }
+  readonly fraud: {
+    readonly get: () => Effect.Effect<FraudRules, ZepayFailure>
+    readonly put: (rules: FraudRules, idempotencyKey?: string) => Effect.Effect<FraudRules, ZepayFailure>
   }
   readonly webhooks: {
     readonly listEndpoints: (query?: CursorQuery) => Effect.Effect<WebhookEndpointPageBody, ZepayFailure>
@@ -546,6 +551,10 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
       put: (config, idempotencyKey) => call(client.routing.put({ payload: config, headers: keyOf(idempotencyKey) })),
       simulate: (request, idempotencyKey) =>
         call(client.routing.simulate({ payload: request, headers: keyOf(idempotencyKey) }))
+    },
+    fraud: {
+      get: () => call(client.fraud.get()),
+      put: (rules, idempotencyKey) => call(client.fraud.put({ payload: rules, headers: keyOf(idempotencyKey) }))
     },
     webhooks: {
       listEndpoints: (query) => call(client.webhooks.listEndpoints({ query: query ?? {} })),

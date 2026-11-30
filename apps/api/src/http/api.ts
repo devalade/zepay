@@ -9,7 +9,7 @@ import { AuthCallbackLive, AuthLive } from "./auth-api.ts"
 import { MailerLive } from "../mail/mailer.ts"
 import { PaymentsLive, RefundsLive } from "./payments.ts"
 import { PayoutsLive } from "./payouts.ts"
-import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, RoutingLive, WebhooksLive } from "./admin.ts"
+import { AnalyticsLive, ConnectorAccountsLive, ErrorsLive, FraudLive, RoutingLive, WebhooksLive } from "./admin.ts"
 import { AdminLive } from "./operator.ts"
 import { SellerKeysLive } from "./keys.ts"
 import { MerchantLive } from "./merchant.ts"
@@ -33,6 +33,7 @@ const Groups = Layer.mergeAll(
   TokensLive,
   ConnectorAccountsLive,
   RoutingLive,
+  FraudLive,
   WebhooksLive,
   ErrorsLive,
   AnalyticsLive,

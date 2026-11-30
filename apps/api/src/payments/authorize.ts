@@ -1,6 +1,12 @@
 import { Clock, Effect, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
-import { AllConnectorsFailed, MerchantNotFound, NoEligibleConnector, ValidationFailed } from "@zepay/domain"
+import {
+  AllConnectorsFailed,
+  MerchantNotFound,
+  NoEligibleConnector,
+  PaymentBlocked,
+  ValidationFailed
+} from "@zepay/domain"
 import type {
   AttemptFailure,
   ConnectorAccountId,
@@ -48,8 +54,11 @@ import type { Mutable } from "../optional.ts"
 import type { AuthorizeRequest, AuthorizeResult, ConnectorShape } from "@zepay/connectors"
 import { enabledAccounts, feeScheduleOf } from "../db/connector-accounts.ts"
 import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
+import { fraudHistoryOf, fraudRulesOf, recordFraudVelocity } from "../db/fraud.ts"
 import { findMerchant } from "../db/merchants.ts"
 import { routingConfigOf } from "../db/routing.ts"
+import { fraudInputOf } from "../fraud/input.ts"
+import { scoreFraud } from "../fraud/score.ts"
 import { commit } from "./persist.ts"
 import type { PaymentDeps } from "./deps.ts"
 import { datapointOf } from "../analytics/datapoint.ts"
@@ -278,6 +287,40 @@ export const authorize = (
     if (rows.length === 0) {
       return yield* new NoEligibleConnector()
     }
+
+    // The check runs once, before the first attempt. A payment that already
+    // carries its result never runs it again, so a failover try and a second
+    // authorize after a next action both reuse the first answer.
+    let current = payment
+    const unchecked =
+      payment.intent.fraud === undefined &&
+      payment.intent.attempts.length === 0 &&
+      options?.recovery !== true
+    if (unchecked) {
+      const fraudInput = fraudInputOf(payment.intent)
+      const rules = yield* fraudRulesOf(deps.db, merchantId)
+      const history = yield* fraudHistoryOf(deps.db, merchantId, fraudInput, at)
+      const check = yield* scoreFraud(fraudInput, rules, history, deps.fraudProvider, at)
+      current = yield* apply(deps, current, at, (envelope) => ({
+        _tag: "record_fraud_check",
+        ...envelope,
+        check
+      }))
+      yield* recordFraudVelocity(deps.db, merchantId, fraudInput, at)
+      if (check.decision === "block") {
+        const blocked = new PaymentBlocked({ score: check.score })
+        yield* apply(deps, current, at, (envelope) => ({
+          _tag: "fail_payment",
+          ...envelope,
+          error: blocked
+        }))
+        return yield* blocked
+      }
+    }
+    // A review holds the capture until the merchant approves, even when the
+    // payment asked for automatic capture.
+    const captureMode =
+      current.intent.fraud?.decision === "review" ? "manual" : current.intent.captureMode
     const config = yield* routingConfigOf(deps.db, merchantId)
     const routerStats = deps.routerStats(merchantId)
     const snapshot = yield* readSnapshot(routerStats, rows.map((row) => row.id))
@@ -293,7 +336,7 @@ export const authorize = (
       amount: payment.intent.amount,
       method,
       country: yield* Schema.decodeUnknownEffect(RoutingCountryCode)(countryCode).pipe(Effect.orDie),
-      captureMode: payment.intent.captureMode
+      captureMode
     }
     const decision = without(
       yield* planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at }),
@@ -305,7 +348,6 @@ export const authorize = (
     const failures: Array<AttemptFailure> = []
     const attempted: Array<ConnectorAccountId> = []
     const startedAt = yield* Clock.currentTimeMillis
-    let current = payment
     let settled = false
 
     for (const candidate of decision.candidates) {
@@ -355,7 +397,7 @@ export const authorize = (
         paymentId: current.intent.id,
         connectorAccountId: row.id,
         amount: current.intent.amount,
-        captureMode: current.intent.captureMode,
+        captureMode,
         paymentMethod: method,
         idempotencyKey: `${idempotencyKey}:${attemptId}`,
         metadata: current.intent.metadata,
@@ -371,7 +413,7 @@ export const authorize = (
         const value = outcome.success
         const automaticCapture =
           value._tag === "authorized" && value.captured !== true && value.pending !== true &&
-          current.intent.captureMode === "automatic"
+          captureMode === "automatic"
         const capture =
           automaticCapture && value._tag === "authorized"
             ? yield* Effect.result(
@@ -523,7 +565,7 @@ export const authorize = (
       if (step._tag === "stop" && step.reason === "not_retryable") {
         // An off-session decline that may pass later enters recovery instead of
         // ending the payment; the plan decides the next try or the stop.
-        if (payment.intent.offSession === true && payment.intent.captureMode === "automatic") {
+        if (payment.intent.offSession === true && captureMode === "automatic") {
           const scheduled = yield* scheduleRecovery(deps, current, at, error, row.id, countryCode)
           if (Option.isSome(scheduled)) {
             yield* commitStats(routerStats, stats, breakers)

@@ -121,6 +121,7 @@ describe("a payment whose 3DS challenge completes by signed webhook", () => {
     expect(await eventsOf(settled.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "action_required",
       "action_completed",
@@ -151,6 +152,7 @@ describe("a payment whose 3DS challenge completes by signed webhook", () => {
     expect(await eventsOf(final.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "action_required",
       "action_completed",
@@ -174,6 +176,7 @@ describe("a payment whose 3DS challenge completes by signed webhook", () => {
     expect(await eventsOf(settled.id)).toEqual([
       "payment_created",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "action_required",
       "action_completed",

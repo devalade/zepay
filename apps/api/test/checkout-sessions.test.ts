@@ -171,6 +171,7 @@ describe("hosted checkout sessions", () => {
       "payment_created",
       "payment_method_attached",
       "payment_confirmed",
+      "fraud_checked",
       "attempt_recorded",
       "payment_authorized",
       "payment_captured"

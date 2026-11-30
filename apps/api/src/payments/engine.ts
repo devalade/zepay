@@ -40,7 +40,7 @@ import { toValidationFailed } from "../validation.ts"
 import { authorize } from "./authorize.ts"
 import { commit } from "./persist.ts"
 import type { PaymentDeps } from "./deps.ts"
-import { encodeError } from './protocol.ts';
+import { decodeError, encodeError } from './protocol.ts';
 import type { DoCommand, DoResult } from './protocol.ts';
 import type { AttemptReference } from "./store.ts"
 import type { PaymentAttempt } from "@zepay/domain"
@@ -50,6 +50,10 @@ const encodeIntent = (intent: PaymentIntent): string => JSON.stringify(Schema.en
 const encodeRefund = (refund: Refund): string => JSON.stringify(Schema.encodeSync(RefundSchema)(refund))
 
 const respond = (status: number, body: string): DoResult => ({ ok: true, status, body })
+
+// A failed command is a result too: the same key must answer with the same
+// refusal instead of running the command again.
+const failureStatusCode = -1
 
 /**
  * A refund's PSP handle lives in the same reference table as an attempt's,
@@ -129,10 +133,18 @@ const mutate = (
       if (existing.requestHash !== stamp.requestHash) {
         return fail(new IdempotencyConflict({ key: stamp.idempotencyKey }))
       }
-      return respond(existing.status, existing.body)
+      return existing.status === failureStatusCode
+        ? fail(decodeError(existing.body))
+        : respond(existing.status, existing.body)
     }
     const outcome = yield* Effect.result(run)
     if (outcome._tag === "Failure") {
+      deps.store.saveIdempotency(stamp.idempotencyKey, {
+        requestHash: stamp.requestHash,
+        status: failureStatusCode,
+        body: encodeError(outcome.failure),
+        createdAt: stamp.now
+      })
       return fail(outcome.failure)
     }
     deps.store.saveIdempotency(stamp.idempotencyKey, {

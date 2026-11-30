@@ -19,12 +19,15 @@ import {
   PaymentEvent as PaymentEventSchema,
   Timestamp as TimestampSchema,
   ValidationFailed,
-  WebhookId as WebhookIdSchema
+  WebhookId as WebhookIdSchema,
+  FraudRules as FraudRulesSchema,
+  defaultFraudRules
 } from "@zepay/domain"
 import type { MerchantId, PaymentMethod as PaymentMethodType, TokenId } from "@zepay/domain"
 import {
   CountryCode,
   RoutingCapabilities,
+  decodeFraudRules,
   defaultRoutingConfig,
   decodeRoutingConfig,
   planRoute
@@ -47,6 +50,7 @@ import {
 } from "../db/connector-accounts.ts"
 import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
 import { routingConfigOf, saveRoutingConfig } from "../db/routing.ts"
+import { fraudRulesOf, saveFraudRules } from "../db/fraud.ts"
 import { openCredentials, sealCredentials, vaultKeyOf } from "../sealing.ts"
 import { listEvents } from "../db/payments.ts"
 import {
@@ -327,6 +331,32 @@ export const RoutingLive = HttpApiBuilder.group(ZepayApi, "routing", (handlers) 
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           return yield* simulation(env, merchantId, payload)
+        })
+      )
+    )
+)
+
+export const FraudLive = HttpApiBuilder.group(ZepayApi, "fraud", (handlers) =>
+  handlers
+    .handle("get", () =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          return yield* fraudRulesOf(env.DB, merchantId).pipe(
+            Effect.catch(() => Effect.succeed(defaultFraudRules))
+          )
+        })
+      )
+    )
+    .handle("put", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const rules = yield* decodeFraudRules(structuredClone(Schema.encodeSync(FraudRulesSchema)(payload)))
+          yield* saveFraudRules(env.DB, merchantId, rules, yield* nowIso)
+          return rules
         })
       )
     )

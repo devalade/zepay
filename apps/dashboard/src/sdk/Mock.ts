@@ -24,6 +24,8 @@ import type {
   CaptureMode,
   ConnectorError,
   DeclineCode,
+  FraudCheck,
+  FraudRules,
   Money,
   PaymentAttempt,
   PaymentEvent,
@@ -196,6 +198,7 @@ interface PaymentSpec {
   readonly decline: DeclineCode | undefined
   readonly providerFailure?: boolean
   readonly failover?: boolean
+  readonly fraud?: FraudCheck
   readonly recovery?: {
     readonly startedAt: Timestamp
     readonly tries: ReadonlyArray<{
@@ -425,6 +428,26 @@ const specs: ReadonlyArray<PaymentSpec> = [
       ],
       stopReason: "recovered"
     }
+  },
+  {
+    state: "requires_capture",
+    currency: "NGN",
+    amount: 6_000_000n,
+    account: 2,
+    method: card(13),
+    description: "Order 0994",
+    hour: 900,
+    decline: undefined,
+    fraud: {
+      score: 72,
+      decision: "review",
+      reasons: [
+        "The amount 60000.00 NGN is above the 50000.00 NGN threshold.",
+        "The shopper country NG differs from the card country US."
+      ],
+      source: "provider",
+      checkedAt: momentAt(900)
+    }
   }
 ]
 
@@ -591,7 +614,8 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     updatedAt,
     ...(spec.recovery === undefined
       ? undefined
-      : { recovery: spec.recovery, offSession: true })
+      : { recovery: spec.recovery, offSession: true }),
+    ...(spec.fraud === undefined ? undefined : { fraud: spec.fraud })
   }
 
   const sequence = (n: number): number => index * 10 + n
@@ -700,6 +724,25 @@ const seedRouting = (): RoutingConfig => ({
   bandit: { explorationFloor: 0.05, decay: 0.98 },
   maxAttempts: 3,
   optimize: "approval"
+})
+
+const seedFraud = (): FraudRules => ({
+  reviewAt: 60,
+  blockAt: 85,
+  amount: {
+    enabled: true,
+    thresholds: [{ currency: "NGN", amount: 5_000_000n }]
+  },
+  velocity: { enabled: true, hourlyLimit: 5, dailyLimit: 20 },
+  country: { enabled: true },
+  blocklist: {
+    enabled: true,
+    cardTokens: [],
+    phones: [],
+    emails: ["blocked@example.com"],
+    ips: [],
+    countries: []
+  }
 })
 
 const seedAccounts = (): ReadonlyArray<ConnectorAccount> =>
@@ -1068,6 +1111,7 @@ interface Store {
   endpoints: Array<WebhookEndpoint>
   deliveries: Array<WebhookDelivery>
   routing: RoutingConfig
+  fraud: FraudRules
   subscriptions: Array<Subscription>
   subscriptionPeriods: Array<SubscriptionPeriod>
   keys: Array<SellerApiKey>
@@ -1101,6 +1145,7 @@ const seedStore = (): Store => {
     endpoints: seedEndpoints().slice(),
     deliveries: seedDeliveries().slice(),
     routing: seedRouting(),
+    fraud: seedFraud(),
     subscriptions: seedSubscriptions(),
     subscriptionPeriods: seedSubscriptionPeriods(),
     keys: seedKeys().slice(),
@@ -1257,10 +1302,12 @@ const inGroup = (payment: PaymentIntent, group: string): boolean => {
       return payment.state === "succeeded"
     case "canceled":
       return payment.state === "canceled"
+    case "in_review":
+      return payment.state === "requires_capture" && payment.fraud?.decision === "review"
     case "needs_action":
       return (
         payment.state === "requires_action" ||
-        payment.state === "requires_capture" ||
+        (payment.state === "requires_capture" && payment.fraud?.decision !== "review") ||
         payment.state === "processing"
       )
     case "declined":
@@ -1297,6 +1344,7 @@ const countsOfPayments = (
     declined: inRange.filter((payment) => inGroup(payment, "declined")).length,
     failed: inRange.filter((payment) => inGroup(payment, "failed")).length,
     recovering: inRange.filter((payment) => inGroup(payment, "recovering")).length,
+    inReview: inRange.filter((payment) => inGroup(payment, "in_review")).length,
     needsAction: inRange.filter((payment) => inGroup(payment, "needs_action")).length,
     canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length
   }
@@ -1726,6 +1774,7 @@ export interface MockSeed {
   readonly payouts: ReadonlyArray<Payout>
   readonly endpoints: ReadonlyArray<WebhookEndpoint>
   readonly routing: RoutingConfig
+  readonly fraud: FraudRules
   readonly overview: AnalyticsOverview
   readonly paymentPage: PaymentPage
   readonly eventPage: PaymentEventPage
@@ -1749,6 +1798,7 @@ export const mockSeed = (): MockSeed => {
     payouts: store.payouts,
     endpoints: store.endpoints,
     routing: store.routing,
+    fraud: store.fraud,
     overview: overviewOf(store),
     paymentPage: pageOfPayments(store.payments, {}),
     eventPage: { data: store.events.slice().reverse(), hasMore: false },
@@ -1916,6 +1966,13 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           return Effect.succeed(config)
         },
         simulate: (request) => Effect.succeed(simulateRun(store, request))
+      },
+      fraud: {
+        get: () => Effect.succeed(store.fraud),
+        put: (rules) => {
+          store.fraud = rules
+          return Effect.succeed(rules)
+        }
       },
       webhooks: {
         listEndpoints: () => Effect.succeed<WebhookEndpointPageBody>({ data: store.endpoints, hasMore: false }),
