@@ -82,21 +82,23 @@ Checked against each provider's public docs on 2026-11-30. Adapters follow these
 - Refund: none. The adapter refuses refunds.
 - Callback: POST to `callback_url`, no documented signature. The adapter never trusts the body; it reads the token and asks the status endpoint.
 
-## KkiaPay (Benin, Côte d'Ivoire, Togo, Senegal, Niger; mobile money, cards, wallet)
+## KkiaPay (Benin, Côte d'Ivoire, Togo, Senegal, Niger; mobile money)
 
-KkiaPay has no server call to start a payment. Its portal is a widget that the Zepay payment page opens (business rule 21).
+The public docs only show the widget, which Zepay does not use (business rule 21). The server API below comes from KkiaPay's own
+JS SDK (github.com/kkiapay/js-sdk, `lib/functions.js`), which calls it directly. Verify it in the sandbox before live use.
 
-- Widget: script `https://cdn.kkiapay.me/k.js`. `openKkiapayWidget({ amount, key (public key), sandbox, phone, name, email,
-  paymentmethod: "momo" | "card" | "wallet", countries, partnerId, data, theme, position })`.
-  `addSuccessListener(response => …)` gives an object with the `transactionId`. Failure listener and payload shape are unconfirmed:
-  treat closing the widget without success as "not paid yet".
-- Server: live `https://api.kkiapay.me`, sandbox `https://api-sandbox.kkiapay.me`. Headers `X-API-KEY` (public), `X-PRIVATE-KEY`, `X-SECRET-KEY`.
-  - Verify: `POST /api/v1/transactions/status` with `{ transactionId }` → `status` (`SUCCESS`, `FAILED`, …), `amount`, `fees`,
-    `source` (`MOBILE_MONEY`, `CARD`, `WALLET`), `reason`, `failureCode`, `failureMessage`, `partnerId`, `transactionId`, `performedAt`.
-  - Refund: `POST /api/v1/transactions/revert` with `{ transactionId }`. Full refund only, mobile money only, fees not returned.
-- Never trust the browser: the shopper's page only hands Zepay a `transactionId`. Zepay verifies it with the private key, checks the
-  amount, and binds a `transactionId` to one attempt at most.
-- Currency XOF only. Amounts are whole francs.
-- Webhook: header `x-kkiapay-secret` carries the dashboard hash secret (compare in constant time). Body: `transactionId`, `isPaymentSucces`,
-  `event` (`transaction.success` | `transaction.failed`), `partnerId`, `amount`, `failureCode`. Always re-verify with the status call.
-- Sandbox test numbers (MTN Benin): `61000000` success, `61000001` processing error, `61000002` insufficient funds, `61000003` declined.
+- Base: live `https://api.kkiapay.me`, sandbox `https://api-sandbox.kkiapay.me`.
+- Start a mobile money debit: `POST /api/v1/payments/request`, header `x-api-key: <public key>`, JSON body
+  `{ phoneNumber ("22967434270"), amount (whole XOF), firstname, lastname, email, contact, callback, partnerId, stateData }`.
+  - `contact` is a channel id from `GET /api/v1/utils/claimchannel` (same header). The SDK claims one before each request.
+  - `partnerId` is ours: send the attempt id, it comes back in the webhook.
+  - HTTP 200 means the request reached the shopper's phone. Non-200 carries `{ status, reason }` (`failureCode` = `status`).
+  - The final result arrives by webhook (and on the SDK's socket, which Zepay does not use): `isPaymentSucces`, `transactionId`,
+    `account`, `failureCode` (`processing_error` = busy or a request already pending, `insufficient_fund`), `failureMessage`.
+- Verify: `POST /api/v1/transactions/status` with `{ transactionId }`, headers `X-API-KEY`, `X-PRIVATE-KEY`, `X-SECRET-KEY`.
+  Answer: `status` (`SUCCESS`, `FAILED`, …), `amount`, `fees`, `source`, `reason`, `failureCode`, `failureMessage`, `partnerId`, `transactionId`.
+- Refund: `POST /api/v1/transactions/revert` with `{ transactionId }`. Full refund only, fees not returned.
+- Webhook: header `x-kkiapay-secret` carries the dashboard hash secret (constant-time compare). Body: `transactionId`, `isPaymentSucces`,
+  `event` (`transaction.success` | `transaction.failed`), `partnerId`, `amount`, `failureCode`, `failureMessage`.
+- Currency XOF only. Sandbox numbers (MTN Benin): `61000000` success, `61000001` processing error, `61000002` insufficient funds,
+  `61000003` declined. Moov: `68000000` to `68000003`.
