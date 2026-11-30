@@ -3,7 +3,7 @@ import { decodeDelivery, decodePspEvent, encodePspEvent } from "./messages.ts"
 import type { PspEventMessage } from "./messages.ts"
 import { attemptDelivery, failDelivery, fetchWebhookSender } from "./outbound.ts"
 import type { WebhookSender } from "./outbound.ts"
-import { paymentReferenceOf } from "./references.ts"
+import { paymentLinkOfEvent } from "./references.ts"
 import { nowIso } from "../time.ts"
 
 export const inboundQueue = "zepay-psp-events"
@@ -20,7 +20,7 @@ const retrySeconds = 30
 const applyInbound = (env: Env, message: PspEventMessage): Effect.Effect<"ack" | "retry"> =>
   Effect.gen(function* () {
     const reference = message.event._tag === "payment" ? message.event.reference : message.event.paymentReference
-    const link = yield* paymentReferenceOf(env.DB, message.connectorAccountId, reference)
+    const link = yield* paymentLinkOfEvent(env.DB, message.connectorAccountId, message.event)
     if (link === undefined) {
       yield* Effect.logWarning(`psp event dropped: no payment carries the reference ${reference}`)
       return "ack" as const

@@ -21,7 +21,8 @@ export const connectorKinds = [
   "pawapay",
   "fedapay",
   "feexpay",
-  "payplus"
+  "payplus",
+  "kkiapay"
 ] as const
 
 export const ConnectorKind = Schema.Literals(connectorKinds)
@@ -54,7 +55,14 @@ export type ConnectorReference = typeof ConnectorReference.Type
 
 export const connectorReference = (value: string): ConnectorReference => Schema.decodeSync(ConnectorReference)(value)
 
-export const webhookStyles = ["hmac_sha256", "hmac_sha512", "asymmetric_signature", "basic_auth", "none"] as const
+export const webhookStyles = [
+  "hmac_sha256",
+  "hmac_sha512",
+  "asymmetric_signature",
+  "basic_auth",
+  "shared_secret",
+  "none"
+] as const
 
 export const WebhookStyle = Schema.Literals(webhookStyles)
 
@@ -272,6 +280,12 @@ export const PaymentWebhookEvent = Schema.TaggedStruct("payment", {
   occurredAt: Timestamp,
   rawType: Schema.String,
   reference: ConnectorReference,
+  /**
+   * The PSP's own handle for this payment when the callback is the first place
+   * it is known (KkiaPay's transaction id). The inbound path stores it as the
+   * attempt's reference so a later sync, capture or refund can use it.
+   */
+  providerReference: Schema.optionalKey(ConnectorReference),
   status: ConnectorSyncStatus
 })
 

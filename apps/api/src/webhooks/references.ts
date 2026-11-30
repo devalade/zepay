@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import type { WebhookEvent } from "@zepay/connectors"
 import type { MerchantId, PaymentId } from "@zepay/domain"
 import { first, run, statement } from "../db/d1.ts"
 import type { AttemptReference } from "../payments/store.ts"
@@ -52,3 +53,22 @@ export const paymentReferenceOf = (
       reference
     ).all<PaymentReferenceLink>()
   )
+
+/**
+ * A provider may name the payment by the attempt id it was given and later by
+ * its own handle (KkiaPay's transaction id). The event carries both, so the
+ * payment is found under either one.
+ */
+export const paymentLinkOfEvent = (
+  db: D1Database,
+  connectorAccountId: string,
+  event: WebhookEvent
+): Effect.Effect<PaymentReferenceLink | undefined> =>
+  Effect.gen(function* () {
+    const reference = event._tag === "payment" ? event.reference : event.paymentReference
+    const direct = yield* paymentReferenceOf(db, connectorAccountId, reference)
+    if (direct !== undefined || event._tag !== "payment" || event.providerReference === undefined) {
+      return direct
+    }
+    return yield* paymentReferenceOf(db, connectorAccountId, event.providerReference)
+  })

@@ -15,7 +15,7 @@ import type { Payment, PaymentCommand } from "@zepay/core"
 import type { ConnectorSyncStatus, WebhookEvent } from "@zepay/connectors"
 import type { PaymentDeps } from "../payments/deps.ts"
 import { commit } from "../payments/persist.ts"
-import { paymentReferenceOf } from "./references.ts"
+import { paymentLinkOfEvent, projectReferences } from "./references.ts"
 import type { PspEventMessage } from "./messages.ts"
 
 /**
@@ -240,7 +240,7 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
     return { outcome: "duplicate" } satisfies ApplyResult
   }
   const reference = referenceOf(event)
-  const link = yield* paymentReferenceOf(deps.db, message.connectorAccountId, reference)
+  const link = yield* paymentLinkOfEvent(deps.db, message.connectorAccountId, event)
   if (link === undefined) {
     return { outcome: "unmatched", reason: `no payment carries the reference ${reference}` } satisfies ApplyResult
   }
@@ -249,11 +249,39 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
   if (Option.isNone(current) || current.value.intent.id !== paymentId) {
     return { outcome: "unmatched", reason: `the payment ${paymentId} has no event log` } satisfies ApplyResult
   }
+  const providerReference = event._tag === "payment" ? event.providerReference : undefined
+  let adopted = false
+  if (providerReference !== undefined) {
+    // The reference the attempt already holds names it here, so the attempt a
+    // late callback belongs to is the one that stored this event's reference.
+    const references = deps.store.references()
+    const owner =
+      references.find((entry) => entry.reference === reference) ??
+      references.find((entry) => entry.reference === providerReference)
+    const attemptId = owner?.attemptId ?? current.value.intent.attempts.at(-1)?.id
+    if (attemptId !== undefined) {
+      deps.store.putReference({
+        attemptId,
+        connectorAccountId: message.connectorAccountId,
+        reference: providerReference
+      })
+      adopted = true
+    }
+  }
   const steps =
     event._tag === "payment"
       ? stepsFor(current.value, event.status, event.occurredAt)
       : refundStepsFor(current.value, event)
   if (steps.length === 0) {
+    if (adopted) {
+      yield* projectReferences(
+        deps.db,
+        current.value.intent.merchantId,
+        current.value.intent.id,
+        deps.store.references(),
+        at
+      )
+    }
     record(sql, message, at, "no-op")
     return { outcome: "applied", steps: 0 } satisfies ApplyResult
   }
