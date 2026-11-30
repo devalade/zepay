@@ -33,6 +33,7 @@ export const FlutterwaveCharge = Schema.Struct({
   flw_ref: Schema.String,
   amount: MajorAmount,
   charged_amount: Schema.optionalKey(Schema.NullOr(MajorAmount)),
+  app_fee: Schema.optionalKey(Schema.NullOr(MajorAmount)),
   currency: CurrencyCode,
   status: Schema.String,
   processor_response: Schema.optionalKey(NullableString),
@@ -96,6 +97,11 @@ export const moneyFrom = (value: number | string, currency: CurrencyCode): Optio
   const decimal = typeof value === "number" ? String(value) : value
   return Option.map(toMinor(decimal, currency), (amount) => makeMoney(amount, currency))
 }
+
+export const feeOf = (charge: FlutterwaveCharge): Option.Option<Money> =>
+  charge.app_fee === null || charge.app_fee === undefined
+    ? Option.none()
+    : moneyFrom(charge.app_fee, charge.currency)
 
 export const majorAmountOf = (money: Money): string => {
   const exact = fromMinor(money.amount, money.currency)

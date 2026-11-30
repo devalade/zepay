@@ -9,6 +9,7 @@ export const FedapayTransaction = Schema.Struct({
   reference: Schema.optionalKey(Schema.NullOr(Schema.String)),
   merchant_reference: Schema.optionalKey(Schema.NullOr(Schema.String)),
   amount: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  fees: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   currency: Schema.optionalKey(Schema.NullOr(Currency)),
   status: Schema.String,
   last_error: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),

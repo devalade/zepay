@@ -31,6 +31,7 @@ import { StripePaymentIntent, StripeRefund } from "./schemas.ts"
 import type { StripeRefund as StripeRefundValue } from "./schemas.ts"
 import {
   currencyOfStripe,
+  feeOf,
   moneyOf,
   redirectOf,
   refundDeclinedOf,
@@ -328,7 +329,10 @@ export const makeStripeConnector = Effect.fn("makeStripeConnector")(function*(
 
   const sync = (request: SyncRequest): Effect.Effect<SyncResult, ConnectorError, HttpClient.HttpClient> =>
     Effect.gen(function*() {
-      const httpRequest = authorizedGet(settings, `${stripeApiBase}/payment_intents/${request.reference}`)
+      const httpRequest = authorizedGet(
+        settings,
+        `${stripeApiBase}/payment_intents/${request.reference}?expand[]=balance_transaction`
+      )
       const response = yield* requestBody(settings.timeoutMs, httpRequest)
       if (!isSuccess(response.status)) {
         return yield* apiErrorOf(response.status, response.body, response.retryAfterMs, "reference")
@@ -341,9 +345,11 @@ export const makeStripeConnector = Effect.fn("makeStripeConnector")(function*(
       if (currency === undefined) {
         return yield* unexpectedOf(response)
       }
+      const fee = feeOf(decoded.value)
       return {
         reference: connectorReference(decoded.value.id),
-        status: syncStatusOf(decoded.value, currency)
+        status: syncStatusOf(decoded.value, currency),
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
       }
     })
 

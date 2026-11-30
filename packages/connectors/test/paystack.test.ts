@@ -669,6 +669,7 @@ describe("paystack sync", () => {
 
       expect(result.reference).toBe(chargeReference)
       expect(result.status._tag).toBe("captured")
+      expect(result.fee).toEqual(ngn(15n))
       if (result.status._tag === "captured") {
         expect(result.status.amount).toEqual(ngn(1000n))
         expect(result.status.rawStatus).toBe("success")

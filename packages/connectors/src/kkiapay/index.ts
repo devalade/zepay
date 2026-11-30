@@ -162,6 +162,11 @@ const amountOf = (transaction: KkiapayTransactionValue): Option.Option<Money> =>
     ? Option.none()
     : moneyFrom(transaction.amount, "XOF")
 
+const feeOf = (transaction: KkiapayTransactionValue): Option.Option<Money> =>
+  transaction.fees === null || transaction.fees === undefined
+    ? Option.none()
+    : moneyFrom(transaction.fees, "XOF")
+
 const failureCodeOf = (transaction: KkiapayTransactionValue): string => {
   const code = transaction.failureCode
   if (code !== null && code !== undefined && code.trim() !== "") {
@@ -358,7 +363,12 @@ export const makeKkiapayConnector = (config: KkiapayConfig): ConnectorShape => {
           bodySnippet: `transaction ${request.reference} reported ${reading.transaction.status}`
         })
       }
-      return { reference: request.reference, status: status.value }
+      const fee = feeOf(reading.transaction)
+      return {
+        reference: request.reference,
+        status: status.value,
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
+      }
     })
 
   const refund = (request: RefundRequest): Effect.Effect<RefundResult, ConnectorError, HttpClient.HttpClient> =>

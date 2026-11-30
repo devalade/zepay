@@ -7,6 +7,7 @@
     "flw_ref": "FLW-MOCK-a1b2c3d4",
     "amount": 2500,
     "charged_amount": 2500,
+    "app_fee": 25,
     "currency": "NGN",
     "status": "successful",
     "processor_response": "Approved",

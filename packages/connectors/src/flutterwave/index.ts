@@ -44,6 +44,7 @@ import {
   FlutterwaveRefund,
   FlutterwaveRefundRead,
   FlutterwaveRefundWebhook,
+  feeOf,
   majorAmountOf,
   moneyFrom,
   refundStateOf,
@@ -460,19 +461,21 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
       const charge = yield* chargeOf(envelope, ok)
       const reference = makeReference(String(charge.id), charge.flw_ref)
       const reading = chargeReadingOf(charge, envelope.message ?? "")
+      const fee = feeOf(charge)
+      const feeField = Option.isSome(fee) ? { fee: fee.value } : undefined
       switch (reading._tag) {
         case "succeeded":
           return request.captureMode === "automatic"
-            ? { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, captured: true }
-            : { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status }
+            ? { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, captured: true, ...feeField }
+            : { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, ...feeField }
         case "pending": {
           if (request.captureMode === "manual") {
             // preauthorize holds no funds until Flutterwave reports the charge
             // successful, so a charge still pending is not authorized.
-            return { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, pending: true }
+            return { _tag: "authorized", reference, amount: reading.amount, rawStatus: charge.status, pending: true, ...feeField }
           }
           const nextAction = reading.nextAction ?? { _tag: "display_otp", message: "Complete the payment with Flutterwave" }
-          return { _tag: "requires_action", reference, amount: reading.amount, nextAction, rawStatus: charge.status }
+          return { _tag: "requires_action", reference, amount: reading.amount, nextAction, rawStatus: charge.status, ...feeField }
         }
         case "declined":
           return yield* new ConnectorDeclined({
@@ -563,7 +566,12 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
       if (Option.isNone(status)) {
         return yield* unexpected(ok)
       }
-      return { reference: request.reference, status: status.value }
+      const fee = feeOf(charge)
+      return {
+        reference: request.reference,
+        status: status.value,
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
+      }
     })
 
   const syncRefund = (

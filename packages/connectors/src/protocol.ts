@@ -162,14 +162,16 @@ export const AuthorizedResult = Schema.TaggedStruct("authorized", {
   amount: Money,
   rawStatus: Schema.String,
   captured: Schema.optionalKey(Schema.Literal(true)),
-  pending: Schema.optionalKey(Schema.Literal(true))
+  pending: Schema.optionalKey(Schema.Literal(true)),
+  fee: Schema.optionalKey(Money)
 })
 
 export const RequiresActionResult = Schema.TaggedStruct("requires_action", {
   reference: ConnectorReference,
   amount: Money,
   nextAction: NextAction,
-  rawStatus: Schema.String
+  rawStatus: Schema.String,
+  fee: Schema.optionalKey(Money)
 })
 
 export const AuthorizeResult = Schema.Union([AuthorizedResult, RequiresActionResult])
@@ -217,7 +219,8 @@ export const RefundResult = Schema.TaggedStruct("refunded", {
   reference: ConnectorReference,
   refundReference: ConnectorReference,
   amount: Money,
-  rawStatus: Schema.String
+  rawStatus: Schema.String,
+  fee: Schema.optionalKey(Money)
 })
 
 export type RefundResult = typeof RefundResult.Type
@@ -228,7 +231,8 @@ export interface SyncRequest {
 
 export const SyncResult = Schema.Struct({
   reference: ConnectorReference,
-  status: ConnectorSyncStatus
+  status: ConnectorSyncStatus,
+  fee: Schema.optionalKey(Money)
 })
 
 export type SyncResult = typeof SyncResult.Type

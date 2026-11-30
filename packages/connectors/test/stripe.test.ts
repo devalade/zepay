@@ -485,7 +485,7 @@ it.effect.each(syncRows)("syncs $name as $tag", ({ name, tag }) =>
       [
         {
           method: "GET",
-          url: `${stripeApiBase}/payment_intents/pi_fake_zepay`,
+          url: `${stripeApiBase}/payment_intents/pi_fake_zepay?expand[]=balance_transaction`,
           responses: [{ status: 200, body }]
         }
       ],
@@ -494,8 +494,27 @@ it.effect.each(syncRows)("syncs $name as $tag", ({ name, tag }) =>
     expect(result.status._tag).toBe(tag)
     const received = yield* mock.received
     expect(received[0]?.method).toBe("GET")
-    expect(received[0]?.url).toBe(`${stripeApiBase}/payment_intents/pi_fake_zepay`)
+    expect(received[0]?.url).toBe(
+      `${stripeApiBase}/payment_intents/pi_fake_zepay?expand[]=balance_transaction`
+    )
     expect(received[0]?.headers["authorization"]).toBe("Bearer sk_test_fake_zepay")
+  })
+)
+
+it.effect("reads the fee from the expanded balance transaction", () =>
+  Effect.gen(function*() {
+    const body = yield* fixtures.text("payment-intent-fee.json")
+    const { result } = yield* withStripe(
+      [
+        {
+          method: "GET",
+          url: `${stripeApiBase}/payment_intents/pi_fake_zepay?expand[]=balance_transaction`,
+          responses: [{ status: 200, body }]
+        }
+      ],
+      (connector) => connector.sync({ reference: connectorReference("pi_fake_zepay") })
+    )
+    expect(result.fee).toEqual(usd(59n))
   })
 )
 
@@ -506,7 +525,7 @@ it.effect("syncs a partially captured intent with both amounts", () =>
       [
         {
           method: "GET",
-          url: `${stripeApiBase}/payment_intents/pi_fake_zepay`,
+          url: `${stripeApiBase}/payment_intents/pi_fake_zepay?expand[]=balance_transaction`,
           responses: [{ status: 200, body }]
         }
       ],

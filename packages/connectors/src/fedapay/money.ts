@@ -28,4 +28,15 @@ export const amountOf = (transaction: FedapayTransaction): Option.Option<Money> 
   )
 }
 
+export const feeOf = (transaction: FedapayTransaction): Option.Option<Money> => {
+  const fee = transaction.fees
+  const iso = currencyIsoOf(transaction.currency)
+  if (fee === null || fee === undefined || iso === undefined) {
+    return Option.none()
+  }
+  return Option.flatMap(Schema.decodeUnknownOption(CurrencyCode)(iso), (code) =>
+    Option.map(toMinor(String(fee), code), (minor) => makeMoney(minor, code))
+  )
+}
+
 export const digitsOf = (phoneNumber: string): string => phoneNumber.replaceAll(/\D/g, "")

@@ -7,6 +7,7 @@
     "reference": "zp-pay-01ARZ3NDEKTSV4RRFFQ69G5FAV-attempt-1",
     "status": "success",
     "amount": 1000,
+    "fees": 15,
     "currency": "NGN",
     "channel": "card",
     "gateway_response": "Approved",

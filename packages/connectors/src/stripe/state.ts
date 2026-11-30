@@ -18,6 +18,20 @@ export const currencyOfStripe = (lowercase: string): CurrencyCode | undefined =>
 
 export const moneyOf = (minor: number, currency: CurrencyCode): Money => makeMoney(BigInt(minor), currency)
 
+/**
+ * Stripe reports its fee only when the intent is read with
+ * `expand[]=balance_transaction`, and its schema allows either the expanded
+ * object or the bare id.
+ */
+export const feeOf = (intent: StripePaymentIntent): Option.Option<Money> => {
+  const transaction = intent.balance_transaction
+  if (transaction === undefined || transaction === null || typeof transaction === "string") {
+    return Option.none()
+  }
+  const currency = currencyOfStripe(intent.currency)
+  return currency === undefined ? Option.none() : Option.some(moneyOf(transaction.fee, currency))
+}
+
 const unreachable = (value: never): never => value
 
 export const redirectOf = (intent: StripePaymentIntent): Option.Option<NextAction> => {

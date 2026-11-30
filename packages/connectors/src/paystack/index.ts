@@ -4,7 +4,7 @@ import {
   ConnectorInvalidRequest,
   ConnectorUnexpectedResponse
 } from "@zepay/domain"
-import type { ConnectorError, MobileMoneyProvider, PaymentMethod } from "@zepay/domain"
+import type { ConnectorError, MobileMoneyProvider, Money, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
 import { connectorReference, countryCode } from "../protocol.ts"
@@ -59,6 +59,12 @@ const chargeReferenceOf = (request: AuthorizeRequest): string =>
 
 /** Paystack reports these while the transaction is in flight; none means authorized. */
 const pendingChargeStatuses: ReadonlySet<string> = new Set(["pending", "ongoing", "processing", "queued"])
+
+const feeOf = (
+  amount: number | undefined,
+  currency: string | undefined
+): Option.Option<Money> =>
+  amount === undefined || currency === undefined ? Option.none() : toMoney(amount, currency)
 
 const refundReferenceOf = (request: RefundRequest): string => paystackReference(`zp-${request.refundId}`)
 
@@ -158,6 +164,7 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
       if (data === undefined) {
         return yield* unexpectedFrom(reply)
       }
+      const fee = feeOf(data.fees, data.currency)
       if (data.status === "success") {
         const amount = Option.getOrElse(toMoney(data.amount ?? 0, data.currency ?? ""), () => request.amount)
         return {
@@ -165,7 +172,8 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
           reference: connectorReference(data.reference),
           amount,
           rawStatus: data.status,
-          captured: true
+          captured: true,
+          ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
         }
       }
       if (pendingChargeStatuses.has(data.status)) {
@@ -174,7 +182,8 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
           reference: connectorReference(data.reference),
           amount: request.amount,
           rawStatus: data.status,
-          pending: true
+          pending: true,
+          ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
         }
       }
       if (data.status === "failed") {
@@ -292,7 +301,12 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
       if (Option.isNone(status)) {
         return yield* unexpectedFrom(reply)
       }
-      return { reference: connectorReference(data.reference), status: status.value }
+      const fee = feeOf(data.fees, data.currency)
+      return {
+        reference: connectorReference(data.reference),
+        status: status.value,
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
+      }
     })
 
   const refundsByReference = (

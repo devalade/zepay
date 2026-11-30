@@ -325,6 +325,9 @@ describe("FedaPay sync", () => {
         connector.sync({ reference: connectorReference("9001") })
       )
       expect(result.status._tag).toBe(tag)
+      if (fixture === "transaction-approved.json") {
+        expect(result.fee).toEqual(xof(25n))
+      }
       if (result.status._tag === "captured") {
         expect(result.status.amount).toEqual(xof(1500n))
       }

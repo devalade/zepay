@@ -60,6 +60,16 @@ export const StripeNextAction = Schema.Struct({
 
 export type StripeNextAction = typeof StripeNextAction.Type
 
+export const StripeBalanceTransaction = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    id: Schema.optionalKey(Schema.String),
+    fee: Schema.Int
+  })
+])
+
+export type StripeBalanceTransaction = typeof StripeBalanceTransaction.Type
+
 export const StripePaymentIntent = Schema.Struct({
   id: Schema.String,
   status: StripePaymentIntentStatus,
@@ -68,6 +78,7 @@ export const StripePaymentIntent = Schema.Struct({
   amount_received: Schema.Int,
   currency: Schema.String,
   capture_method: Schema.optionalKey(Schema.String),
+  balance_transaction: Schema.optionalKey(Schema.NullOr(StripeBalanceTransaction)),
   next_action: Schema.optionalKey(Schema.NullOr(StripeNextAction)),
   last_payment_error: Schema.optionalKey(Schema.NullOr(StripeErrorObject))
 })

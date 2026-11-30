@@ -511,10 +511,11 @@ describe("KkiaPay sync", () => {
   it.effect("reports the confirmed transaction as captured with its amount", () =>
     Effect.gen(function*() {
       const { result } = yield* withMock(
-        [statusRoute([{ body: JSON.stringify({ status: "SUCCESS", amount: 1500 }) }])],
+        [statusRoute([{ body: JSON.stringify({ status: "SUCCESS", amount: 1500, fees: 20 }) }])],
         (connector) => connector.sync({ reference: connectorReference(transactionId) })
       )
       expect(result.status._tag).toBe("captured")
+      expect(result.fee).toEqual(xof(20n))
       if (result.status._tag === "captured") {
         expect(result.status.amount).toEqual(xof(1500n))
         expect(result.status.rawStatus).toBe("SUCCESS")

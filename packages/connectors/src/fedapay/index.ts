@@ -26,7 +26,7 @@ import type {
 import { callFedapay, decodeReply, sendJson, unexpectedFrom } from "./client.ts"
 import type { JsonValue, RawReply } from "./client.ts"
 import type { FedapayConfig } from "./config.ts"
-import { digitsOf, amountOf, wholeAmountOf } from "./money.ts"
+import { digitsOf, amountOf, feeOf, wholeAmountOf } from "./money.ts"
 import { modeOf } from "./modes.ts"
 import { verifyFedapayWebhook } from "./webhook.ts"
 import {
@@ -185,24 +185,28 @@ export const makeFedapayConnector = (config: FedapayConfig): ConnectorShape => {
             },
             Schema.Unknown
           )
+          const fee = feeOf(transaction)
           return {
             _tag: "requires_action",
             reference: connectorReference(transactionId),
             amount: request.amount,
             nextAction: { _tag: "await_mobile_confirmation", message: mobileConfirmationMessage },
-            rawStatus: transaction.status
+            rawStatus: transaction.status,
+            ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
           }
         }
       }
       const nextAction: NextAction = request.returnUrl === undefined
         ? { _tag: "redirect_to_url", url: tokenReply.body.url }
         : { _tag: "redirect_to_url", url: tokenReply.body.url, returnUrl: request.returnUrl }
+      const fee = feeOf(transaction)
       return {
         _tag: "requires_action",
         reference: connectorReference(transactionId),
         amount: request.amount,
         nextAction,
-        rawStatus: transaction.status
+        rawStatus: transaction.status,
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
       }
     })
 
@@ -213,11 +217,17 @@ export const makeFedapayConnector = (config: FedapayConfig): ConnectorShape => {
         { method: "GET", path: `/transactions/${encodeURIComponent(request.reference)}` },
         FedapayTransactionAnswer
       )
-      const status = syncStatusOf(transactionOf(reply.body))
+      const transaction = transactionOf(reply.body)
+      const status = syncStatusOf(transaction)
       if (Option.isNone(status)) {
         return yield* unexpectedFrom(reply)
       }
-      return { reference: request.reference, status: status.value }
+      const fee = feeOf(transaction)
+      return {
+        reference: request.reference,
+        status: status.value,
+        ...(Option.isSome(fee) ? { fee: fee.value } : undefined)
+      }
     })
 
   const verifyWebhook = (request: WebhookRequest): Effect.Effect<void, ConnectorError, HttpClient.HttpClient> =>

@@ -16,6 +16,7 @@ export type KkiapayPaymentAnswer = typeof KkiapayPaymentAnswer.Type
 export const KkiapayTransaction = Schema.Struct({
   status: Schema.String,
   amount: Schema.optionalKey(Schema.NullOr(Amount)),
+  fees: Schema.optionalKey(Schema.NullOr(Amount)),
   transactionId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   partnerId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   failureCode: Schema.optionalKey(Schema.NullOr(Schema.String)),

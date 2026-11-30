@@ -498,6 +498,7 @@ it.effect("reads a settled charge from the verify endpoint", () =>
       .pipe(Effect.provide(mock.layer))
 
     expect(result.status._tag).toBe("captured")
+    expect(result.fee).toEqual(makeMoney(2500n, "NGN"))
     if (result.status._tag === "captured") {
       expect(result.status.amount).toEqual(makeMoney(250_000n, "NGN"))
     }
