@@ -942,6 +942,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.provider-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .provider-foot {
   display: flex;
   align-items: center;
@@ -949,6 +959,15 @@ body {
   gap: 8px;
   font-size: 10.5px;
   color: var(--ink-faint);
+}
+
+.ds-est {
+  margin-left: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
 }
 
 .breaker {
@@ -1827,6 +1846,10 @@ body {
 
   .ds-form-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds-row-detail .ds-form {
+    width: calc(100vw - 44px);
   }
 
   .ds-table td,

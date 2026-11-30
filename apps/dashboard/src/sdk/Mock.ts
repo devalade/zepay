@@ -117,11 +117,39 @@ const money = (currency: Money["currency"], amount: bigint): Money => ({ amount,
 
 const accountPlan = [
   { connector: "simulator", label: "Sandbox simulator", status: "enabled" },
-  { connector: "stripe", label: "Stripe · NG cards", status: "enabled" },
-  { connector: "paystack", label: "Paystack · NGN", status: "enabled" },
-  { connector: "flutterwave", label: "Flutterwave · XOF/XAF", status: "disabled" },
+  {
+    connector: "stripe",
+    label: "Stripe · NG cards",
+    status: "enabled",
+    feeBasisPoints: 290,
+    feeFixedMinor: 30n,
+    feeCurrency: "NGN"
+  },
+  {
+    connector: "paystack",
+    label: "Paystack · NGN",
+    status: "enabled",
+    feeBasisPoints: 150,
+    feeFixedMinor: 100n,
+    feeCurrency: "NGN"
+  },
+  {
+    connector: "flutterwave",
+    label: "Flutterwave · XOF/XAF",
+    status: "disabled",
+    feeBasisPoints: 140,
+    feeFixedMinor: 0n,
+    feeCurrency: "XOF"
+  },
   { connector: "pawapay", label: "pawaPay · XOF", status: "enabled" },
-  { connector: "fedapay", label: "FedaPay · Benin", status: "enabled" },
+  {
+    connector: "fedapay",
+    label: "FedaPay · Benin",
+    status: "enabled",
+    feeBasisPoints: 100,
+    feeFixedMinor: 25n,
+    feeCurrency: "XOF"
+  },
   { connector: "feexpay", label: "FeexPay · XOF", status: "enabled" },
   { connector: "payplus", label: "PayPlus Africa · XOF", status: "disabled" },
   { connector: "kkiapay", label: "KkiaPay · XOF", status: "disabled" }
@@ -129,6 +157,9 @@ const accountPlan = [
   readonly connector: ConnectorName
   readonly label: string
   readonly status: ConnectorAccountStatus
+  readonly feeBasisPoints?: number
+  readonly feeFixedMinor?: bigint
+  readonly feeCurrency?: Money["currency"]
 }>
 
 interface PaymentSpec {
@@ -369,6 +400,31 @@ interface BuiltPayment {
   readonly events: ReadonlyArray<PaymentEvent>
 }
 
+const feeForAccount = (
+  account: 1 | 2 | 3 | 4,
+  currency: Money["currency"],
+  amount: bigint
+): PaymentAttempt["fee"] | undefined => {
+  const plan = accountPlan[account - 1]
+  if (plan === undefined || !("feeBasisPoints" in plan)) {
+    return undefined
+  }
+  const fixed = plan.feeCurrency === currency ? plan.feeFixedMinor : 0n
+  return {
+    amount: money(currency, (amount * BigInt(plan.feeBasisPoints)) / 10_000n + fixed),
+    source: "estimated"
+  }
+}
+
+const feeField = (
+  account: 1 | 2 | 3 | 4,
+  currency: Money["currency"],
+  amount: bigint
+): { readonly fee?: NonNullable<PaymentAttempt["fee"]> } => {
+  const fee = feeForAccount(account, currency, amount)
+  return fee === undefined ? {} : { fee }
+}
+
 const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
   const id = paymentIdOf(index + 1)
   const account = accountIdOf(spec.account)
@@ -409,6 +465,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
               result: "failed",
               routingDecision: decisionOf(accountIdOf(1), index),
               error: new ConnectorTimeout({}),
+              ...feeField(1, spec.currency, spec.amount),
               createdAt,
               updatedAt
             },
@@ -424,6 +481,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
                   : "failover from Sandbox simulator after a retryable provider timeout"
               },
               error: attemptError,
+              ...feeField(spec.account, spec.currency, spec.amount),
               createdAt: updatedAt,
               updatedAt
             }
@@ -436,6 +494,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
               result,
               routingDecision: decisionOf(account, index),
               ...(attemptError === undefined ? undefined : { error: attemptError }),
+              ...feeField(spec.account, spec.currency, spec.amount),
               createdAt,
               updatedAt
             }
@@ -540,7 +599,8 @@ const seedRouting = (): RoutingConfig => ({
     ]
   },
   bandit: { explorationFloor: 0.05, decay: 0.98 },
-  maxAttempts: 3
+  maxAttempts: 3,
+  optimize: "approval"
 })
 
 const seedAccounts = (): ReadonlyArray<ConnectorAccount> =>
@@ -549,6 +609,15 @@ const seedAccounts = (): ReadonlyArray<ConnectorAccount> =>
     connector: plan.connector,
     label: plan.label,
     status: plan.status,
+    ...("feeBasisPoints" in plan
+      ? {
+          feeSchedule: {
+            basisPoints: plan.feeBasisPoints,
+            fixed: [{ currency: plan.feeCurrency, amount: plan.feeFixedMinor }],
+            cap: []
+          }
+        }
+      : undefined),
     createdAt: momentAt(0),
     updatedAt: momentAt(0)
   }))
@@ -1023,16 +1092,50 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     return at >= fromMs && at <= toMs
   })
   const authorized = payments.filter((payment) => isAuthorized(payment.state))
-  const byAccount = new Map<ConnectorAccountId, { readonly payments: number; readonly authorized: number }>()
+  interface AccountCost {
+    readonly fees: bigint
+    readonly volume: bigint
+    readonly approvals: number
+    readonly estimated: number
+    readonly reported: number
+  }
+  interface AccountTotals {
+    readonly payments: number
+    readonly authorized: number
+    readonly costs: Map<Money["currency"], AccountCost>
+  }
+  const byAccount = new Map<ConnectorAccountId, AccountTotals>()
   for (const payment of payments) {
-    const account = payment.attempts.at(-1)?.connectorAccountId
-    if (account === undefined) {
+    const attempt = payment.attempts.at(-1)
+    if (attempt === undefined) {
       continue
     }
-    const current = byAccount.get(account) ?? { payments: 0, authorized: 0 }
+    const account = attempt.connectorAccountId
+    const current = byAccount.get(account) ?? {
+      payments: 0,
+      authorized: 0,
+      costs: new Map<Money["currency"], AccountCost>()
+    }
+    const authorized = isAuthorized(payment.state)
+    const currency = attempt.fee?.amount.currency ?? payment.amount.currency
+    const cost = current.costs.get(currency) ?? {
+      fees: 0n,
+      volume: 0n,
+      approvals: 0,
+      estimated: 0,
+      reported: 0
+    }
+    current.costs.set(currency, {
+      fees: cost.fees + (attempt.fee?.amount.amount ?? 0n),
+      volume: cost.volume + (authorized ? payment.amount.amount : 0n),
+      approvals: cost.approvals + (authorized ? 1 : 0),
+      estimated: cost.estimated + (attempt.fee?.source === "estimated" ? 1 : 0),
+      reported: cost.reported + (attempt.fee?.source === "reported" ? 1 : 0)
+    })
     byAccount.set(account, {
       payments: current.payments + 1,
-      authorized: current.authorized + (isAuthorized(payment.state) ? 1 : 0)
+      authorized: current.authorized + (authorized ? 1 : 0),
+      costs: current.costs
     })
   }
   const errorCounts = new Map<string, number>()
@@ -1050,11 +1153,37 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     authorized: authorized.length,
     authorizationRate: payments.length === 0 ? 0 : authorized.length / payments.length,
     volume: sumVolume(authorized),
-    byConnector: Array.from(byAccount, ([connectorAccountId, value]) => ({
-      connectorAccountId,
-      payments: value.payments,
-      authorizationRate: value.payments === 0 ? 0 : value.authorized / value.payments
-    })),
+    byConnector: Array.from(byAccount, ([connectorAccountId, value]) => {
+      let currency: Money["currency"] | undefined
+      let chosen: AccountCost | undefined
+      for (const [candidate, cost] of value.costs) {
+        if (
+          chosen === undefined ||
+          cost.volume > chosen.volume ||
+          (cost.volume === chosen.volume && cost.fees > chosen.fees)
+        ) {
+          currency = candidate
+          chosen = cost
+        }
+      }
+      const fees = chosen?.fees ?? 0n
+      const approvals = chosen?.approvals ?? 0
+      const volume = chosen?.volume ?? 0n
+      const estimated = chosen?.estimated ?? 0
+      const reported = chosen?.reported ?? 0
+      const paid = currency ?? "NGN"
+      return {
+        connectorAccountId,
+        payments: value.payments,
+        authorizationRate: value.payments === 0 ? 0 : value.authorized / value.payments,
+        approvals,
+        currency: paid,
+        fees: money(paid, fees),
+        costPerApproval: money(paid, approvals === 0 ? 0n : fees / BigInt(approvals)),
+        effectiveRateBps: volume === 0n ? 0 : Number((fees * 10_000n) / volume),
+        estimatedShare: estimated + reported === 0 ? 0 : estimated / (estimated + reported)
+      }
+    }),
     byErrorClass: Array.from(errorCounts, ([code, count]) => ({ code, count })).sort(
       (left, right) => right.count - left.count
     )
@@ -1080,13 +1209,28 @@ const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSi
   const enabled = store.accounts.filter((account) => account.status === "enabled").map((account) => account.id)
   const rule = store.routing.rules.find((candidate) => matchesRule(candidate.when, request))
   const split = store.routing.split
+  const expectedFee = (id: ConnectorAccountId): bigint => {
+    const account = store.accounts.find((candidate) => candidate.id === id)
+    const schedule = account?.feeSchedule
+    if (schedule === undefined) {
+      return 0n
+    }
+    const fixed = schedule.fixed.find((entry) => entry.currency === request.amount.currency)?.amount ?? 0n
+    return (request.amount.amount * BigInt(schedule.basisPoints)) / 10_000n + fixed
+  }
+  const cheapest = enabled.toSorted((left, right) => {
+    const difference = expectedFee(left) - expectedFee(right)
+    return difference === 0n ? (left < right ? -1 : 1) : difference < 0n ? -1 : 1
+  })[0]
   const weights: ReadonlyArray<{ readonly id: ConnectorAccountId; readonly weight: number }> =
     rule === undefined
-      ? split === undefined
-        ? enabled.map((id) => ({ id, weight: 1 }))
-        : split.weights
-            .filter((entry) => enabled.includes(entry.connectorAccountId))
-            .map((entry) => ({ id: entry.connectorAccountId, weight: entry.weight }))
+      ? store.routing.optimize === "balanced" && cheapest !== undefined
+        ? [{ id: cheapest, weight: 1 }]
+        : split === undefined
+          ? enabled.map((id) => ({ id, weight: 1 }))
+          : split.weights
+              .filter((entry) => enabled.includes(entry.connectorAccountId))
+              .map((entry) => ({ id: entry.connectorAccountId, weight: entry.weight }))
       : rule.accounts.filter((id) => enabled.includes(id)).map((id) => ({ id, weight: 1 }))
 
   if (weights.length === 0) {
@@ -1266,6 +1410,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             ...current,
             ...(account.label === undefined ? undefined : { label: account.label }),
             ...(account.status === undefined ? undefined : { status: account.status }),
+            ...(account.feeSchedule === undefined ? undefined : { feeSchedule: account.feeSchedule }),
             updatedAt: momentAt(51)
           }
           store.accounts = store.accounts.map((candidate) => (candidate.id === id ? next : candidate))

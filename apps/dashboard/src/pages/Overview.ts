@@ -124,9 +124,17 @@ export const OverviewNoDeps = Html.component({
               : ((Number(currentVolume) - Number(previousVolume)) / Number(previousVolume)) * 100
 
           const rates = new Map<string, { readonly payments: number; readonly rate: number }>()
+          const costs = new Map<string, (typeof overview.byConnector)[number]>()
           for (const row of overview.byConnector) {
             rates.set(row.connectorAccountId, { payments: row.payments, rate: row.authorizationRate })
+            costs.set(row.connectorAccountId, row)
           }
+          const feesInPrimary = overview.byConnector
+            .filter((row) => row.fees.currency === primary.currency)
+            .reduce((total, row) => total + row.fees.amount, 0n)
+          const feesEstimated = overview.byConnector.some(
+            (row) => row.fees.currency === primary.currency && row.estimatedShare > 0
+          )
           const providers = connectors
             .slice()
             .sort((left, right) => {
@@ -168,7 +176,8 @@ export const OverviewNoDeps = Html.component({
                 )
               ),
               h.p.class("hero-note").children(
-                `${formatCount(overview.authorized)} of ${formatCount(overview.payments)} payments authorized · ${formatRate(overview.authorizationRate)}`
+                `${formatCount(overview.authorized)} of ${formatCount(overview.payments)} payments authorized · ${formatRate(overview.authorizationRate)} · Fees ${formatAmount(feesInPrimary, primary.currency)}`,
+                feesEstimated ? h.span.class("ds-est").children("est.") : undefined
               )
             ),
             h.div.class("currency-row").children(
@@ -341,6 +350,7 @@ export const OverviewNoDeps = Html.component({
                       : h.div.class("provider-list").children(
                           providers.map((provider) => {
                             const row = rates.get(provider.id)
+                            const costRow = costs.get(provider.id)
                             const rate = row?.rate
                             const breakerOpen = openBreakers.some((candidate) => candidate.id === provider.id)
                             return h.div.key(provider.id).class("provider-row").children(
@@ -360,6 +370,18 @@ export const OverviewNoDeps = Html.component({
                                 h.div
                                   .class("ds-bar-fill", breakerOpen && "ds-bar-fill-low")
                                   .style({ width: `${Math.max(3, Math.round((rate ?? 0) * 100))}%` })
+                              ),
+                              h.div.class("provider-cost").children(
+                                h.span.children(
+                                  `Cost ${formatAmount(costRow?.costPerApproval.amount ?? 0n, costRow?.costPerApproval.currency ?? primary.currency)} / approval`
+                                ),
+                                h.span.children("·"),
+                                h.span.children(
+                                  `Rate ${((costRow?.effectiveRateBps ?? 0) / 100).toFixed(2)}%`
+                                ),
+                                (costRow?.estimatedShare ?? 0) > 0
+                                  ? h.span.class("ds-est").children("est.")
+                                  : undefined
                               ),
                               h.div.class("provider-foot").children(
                                 h.span.children(`${formatCount(row?.payments ?? 0)} payments`),

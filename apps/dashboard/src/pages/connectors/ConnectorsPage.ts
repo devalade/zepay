@@ -1,4 +1,5 @@
-import { ConnectorAccountId } from "@zepay/domain"
+import { ConnectorAccountId, CurrencyCode, FeeSchedule, currencyCodes, fromMinor, toMinor } from "@zepay/domain"
+import type { FeeSchedule as FeeScheduleType } from "@zepay/domain"
 import { ConnectorAccountCreateRequest, ConnectorName, connectorNames } from "@zepay/api-spec"
 import {
   fedapaySandboxBaseUrl,
@@ -47,7 +48,15 @@ export const ConnectorsPageMessage = UiSchema.TaggedEnum({
   FailedTestAccount: { id: Schema.String, failure: ZepayFailure },
   ClickedSetAccountStatus: { id: Schema.String, status: Schema.Literals(["enabled", "disabled"]) },
   CompletedSetAccountStatus: {},
-  FailedSetAccountStatus: { failure: ZepayFailure }
+  FailedSetAccountStatus: { failure: ZepayFailure },
+  ToggledFeeForm: { id: Schema.String },
+  UpdatedFeeRate: { value: Schema.String },
+  UpdatedFeeFixed: { value: Schema.String },
+  UpdatedFeeCap: { value: Schema.String },
+  UpdatedFeeCurrency: { value: Schema.String },
+  ClickedSaveFee: { id: Schema.String },
+  CompletedSaveFee: {},
+  FailedSaveFee: { failure: ZepayFailure }
 })
 
 export class AddConnectorAccount extends Command.Service<AddConnectorAccount>()(
@@ -118,6 +127,39 @@ export class SetConnectorAccountStatus extends Command.Service<SetConnectorAccou
         )
     })
   )
+}
+
+export class SaveConnectorFeeSchedule extends Command.Service<SaveConnectorFeeSchedule>()(
+  "dashboard/SaveConnectorFeeSchedule",
+  {
+    args: { id: ConnectorAccountId, feeSchedule: FeeSchedule },
+    success: ConnectorsPageMessage,
+    invalidates: () => [ConnectorsTag]
+  }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const zepay = yield* Zepay
+      return ({ id, feeSchedule }) =>
+        zepay.connectorAccounts.update(id, { feeSchedule }).pipe(
+          Effect.match({
+            onSuccess: () => ConnectorsPageMessage.CompletedSaveFee(),
+            onFailure: (failure) => ConnectorsPageMessage.FailedSaveFee({ failure })
+          })
+        )
+    })
+  )
+}
+
+const toBasisPoints = (text: string): number | undefined => {
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/u.exec(text.trim())
+  if (match === null) {
+    return undefined
+  }
+  const whole = Number(match[1])
+  const fraction = (match[2] ?? "").padEnd(2, "0")
+  const basisPoints = whole * 100 + Number(fraction)
+  return basisPoints > 10_000 ? undefined : basisPoints
 }
 
 type ConnectorCredentials = ConnectorAccountCreateRequest["credentials"]
@@ -212,6 +254,7 @@ const credentialsOf = (
 
 const decodeConnector = Schema.decodeUnknownOption(ConnectorName)
 const decodeAccountId = Schema.decodeUnknownOption(ConnectorAccountId)
+const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 
 const connectorLabel = (name: string): string => {
   switch (name) {
@@ -302,6 +345,11 @@ export const ConnectorsPageNoDeps = Html.component({
     shopId: Schema.String,
     sandbox: Schema.Boolean,
     tests: Schema.Record(Schema.String, Schema.String),
+    feeAccount: Schema.NullOr(Schema.String),
+    feeRate: Schema.String,
+    feeFixed: Schema.String,
+    feeCap: Schema.String,
+    feeCurrency: Schema.String,
     notice: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(ZepayFailure)
   }),
@@ -321,6 +369,11 @@ export const ConnectorsPageNoDeps = Html.component({
     shopId: "",
     sandbox: $.props.mode === "test",
     tests: {},
+    feeAccount: null,
+    feeRate: "0.00",
+    feeFixed: "0",
+    feeCap: "",
+    feeCurrency: "NGN",
     notice: null,
     failure: null
   }),
@@ -385,7 +438,56 @@ export const ConnectorsPageNoDeps = Html.component({
           : $.run(SetConnectorAccountStatus.make({ id: account.value, status }))
       },
       CompletedSetAccountStatus: () => $.evolve({ notice: "Provider account updated." }),
-      FailedSetAccountStatus: ({ failure }) => $.evolve({ failure })
+      FailedSetAccountStatus: ({ failure }) => $.evolve({ failure }),
+      ToggledFeeForm: ({ id }) => {
+        if ($.model.feeAccount === id) {
+          return $.evolve({ feeAccount: null })
+        }
+        const page = $.queries.connectors
+        const account = AsyncResult.isSuccess(page)
+          ? page.value.data.find((candidate) => candidate.id === id)
+          : undefined
+        const schedule = account?.feeSchedule
+        const currency = schedule?.fixed.at(0)?.currency ?? schedule?.cap.at(0)?.currency ?? "NGN"
+        const fixed = schedule?.fixed.find((entry) => entry.currency === currency)?.amount
+        const cap = schedule?.cap.find((entry) => entry.currency === currency)?.amount
+        return $.evolve({
+          feeAccount: id,
+          feeCurrency: currency,
+          feeRate: schedule === undefined ? "0.00" : (schedule.basisPoints / 100).toFixed(2),
+          feeFixed: fixed === undefined ? "0" : fromMinor(fixed, currency),
+          feeCap: cap === undefined ? "" : fromMinor(cap, currency)
+        })
+      },
+      UpdatedFeeRate: ({ value }) => $.evolve({ feeRate: value }),
+      UpdatedFeeFixed: ({ value }) => $.evolve({ feeFixed: value }),
+      UpdatedFeeCap: ({ value }) => $.evolve({ feeCap: value }),
+      UpdatedFeeCurrency: ({ value }) => $.evolve({ feeCurrency: value }),
+      ClickedSaveFee: ({ id }) => {
+        const account = decodeAccountId(id)
+        const currency = decodeCurrency($.model.feeCurrency)
+        const basisPoints = toBasisPoints($.model.feeRate)
+        if (Option.isNone(account) || Option.isNone(currency) || basisPoints === undefined) {
+          return $.evolve({ notice: "Enter a fee rate between 0 and 100 percent." })
+        }
+        const fixed = $.model.feeFixed.trim() === "" ? Option.some(0n) : toMinor($.model.feeFixed, currency.value)
+        const cap = $.model.feeCap.trim() === ""
+          ? Option.some(0n)
+          : toMinor($.model.feeCap, currency.value)
+        if (Option.isNone(fixed) || Option.isNone(cap)) {
+          return $.evolve({ notice: "That amount is not valid for this currency." })
+        }
+        const feeSchedule: FeeScheduleType = {
+          basisPoints,
+          fixed: fixed.value > 0n ? [{ currency: currency.value, amount: fixed.value }] : [],
+          cap: cap.value > 0n ? [{ currency: currency.value, amount: cap.value }] : []
+        }
+        return $.evolve({ notice: null, failure: null }).run(
+          SaveConnectorFeeSchedule.make({ id: account.value, feeSchedule })
+        )
+      },
+      CompletedSaveFee: () => $.evolve({ notice: "Fee schedule saved.", feeAccount: null }),
+      FailedSaveFee: ({ failure }) => $.evolve({ failure })
     }),
   head: () => [Head.title("Connectors")],
   view: (h, model) => {
@@ -436,7 +538,7 @@ export const ConnectorsPageNoDeps = Html.component({
                         )
                       ),
                       h.tbody.children(
-                        page.data.map((account) =>
+                        page.data.flatMap((account) => [
                           h.tr.key(account.id).children(
                             h.td.children(
                               h.div.class("ds-cell-stack").children(
@@ -460,6 +562,13 @@ export const ConnectorsPageNoDeps = Html.component({
                             h.td.children(
                               h.div.class("ds-row-actions").children(
                                 IconButton(h, {
+                                  icon: "coins",
+                                  label: `Fee schedule for ${account.label ?? account.connector}`,
+                                  size: "sm",
+                                  variant: model.feeAccount === account.id ? "soft" : "ghost",
+                                  tooltip: "Fee schedule"
+                                }).on("click", ConnectorsPageMessage.ToggledFeeForm({ id: account.id })),
+                                IconButton(h, {
                                   icon: "activity",
                                   label: `Test ${account.label ?? account.id}`,
                                   size: "sm",
@@ -479,8 +588,72 @@ export const ConnectorsPageNoDeps = Html.component({
                                 )
                               )
                             )
-                          )
-                        )
+                          ),
+                          model.feeAccount === account.id
+                            ? h.tr.key(`${account.id}-fees`).class("ds-row-detail").children(
+                              h.td.attr("colspan", "7").children(
+                                h.div.class("ds-form").children(
+                                  h.p.class("ds-inline-meta").children(
+                                    `What ${account.label ?? account.connector} charges. Reported fees always win; this schedule only fills the gap.`
+                                  ),
+                                  h.div.class("ds-form-row").children(
+                                    SelectField(h, {
+                                      key: "fee-currency",
+                                      props: {
+                                        name: "fee-currency",
+                                        label: "Currency",
+                                        value: model.feeCurrency,
+                                        placeholder: "XOF",
+                                        hint: "",
+                                        invalid: "",
+                                        compact: false,
+                                        disabled: false,
+                                        hideLabel: false,
+                                        items: currencyCodes.map((currency) => ({
+                                          value: currency,
+                                          label: currency
+                                        }))
+                                      },
+                                      onEmit: ({ value }) =>
+                                        ConnectorsPageMessage.UpdatedFeeCurrency({ value })
+                                    }),
+                                    TextField(h, {
+                                      name: "fee-rate",
+                                      label: "Rate (%)",
+                                      value: model.feeRate,
+                                      placeholder: "1.50",
+                                      mono: true,
+                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeRate({ value })
+                                    }),
+                                    TextField(h, {
+                                      name: "fee-fixed",
+                                      label: "Fixed amount",
+                                      value: model.feeFixed,
+                                      placeholder: "0",
+                                      mono: true,
+                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeFixed({ value })
+                                    }),
+                                    TextField(h, {
+                                      name: "fee-cap",
+                                      label: "Cap",
+                                      value: model.feeCap,
+                                      placeholder: "No cap",
+                                      optional: true,
+                                      mono: true,
+                                      onInput: (value) => ConnectorsPageMessage.UpdatedFeeCap({ value })
+                                    })
+                                  ),
+                                  h.div.class("ds-form-actions").children(
+                                    Button(h, {
+                                      label: "Save fee schedule",
+                                      icon: "check"
+                                    }).on("click", ConnectorsPageMessage.ClickedSaveFee({ id: account.id }))
+                                  )
+                                )
+                              )
+                            )
+                            : undefined
+                        ])
                       )
                     )
             }),
@@ -618,6 +791,7 @@ export const ConnectorsPage = ConnectorsPageNoDeps.pipe(
     GetOverview.layer,
     AddConnectorAccount.layer,
     TestConnectorAccount.layer,
-    SetConnectorAccountStatus.layer
+    SetConnectorAccountStatus.layer,
+    SaveConnectorFeeSchedule.layer
   ])
 )

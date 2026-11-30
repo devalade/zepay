@@ -1,6 +1,6 @@
 import { ConnectorAccountId, CurrencyCode, currencyCodes, toMinor } from "@zepay/domain"
 import type { Money } from "@zepay/domain"
-import { PaymentMethodKind, RoutingConfig, RoutingSimulation, RoutingSimulationRequest, paymentMethodKinds } from "@zepay/api-spec"
+import { PaymentMethodKind, RoutingConfig, RoutingOptimization, RoutingSimulation, RoutingSimulationRequest, paymentMethodKinds } from "@zepay/api-spec"
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Option, Schema } from "effect"
@@ -34,6 +34,7 @@ const decodeConfig = Schema.decodeUnknownOption(RoutingConfig)
 const decodeAccount = Schema.decodeUnknownOption(ConnectorAccountId)
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 const decodeMethod = Schema.decodeUnknownOption(PaymentMethodKind)
+const decodeOptimization = Schema.decodeUnknownOption(RoutingOptimization)
 
 const conditionLabel = (condition: RoutingCondition): string => {
   const amount = (minor: bigint): string =>
@@ -67,6 +68,8 @@ export const RoutingPageMessage = UiSchema.TaggedEnum({
   UpdatedExplorationFloor: { value: Schema.String },
   UpdatedBanditDecay: { value: Schema.String },
   ClickedSaveBandit: {},
+  UpdatedOptimize: { value: Schema.String },
+  ClickedSaveOptimize: {},
   UpdatedAmount: { value: Schema.String },
   UpdatedCurrency: { value: Schema.String },
   UpdatedMethod: { value: Schema.String },
@@ -161,6 +164,7 @@ const RoutingPageModel = Schema.Struct({
   weights: Schema.Record(Schema.String, Schema.String),
   explorationFloor: Schema.String,
   banditDecay: Schema.String,
+  optimize: Schema.NullOr(RoutingOptimization),
   run: RunForm,
   runState: RunState,
   notice: Schema.NullOr(Schema.String),
@@ -330,6 +334,7 @@ export const RoutingPageNoDeps = Html.component({
     weights: {},
     explorationFloor: "0.05",
     banditDecay: "0.98",
+    optimize: null,
     run: {
       amount: "250.00",
       currency: "NGN",
@@ -433,6 +438,18 @@ export const RoutingPageNoDeps = Html.component({
           ? $.evolve({ notice: "Exploration floor must be 0 to 1 and decay above 0 up to 1." })
           : $.run(SaveRoutingConfig.make({ config: decoded.value }))
       },
+      UpdatedOptimize: ({ value }) => {
+        const optimize = decodeOptimization(value)
+        return Option.isNone(optimize) ? $.model : $.evolve({ optimize: optimize.value })
+      },
+      ClickedSaveOptimize: () => {
+        const config = $.queries.routing
+        if (!AsyncResult.isSuccess(config)) {
+          return $.evolve({ notice: "Routing is still loading." })
+        }
+        const optimize = $.model.optimize ?? config.value.optimize ?? "approval"
+        return $.run(SaveRoutingConfig.make({ config: { ...config.value, optimize } }))
+      },
       UpdatedAmount: ({ value }) => $.evolve({ run: (run) => ({ ...run, amount: value }) }),
       UpdatedCurrency: ({ value }) =>
         $.evolve({
@@ -468,10 +485,11 @@ export const RoutingPageNoDeps = Html.component({
       },
       FailedRoutingSlice: ({ failure }) =>
         $.evolve({ runState: (runState) => ({ ...runState, phase: "failed", failure }) }),
-      CompletedSaveRouting: () =>
+      CompletedSaveRouting: ({ config }) =>
         $.evolve({
           notice: "Saved.",
-          saveFailure: null
+          saveFailure: null,
+          ...(config.optimize === undefined ? undefined : { optimize: config.optimize })
         }),
       FailedSaveRouting: ({ failure }) => $.evolve({ saveFailure: failure })
     }),
@@ -540,6 +558,7 @@ export const RoutingPageNoDeps = Html.component({
             ...entry,
             share: weightTotal === 0 ? 0 : entry.share / weightTotal
           }))
+          const optimize = model.optimize ?? config.optimize ?? "approval"
 
           return h.div.class("stack").children(
             Section(h, {
@@ -756,6 +775,47 @@ export const RoutingPageNoDeps = Html.component({
                 )
               )
             }),
+            Section(h, {
+              title: "Cost-aware routing",
+              subtitle: "Balanced stays inside the approval band",
+              children: h.div.class("ds-form").children(
+                h.div.class("ds-form-row").children(
+                  SelectField(h, {
+                    key: "optimize",
+                    props: {
+                      name: "optimize",
+                      label: "Optimize for",
+                      value: optimize,
+                      placeholder: "Approval",
+                      hint: "",
+                      invalid: "",
+                      compact: false,
+                      disabled: false,
+                      hideLabel: false,
+                      items: [
+                        { value: "approval", label: "Approval" },
+                        { value: "balanced", label: "Balanced (approval and cost)" }
+                      ]
+                    },
+                    onEmit: ({ value }) => RoutingPageMessage.UpdatedOptimize({ value })
+                  })
+                ),
+                h.p.class("ds-inline-meta").children(
+                  optimize === "balanced"
+                    ? "Balanced ranks the default route by expected net, only among accounts within 5 points of the best approval estimate. Rules and splits still win."
+                    : "Approval ranks accounts by their recent approval estimate and ignores fees."
+                ),
+                h.div.class("ds-form-actions").children(
+                  Button(h, { label: "Save cost setting", icon: "check" }).on(
+                    "click",
+                    RoutingPageMessage.ClickedSaveOptimize()
+                  ),
+                  h.span.class("ds-inline-meta").children(
+                    `Saved · ${optimize === "balanced" ? "Balanced" : "Approval"}`
+                  )
+                )
+              )
+            }),
             h.div.attr("id", "simulator").children(
               Section(h, {
                 title: "Simulator",
@@ -850,6 +910,12 @@ export const RoutingPageNoDeps = Html.component({
                     ? h.p.class("ds-inline-meta").children(
                         Icon(h, { name: "info", size: 16 }),
                         "The least-used account drops out, and its share moves to the others."
+                      )
+                    : undefined,
+                  optimize === "balanced"
+                    ? h.p.class("ds-inline-meta").children(
+                        Icon(h, { name: "info", size: 16 }),
+                        "Balanced is on: the simulator picks the lower-cost account inside the approval band."
                       )
                     : undefined,
                   model.runState.failure === null ? undefined : FailureBlock(h, model.runState.failure),

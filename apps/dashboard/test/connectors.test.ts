@@ -9,6 +9,7 @@ import {
   ConnectorsPage,
   ConnectorsPageMessage,
   ConnectorsPageNoDeps,
+  SaveConnectorFeeSchedule,
   TestConnectorAccount
 } from "../src/pages/connectors/ConnectorsPage.ts"
 import { layerMock, mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
@@ -38,6 +39,19 @@ it.effect("lists accounts with their routing volume and tests one", () =>
         })
       )
     s.expect(Locator.text("reachable · 240 ms")).toExist()
+  }))
+
+it.effect("saves a fee schedule from the account row detail", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ConnectorsPageNoDeps, { mode: "test" })
+    s.loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
+    s.click(HtmlLocator.role("button", { name: "Fee schedule for Sandbox simulator" }))
+    s.type(HtmlLocator.label("Rate (%)"), "1.5")
+    s.type(HtmlLocator.label("Fixed amount"), "100")
+    s.click(HtmlLocator.role("button", { name: "Save fee schedule" }))
+      .expectExact(SaveConnectorFeeSchedule)
+      .resolve(SaveConnectorFeeSchedule, ConnectorsPageMessage.CompletedSaveFee())
+    s.expect(Locator.text("Fee schedule saved.")).toExist()
   }))
 
 it.effect("sends the sandbox host for a FedaPay account in test mode", () =>

@@ -44,6 +44,20 @@ it.effect("runs the simulator in slices and moves the split", () =>
     s.expect(HtmlLocator.role("button", { name: "Run 1000 payments" })).toExist()
   }))
 
+it.effect("saves the balanced cost setting", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
+    s.loaded("routing", seed.routing).loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
+    s.childEmit(SelectField, "optimize", SelectFieldEvents.Picked({ value: "balanced" }))
+    s.click(HtmlLocator.role("button", { name: "Save cost setting" }))
+      .expectExact(SaveRoutingConfig)
+      .resolve(
+        SaveRoutingConfig,
+        RoutingPageMessage.CompletedSaveRouting({ config: { ...seed.routing, optimize: "balanced" } })
+      )
+    s.expect(Locator.text("Saved · Balanced", { exact: true })).toExist()
+  }))
+
 it.effect("saves a rule through the API schema", () =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(RoutingPageNoDeps, {})
