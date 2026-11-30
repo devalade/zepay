@@ -1,18 +1,21 @@
 // @vitest-environment happy-dom
-import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
-import { Locator } from "@effect/ui/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
+import { Locator, TestHost } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { SecretField, SecretFieldEvents, SelectField, SelectFieldEvents } from "@zepay/ui"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import {
   AddConnectorAccount,
+  ConnectorsPage,
   ConnectorsPageMessage,
   ConnectorsPageNoDeps,
   TestConnectorAccount
 } from "../src/pages/connectors/ConnectorsPage.ts"
-import { mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
+import { layerMock, mockAccountIds, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
+
+const playLayers = Layer.mergeAll(TestHost.layer(), layerMock)
 
 it.effect("lists accounts with their routing volume and tests one", () =>
   Effect.gen(function*() {
@@ -74,3 +77,16 @@ it.effect("leaves the host to the adapter for a FedaPay account in live mode", (
       })
     ).resolve(AddConnectorAccount, ConnectorsPageMessage.CompletedAddAccount())
   }))
+
+it.effect("shows one credential field for pawaPay, which has no webhook secret", () =>
+  Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(ConnectorsPage, { mode: "test" })
+    yield* play.click(HtmlLocator.role("combobox"))
+    yield* play.click(HtmlLocator.role("option", { name: "pawaPay" }))
+    yield* play.expect(HtmlLocator.role("switch", { name: "Sandbox account" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    )
+    yield* play.expect(HtmlLocator.label("API token")).toExist()
+    yield* play.expect(HtmlLocator.label("Webhook secret")).toBeAbsent()
+  }).pipe(Effect.provide(playLayers)))

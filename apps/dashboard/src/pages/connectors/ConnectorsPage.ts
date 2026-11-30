@@ -511,19 +511,21 @@ export const ConnectorsPageNoDeps = Html.component({
                       },
                       onEmit: ({ value }) => ConnectorsPageMessage.UpdatedApiKey({ value })
                     }),
-                    SecretField(h, {
-                      key: "webhook-secret",
-                      props: {
-                        name: "webhook-secret",
-                        label: copy.webhook.label,
-                        value: model.webhookSecret,
-                        hint: "",
-                        invalid: "",
-                        placeholder: copy.webhook.placeholder,
-                        autoComplete: "off"
-                      },
-                      onEmit: ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value })
-                    })
+                    model.connector === "pawapay"
+                      ? undefined
+                      : SecretField(h, {
+                        key: "webhook-secret",
+                        props: {
+                          name: "webhook-secret",
+                          label: copy.webhook.label,
+                          value: model.webhookSecret,
+                          hint: "",
+                          invalid: "",
+                          placeholder: copy.webhook.placeholder,
+                          autoComplete: "off"
+                        },
+                        onEmit: ({ value }) => ConnectorsPageMessage.UpdatedWebhookSecret({ value })
+                      })
                   ),
                   h.div.class("ds-form-actions").children(
                     Button(h, {
