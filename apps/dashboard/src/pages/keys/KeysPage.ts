@@ -1,10 +1,9 @@
 import { ApiKeyId } from "@zepay/domain"
 import { Component, Command, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Dialog as KitDialog } from "@effect/ui-kit"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, Button, EmptyState, Section, Segmented } from "@zepay/ui"
+import { Badge, Button, Drawer, EmptyState, Section, Segmented } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { KeysTag } from "#domain/tags"
 import { ListApiKeys } from "#queries/keys"
@@ -94,7 +93,7 @@ const kindHint = (kind: KeyKind): string =>
     ? "For your server. Never put it in a page a shopper can see."
     : "For your payment page. Safe to show in a browser."
 
-const dialogOf = (
+const keySheet = (
   h: Html.H<KeysPageMessage>,
   model: {
     readonly keyDialog: "closed" | "new" | "revealed"
@@ -104,71 +103,68 @@ const dialogOf = (
     readonly copy: "idle" | "copied" | "failed"
   }
 ) =>
-  KitDialog(h, {
-    props: { open: model.keyDialog !== "closed", initialFocus: false },
-    onEmit: {
-      RequestedOpen: () => KeysPageMessage.ClickedNewKey(),
-      RequestedClose: () => KeysPageMessage.ClosedNewKey(),
-      Settled: ({ open }) => KeysPageMessage.SettledNewKey({ open })
-    },
-    view: (dialog) =>
-      h.div.children(
-        dialog.portal(h.dialog)?.children(
-          dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
-            dialog.popup(h.div.class("ds-dialog", "ds-dialog-open")).children(
-            dialog.title(h.h2.class("ds-dialog-title")).children(
-              model.keyDialog === "revealed" ? "Your new test key" : "New test key"
+  Drawer(h, {
+    key: "new-test-key",
+    open: model.keyDialog !== "closed",
+    title: model.keyDialog === "revealed" ? "Your new test key" : "New test key",
+    subtitle:
+      model.keyDialog === "revealed"
+        ? "Copy it now. It will not be shown again."
+        : "Test keys do not move money. Use them while you build.",
+    onClose: () => KeysPageMessage.ClosedNewKey(),
+    onOpen: () => KeysPageMessage.ClickedNewKey(),
+    onSettled: () => KeysPageMessage.SettledNewKey({ open: model.keyDialog !== "closed" }),
+    body:
+      model.keyDialog === "revealed"
+        ? h.div.class("stack").children(
+            h.div.class("secret-row").children(
+              h.code.class("secret-value", "secret-value-wrap").children(model.plaintext),
+              Button(h, { label: "Copy key", size: "sm", icon: "copy" }).on(
+                "click",
+                KeysPageMessage.ClickedCopyKey({ value: model.plaintext })
+              )
             ),
-            model.keyDialog === "revealed"
-              ? h.div.children(
-                  h.p.class("ds-dialog-body").children("Copy it now. It will not be shown again."),
-                  h.div.class("secret-row").children(
-                    h.code.class("secret-value", "secret-value-wrap").children(model.plaintext),
-                    Button(h, { label: "Copy key", size: "sm", icon: "copy" }).on(
-                      "click",
-                      KeysPageMessage.ClickedCopyKey({ value: model.plaintext })
-                    )
-                  ),
-                  h.p.class("ds-inline-meta").children(
-                    model.copy === "copied"
-                      ? "Copied to the clipboard."
-                      : model.copy === "failed"
-                        ? "The clipboard is not available in this browser."
-                        : undefined
-                  ),
-                  h.div.class("ds-dialog-actions").children(
-                    dialog.close(h.button.class("ds-btn ds-btn-primary").attr("type", "button")).children("Done")
-                  )
-                )
-              : h.div.children(
-                  h.p.class("ds-dialog-body").children(
-                    "Test keys do not move money. Use them while you build."
-                  ),
-                  Segmented(h, {
-                    label: "Key type",
-                    value: model.kind,
-                    segments: [
-                      { value: "secret", label: "Secret" },
-                      { value: "publishable", label: "Publishable" }
-                    ],
-                    onPick: (kind) => KeysPageMessage.PickedKeyKind({ kind })
-                  }),
-                  h.p.class("ds-inline-meta").children(kindHint(model.kind)),
-                  h.div.class("ds-dialog-actions").children(
-                    dialog.close(h.button.class("ds-btn").attr("type", "button")).children("Cancel"),
-                    Button(h, {
-                      label: model.creating ? "Creating the key" : "Create key",
-                      variant: "primary",
-                      type: "button",
-                      loading: model.creating,
-                      disabled: model.creating
-                    }).on("click", KeysPageMessage.ClickedCreateKey())
-                  )
-                ),
+            h.p.class("ds-inline-meta").children(
+              model.copy === "copied"
+                ? "Copied to the clipboard."
+                : model.copy === "failed"
+                  ? "The clipboard is not available in this browser."
+                  : undefined
+            )
           )
-        )
-      )
-      )
+        : h.div.class("stack").children(
+            Segmented(h, {
+              label: "Key type",
+              value: model.kind,
+              segments: [
+                { value: "secret", label: "Secret" },
+                { value: "publishable", label: "Publishable" }
+              ],
+              onPick: (kind) => KeysPageMessage.PickedKeyKind({ kind })
+            }),
+            h.p.class("ds-inline-meta").children(kindHint(model.kind))
+          ),
+    footer:
+      model.keyDialog === "revealed"
+        ? [
+            Button(h, { label: "Done", variant: "primary" }).on(
+              "click",
+              KeysPageMessage.ClosedNewKey()
+            )
+          ]
+        : [
+            Button(h, {
+              label: "Create key",
+              variant: "primary",
+              type: "button",
+              loading: model.creating,
+              disabled: model.creating
+            }).on("click", KeysPageMessage.ClickedCreateKey()),
+            Button(h, { label: "Cancel", variant: "ghost" }).on(
+              "click",
+              KeysPageMessage.ClosedNewKey()
+            )
+          ]
   })
 
 export const KeysPageNoDeps = Html.component({
@@ -295,7 +291,7 @@ export const KeysPageNoDeps = Html.component({
                   )
           })
       }),
-      dialogOf(h, model)
+      keySheet(h, model)
     )
   }
 })

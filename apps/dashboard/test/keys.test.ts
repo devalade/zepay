@@ -2,7 +2,6 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
-import { Dialog as KitDialog, DialogEvents } from "@effect/ui-kit"
 import { Effect } from "effect"
 import { mockSeed } from "../src/sdk/Mock.ts"
 import {
@@ -37,6 +36,8 @@ it.effect("creates a test key and shows it once", () =>
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
     s.loaded("keys", seed.keyPage)
 
+    // The page carries a list and its action, never a key form of its own.
+    s.expect(Locator.text("Test keys do not move money. Use them while you build.")).toBeAbsent()
     s.click(HtmlLocator.role("button", { name: "New test key" }))
     s.expect(Locator.text("Test keys do not move money. Use them while you build.")).toExist()
     s.click(HtmlLocator.role("button", { name: "Create key" }))
@@ -45,7 +46,7 @@ it.effect("creates a test key and shows it once", () =>
 
     s.expect(Locator.text("Copy it now. It will not be shown again.")).toExist()
     s.expect(Locator.text("sk_test_shown_once")).toExist()
-    s.childEmit(KitDialog, DialogEvents.RequestedClose({ reason: "close-press" }))
+    s.click(HtmlLocator.role("button", { name: "Done" }))
     s.expect(Locator.text("sk_test_shown_once")).toBeAbsent()
   }))
 
