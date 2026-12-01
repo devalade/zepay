@@ -255,7 +255,7 @@ export type DateFieldEvents = typeof DateFieldEvents.Type
 
 export const DateField = Html.component({
   name: "DateField",
-  props: Schema.Struct({ label: Schema.String, value: Schema.String, hint: Schema.String }),
+  props: Schema.Struct({ label: Schema.String, value: Schema.String, hint: Schema.String, hideLabel: Schema.Boolean }),
   model: Schema.Struct({ open: Schema.Boolean, month: Schema.DateTimeUtc }),
   message: DateFieldMessage,
   events: DateFieldEvents
@@ -290,10 +290,13 @@ export const DateField = Html.component({
       },
       view: (datePicker) =>
         h.div.class("ds-field").children(
-          h.span.class("ds-label").children(h.props.label),
+          h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
           h.div.class("ds-control").children(
             Icon(h, { name: "calendar", size: 16 }),
-            datePicker.input(h.input.class("ds-input")).attr("placeholder", "DD/MM/YYYY"),
+            datePicker
+              .input(h.input.class("ds-input"))
+              .attr("placeholder", "DD/MM/YYYY")
+              .attr("aria-label", h.props.label),
             datePicker
               .trigger(h.button.class("ds-input-action"))
               .attr("aria-label", "Choose a date")

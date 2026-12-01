@@ -328,7 +328,7 @@ export const ReconciliationPageNoDeps = Html.component({
     const runForm = h.div.class("recon-run-form").children(
       DateField(h, {
         key: "reconciliation-day",
-        props: { label: "Day", value: model.date, hint: "" },
+        props: { label: "Day", value: model.date, hint: "", hideLabel: true },
         onEmit: { Picked: ({ date }) => ReconciliationPageMessage.UpdatedDate({ value: date }) }
       }),
       Button(h, {

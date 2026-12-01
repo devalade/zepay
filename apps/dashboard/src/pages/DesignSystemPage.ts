@@ -334,7 +334,7 @@ export const DesignSystemPageNoDeps = Html.component({
             }),
             DateField(h, {
               key: "demo-date",
-              props: { label: "Settlement date", value: model.date, hint: "" },
+              props: { label: "Settlement date", value: model.date, hint: "", hideLabel: false },
               onEmit: ({ date }) => DesignSystemMessage.PickedDemoDate({ date })
             })
           )

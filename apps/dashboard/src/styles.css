@@ -2738,7 +2738,17 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* The day is a header filter, not a form field: one line, a width that fits a
+   date, and no label above it, so the header keeps the height of every other
+   card header that carries an action. */
+.recon-run-form .ds-field {
+  flex: 0 1 160px;
+  width: 160px;
+  min-width: 0;
 }
 
 .ds-section-head:has(.recon-run-form) {
@@ -2753,20 +2763,6 @@ body {
 }
 
 @media (max-width: 640px) {
-  .ds-section-head:has(.recon-run-form) .ds-section-actions {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-
-  .recon-run-form {
-    width: 100%;
-  }
-
-  .recon-run-form .ds-field {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .recon-days th:nth-child(3),
   .recon-days td:nth-child(3),
   .recon-days th:nth-child(4),
