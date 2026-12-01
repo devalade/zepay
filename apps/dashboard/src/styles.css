@@ -2443,9 +2443,14 @@ body {
 
 .sheet-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
+}
+
+.sheet-section-head .sheet-section-title {
+  white-space: nowrap;
 }
 
 .sheet-images {
@@ -3075,6 +3080,9 @@ body {
   word-break: break-all;
 }
 
-.ds-sheet-title {
-  overflow-wrap: anywhere;
+.ds-sheet-title,
+.ds-sheet-subtitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

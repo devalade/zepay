@@ -26,6 +26,7 @@ import {
   Section,
   Switch,
   TabBar,
+  Tabs,
   TextField
 } from "@zepay/ui"
 import type { IconName, Tone } from "@zepay/ui"
@@ -77,6 +78,13 @@ const decodeWebhookId = Schema.decodeUnknownOption(WebhookId)
 
 const maskedSecret = "whsec_••••••••••••••••••••"
 
+const splitUrl = (url: string): { readonly host: string; readonly path: string } => {
+  const scheme = url.indexOf("://")
+  const rest = scheme === -1 ? url : url.slice(scheme + 3)
+  const slash = rest.indexOf("/")
+  return slash === -1 ? { host: rest, path: "/" } : { host: rest.slice(0, slash), path: rest.slice(slash) }
+}
+
 const deliveryStatusLabel = (delivery: typeof WebhookDelivery.Type): string => {
   if (delivery.lastStatusCode !== undefined) {
     return String(delivery.lastStatusCode)
@@ -118,6 +126,7 @@ export const WebhooksPageMessage = UiSchema.TaggedEnum({
   OpenedEndpoint: { id: Schema.String },
   ClosedEndpoint: {},
   SettledEndpoint: {},
+  PickedSheetTab: { tab: Schema.Literals(["deliveries", "events", "settings"]) },
   LoadedEndpoint: { endpoint: WebhookEndpoint, deliveries: Schema.Array(WebhookDelivery) },
   FailedLoadEndpoint: { failure: ZepayFailure },
   UpdatedUrl: { value: Schema.String },
@@ -305,6 +314,7 @@ export const WebhooksPageNoDeps = Html.component({
     createEvents: Schema.Record(Schema.String, Schema.Boolean),
     createdSecret: Schema.NullOr(Schema.String),
     openId: Schema.NullOr(Schema.String),
+    sheetTab: Schema.Literals(["deliveries", "events", "settings"]),
     endpoint: Schema.NullOr(WebhookEndpoint),
     deliveries: Schema.Array(WebhookDelivery),
     editUrl: Schema.String,
@@ -330,6 +340,7 @@ export const WebhooksPageNoDeps = Html.component({
     createEvents: { "payment.succeeded": true, "payment.failed": true },
     createdSecret: null,
     openId: null,
+    sheetTab: "deliveries",
     endpoint: null,
     deliveries: [],
     editUrl: "",
@@ -399,6 +410,7 @@ export const WebhooksPageNoDeps = Html.component({
           ? $.evolve({ notice: "That endpoint could not be read." })
           : $.evolve({
               openId: id,
+              sheetTab: "deliveries",
               endpoint: null,
               deliveries: [],
               editUrl: "",
@@ -414,6 +426,7 @@ export const WebhooksPageNoDeps = Html.component({
       ClosedEndpoint: () =>
         $.evolve({
           openId: null,
+          sheetTab: "deliveries",
           endpoint: null,
           deliveries: [],
           editUrl: "",
@@ -426,6 +439,7 @@ export const WebhooksPageNoDeps = Html.component({
           failure: null
         }),
       SettledEndpoint: () => $.model,
+      PickedSheetTab: ({ tab }) => $.evolve({ sheetTab: tab }),
       LoadedEndpoint: ({ endpoint, deliveries }) =>
         $.evolve({
           endpoint,
@@ -626,95 +640,97 @@ export const WebhooksPageNoDeps = Html.component({
       }
       const endpoint = model.endpoint
       const hasSecret = endpoint.secret !== undefined
-      return h.div.class("stack").children(
-        h.div.class("sheet-section").children(
-          h.h3.class("sheet-section-title").children("Endpoint"),
-          h.div.class("ds-form").children(
-            TextField(h, {
-              name: "endpoint-url",
-              label: "Endpoint address",
-              value: model.editUrl,
-              placeholder: "https://merchant.example/webhooks/zepay",
-              type: "url",
-              onInput: (value) => WebhooksPageMessage.UpdatedUrl({ value })
-            }),
-            TextField(h, {
-              name: "endpoint-description",
-              label: "Description",
-              value: model.editDescription,
-              placeholder: "Production endpoint",
-              optional: true,
-              onInput: (value) => WebhooksPageMessage.UpdatedDescription({ value })
-            }),
-            h.div.class("ds-form-actions").children(
-              Button(h, { label: "Save changes", size: "sm", icon: "check" }).on(
-                "click",
-                WebhooksPageMessage.ClickedSaveEndpoint()
-              ),
-              Switch(h, {
-                key: "enabled",
-                props: {
-                  name: "enabled",
-                  label: "Enabled",
-                  checked: endpoint.status === "enabled"
-                },
-                onEmit: ({ checked }) => WebhooksPageMessage.ToggledEnabled({ checked })
-              })
-            )
-          )
-        ),
-        h.div.class("sheet-section").children(
-          h.h3.class("sheet-section-title").children("Events"),
-          endpointGroup(
-            model.editEvents,
-            (name, checked) => WebhooksPageMessage.ToggledEditEvent({ name, checked }),
-            (family, checked) => WebhooksPageMessage.ToggledEditFamily({ family, checked })
-          )
-        ),
-        h.div.class("sheet-section").children(
-          h.div.class("sheet-section-head").children(
-            h.h3.class("sheet-section-title").children("Signing secret"),
-            h.div.class("ds-form-actions").children(
-              Button(h, {
-                label: model.revealed ? "Hide" : "Reveal",
-                size: "sm",
-                variant: "ghost",
-                icon: model.revealed ? "eyeOff" : "eye"
-              }).on("click", WebhooksPageMessage.ToggledSecretReveal()),
-              Button(h, { label: "Copy", size: "sm", variant: "ghost", icon: "copy" }).on(
-                "click",
-                WebhooksPageMessage.ClickedCopySecret({ value: endpoint.secret ?? "" })
-              ),
-              Button(h, { label: "Roll secret", size: "sm", icon: "reload" }).on(
-                "click",
-                WebhooksPageMessage.ClickedRollSecret()
+      return Tabs(h, {
+        label: "Endpoint",
+        value: model.sheetTab,
+        items: [
+          { value: "deliveries" as const, label: "Deliveries", icon: "activity" },
+          { value: "events" as const, label: "Events", icon: "webhooks" },
+          { value: "settings" as const, label: "Settings", icon: "settingsSliders" }
+        ],
+        onPick: (tab) => WebhooksPageMessage.PickedSheetTab({ tab }),
+        panels:
+          model.sheetTab === "deliveries"
+            ? h.div.class("stack").children(
+                h.div.class("sheet-section-head").children(
+                  h.h3.class("sheet-section-title").children("Deliveries"),
+                  Button(h, { label: "Send test event", size: "sm", icon: "activity" }).on(
+                    "click",
+                    WebhooksPageMessage.ClickedTestEvent()
+                  )
+                ),
+                h.p.class("ds-inline-meta").children(
+                  "Sends a signed webhook.test event through the same path as a real delivery."
+                ),
+                model.deliveries.length === 0
+                  ? h.p.class("ds-inline-meta").children("No deliveries yet.")
+                  : h.div.class("delivery-list").children(model.deliveries.map(deliveryRow))
               )
-            )
-          ),
-          h.code.class("secret-value").children(
-            hasSecret ? (model.revealed ? (endpoint.secret ?? "") : maskedSecret) : "Unavailable"
-          ),
-          h.p.class("ds-inline-meta").children("The old secret stays valid for 24 hours after a roll.")
-        ),
-        h.div.class("sheet-section").children(
-          h.div.class("sheet-section-head").children(
-            h.h3.class("sheet-section-title").children("Test"),
-            Button(h, { label: "Send test event", size: "sm", icon: "activity" }).on(
-              "click",
-              WebhooksPageMessage.ClickedTestEvent()
-            )
-          ),
-          h.p.class("ds-inline-meta").children(
-            "Sends a signed webhook.test event through the same path as a real delivery."
-          )
-        ),
-        h.div.class("sheet-section").children(
-          h.h3.class("sheet-section-title").children("Deliveries"),
-          model.deliveries.length === 0
-            ? h.p.class("ds-inline-meta").children("No deliveries yet.")
-            : h.div.class("delivery-list").children(model.deliveries.map(deliveryRow))
-        )
-      )
+            : model.sheetTab === "events"
+              ? h.div.class("stack").children(
+                  endpointGroup(
+                    model.editEvents,
+                    (name, checked) => WebhooksPageMessage.ToggledEditEvent({ name, checked }),
+                    (family, checked) => WebhooksPageMessage.ToggledEditFamily({ family, checked })
+                  )
+                )
+              : h.div.class("stack").children(
+                  h.div.class("ds-form").children(
+                    TextField(h, {
+                      name: "endpoint-url",
+                      label: "Endpoint address",
+                      value: model.editUrl,
+                      placeholder: "https://merchant.example/webhooks/zepay",
+                      type: "url",
+                      onInput: (value) => WebhooksPageMessage.UpdatedUrl({ value })
+                    }),
+                    TextField(h, {
+                      name: "endpoint-description",
+                      label: "Description",
+                      value: model.editDescription,
+                      placeholder: "Production endpoint",
+                      optional: true,
+                      onInput: (value) => WebhooksPageMessage.UpdatedDescription({ value })
+                    }),
+                    Switch(h, {
+                      key: "enabled",
+                      props: {
+                        name: "enabled",
+                        label: "Enabled",
+                        checked: endpoint.status === "enabled"
+                      },
+                      onEmit: ({ checked }) => WebhooksPageMessage.ToggledEnabled({ checked })
+                    })
+                  ),
+                  h.div.class("sheet-section").children(
+                    h.div.class("sheet-section-head").children(
+                      h.h3.class("sheet-section-title").children("Signing secret"),
+                      h.div.class("ds-form-actions").children(
+                        Button(h, {
+                          label: model.revealed ? "Hide" : "Reveal",
+                          size: "sm",
+                          variant: "ghost",
+                          icon: model.revealed ? "eyeOff" : "eye"
+                        }).on("click", WebhooksPageMessage.ToggledSecretReveal()),
+                        Button(h, { label: "Copy", size: "sm", variant: "ghost", icon: "copy" }).on(
+                          "click",
+                          WebhooksPageMessage.ClickedCopySecret({ value: endpoint.secret ?? "" })
+                        ),
+                        Button(h, { label: "Roll secret", size: "sm", icon: "reload" }).on(
+                          "click",
+                          WebhooksPageMessage.ClickedRollSecret()
+                        )
+                      )
+                    ),
+                    h.code.class("secret-value").children(
+                      hasSecret ? (model.revealed ? (endpoint.secret ?? "") : maskedSecret) : "Unavailable"
+                    ),
+                    h.p.class("ds-inline-meta").children(
+                      "The old secret stays valid for 24 hours after a roll."
+                    )
+                  )
+                )
+      })
     }
 
     const createSheet = () =>
@@ -892,6 +908,9 @@ export const WebhooksPageNoDeps = Html.component({
         })
     })
 
+    const heading =
+      model.endpoint === null ? { host: "Endpoint", path: undefined } : splitUrl(model.endpoint.url)
+
     return h.div.class("page").children(
       model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
       model.failure === null ? undefined : FailureBlock(h, model.failure),
@@ -927,11 +946,21 @@ export const WebhooksPageNoDeps = Html.component({
         : Drawer(h, {
             key: model.openId,
             open: true,
-            title: model.endpoint?.url ?? "Endpoint",
-            subtitle: model.endpoint?.description,
+            title: heading.host,
+            subtitle: heading.path,
             onClose: () => WebhooksPageMessage.ClosedEndpoint(),
             onOpen: () => WebhooksPageMessage.SettledEndpoint(),
             onSettled: () => WebhooksPageMessage.SettledEndpoint(),
+            footer:
+              model.sheetTab === "deliveries"
+                ? undefined
+                : [
+                    Button(h, {
+                      label: model.sheetTab === "events" ? "Save events" : "Save changes",
+                      icon: "check",
+                      variant: "primary"
+                    }).on("click", WebhooksPageMessage.ClickedSaveEndpoint())
+                  ],
             body: endpointSheet()
           }),
       model.confirmRoll
