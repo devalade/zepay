@@ -21,10 +21,13 @@ import {
   BarList,
   Button,
   Checkbox,
+  CountryItem,
   countLabel,
+  CurrencyItem,
   Drawer,
   EmptyState,
   Icon,
+  IconButton,
   MoneyField,
   Section,
   Segmented,
@@ -607,10 +610,7 @@ export const RoutingPageNoDeps = Html.component({
                 compact: false,
                 disabled: false,
                 hideLabel: false,
-                items: currenciesOf(pairs, selection.method).map((currency) => ({
-                  value: currency,
-                  label: currency
-                }))
+                items: currenciesOf(pairs, selection.method).map((currency) => CurrencyItem(currency))
               },
               onEmit: ({ value }) => RoutingPageMessage.UpdatedCurrency({ value })
             }),
@@ -642,7 +642,7 @@ export const RoutingPageNoDeps = Html.component({
                 items: countriesOf(allAccounts, {
                   currency: selection.currency,
                   method: selection.method
-                }).map((country) => ({ value: country, label: countryLabel(country) }))
+                }).map((country) => CountryItem(country, countryLabel(country)))
               },
               onEmit: ({ value }) => RoutingPageMessage.UpdatedCountry({ value })
             })
@@ -662,18 +662,17 @@ export const RoutingPageNoDeps = Html.component({
           return h.div.class("stack").children(
             Section(h, {
               title: "Optimize for",
+              actions: IconButton(h, {
+                icon: "settingsSliders",
+                label: "Edit",
+                tooltip: "Edit what routing optimizes for"
+              }).on("click", RoutingPageMessage.OpenedOptimizeSheet()),
               children: h.div.class("ds-form").children(
                 h.p.class("routing-optimize").children(optimizeLabel(optimize)),
                 h.p.class("ds-inline-meta").children(
                   optimize === "balanced"
                     ? "Balanced ranks the eligible accounts by expected net, only among accounts within 5 points of the best approval estimate."
                     : "Approval ranks eligible accounts by their recent approval estimate and ignores fees."
-                ),
-                h.div.class("ds-form-actions").children(
-                  Button(h, { label: "Edit", size: "sm", variant: "secondary", icon: "settingsSliders" }).on(
-                    "click",
-                    RoutingPageMessage.OpenedOptimizeSheet()
-                  )
                 )
               )
             }),
@@ -821,13 +820,15 @@ export const RoutingPageNoDeps = Html.component({
                 })
               ),
               footer: [
+                IconButton(h, {
+                  icon: "close",
+                  label: "Cancel",
+                  tooltip: "Close without saving",
+                  variant: "ghost"
+                }).on("click", RoutingPageMessage.ClosedOptimizeSheet()),
                 Button(h, { label: "Save", variant: "primary", icon: "check" }).on(
                   "click",
                   RoutingPageMessage.ClickedSaveOptimize()
-                ),
-                Button(h, { label: "Cancel", variant: "ghost" }).on(
-                  "click",
-                  RoutingPageMessage.ClosedOptimizeSheet()
                 )
               ]
             })

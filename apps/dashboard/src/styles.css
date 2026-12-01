@@ -389,7 +389,7 @@ body {
   flex: 0 1 260px;
   width: 260px;
   min-width: 120px;
-  height: 32px;
+  height: var(--control-sm);
   margin-left: auto;
   padding: 0 10px;
   border: 1px solid var(--line);
@@ -2525,12 +2525,6 @@ body {
   border-color: var(--accent-soft);
   background: var(--accent-tint);
   cursor: progress;
-}
-
-.sheet-link {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .sheet-link-row {

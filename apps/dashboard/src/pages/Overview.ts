@@ -188,7 +188,7 @@ export const OverviewNoDeps = Html.component({
                   h.div.key(row.currency).class("currency-card").children(
                     h.div.class("currency-head").children(
                       h.span.class("currency-label").children(
-                        CurrencyFlag(h, { currency: row.currency, country: h.props.country }),
+                        CurrencyFlag(h, { currency: row.currency }),
                         h.span.class("currency-code").children(row.currency)
                       ),
                       h.span.class("currency-count").children(

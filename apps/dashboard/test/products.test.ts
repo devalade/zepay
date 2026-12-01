@@ -73,7 +73,7 @@ it.effect("loads a product in the sheet, saves an edited name and shows the save
       .expect(HtmlLocator.label("Name", { exact: false })).toHaveValue("Ledger for small shops")
       .expect(Locator.text("Monthly")).toExist()
       .type(HtmlLocator.label("Name", { exact: false }), "Ledger Pro")
-      .click(HtmlLocator.role("button", { name: /^Save$/u }))
+      .click(HtmlLocator.role("button", { name: "Save changes" }))
       .expectExact(SaveProduct)
     const renamed = { ...product, name: "Ledger Pro" }
     s.resolve(SaveProduct, ProductSheetMessage.SavedProduct({ product: renamed }))

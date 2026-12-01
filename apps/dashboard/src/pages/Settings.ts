@@ -24,7 +24,8 @@ import {
   Section,
   SelectField,
   TextField,
-  Toast
+  Toast,
+  currencyItemsOf
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { formatMoney } from "#domain/money"
@@ -34,7 +35,7 @@ import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 const decodeCurrency = Schema.decodeUnknownOption(CurrencyCode)
 
-const currencyItems = currencyCodes.map((currency) => ({ value: currency, label: currency }))
+const currencyItems = currencyItemsOf(currencyCodes)
 
 const listOf = (text: string): ReadonlyArray<string> =>
   text
@@ -378,10 +379,10 @@ export const SettingsView = Html.component({
           Section(h, {
             title: "Fraud rules",
             subtitle: "Every payment is scored before routing",
-            actions: Button(h, {
-              label: "Edit fraud rules",
+            actions: IconButton(h, {
               icon: "settingsSliders",
-              size: "sm"
+              label: "Edit fraud rules",
+              tooltip: "Edit fraud rules"
             }).on("click", SettingsMessage.OpenedEdit()),
             children: Facts(h, [
               ["Review at score", String(config.reviewAt)],
@@ -539,9 +540,11 @@ export const SettingsView = Html.component({
               })
             ),
             h.div.class("ds-form-actions").children(
-              Button(h, {
+              IconButton(h, {
+                icon: "plus",
                 label: "Add threshold",
-                icon: "plus"
+                tooltip: "Add an amount threshold",
+                variant: "soft"
               }).on("click", SettingsMessage.ClickedAddThreshold())
             ),
             model.thresholds.length === 0
@@ -562,7 +565,7 @@ export const SettingsView = Html.component({
                             IconButton(h, {
                               label: `Remove the ${entry.currency} threshold`,
                               icon: "close",
-                              size: "sm",
+                              tooltip: "Remove this threshold",
                               variant: "ghost"
                             }).on(
                               "click",
@@ -622,16 +625,18 @@ export const SettingsView = Html.component({
             })
           ),
           footer: [
+            IconButton(h, {
+              icon: "close",
+              label: "Cancel",
+              tooltip: "Close without saving",
+              variant: "ghost"
+            }).on("click", SettingsMessage.RequestedCloseEdit()),
             Button(h, {
               label: "Save fraud rules",
               icon: "check",
               variant: "primary",
               loading: model.saving
-            }).on("click", SettingsMessage.ClickedSave()),
-            Button(h, { label: "Cancel", variant: "ghost" }).on(
-              "click",
-              SettingsMessage.RequestedCloseEdit()
-            )
+            }).on("click", SettingsMessage.ClickedSave())
           ]
         })
         : undefined,

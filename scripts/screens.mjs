@@ -99,8 +99,7 @@ const viewports = [
 ]
 
 // Controls that are deliberately not form controls: navigation, calendar cells
-// and micro buttons inside another control keep their own smaller geometry. The
-// network picker wraps onto several rows, so its group is taller than one control.
+// and micro buttons inside another control keep their own smaller geometry.
 const heightExempt = [
   ".ds-tab",
   ".sidebar-account",
@@ -109,7 +108,6 @@ const heightExempt = [
   ".ds-input-action",
   ".ds-id-copy",
   ".provider-card",
-  ".provider-picker .ds-seg",
   ".price-choice",
   ".order-toggle",
   ".order-back",
@@ -122,8 +120,7 @@ const heightExempt = [
 ]
 
 const measureControls = (exempt) =>
-  Array.from(document.querySelectorAll("input, select, button")).flatMap((element) => {
-    if (exempt.some((selector) => element.matches(selector) || element.closest(selector))) {
+  Array.from(document.querySelectorAll("input, select, button")).flatMap((element) => {    if (exempt.some((selector) => element.matches(selector) || element.closest(selector))) {
       return []
     }
     if (element.tagName === "INPUT" && (element.type === "hidden" || element.type === "checkbox" || element.type === "radio")) {
@@ -133,17 +130,18 @@ const measureControls = (exempt) =>
       element.closest(".ds-control") ??
       element.closest(".ds-money-input") ??
       element.closest(".ds-seg")
-    const box = (control ?? element).getBoundingClientRect()
+    const box = (control !== null && element.tagName !== "BUTTON" ? control : element).getBoundingClientRect()
     if (box.width < 4 || box.height < 4) {
       return []
     }
     const isButton = element.tagName === "BUTTON"
     const compact =
       element.classList.contains("ds-btn-sm") ||
+      control?.classList.contains("ds-seg") === true ||
       (control !== null && (control.getAttribute("data-compact") === "true" || control.classList.contains("ds-control-sm")))
     return [{
       kind: isButton ? "button" : element.tagName.toLowerCase(),
-      height: control === null ? box.height : (isButton ? box.height : box.height),
+      height: Math.round(box.height),
       compact,
       label: element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 40) ?? element.getAttribute("name") ?? element.tagName.toLowerCase()
     }]
@@ -238,11 +236,11 @@ try {
       }
 
       const controls = await page.evaluate(measureControls, heightExempt)
-      const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 36))
+      const wrong = controls.filter((control) => control.height !== (control.compact ? 28 : 36))
       measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
       for (const control of wrong) {
         problems.push(
-          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 36}px)`
+          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${control.height}px (expected ${control.compact ? 28 : 36}px)`
         )
       }
 
@@ -293,6 +291,22 @@ try {
           .waitFor({ state: "visible" })
         await page.waitForTimeout(260)
         await shoot(page, `routing-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+        await page.locator(".routing-selectors button.ds-trigger").nth(1).click()
+        await page.getByRole("listbox").waitFor({ state: "visible" })
+        await page.waitForTimeout(220)
+        await shoot(page, `routing-country-open-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+      }
+
+      if (entry.name === "webhooks") {
+        await page.locator(".ds-table tbody tr").first().click()
+        await page.getByRole("tab", { name: "Settings" }).click()
+        await page.getByText("Signing secret", { exact: false }).first().waitFor({ state: "visible" })
+        await page.waitForTimeout(280)
+        await shoot(page, `webhooks-settings-${viewport.suffix}`)
         await page.keyboard.press("Escape")
         await page.waitForTimeout(180)
       }
@@ -481,6 +495,11 @@ try {
         tab: "Mobile money"
       },
       {
+        name: "payment-currency-open",
+        path: "/p/prod_01J00000000000000000000001?currency=XOF",
+        ready: "Ogunlesi & Sons Trading Company"
+      },
+      {
         name: "payment-mobile-ngn",
         path: "/p/prod_01J00000000000000000000001?currency=NGN",
         ready: "Ogunlesi & Sons Trading Company",
@@ -534,16 +553,25 @@ try {
         }
 
         const controls = await page.evaluate(measureControls, heightExempt)
-        const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 36))
+        const wrong = controls.filter((control) => control.height !== (control.compact ? 28 : 36))
         measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
         for (const control of wrong) {
           problems.push(
-            `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 36}px)`
+            `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${control.height}px (expected ${control.compact ? 28 : 36}px)`
           )
         }
 
         await shoot(page, `${entry.name}-${viewport.suffix}`)
         await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
+
+        if (entry.name === "payment-currency-open") {
+          await page.locator(".order-currency button.ds-trigger").click()
+          await page.getByRole("listbox").waitFor({ state: "visible" })
+          await page.waitForTimeout(220)
+          await shoot(page, `payment-currency-open-${viewport.suffix}`)
+          await page.keyboard.press("Escape")
+          await page.waitForTimeout(160)
+        }
 
         if (entry.name === "payment-page") {
           if (viewport.width <= 400) {

@@ -159,7 +159,7 @@ export const DesignSystemPageNoDeps = Html.component({
               Button(h, { label: "Saving", variant: "primary", loading: true }),
               Button(h, { label: "Disabled", disabled: true }),
               IconButton(h, { icon: "copy", label: "Copy" }),
-              IconButton(h, { icon: "trash", label: "Delete", variant: "danger", size: "sm" })
+              IconButton(h, { icon: "trash", label: "Delete", variant: "danger" })
             )
           )
         }),

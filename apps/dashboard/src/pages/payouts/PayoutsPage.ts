@@ -22,6 +22,8 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  CountryItem,
+  CurrencyItem,
   Drawer,
   EmptyState,
   Facts,
@@ -93,7 +95,7 @@ const networkItems = (currency: CurrencyCodeType) =>
   }))
 
 const countryItems = (currency: CurrencyCodeType) =>
-  countriesFor(currency).map((country) => ({ value: country, label: country }))
+  countriesFor(currency).map((country) => CountryItem(country, country))
 
 const patch = (route: PayoutsRouteValue, state: PayoutState | undefined) =>
   Router.patchSearch(AppRoute, route, { state }).pipe(Command.asNoop)
@@ -395,7 +397,7 @@ export const PayoutsPageNoDeps = Html.component({
           compact: false,
           disabled: false,
           hideLabel: false,
-          items: mobileMoneyCurrencies.map((currency) => ({ value: currency, label: currency }))
+          items: mobileMoneyCurrencies.map((currency) => CurrencyItem(currency))
         },
         onEmit: ({ value }) => PayoutsPageMessage.PickedCurrency({ value })
       }),
@@ -468,7 +470,7 @@ export const PayoutsPageNoDeps = Html.component({
             keepInView: true
           }),
           h.div.class("list-bar-action").children(
-            Button(h, { label: "Send payout", icon: "money", variant: "primary", size: "sm" }).on(
+            Button(h, { label: "Send payout", icon: "money", variant: "primary" }).on(
               "click",
               PayoutsPageMessage.OpenedForm()
             )
@@ -539,8 +541,8 @@ export const PayoutsPageNoDeps = Html.component({
                         IconButton(h, {
                           label: `Open payout ${shortId(payout.id)}`,
                           icon: "arrowRight",
-                          variant: "ghost",
-                          size: "sm"
+                          tooltip: "Open this payout",
+                          variant: "ghost"
                         }).on("click", PayoutsPageMessage.OpenedPayout({ id: payout.id }))
                       )
                     )
@@ -578,13 +580,15 @@ export const PayoutsPageNoDeps = Html.component({
         onSettled: () => PayoutsPageMessage.SettledForm(),
         body: form,
         footer: [
+          IconButton(h, {
+            icon: "close",
+            label: "Cancel",
+            tooltip: "Close without sending",
+            variant: "ghost"
+          }).on("click", PayoutsPageMessage.RequestedCloseForm()),
           Button(h, { label: "Send payout", variant: "primary", icon: "money" }).on(
             "click",
             PayoutsPageMessage.SubmittedForm()
-          ),
-          Button(h, { label: "Cancel", variant: "ghost" }).on(
-            "click",
-            PayoutsPageMessage.RequestedCloseForm()
           )
         ]
       }),

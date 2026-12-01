@@ -3,7 +3,7 @@ import { Component, Command, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, Button, ConfirmDialog, Drawer, EmptyState, Section, Segmented, Toast } from "@zepay/ui"
+import { Badge, Button, ConfirmDialog, Drawer, EmptyState, IconButton, Section, Segmented, Toast } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { KeysTag } from "#domain/tags"
 import { ListApiKeys } from "#queries/keys"
@@ -157,7 +157,11 @@ const keySheet = (
         ? h.div.class("stack").children(
             h.div.class("secret-row").children(
               h.code.class("secret-value", "secret-value-wrap").children(model.plaintext),
-              Button(h, { label: "Copy key", size: "sm", icon: "copy" }).on(
+              IconButton(h, {
+                icon: "copy",
+                label: "Copy key",
+                tooltip: "Copy this key"
+              }).on(
                 "click",
                 KeysPageMessage.ClickedCopyKey({ value: model.plaintext })
               )
@@ -192,17 +196,19 @@ const keySheet = (
             )
           ]
         : [
+            IconButton(h, {
+              icon: "close",
+              label: "Cancel",
+              tooltip: "Close without creating a key",
+              variant: "ghost"
+            }).on("click", KeysPageMessage.RequestedCloseNewKey()),
             Button(h, {
               label: "Create key",
               variant: "primary",
               type: "button",
               loading: model.creating,
               disabled: model.creating
-            }).on("click", KeysPageMessage.ClickedCreateKey()),
-            Button(h, { label: "Cancel", variant: "ghost" }).on(
-              "click",
-              KeysPageMessage.RequestedCloseNewKey()
-            )
+            }).on("click", KeysPageMessage.ClickedCreateKey())
           ]
   })
 
@@ -339,12 +345,13 @@ export const KeysPageNoDeps = Html.component({
                           ),
                           h.td.class("num").children(
                             key.status === "active"
-                              ? Button(h, {
-                                  label: "Revoke",
-                                  variant: "danger",
-                                  size: "sm",
-                                  loading: model.revoking === key.id
-                                }).on("click", KeysPageMessage.ClickedRevokeKey({ id: key.id }))
+                              ? IconButton(h, {
+                                icon: "trash",
+                                label: "Revoke",
+                                tooltip: "Revoke this key",
+                                variant: "danger",
+                                disabled: model.revoking === key.id
+                              }).on("click", KeysPageMessage.ClickedRevokeKey({ id: key.id }))
                               : h.span.class("ds-inline-meta").children("Revoked")
                           )
                         )

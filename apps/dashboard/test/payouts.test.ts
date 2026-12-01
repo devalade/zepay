@@ -80,7 +80,7 @@ it.effect("asks before a half-written payout is thrown away", () =>
 
     s.click(HtmlLocator.role("button", { name: "Send payout" }))
     s.type(HtmlLocator.label("Phone number", { exact: false }), "22997000000")
-    s.click(sheetButton("Cancel"))
+    s.click(HtmlLocator.role("button", { name: "Cancel" }))
     s.expect(Locator.text("Discard this payout?", { exact: true })).toExist()
     s.click(HtmlLocator.role("button", { name: "Discard" }))
     s.expect(HtmlLocator.label("Phone number", { exact: false })).toBeAbsent()

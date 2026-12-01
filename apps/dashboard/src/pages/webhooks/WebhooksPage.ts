@@ -21,6 +21,7 @@ import {
   EmptyState,
   Facts,
   Icon,
+  IconButton,
   IdChip,
   RelativeTime,
   Section,
@@ -623,7 +624,11 @@ export const WebhooksPageNoDeps = Html.component({
               ),
               canReplay
                 ? h.div.class("delivery-actions").children(
-                    Button(h, { label: "Replay", size: "sm", icon: "reload" }).on(
+                    IconButton(h, {
+                      icon: "reload",
+                      label: "Replay",
+                      tooltip: "Replay this delivery"
+                    }).on(
                       "click",
                       WebhooksPageMessage.ClickedReplayDelivery({ id: delivery.id })
                     )
@@ -654,7 +659,11 @@ export const WebhooksPageNoDeps = Html.component({
             ? h.div.class("stack").children(
                 h.div.class("sheet-section-head").children(
                   h.h3.class("sheet-section-title").children("Deliveries"),
-                  Button(h, { label: "Send test event", size: "sm", icon: "activity" }).on(
+                  IconButton(h, {
+                    icon: "activity",
+                    label: "Send test event",
+                    tooltip: "Send a signed test event"
+                  }).on(
                     "click",
                     WebhooksPageMessage.ClickedTestEvent()
                   )
@@ -706,17 +715,26 @@ export const WebhooksPageNoDeps = Html.component({
                     h.div.class("sheet-section-head").children(
                       h.h3.class("sheet-section-title").children("Signing secret"),
                       h.div.class("ds-form-actions").children(
-                        Button(h, {
+                        IconButton(h, {
+                          icon: model.revealed ? "eyeOff" : "eye",
                           label: model.revealed ? "Hide" : "Reveal",
-                          size: "sm",
-                          variant: "ghost",
-                          icon: model.revealed ? "eyeOff" : "eye"
+                          tooltip: model.revealed ? "Hide the signing secret" : "Reveal the signing secret",
+                          variant: "ghost"
                         }).on("click", WebhooksPageMessage.ToggledSecretReveal()),
-                        Button(h, { label: "Copy", size: "sm", variant: "ghost", icon: "copy" }).on(
+                        IconButton(h, {
+                          icon: "copy",
+                          label: "Copy",
+                          tooltip: "Copy the signing secret",
+                          variant: "ghost"
+                        }).on(
                           "click",
                           WebhooksPageMessage.ClickedCopySecret({ value: endpoint.secret ?? "" })
                         ),
-                        Button(h, { label: "Roll secret", size: "sm", icon: "reload" }).on(
+                        IconButton(h, {
+                          icon: "reload",
+                          label: "Roll secret",
+                          tooltip: "Roll the signing secret"
+                        }).on(
                           "click",
                           WebhooksPageMessage.ClickedRollSecret()
                         )
@@ -767,7 +785,11 @@ export const WebhooksPageNoDeps = Html.component({
         : h.div.class("stack").children(
             h.div.class("secret-row").children(
               h.code.class("secret-value").children(model.createdSecret),
-              Button(h, { label: "Copy secret", size: "sm", icon: "copy" }).on(
+              IconButton(h, {
+                icon: "copy",
+                label: "Copy secret",
+                tooltip: "Copy the signing secret"
+              }).on(
                 "click",
                 WebhooksPageMessage.ClickedCopySecret({ value: model.createdSecret ?? "" })
               )

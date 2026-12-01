@@ -22,7 +22,8 @@ import {
   SelectField,
   Switch,
   TextField,
-  countLabel
+  countLabel,
+  currencyItemsOf
 } from "@zepay/ui"
 import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
@@ -496,10 +497,7 @@ export const ConnectorsPageNoDeps = Html.component({
               compact: false,
               disabled: false,
               hideLabel: false,
-              items: currencyCodes.map((currency) => ({
-                value: currency,
-                label: currency
-              }))
+              items: currencyItemsOf(currencyCodes)
             },
             onEmit: ({ value }) => ConnectorsPageMessage.UpdatedFeeCurrency({ value })
           }),
@@ -530,9 +528,10 @@ export const ConnectorsPageNoDeps = Html.component({
           })
         ),
         h.div.class("ds-form-actions").children(
-          Button(h, {
+          IconButton(h, {
+            icon: "check",
             label: "Save fee schedule",
-            icon: "check"
+            tooltip: "Save this fee schedule"
           }).on("click", ConnectorsPageMessage.ClickedSaveFee({ id: account.id }))
         )
       )
@@ -549,20 +548,19 @@ export const ConnectorsPageNoDeps = Html.component({
             IconButton(h, {
               icon: "coins",
               label: `Fee schedule for ${account.label ?? account.connector}`,
-              size: "sm",
-              variant: model.feeAccount === account.id ? "soft" : "ghost",
-              tooltip: "Fee schedule"
+              tooltip: "Fee schedule",
+              variant: model.feeAccount === account.id ? "soft" : "ghost"
             }).on("click", ConnectorsPageMessage.ToggledFeeForm({ id: account.id })),
             IconButton(h, {
               icon: "activity",
               label: `Test ${account.label ?? account.id}`,
-              size: "sm",
-              variant: "ghost",
-              tooltip: "Test this account"
+              tooltip: "Test this account",
+              variant: "ghost"
             }).on("click", ConnectorsPageMessage.ClickedTestAccount({ id: account.id })),
-            Button(h, {
+            IconButton(h, {
+              icon: account.status === "enabled" ? "close" : "check",
               label: account.status === "enabled" ? "Disable" : "Enable",
-              size: "sm",
+              tooltip: account.status === "enabled" ? "Disable this account" : "Enable this account",
               variant: account.status === "enabled" ? "ghost" : "soft"
             }).on(
               "click",
@@ -639,8 +637,10 @@ export const ConnectorsPageNoDeps = Html.component({
             variant: "primary",
             icon: "plus"
           }).on("click", ConnectorsPageMessage.ClickedAddAccount()),
-          Button(h, {
+          IconButton(h, {
+            icon: "close",
             label: "Cancel",
+            tooltip: "Cancel this account",
             variant: "ghost"
           }).on("click", ConnectorsPageMessage.ClosedAccountForm())
         )
@@ -668,7 +668,12 @@ export const ConnectorsPageNoDeps = Html.component({
           : h.div.class("stack").children(
             h.div.class("provider-sheet-head").children(
               h.h3.class("sheet-section-title").children(countLabel(providerAccounts.length, "account")),
-              Button(h, { label: "Add account", icon: "plus", size: "sm", variant: "soft" }).on(
+              IconButton(h, {
+                icon: "plus",
+                label: "Add account",
+                tooltip: "Add an account",
+                variant: "soft"
+              }).on(
                 "click",
                 ConnectorsPageMessage.OpenedAccountForm()
               )

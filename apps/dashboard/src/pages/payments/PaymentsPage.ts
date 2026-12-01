@@ -12,15 +12,16 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   Amount,
-  Button,
   DateRangePicker,
   EmptyState,
   Icon,
+  IconButton,
   IdChip,
   RelativeTime,
   Skeleton,
   TabBar,
-  SelectField
+  SelectField,
+  currencyItemsOf
 } from "@zepay/ui"
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock } from "#components/FailureBlock"
@@ -73,7 +74,7 @@ export const PaymentsPageMessage = UiSchema.TaggedEnum({
 
 const currencyItems = [
   { value: "", label: "Any currency" },
-  ...currencyCodes.map((currency) => ({ value: currency, label: currency }))
+  ...currencyItemsOf(currencyCodes)
 ]
 
 const tabOf = (
@@ -262,9 +263,11 @@ export const PaymentsPageNoDeps = Html.component({
         }),
         search.currency !== undefined || search.connectorAccountId !== undefined || search.from !== undefined || search.to !== undefined
           ? h.a
-              .class("ds-btn ds-btn-sm ds-btn-ghost")
+              .class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon")
               .attr("href", AppRoute.print(paymentsRoute))
-              .children(Icon(h, { name: "close", size: 16 }), "Reset")
+              .attr("aria-label", "Reset filters")
+              .attr("data-tip", "Reset filters")
+              .children(Icon(h, { name: "close", size: 16 }))
           : undefined
       )
 
@@ -404,7 +407,12 @@ export const PaymentsPageNoDeps = Html.component({
               case "Failed":
                 return h.div.class("list-end", "is-error").children(
                   h.span.children("The next page did not load."),
-                  Button(h, { label: "Retry", size: "sm", variant: "ghost" }).on(
+                  IconButton(h, {
+                    icon: "reload",
+                    label: "Retry",
+                    tooltip: "Load the next page again",
+                    variant: "ghost"
+                  }).on(
                     "click",
                     PaymentsPageMessage.RetriedLoad()
                   )

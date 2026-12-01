@@ -58,7 +58,7 @@ it.effect("opens an endpoint sheet with its deliveries and expands a failed one"
       )
 
     s.expect(HtmlLocator.role("tab", { name: "Deliveries" })).toHaveAttribute("aria-selected", "true")
-    s.expect(Locator.text("Send test event")).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Send test event" })).toExist()
     s.expect(HtmlLocator.label("Endpoint address")).toBeAbsent()
     s.expect(Locator.text("500")).toExist()
     s.click(Locator.text("500"))

@@ -331,10 +331,10 @@ export const ReconciliationPageNoDeps = Html.component({
         props: { label: "Day", value: model.date, hint: "", hideLabel: true },
         onEmit: { Picked: ({ date }) => ReconciliationPageMessage.UpdatedDate({ value: date }) }
       }),
-      Button(h, {
-        label: "Run now",
+      IconButton(h, {
         icon: "reload",
-        loading: false
+        label: "Run now",
+        tooltip: "Run this day now"
       }).on("click", ReconciliationPageMessage.ClickedRun())
     )
 
@@ -443,7 +443,7 @@ export const ReconciliationPageNoDeps = Html.component({
                 IconButton(h, {
                   label: `View ${kindLabels[mismatch.kind].toLowerCase()} for ${mismatch.reference}`,
                   icon: "eye",
-                  size: "sm",
+                  tooltip: "Open this difference",
                   variant: "ghost"
                 }).on("click", ReconciliationPageMessage.OpenedMismatch({ id: mismatch.id }))
               )
@@ -601,7 +601,12 @@ export const ReconciliationPageNoDeps = Html.component({
               case "Failed":
                 return h.div.class("list-end", "is-error").children(
                   h.span.children("The next page did not load."),
-                  Button(h, { label: "Retry", size: "sm", variant: "ghost" }).on(
+                  IconButton(h, {
+                    icon: "reload",
+                    label: "Retry",
+                    tooltip: "Load the next page again",
+                    variant: "ghost"
+                  }).on(
                     "click",
                     ReconciliationPageMessage.RetriedLoad()
                   )
@@ -624,13 +629,15 @@ export const ReconciliationPageNoDeps = Html.component({
             footer:
               selected.state === "open"
                 ? [
+                    IconButton(h, {
+                      icon: "close",
+                      label: "Cancel",
+                      tooltip: "Close without resolving",
+                      variant: "ghost"
+                    }).on("click", ReconciliationPageMessage.RequestedCloseMismatch()),
                     Button(h, { label: "Resolve", variant: "primary", icon: "check" }).on(
                       "click",
                       ReconciliationPageMessage.ClickedResolve()
-                    ),
-                    Button(h, { label: "Cancel", variant: "ghost" }).on(
-                      "click",
-                      ReconciliationPageMessage.RequestedCloseMismatch()
                     )
                   ]
                 : undefined

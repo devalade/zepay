@@ -24,13 +24,13 @@ import {
   ConfirmDialog,
   Drawer,
   FileDrop,
-  Icon,
   IconButton,
   MoneyField,
   Segmented,
   SelectField,
   Switch,
-  TextField
+  TextField,
+  currencyItemsOf
 } from "@zepay/ui"
 import { FailureBlock } from "#components/FailureBlock"
 import { formatMoney } from "#domain/money"
@@ -83,7 +83,7 @@ const kindLabel = (price: Price): string => {
   }
 }
 
-const currencyItems = currencyCodes.map((currency) => ({ value: currency, label: currency }))
+const currencyItems = currencyItemsOf(currencyCodes)
 
 export const pictureLimit = 4
 
@@ -758,28 +758,30 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
           product === undefined || h.props.creating
             ? undefined
             : h.div.class("sheet-foot-actions").children(
-                Button(h, {
+                IconButton(h, {
+                  icon: "link",
                   label: "Copy payment page link",
-                  size: "sm",
-                  variant: "ghost",
-                  icon: "link"
+                  tooltip: "Copy the payment page link",
+                  variant: "ghost"
                 }).on("click", ProductSheetMessage.ClickedCopyLink()),
                 ...(product.active
                   ? [
-                      Button(h, {
+                      IconButton(h, {
+                        icon: "trash",
                         label: "Archive",
-                        size: "sm",
-                        variant: "ghost",
-                        icon: "trash"
+                        tooltip: "Archive this product",
+                        variant: "ghost"
                       }).on("click", ProductSheetMessage.ClickedArchive())
                     ]
                   : [])
               ),
           h.div.class("sheet-foot-actions").children(
-            Button(h, { label: "Cancel", variant: "ghost" }).on(
-              "click",
-              ProductSheetMessage.RequestedClose({ reason: "cancel" })
-            ),
+            IconButton(h, {
+              icon: "close",
+              label: "Cancel",
+              tooltip: "Close without saving",
+              variant: "ghost"
+            }).on("click", ProductSheetMessage.RequestedClose({ reason: "cancel" })),
             h.props.creating
               ? Button(h, {
                   label: "Create product",
@@ -787,7 +789,7 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
                   loading: model.saving
                 }).on("click", ProductSheetMessage.SubmittedCreate())
               : Button(h, {
-                  label: "Save",
+                  label: "Save changes",
                   variant: "primary",
                   loading: model.saving,
                   disabled: product === undefined
@@ -820,7 +822,15 @@ const PicturesSection = (
   h.section.class("sheet-section").children(
     h.div.class("sheet-section-head").children(
       h.p.class("sheet-section-title").children("Pictures"),
-      h.span.class("ds-inline-meta").children(`${model.images.length} of ${pictureLimit}`)
+      h.div.class("ds-section-actions").children(
+        h.span.class("ds-inline-meta").children(`${model.images.length} of ${pictureLimit}`),
+        IconButton(h, {
+          icon: model.linkMode ? "close" : "link",
+          label: model.linkMode ? "Hide the link field" : "Use a link instead",
+          tooltip: model.linkMode ? "Hide the link field" : "Use a link instead of a file",
+          variant: "ghost"
+        }).on("click", ProductSheetMessage.ToggledLinkMode())
+      )
     ),
     model.images.length === 0
       ? undefined
@@ -855,13 +865,13 @@ const PicturesSection = (
                     : IconButton(h, {
                         icon: "arrowLeft",
                         label: `Make picture ${index + 1} the cover`,
-                        size: "sm",
+                        tooltip: "Make this the cover",
                         variant: "ghost"
                       }).on("click", ProductSheetMessage.MovedImage({ from: index, to: 0 })),
                   IconButton(h, {
                     icon: "trash",
                     label: `Remove picture ${index + 1}`,
-                    size: "sm",
+                    tooltip: "Remove this picture",
                     variant: "ghost"
                   }).on("click", ProductSheetMessage.ClickedRemoveImage({ url }))
                 )
@@ -888,35 +898,29 @@ const PicturesSection = (
       onNone: () => undefined,
       onSome: (problem) => h.p.class("ds-error").attr("role", "alert").children(problem)
     }),
-    h.div.class("sheet-link").children(
-      h.button
-        .class("ds-btn ds-btn-sm ds-btn-ghost")
-        .attr("type", "button")
-        .attr("aria-expanded", String(model.linkMode))
-        .on("click", ProductSheetMessage.ToggledLinkMode())
-        .children(
-          Icon(h, { name: model.linkMode ? "close" : "link", size: 16 }),
-          model.linkMode ? "Hide the link field" : "Use a link instead"
-        ),
-      model.linkMode
-        ? h.div.class("sheet-link-row").children(
-            TextField(h, {
-              name: "product-picture-link",
-              label: "Picture link",
-              value: model.link,
-              type: "url",
-              inputMode: "url",
-              placeholder: "https://example.com/ledger.jpg",
-              hideLabel: true,
-              onInput: (value) => ProductSheetMessage.UpdatedLink({ value })
-            }),
-            Button(h, { label: "Add", size: "sm" }).on(
-              "click",
-              ProductSheetMessage.SubmittedLink()
-            )
+    model.linkMode
+      ? h.div.class("sheet-link-row").children(
+          TextField(h, {
+            name: "product-picture-link",
+            label: "Picture link",
+            value: model.link,
+            type: "url",
+            inputMode: "url",
+            placeholder: "https://example.com/ledger.jpg",
+            hideLabel: true,
+            onInput: (value) => ProductSheetMessage.UpdatedLink({ value })
+          }),
+          IconButton(h, {
+            icon: "plus",
+            label: "Add picture",
+            tooltip: "Add this picture",
+            variant: "soft"
+          }).on(
+            "click",
+            ProductSheetMessage.SubmittedLink()
           )
-        : undefined
-    )
+        )
+      : undefined
   )
 
 const CurrencyRows = (
@@ -958,13 +962,18 @@ const CurrencyRows = (
         IconButton(h, {
           icon: "close",
           label: `Remove ${row.currency}`,
-          size: "sm",
+          tooltip: "Remove this currency",
           variant: "ghost"
         }).on("click", options.onRemove(index))
       )
     ),
     h.div.class("ds-form-actions").children(
-      Button(h, { label: "Add currency", size: "sm", variant: "soft", icon: "plus" }).on(
+      IconButton(h, {
+        icon: "plus",
+        label: "Add currency",
+        tooltip: "Add a currency",
+        variant: "soft"
+      }).on(
         "click",
         options.onAdd()
       )
@@ -1052,10 +1061,15 @@ const PriceCard = (
       ),
       editing
         ? undefined
-        : Button(h, { label: "Edit", size: "sm", variant: "ghost" }).on(
-            "click",
-            ProductSheetMessage.StartedEditPrice({ id: price.id })
-          )
+        : IconButton(h, {
+          icon: "settingsSliders",
+          label: "Edit",
+          tooltip: "Edit this price",
+          variant: "ghost"
+        }).on(
+          "click",
+          ProductSheetMessage.StartedEditPrice({ id: price.id })
+        )
     ),
     editing
       ? h.div.class("price-editor").children(
@@ -1086,7 +1100,12 @@ const PriceCard = (
               "click",
               ProductSheetMessage.SubmittedSavePrice()
             ),
-            Button(h, { label: "Cancel", variant: "ghost" }).on(
+            IconButton(h, {
+              icon: "close",
+              label: "Cancel",
+              tooltip: "Cancel this price edit",
+              variant: "ghost"
+            }).on(
               "click",
               ProductSheetMessage.CancelledEditPrice()
             )

@@ -73,7 +73,7 @@ export const ProductsPageNoDeps = Html.component({
                   onPick: (value) => ProductsPageMessage.PickedTab({ value })
                 }),
                 h.a
-                  .class("ds-btn ds-btn-sm ds-btn-primary")
+                  .class("ds-btn ds-btn-primary")
                   .attr("href", AppRoute.print(newProductRoute(tab)))
                   .children(Icon(h, { name: "plus", size: 16 }), "New product")
               ),
