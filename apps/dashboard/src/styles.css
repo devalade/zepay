@@ -986,24 +986,42 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
+/* One grid for the whole list: every row borrows these tracks through subgrid,
+   so a rate, a cost and a health badge sit in the same column in every row. */
 .routing-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 104px 152px 104px;
+  column-gap: 12px;
+  padding: 0 16px;
 }
 
 .routing-account {
+  position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 88px minmax(140px, max-content) auto;
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
   font-size: 12px;
   line-height: 1.4;
 }
 
-.routing-account:last-child {
-  border-bottom: 0;
+/* The separator bleeds past the list padding so it still meets the card edges. */
+.routing-account::after {
+  content: "";
+  position: absolute;
+  right: -16px;
+  bottom: 0;
+  left: -16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.routing-account:last-child::after {
+  content: none;
+}
+
+.routing-account .ds-badge {
+  justify-self: start;
 }
 
 .routing-account.is-out {
@@ -1024,6 +1042,7 @@ body {
 .routing-cost {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .routing-account.is-out .routing-rate,
@@ -1869,10 +1888,21 @@ body {
     flex-wrap: wrap;
   }
 
+  .routing-list {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+    padding: 0;
+  }
+
   .routing-account {
     grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 2px 8px;
     padding: 12px 16px;
+  }
+
+  .routing-account::after {
+    right: 0;
+    left: 0;
   }
 
   .routing-rank {
@@ -1899,6 +1929,11 @@ body {
   .routing-cost {
     grid-column: 2 / -1;
     grid-row: 3;
+  }
+
+  .routing-rate,
+  .routing-cost {
+    text-align: left;
   }
 
   .attempt-table th:nth-child(3),
