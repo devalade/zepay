@@ -283,6 +283,18 @@ try {
         await shoot(page, `product-pictures-${viewport.suffix}`)
       }
 
+      if (entry.name === "routing") {
+        await page.getByRole("button", { name: "Edit", exact: true }).click()
+        await page
+          .getByText("Choose what routing weighs when it ranks eligible accounts.", { exact: false })
+          .first()
+          .waitFor({ state: "visible" })
+        await page.waitForTimeout(260)
+        await shoot(page, `routing-sheet-${viewport.suffix}`)
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(180)
+      }
+
       if (entry.name === "reconciliation") {
         await page.getByRole("button", { name: /^View status differs for/ }).first().click()
         await page.waitForTimeout(260)
