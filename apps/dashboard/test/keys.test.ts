@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
+import { RequestFailed } from "@zepay/sdk"
 import { Effect } from "effect"
 import { mockSeed } from "../src/sdk/Mock.ts"
 import {
@@ -48,6 +49,33 @@ it.effect("creates a test key and shows it once", () =>
     s.expect(Locator.text("sk_test_shown_once")).toExist()
     s.click(HtmlLocator.role("button", { name: "Done" }))
     s.expect(Locator.text("sk_test_shown_once")).toBeAbsent()
+    s.expect(Locator.text("Test key created.")).toExist()
+  }))
+
+it.effect("keeps the picked key type when the create fails and asks before discarding it", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(KeysPageNoDeps, {})
+    s.loaded("keys", seed.keyPage)
+
+    s.click(HtmlLocator.role("button", { name: "New test key" }))
+    s.click(HtmlLocator.role("button", { name: "Publishable" }))
+    s.click(HtmlLocator.role("button", { name: "Create key" }))
+      .expectExact(CreateApiKey.make({ kind: "publishable" }))
+      .resolve(
+        CreateApiKey,
+        KeysPageMessage.FailedCreateKey({
+          failure: new RequestFailed({ reason: "transport", message: "The transport gave up." })
+        })
+      )
+
+    // The error sits in the sheet, over the key type that is still picked.
+    s.expect(HtmlLocator.role("alert")).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Create key" })).toExist()
+
+    s.click(HtmlLocator.role("button", { name: "Cancel" }))
+    s.expect(Locator.text("Discard this key?", { exact: true })).toExist()
+    s.click(HtmlLocator.role("button", { name: "Discard" }))
+    s.expect(HtmlLocator.role("button", { name: "Create key" })).toBeAbsent()
   }))
 
 it.effect("revokes a key from its row", () =>

@@ -3,7 +3,7 @@ import { Component, Command, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Badge, Button, Drawer, EmptyState, Section, Segmented } from "@zepay/ui"
+import { Badge, Button, ConfirmDialog, Drawer, EmptyState, Section, Segmented, Toast } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { KeysTag } from "#domain/tags"
 import { ListApiKeys } from "#queries/keys"
@@ -11,7 +11,11 @@ import { Zepay, ZepayFailure } from "#sdk/Zepay"
 
 export const KeysPageMessage = UiSchema.TaggedEnum({
   ClickedNewKey: {},
+  RequestedCloseNewKey: {},
   ClosedNewKey: {},
+  CancelledDiscard: {},
+  ConfirmedDiscard: {},
+  SettledSheet: {},
   SettledNewKey: { open: Schema.Boolean },
   PickedKeyKind: { kind: Schema.Literals(["secret", "publishable"]) },
   ClickedCreateKey: {},
@@ -88,6 +92,39 @@ export class CopyApiKey extends Command.Service<CopyApiKey>()("dashboard/CopyApi
 
 const kindLabel = (kind: string): string => (kind === "secret" ? "Secret key" : "Publishable key")
 
+const ToastNotice = Schema.Struct({ id: Schema.Int, text: Schema.String })
+
+type ToastNotice = typeof ToastNotice.Type
+
+const toastOf = (h: Html.H<KeysPageMessage>, toast: ToastNotice | null) =>
+  toast === null ? undefined : Toast(h, toast.text, { life: true }).key(String(toast.id))
+
+const closedSheet = (model: {
+  readonly keyDialog: "closed" | "new" | "revealed"
+  readonly kind: KeyKind
+  readonly plaintext: string
+  readonly creating: boolean
+  readonly copy: "idle" | "copied" | "failed"
+  readonly dirty: boolean
+  readonly confirmClose: boolean
+  readonly revoking: string | null
+  readonly notice: ToastNotice | null
+  readonly failure: ZepayFailure | null
+}) => ({
+  ...model,
+  keyDialog: "closed" as const,
+  plaintext: "",
+  creating: false,
+  copy: "idle" as const,
+  dirty: false,
+  confirmClose: false,
+  failure: null,
+  notice:
+    model.keyDialog === "revealed"
+      ? { id: (model.notice?.id ?? 0) + 1, text: "Test key created." }
+      : model.notice
+})
+
 const kindHint = (kind: KeyKind): string =>
   kind === "secret"
     ? "For your server. Never put it in a page a shopper can see."
@@ -101,6 +138,7 @@ const keySheet = (
     readonly plaintext: string
     readonly creating: boolean
     readonly copy: "idle" | "copied" | "failed"
+    readonly failure: ZepayFailure | null
   }
 ) =>
   Drawer(h, {
@@ -111,7 +149,7 @@ const keySheet = (
       model.keyDialog === "revealed"
         ? "Copy it now. It will not be shown again."
         : "Test keys do not move money. Use them while you build.",
-    onClose: () => KeysPageMessage.ClosedNewKey(),
+    onClose: () => KeysPageMessage.RequestedCloseNewKey(),
     onOpen: () => KeysPageMessage.ClickedNewKey(),
     onSettled: () => KeysPageMessage.SettledNewKey({ open: model.keyDialog !== "closed" }),
     body:
@@ -133,6 +171,7 @@ const keySheet = (
             )
           )
         : h.div.class("stack").children(
+            model.failure === null ? undefined : FailureBlock(h, model.failure),
             Segmented(h, {
               label: "Key type",
               value: model.kind,
@@ -162,7 +201,7 @@ const keySheet = (
             }).on("click", KeysPageMessage.ClickedCreateKey()),
             Button(h, { label: "Cancel", variant: "ghost" }).on(
               "click",
-              KeysPageMessage.ClosedNewKey()
+              KeysPageMessage.RequestedCloseNewKey()
             )
           ]
   })
@@ -175,8 +214,10 @@ export const KeysPageNoDeps = Html.component({
     plaintext: Schema.String,
     creating: Schema.Boolean,
     copy: Schema.Literals(["idle", "copied", "failed"]),
+    dirty: Schema.Boolean,
+    confirmClose: Schema.Boolean,
     revoking: Schema.NullOr(Schema.String),
-    notice: Schema.NullOr(Schema.String),
+    notice: Schema.NullOr(ToastNotice),
     failure: Schema.NullOr(ZepayFailure)
   }),
   message: KeysPageMessage,
@@ -190,6 +231,8 @@ export const KeysPageNoDeps = Html.component({
     plaintext: "",
     creating: false,
     copy: "idle",
+    dirty: false,
+    confirmClose: false,
     revoking: null,
     notice: null,
     failure: null
@@ -198,34 +241,53 @@ export const KeysPageNoDeps = Html.component({
     KeysPageMessage.match(message, {
       ClickedNewKey: () =>
         $.model.keyDialog === "closed"
-          ? $.evolve({ keyDialog: "new", plaintext: "", copy: "idle", failure: null, notice: null })
+          ? $.evolve({
+              keyDialog: "new",
+              kind: "secret",
+              plaintext: "",
+              copy: "idle",
+              dirty: false,
+              confirmClose: false,
+              failure: null
+            })
           : $.model,
-      ClosedNewKey: () => $.evolve({ keyDialog: "closed", plaintext: "", creating: false, copy: "idle" }),
+      RequestedCloseNewKey: () =>
+        $.model.keyDialog === "new" && $.model.dirty
+          ? $.evolve({ confirmClose: true })
+          : $.set(closedSheet($.model)),
+      ClosedNewKey: () => $.set(closedSheet($.model)),
+      CancelledDiscard: () => $.evolve({ confirmClose: false }),
+      ConfirmedDiscard: () => $.set(closedSheet($.model)),
+      SettledSheet: () => $.model,
       SettledNewKey: ({ open }) =>
-        open ? $.model : $.evolve({ keyDialog: "closed", plaintext: "", creating: false, copy: "idle" }),
-      PickedKeyKind: ({ kind }) => $.evolve({ kind }),
+        open || $.model.keyDialog === "closed" ? $.model : $.set(closedSheet($.model)),
+      PickedKeyKind: ({ kind }) => $.evolve({ kind, dirty: kind !== "secret" }),
       ClickedCreateKey: () =>
         $.model.creating
           ? $.model
           : $.evolve({ creating: true, failure: null }).run(CreateApiKey.make({ kind: $.model.kind })),
       CompletedCreateKey: ({ plaintext }) =>
-        $.evolve({ creating: false, keyDialog: "revealed", plaintext, copy: "idle" }),
+        $.evolve({ creating: false, keyDialog: "revealed", plaintext, copy: "idle", dirty: false }),
       FailedCreateKey: ({ failure }) => $.evolve({ creating: false, failure }),
       ClickedCopyKey: ({ value }) => $.run(CopyApiKey.make({ text: value })),
       CopiedKey: () => $.evolve({ copy: "copied" }),
       FailedCopyKey: () => $.evolve({ copy: "failed" }),
       ClickedRevokeKey: ({ id }) =>
         $.model.revoking === null
-          ? $.evolve({ revoking: id, failure: null, notice: null }).run(RevokeApiKey.make({ id }))
+          ? $.evolve({ revoking: id, failure: null }).run(RevokeApiKey.make({ id }))
           : $.model,
-      CompletedRevokeKey: () => $.evolve({ revoking: null, notice: "Key revoked." }),
+      CompletedRevokeKey: () =>
+        $.evolve({
+          revoking: null,
+          notice: { id: ($.model.notice?.id ?? 0) + 1, text: "Key revoked." }
+        }),
       FailedRevokeKey: ({ failure }) => $.evolve({ revoking: null, failure })
     }),
   head: () => [Head.title("API keys")],
   view: (h, model) => {
     return h.div.class("page").children(
-      model.notice === null ? undefined : h.p.class("ds-notice").attr("role", "status").children(model.notice),
-      model.failure === null ? undefined : FailureBlock(h, model.failure),
+      toastOf(h, model.notice),
+      model.failure === null || model.keyDialog !== "closed" ? undefined : FailureBlock(h, model.failure),
       AsyncResult.matchWithError(h.queries.keys, {
         onInitial: () => LoadingBlock(h, "Loading your keys…"),
         onError: (error) => FailureBlock(h, error),
@@ -291,7 +353,18 @@ export const KeysPageNoDeps = Html.component({
                   )
           })
       }),
-      keySheet(h, model)
+      keySheet(h, model),
+      model.confirmClose
+        ? ConfirmDialog(h, {
+            key: "discard-new-key",
+            title: "Discard this key?",
+            body: "The key type you picked will not be created.",
+            confirm: "Discard",
+            onCancel: KeysPageMessage.CancelledDiscard(),
+            onConfirm: KeysPageMessage.ConfirmedDiscard(),
+            onSettled: KeysPageMessage.SettledSheet()
+          })
+        : undefined
     )
   }
 })
