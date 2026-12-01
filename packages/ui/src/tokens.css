@@ -1,6 +1,6 @@
 /*
  * Zepay design system tokens and component styles.
- * One forest-green accent, warm neutrals, a 4px spacing grid, 40px controls
+ * One forest-green accent, warm neutrals, a 4px spacing grid, 36px controls
  * (32px compact) and 16px cards. Dashboard and checkout both import this file.
  */
 
@@ -53,7 +53,7 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
 
-  --control: 40px;
+  --control: 36px;
   --control-sm: 32px;
   --control-icon: 16px;
 
@@ -1059,7 +1059,7 @@ button {
 
 .ds-seg {
   display: inline-flex;
-  padding: 3px;
+  padding: 2px;
   gap: 2px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -1071,7 +1071,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  height: 30px;
   padding: 0 11px;
   border: 0;
   border-radius: var(--radius-sm);

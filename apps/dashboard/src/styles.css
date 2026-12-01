@@ -508,8 +508,8 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--control);
+  height: var(--control);
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -1733,14 +1733,14 @@ body {
   }
 
   .menu-button {
-    height: 40px;
+    height: var(--control);
   }
 
   .sidebar-close {
     position: absolute;
     top: 12px;
     right: 10px;
-    height: 40px;
+    height: var(--control);
   }
 
   .nav-link::before {
@@ -2159,7 +2159,7 @@ body {
   gap: 9px;
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: var(--control);
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -2516,8 +2516,8 @@ body {
 }
 
 .sheet-image-actions .ds-btn {
-  width: 32px;
-  height: 32px;
+  width: var(--control-sm);
+  height: var(--control-sm);
 }
 
 .ds-drop.is-uploading {

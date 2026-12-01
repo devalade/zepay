@@ -193,7 +193,7 @@ export const DesignSystemPageNoDeps = Html.component({
       ),
       Section(h, {
         title: "Text fields",
-        subtitle: "40px, label gap 6px, error gap 6px",
+        subtitle: "36px, label gap 6px, error gap 6px",
         children: h.div.class("ds-grid-3").children(
           TextField(h, {
             name: "demo-name",

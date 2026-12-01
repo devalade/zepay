@@ -238,11 +238,11 @@ try {
       }
 
       const controls = await page.evaluate(measureControls, heightExempt)
-      const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 40))
+      const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 36))
       measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
       for (const control of wrong) {
         problems.push(
-          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 40}px)`
+          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 36}px)`
         )
       }
 
@@ -534,11 +534,11 @@ try {
         }
 
         const controls = await page.evaluate(measureControls, heightExempt)
-        const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 40))
+        const wrong = controls.filter((control) => Math.round(control.height) !== (control.compact ? 32 : 36))
         measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
         for (const control of wrong) {
           problems.push(
-            `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 40}px)`
+            `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${Math.round(control.height)}px (expected ${control.compact ? 32 : 36}px)`
           )
         }
 
