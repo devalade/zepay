@@ -70,3 +70,7 @@ Zepay integrates every provider itself. The merchant only pastes their keys. A p
 Inputs, selects and primary buttons are 36px tall (`--control`). Every other action (row actions, toolbar actions, copy, reveal, replay, edit, refresh) is a compact 28px icon button (`--control-sm`) with no visible label: an aria-label and a tooltip carry the name. Tabs and segmented controls are 28px too. A filter in a card header has no label above it and matches the header's buttons, so the header keeps its height.
 
 A select looks and behaves like every other input: same height, border, padding, font size and weight. Its options show what they are, with the same icon rule as everywhere: a country shows its flag, a currency shows the flag of its country (a lettered tile for shared currencies such as XOF, XAF and EUR). Flags come from an official or open-licensed set with the source recorded.
+
+## Colour
+
+Zepay is Royal Blue on a light background: accent #014BAA, canvas #FBFAF8, white surfaces. The owner chose it over the green and the cream: "Like more the light background." Blue marks what matters (primary buttons, links, the selected item, key numbers, bars); there are no large solid blue blocks. Every colour comes from a token in `packages/ui/src/tokens.css`; no hex or rgb values in app styles.
