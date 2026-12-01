@@ -219,11 +219,9 @@ body {
   white-space: nowrap;
 }
 
-.order-currency .ds-trigger {
-  width: auto;
-  min-width: 0;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+.order-currency {
+  width: 132px;
+  flex: 0 0 auto;
 }
 
 .gallery {
@@ -649,18 +647,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.provider-picker .ds-seg {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.provider-picker .ds-seg button {
-  width: 100%;
-  gap: 8px;
-  white-space: nowrap;
 }
 
 .provider-static {

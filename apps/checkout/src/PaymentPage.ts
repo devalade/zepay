@@ -14,7 +14,7 @@ import {
   mobileMoneyProviderFor,
   mobileMoneyProvidersFor
 } from "@zepay/domain"
-import { Checkbox, Icon, SelectField, TextField } from "@zepay/ui"
+import { Checkbox, CurrencyItem, Icon, SelectField, TextField } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
 import { PaymentPageGateway } from "./api/PageGateway.ts"
 import { cardPayload, cardValidation, emptyCard, phoneProblem } from "./domain/Card.ts"
@@ -279,8 +279,7 @@ const orderOf = (quote: PublicQuote, price: PublicQuotePrice | undefined): Order
     lines: [],
     ...(price.from === undefined
       ? undefined
-      : { convertedFrom: `Converted from ${moneyText(price.from)}` }),
-    ...(price.rate === undefined ? undefined : { convertedRate: price.rate })
+      : { convertedFrom: `Converted from ${price.from.currency}` })
   }
 }
 
@@ -1026,13 +1025,10 @@ export const PaymentPageNoDeps = Html.component({
           placeholder: "Currency",
           hint: "",
           invalid: "",
-          compact: true,
+          compact: false,
           disabled: false,
           hideLabel: true,
-          items: view.currencies.map((entry) => ({
-            value: entry.currency,
-            label: entry.source === "converted" ? `${entry.currency} · converted` : entry.currency
-          }))
+          items: view.currencies.map((entry) => CurrencyItem(entry.currency))
         },
         onEmit: ({ value }) => PaymentPageMessage.PickedCurrency({ value })
       }),

@@ -1,9 +1,9 @@
 import type { Validation, View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { Option, Redacted } from "effect"
-import type { MobileMoneyProvider, Money, PaymentMethod, PriceInterval } from "@zepay/domain"
-import { mobileMoneyProvidersFor } from "@zepay/domain"
-import { BrandMark, Button, Icon, Segmented, TextField } from "@zepay/ui"
+import { Option, Redacted, Schema } from "effect"
+import type { Money, PaymentMethod, PriceInterval } from "@zepay/domain"
+import { MobileMoneyProvider, mobileMoneyProviderFor, mobileMoneyProvidersFor } from "@zepay/domain"
+import { BrandMark, Button, Icon, Segmented, SelectField, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
 import type { CardStateValue, Today } from "../domain/Card.ts"
 import { methodName, providerName, providerShortName } from "../domain/Intent.ts"
@@ -214,6 +214,11 @@ const mobileForm = <M>(
   const problem = Option.getOrUndefined(state.phoneProblem)
   const providers = mobileMoneyProvidersFor(pay.amount.currency)
   const selected = providers.includes(state.provider) ? state.provider : providers[0] ?? state.provider
+  const pickedProvider = (value: string): MobileMoneyProvider =>
+    mobileMoneyProviderFor(
+      pay.amount.currency,
+      Option.getOrUndefined(Schema.decodeUnknownOption(MobileMoneyProvider)(value)) ?? selected
+    )
   return h.form.class("form").attr("novalidate", "").on("submit", handlers.submittedMobile()).children(
     h.div.class("provider-picker").children(
       h.span.class("ds-label").children("Mobile money provider"),
@@ -222,19 +227,25 @@ const mobileForm = <M>(
           BrandMark(h, { brand: selected, name: providerName(selected), size: 20 }),
           providerName(selected)
         )
-        : Segmented(h, {
-          label: "Mobile money provider",
-          value: selected,
-          segments: providers.map((provider: MobileMoneyProvider) => ({
-            value: provider,
-            label: providerShortName(provider),
-            mark: BrandMark(h, {
-              brand: provider,
-              name: providerShortName(provider),
-              size: 20
-            })
-          })),
-          onPick: handlers.updatedMobileProvider
+        : SelectField(h, {
+          key: `mobile-provider-${pay.amount.currency}`,
+          props: {
+            name: "mobile-provider",
+            label: "Mobile money provider",
+            value: selected,
+            placeholder: "Pick a network",
+            hint: "",
+            invalid: "",
+            compact: false,
+            disabled: false,
+            hideLabel: true,
+            items: providers.map((provider) => ({
+              value: provider,
+              label: providerShortName(provider),
+              logo: provider
+            }))
+          },
+          onEmit: ({ value }) => handlers.updatedMobileProvider(pickedProvider(value))
         })
     ),
     TextField(h, {

@@ -257,8 +257,7 @@ const orderOf = (summary: CheckoutSummary, total: string): OrderView => {
     lines: [{ label: summary.productName, value: total }],
     ...(summary.convertedFrom === undefined
       ? undefined
-      : { convertedFrom: `Converted from ${moneyText(summary.convertedFrom)}` }),
-    ...(summary.convertedRate === undefined ? undefined : { convertedRate: summary.convertedRate })
+      : { convertedFrom: `Converted from ${summary.convertedFrom.currency}` })
   }
 }
 

@@ -23,10 +23,8 @@ export interface OrderView {
   /** "per month" for a recurring price, undefined for a one-time one. */
   readonly interval?: "month" | "year"
   readonly lines: ReadonlyArray<OrderLine>
-  /** "Converted from $5.00", only when the shopper pays a converted amount. */
+  /** "Converted from NGN", only when the shopper pays a converted amount. */
   readonly convertedFrom?: string
-  /** "1,363.10", the rate behind a converted amount. */
-  readonly convertedRate?: string
 }
 
 const initialsOf = (name: string): string => {
@@ -37,14 +35,6 @@ const initialsOf = (name: string): string => {
   const first = words[0]?.[0] ?? "Z"
   const second = words[1]?.[0] ?? ""
   return `${first}${second}`.toUpperCase()
-}
-
-const rateText = (rate: string): string => {
-  const parsed = Number(rate)
-  if (!Number.isFinite(parsed)) {
-    return rate
-  }
-  return new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format(parsed)
 }
 
 const captionOf = (order: OrderView): string | undefined =>
@@ -186,11 +176,7 @@ export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M
           ),
           order.convertedFrom === undefined
             ? undefined
-            : h.p.class("order-converted").children(
-                order.convertedRate === undefined
-                  ? order.convertedFrom
-                  : `${order.convertedFrom} at ${rateText(order.convertedRate)}`
-              ),
+            : h.p.class("order-converted").children(order.convertedFrom),
           options.extras === undefined ? undefined : options.extras,
           pictures.length === 0
             ? undefined

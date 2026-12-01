@@ -146,9 +146,9 @@ it.effect("offers mobile money only when the currency has a network", () =>
         PaymentPageMessage.LoadedQuote({ quote: quote({ currency: "XOF", recurring: true }) })
       )
       .click(HtmlLocator.role("button", { name: "Mobile money" }))
-      .expect(HtmlLocator.role("button", { name: "Moov" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Wave" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Celtiis" })).toExist()
+      .expect(Locator.text("Mobile money provider")).toExist()
+      .expect(HtmlLocator.role("button", { name: "Wave" })).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: "Celtiis" })).toBeAbsent()
   }))
 
 it.effect("shows one network as text instead of a one-item control", () =>
@@ -189,7 +189,7 @@ it.effect("renders every picture with thumbnails and draws no frame without one"
       .expect(HtmlLocator.role("img", { name: "Ledger" })).toBeAbsent()
   }))
 
-it.effect("labels a converted amount with the rate it came from", () =>
+it.effect("says once, under the price, that the amount was converted", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaymentPageNoDeps, props)
     s.expectExact(LoadQuote)
@@ -197,8 +197,7 @@ it.effect("labels a converted amount with the rate it came from", () =>
         LoadQuote,
         PaymentPageMessage.LoadedQuote({ quote: quote({ source: "converted", recurring: true }) })
       )
-      .expect(Locator.text("Converted")).toExist()
-      .expect(Locator.text("Converted from $5.00 at 0.000625")).toExist()
+      .expect(Locator.text("Converted from USD")).toExist()
       .expect(Locator.text("₦99,000.00")).toExist()
   }))
 
