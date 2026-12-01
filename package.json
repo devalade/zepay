@@ -11,7 +11,7 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint . --fix",
     "typecheck": "tsc -b --force",
-    "test": "pnpm -r --sequential test && node --test scripts/seed/plan.test.ts scripts/site-guard.test.mjs && node --test infra/stack.test.ts",
+    "test": "pnpm -r --sequential test && node --test scripts/seed/plan.test.ts scripts/site-guard.test.mjs scripts/colour-tokens.test.mjs && node --test infra/stack.test.ts",
     "build:site": "node scripts/build-site.mjs",
     "predeploy": "pnpm build:site",
     "deploy": "alchemy deploy --stage prod",
