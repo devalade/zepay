@@ -62,21 +62,18 @@ export const OrderedMultiSelect = Html.component({
                   IconButton(h, {
                     icon: "arrowUp",
                     label: `Move ${labelOf(value)} up`,
-                    size: "sm",
                     variant: "ghost",
                     disabled: index === 0
                   }).on("click", OrderedMultiSelectMessage.MovedAccount({ value, direction: "up" })),
                   IconButton(h, {
                     icon: "arrowDown",
                     label: `Move ${labelOf(value)} down`,
-                    size: "sm",
                     variant: "ghost",
                     disabled: index === h.props.selected.length - 1
                   }).on("click", OrderedMultiSelectMessage.MovedAccount({ value, direction: "down" })),
                   IconButton(h, {
                     icon: "close",
                     label: `Remove ${labelOf(value)}`,
-                    size: "sm",
                     variant: "ghost"
                   }).on("click", OrderedMultiSelectMessage.RemovedAccount({ value }))
                 )

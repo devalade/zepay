@@ -3,13 +3,18 @@ import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { BrandMark } from "./brand.ts"
+import { CountryFlag, CurrencyFlag } from "./flags.ts"
 import { Icon } from "./Icon.ts"
 
 export const SelectItem = Schema.Struct({
   value: Schema.String,
   label: Schema.String,
   /** A provider or network brand id, drawn before the label. */
-  logo: Schema.optionalKey(Schema.String)
+  logo: Schema.optionalKey(Schema.String),
+  /** A two-letter country code, drawn as its flag before the label. */
+  country: Schema.optionalKey(Schema.String),
+  /** A currency code, drawn as its country's flag before the label. */
+  currency: Schema.optionalKey(Schema.String)
 })
 export type SelectItem = typeof SelectItem.Type
 
@@ -57,6 +62,18 @@ export const SelectField = Html.component({
     const invalid = h.props.invalid !== ""
     const describedBy = invalid ? `${h.props.name}-error` : h.props.hint === "" ? undefined : `${h.props.name}-hint`
     const selected = h.props.items.find((item) => item.value === h.props.value)
+    const markOf = (item: SelectItem | undefined) => {
+      if (item === undefined) {
+        return undefined
+      }
+      if (item.logo !== undefined) {
+        return BrandMark(h, { brand: item.logo, name: item.label, size: 16 })
+      }
+      if (item.country !== undefined) {
+        return CountryFlag(h, { country: item.country })
+      }
+      return item.currency === undefined ? undefined : CurrencyFlag(h, { currency: item.currency })
+    }
     return Select(h, {
       props: {
         open: model.open,
@@ -93,9 +110,7 @@ export const SelectField = Html.component({
                   .attr("aria-describedby", describedBy)
                   .attr("data-compact", h.props.compact ? "true" : undefined)
                   .children(
-                    selected?.logo === undefined
-                      ? undefined
-                      : BrandMark(h, { brand: selected.logo, name: selected.label, size: 16 }),
+                    markOf(selected),
                     select.value(h.span.class("ds-trigger-value").attr("data-placeholder", h.props.value === "" ? "true" : undefined)).children(
                       h.props.value === "" ? h.props.placeholder : undefined
                     ),
@@ -105,9 +120,7 @@ export const SelectField = Html.component({
                   select.popup(h.div.class("ds-popup")).children(
                     h.props.items.map((item) =>
                       select.item({ element: h.div.class("ds-option"), value: item.value }).children(
-                        item.logo === undefined
-                          ? undefined
-                          : BrandMark(h, { brand: item.logo, name: item.label, size: 16 }),
+                        markOf(item),
                         select.itemText(h.div.class("ds-option-text")).children(item.label),
                         select.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
                           Icon(h, { name: "check", size: 16 })

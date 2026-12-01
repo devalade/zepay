@@ -141,7 +141,7 @@ export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
                     ? undefined
                     : dialog.description(h.p.class("ds-sheet-subtitle")).children(options.subtitle)
                 ),
-                dialog.close(h.button.class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon").attr("aria-label", "Close")).children(
+                dialog.close(h.button.class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon").attr("aria-label", "Close").attr("data-tip", "Close")).children(
                   Icon(h, { name: "close", size: 16 })
                 )
               ),

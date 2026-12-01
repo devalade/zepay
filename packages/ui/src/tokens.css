@@ -1,7 +1,7 @@
 /*
  * Zepay design system tokens and component styles.
  * One forest-green accent, warm neutrals, a 4px spacing grid, 36px controls
- * (32px compact) and 16px cards. Dashboard and checkout both import this file.
+ * (28px compact) and 16px cards. Dashboard and checkout both import this file.
  */
 
 :root {
@@ -54,7 +54,7 @@
   --radius-pill: 999px;
 
   --control: 36px;
-  --control-sm: 32px;
+  --control-sm: 28px;
   --control-icon: 16px;
 
   --shadow: 0 1px 2px rgb(25 30 27 / 5%);
@@ -403,6 +403,12 @@ button {
   height: 14px;
 }
 
+/* The compact icon button is 28px square and always shows a 16px glyph. */
+.ds-btn-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .ds-btn-icon {
   width: var(--control);
   padding: 0;
@@ -737,6 +743,7 @@ button {
 
 .ds-trigger {
   justify-content: space-between;
+  width: 100%;
   text-align: left;
   cursor: pointer;
 }
@@ -829,6 +836,8 @@ button {
 
 .ds-option-check {
   display: inline-flex;
+  flex: 0 0 auto;
+  margin-left: auto;
   color: var(--accent);
 }
 
@@ -1071,8 +1080,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  height: var(--control-sm);
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1096,8 +1105,8 @@ button {
 }
 
 .ds-seg button .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 /* Badges, pills and status */
@@ -1372,7 +1381,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: var(--control-sm);
   padding: 0 9px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1387,11 +1396,11 @@ button {
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
-/* A 32px tab keeps a 44px touch target without a taller bar. */
+/* A 28px tab keeps a 44px touch target without a taller bar. */
 .ds-tab::before {
   content: "";
   position: absolute;
-  inset: -6px 0;
+  inset: -8px 0;
 }
 
 .ds-tab-count {
@@ -1425,8 +1434,8 @@ button {
 }
 
 .ds-tab .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .ds-tabpanel {
@@ -2569,4 +2578,16 @@ button {
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px var(--line);
   object-fit: cover;
+}
+
+/* A shared currency has no flag of its own, so it takes the same 16x12 tile. */
+.ds-flag-letter {
+  display: grid;
+  place-items: center;
+  background: var(--neutral-bg);
+  color: var(--ink-soft);
+  font-size: 6.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
 }

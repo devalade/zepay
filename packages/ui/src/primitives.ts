@@ -50,22 +50,25 @@ export interface IconButtonOptions {
   readonly icon: IconName
   readonly label: string
   readonly variant?: "primary" | "secondary" | "soft" | "ghost" | "danger"
-  readonly size?: "md" | "sm"
   readonly disabled?: boolean
   readonly tooltip?: string
 }
 
+/**
+ * A 28px square action with a 16px glyph. The aria-label carries the name for
+ * a screen reader, and the tooltip shows that same name on hover and focus.
+ */
 export const IconButton = <M>(h: Html.H<M>, options: IconButtonOptions) =>
   h.button
     .class(
-      buttonClass(options.variant ?? "secondary", options.size ?? "md", false),
+      buttonClass(options.variant ?? "secondary", "sm", false),
       "ds-btn-icon"
     )
     .attr("type", "button")
     .attr("aria-label", options.label)
     .attr("data-tip", options.tooltip ?? options.label)
     .attr("disabled", options.disabled === true ? "true" : undefined)
-    .children(Icon(h, { name: options.icon, size: options.size === "sm" ? 16 : 18 }))
+    .children(Icon(h, { name: options.icon, size: 16 }))
 
 export const Badge = <M>(h: Html.H<M>, label: string, tone: Tone = "neutral") =>
   h.span.class("ds-badge", `ds-badge-${tone}`).children(
