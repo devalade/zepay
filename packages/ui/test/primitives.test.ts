@@ -14,6 +14,12 @@ describe("countLabel", () => {
     expect(countLabel(2, "approval")).toBe("2 approvals")
     expect(countLabel(1000, "payment")).toBe("1,000 payments")
   })
+
+  it("takes an irregular plural, and none for zero", () => {
+    expect(countLabel(0, "country", "countries")).toBe("0 countries")
+    expect(countLabel(1, "country", "countries")).toBe("1 country")
+    expect(countLabel(4, "country", "countries")).toBe("4 countries")
+  })
 })
 
 describe("relativeLabel", () => {

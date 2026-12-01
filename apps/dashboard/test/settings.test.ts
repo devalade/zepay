@@ -22,8 +22,9 @@ it.effect("shows the fraud rules as a summary, with no form on the page", () =>
 
     s.expect(Locator.text("Fraud rules")).toExist()
     s.expect(Locator.text("amount, velocity, country, blocklist")).toExist()
-    s.expect(Locator.text("50000.00 NGN")).toExist()
+    s.expect(Locator.text("NGN 50,000.00")).toExist()
     s.expect(Locator.text("1 email")).toExist()
+    s.expect(Locator.text("0 countries")).toExist()
     s.expect(HtmlLocator.role("button", { name: "Edit fraud rules" })).toExist()
 
     // The labelled controls live in the sheet, not on the page.

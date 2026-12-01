@@ -187,8 +187,8 @@ export const splitId = (value: string): IdParts => {
 const formatAbsolute = (moment: DateTime.Utc): string =>
   `${DateTime.formatIso(moment).slice(0, 19).replace("T", " ")} UTC`
 
-export const countLabel = (value: number, noun: string): string =>
-  `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`
+export const countLabel = (value: number, noun: string, plural = `${noun}s`): string =>
+  `${value.toLocaleString("en-US")} ${value === 1 ? noun : plural}`
 
 export const relativeLabel = (moment: DateTime.Utc, now: DateTime.Utc): string => {
   const seconds = Math.round((DateTime.toEpochMillis(now) - DateTime.toEpochMillis(moment)) / 1000)

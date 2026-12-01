@@ -109,7 +109,7 @@ import type {
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import { definitionOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
-import { formatAmount } from "#domain/money"
+import { formatAmount, formatMoney } from "#domain/money"
 import { Zepay } from "./Zepay.ts"
 
 // A deterministic stand-in for the API, for `?mock=1` and for the page tests.
@@ -466,7 +466,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
       score: 72,
       decision: "review",
       reasons: [
-        "The amount 60000.00 NGN is above the 50000.00 NGN threshold.",
+        `The amount ${formatMoney({ currency: "NGN", amount: 6_000_000n })} is above the ${formatMoney({ currency: "NGN", amount: 5_000_000n })} threshold.`,
         "The shopper country NG differs from the card country US."
       ],
       source: "provider",

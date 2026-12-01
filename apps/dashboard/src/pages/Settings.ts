@@ -27,6 +27,7 @@ import {
   Toast
 } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
+import { formatMoney } from "#domain/money"
 import { FraudTag } from "#domain/tags"
 import { GetFraudRules } from "#queries/fraud"
 import { Zepay, ZepayFailure } from "#sdk/Zepay"
@@ -218,9 +219,14 @@ const rulesOf = (
 const thresholdText = (rules: FraudRulesType): string =>
   rules.amount.thresholds.length === 0
     ? "No amount threshold yet."
-    : rules.amount.thresholds
-        .map((entry) => `${fromMinor(entry.amount, entry.currency)} ${entry.currency}`)
-        .join(" · ")
+    : rules.amount.thresholds.map(formatMoney).join(" · ")
+
+const draftThresholdText = (row: typeof ThresholdDraft.Type): string => {
+  const amount = toMinor(row.amount, row.currency)
+  return Option.isSome(amount)
+    ? formatMoney({ currency: row.currency, amount: amount.value })
+    : `${row.currency} ${row.amount}`
+}
 
 const enabledRules = (rules: FraudRulesType): string => {
   const names = [
@@ -240,7 +246,7 @@ const blocklistText = (rules: FraudRulesType): string => {
     countLabel(blocklist.phones.length, "phone"),
     countLabel(blocklist.emails.length, "email"),
     countLabel(blocklist.ips.length, "IP"),
-    countLabel(blocklist.countries.length, "country")
+    countLabel(blocklist.countries.length, "country", "countries")
   ].join(" · ")
 }
 
@@ -543,16 +549,14 @@ export const SettingsView = Html.component({
               : h.table.class("ds-table", "ds-table-sm").children(
                   h.thead.children(
                     h.tr.children(
-                      h.th.children("Currency"),
-                      h.th.class("num").children("Above"),
+                      h.th.children("Above"),
                       h.th.children("")
                     )
                   ),
                   h.tbody.children(
                     model.thresholds.map((entry) =>
                       h.tr.key(entry.currency).children(
-                        h.td.children(entry.currency),
-                        h.td.class("num").children(entry.amount),
+                        h.td.children(draftThresholdText(entry)),
                         h.td.children(
                           h.div.class("ds-row-actions").children(
                             IconButton(h, {
