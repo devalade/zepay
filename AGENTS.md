@@ -69,7 +69,7 @@ Zepay integrates every provider itself. The merchant only pastes their keys. A p
 
 Inputs, selects and primary buttons are 36px tall (`--control`). Every other action (row actions, toolbar actions, copy, reveal, replay, edit, refresh) is a compact 28px icon button (`--control-sm`) with no visible label: an aria-label and a tooltip carry the name. Tabs and segmented controls are 28px too. A filter in a card header has no label above it and matches the header's buttons, so the header keeps its height.
 
-A select looks and behaves like every other input: same height, border, padding, font size and weight. Its options show what they are, with the same icon rule as everywhere: a country shows its flag, a currency shows the flag of its country (a lettered tile for shared currencies such as XOF, XAF and EUR). Flags come from an official or open-licensed set with the source recorded.
+A select looks and behaves like every other input: same height, border, padding, font size and weight. Its width comes from the layout, never from the selected text. A choice among more than three options with logos (mobile money networks) is a select with logos, not a grid of buttons. Its options show what they are, with the same icon rule as everywhere: a country shows its flag, a currency shows the flag of its country (a lettered tile for shared currencies such as XOF, XAF and EUR). Flags come from an official or open-licensed set with the source recorded.
 
 ## Colour
 
