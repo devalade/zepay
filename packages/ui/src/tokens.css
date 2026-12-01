@@ -1,7 +1,8 @@
 /*
  * Zepay design system tokens and component styles.
- * One forest-green accent, warm neutrals, a 4px spacing grid, 36px controls
- * (28px compact) and 16px cards. Dashboard and checkout both import this file.
+ * One Royal Blue accent on a light background, cool neutrals, a 4px spacing
+ * grid, 36px controls (28px compact) and 16px cards. Dashboard and checkout
+ * both import this file. Every colour in the product comes from this file.
  */
 
 :root {
@@ -9,24 +10,24 @@
   --font-serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
-  --canvas: #f5f3ed;
-  --canvas-deep: #efebe2;
+  --canvas: #fbfaf8;
+  --canvas-deep: #f3f2ef;
   --surface: #ffffff;
-  --surface-soft: #fbfaf6;
-  --surface-hover: #f7f5ef;
+  --surface-soft: #fcfcfb;
+  --surface-hover: #f6f6f4;
 
-  --ink: #191e1b;
-  --ink-soft: #59615a;
-  --ink-faint: #8b918a;
+  --ink: #141a24;
+  --ink-soft: #535b68;
+  --ink-faint: #8a919c;
 
-  --line: #e6e2d7;
-  --line-strong: #d4cfc1;
+  --line: #e7e7e4;
+  --line-strong: #d4d5d2;
 
-  --accent: #123f2d;
-  --accent-deep: #0b2e21;
-  --accent-mid: #2c6b50;
-  --accent-soft: #e6eee8;
-  --accent-tint: #f1f5f2;
+  --accent: #014baa;
+  --accent-deep: #01367a;
+  --accent-mid: #2f6fc4;
+  --accent-soft: #e1ebf7;
+  --accent-tint: #f0f5fc;
 
   --ok: #2f6b4f;
   --ok-bg: #eaf2ec;
@@ -35,8 +36,8 @@
   --danger: #9b3d33;
   --danger-deep: #7f3028;
   --danger-bg: #f8ebe8;
-  --neutral: #5c635d;
-  --neutral-bg: #f0efe9;
+  --neutral: #5b616b;
+  --neutral-bg: #f1f1ef;
 
   --s-1: 4px;
   --s-2: 8px;
@@ -57,9 +58,11 @@
   --control-sm: 28px;
   --control-icon: 16px;
 
-  --shadow: 0 1px 2px rgb(25 30 27 / 5%);
-  --shadow-pop: 0 12px 32px rgb(25 30 27 / 14%), 0 2px 6px rgb(25 30 27 / 6%);
-  --ring: 0 0 0 2px rgb(18 63 45 / 28%);
+  --shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  --shadow-pop:
+    0 12px 32px color-mix(in srgb, var(--ink) 14%, transparent),
+    0 2px 6px color-mix(in srgb, var(--ink) 6%, transparent);
+  --ring: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 
   --dur: 140ms;
   --dur-fast: 120ms;
@@ -188,7 +191,7 @@ button {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   vertical-align: middle;
   color-scheme: light;
 }
@@ -328,13 +331,13 @@ button {
 .ds-btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #f7f5ee;
+  color: var(--surface);
 }
 
 .ds-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-deep);
   border-color: var(--accent-deep);
-  color: #fff;
+  color: var(--surface);
 }
 
 .ds-btn-primary:disabled,
@@ -351,7 +354,7 @@ button {
 }
 
 .ds-btn-soft:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: #dbe7de;
+  background: color-mix(in srgb, var(--accent) 10%, var(--accent-soft));
   border-color: transparent;
   color: var(--accent-deep);
 }
@@ -375,7 +378,7 @@ button {
 }
 
 .ds-btn-danger:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: #f3ddd8;
+  background: color-mix(in srgb, var(--danger) 14%, var(--danger-bg));
   border-color: transparent;
   color: var(--danger-deep);
 }
@@ -440,10 +443,6 @@ button {
   animation: ds-spin 640ms linear infinite;
 }
 
-.ds-btn-primary .ds-spinner {
-  border-color: #f7f5ee;
-  border-right-color: transparent;
-}
 
 @keyframes ds-spin {
   to {
@@ -533,7 +532,7 @@ button {
 }
 
 .ds-control:hover:not(:disabled):not([data-disabled]) {
-  border-color: #c4beae;
+  border-color: color-mix(in srgb, var(--ink) 16%, var(--line-strong));
 }
 
 .ds-control:focus,
@@ -549,7 +548,7 @@ button {
 
 .ds-control[data-invalid="true"]:focus,
 .ds-control[data-invalid="true"]:focus-within {
-  box-shadow: 0 0 0 2px rgb(155 61 51 / 22%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .ds-control:disabled,
@@ -673,7 +672,7 @@ button {
 }
 
 .ds-money-input[data-invalid="true"]:focus-within {
-  box-shadow: 0 0 0 2px rgb(155 61 51 / 22%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .ds-control:has(.ds-input:disabled),
@@ -771,7 +770,7 @@ button {
 }
 
 .ds-trigger:hover:not(:disabled) {
-  border-color: #c4beae;
+  border-color: color-mix(in srgb, var(--ink) 16%, var(--line-strong));
 }
 
 .ds-popover {
@@ -944,11 +943,11 @@ button {
 }
 
 .ds-share-bar span:nth-child(3) {
-  background: #7fa392;
+  background: color-mix(in srgb, var(--accent-mid) 60%, var(--surface));
 }
 
 .ds-share-bar span:nth-child(n + 4) {
-  background: #b3cabb;
+  background: color-mix(in srgb, var(--accent-mid) 30%, var(--surface));
 }
 
 /* Checkbox and switch */
@@ -994,7 +993,7 @@ button {
 .ds-check-box[data-checked] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--surface);
 }
 
 .ds-check-box .icon {
@@ -1043,7 +1042,7 @@ button {
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: 0 1px 2px rgb(25 30 27 / 20%);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 20%, transparent);
   transition: transform var(--dur) var(--ease);
 }
 
@@ -1286,7 +1285,7 @@ button {
   padding: 5px 8px;
   border-radius: var(--radius-sm);
   background: var(--ink);
-  color: #f7f5ee;
+  color: var(--canvas);
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 500;
@@ -1332,7 +1331,7 @@ button {
   padding: 0 12px;
   border-radius: var(--radius-md);
   background: var(--ink);
-  color: #f7f5ee;
+  color: var(--canvas);
   font-size: 12px;
   font-weight: 550;
   box-shadow: var(--shadow-pop);
@@ -1343,7 +1342,7 @@ button {
 .ds-toast .icon {
   width: 14px;
   height: 14px;
-  color: #b8d6c5;
+  color: var(--accent-soft);
 }
 
 @keyframes ds-toast-in {
@@ -1448,7 +1447,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgb(20 26 22 / 28%);
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
   animation: ds-fade-in var(--dur-slow) var(--ease);
 }
 
@@ -1505,7 +1504,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgb(20 26 22 / 20%);
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
   animation: ds-fade-in var(--dur-slow) var(--ease);
 }
 
@@ -1526,7 +1525,7 @@ button {
   pointer-events: auto;
   border-left: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: -24px 0 48px rgb(25 30 27 / 12%);
+  box-shadow: -24px 0 48px color-mix(in srgb, var(--ink) 12%, transparent);
   animation: ds-sheet-in 220ms var(--ease);
 }
 
@@ -1725,7 +1724,7 @@ button {
 .ds-calendar-day[data-range-start],
 .ds-calendar-day[data-range-end] {
   background: var(--accent);
-  color: #f7f5ee;
+  color: var(--surface);
   font-weight: 600;
 }
 
@@ -2163,7 +2162,12 @@ button {
   display: block;
   height: 10px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--canvas-deep) 25%, #f4f1e9 50%, var(--canvas-deep) 75%);
+  background: linear-gradient(
+    90deg,
+    var(--canvas-deep) 25%,
+    color-mix(in srgb, var(--canvas-deep) 50%, var(--surface)) 50%,
+    var(--canvas-deep) 75%
+  );
   background-size: 200% 100%;
   animation: ds-shimmer 1.2s var(--ease) infinite;
 }
@@ -2208,7 +2212,7 @@ button {
 
 .ds-notice-danger {
   border-color: var(--danger-bg);
-  background: #fdf6f4;
+  background: color-mix(in srgb, var(--danger) 4%, var(--surface));
   color: var(--danger-deep);
 }
 
@@ -2219,7 +2223,7 @@ button {
   border: 1px solid var(--danger-bg);
   border-left: 3px solid var(--danger);
   border-radius: var(--radius-md);
-  background: #fffbfa;
+  background: color-mix(in srgb, var(--danger) 3%, var(--surface));
 }
 
 .ds-failure-icon {
@@ -2365,7 +2369,7 @@ button {
 }
 
 .ds-bar-fill-low {
-  background: #a8714f;
+  background: var(--warn);
 }
 
 /* Metrics */
