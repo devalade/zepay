@@ -64,3 +64,7 @@ Every provider, mobile money network, payment method and event shows its icon be
 ## Adding a provider
 
 Zepay integrates every provider itself. The merchant only pastes their keys. A provider is one folder in `packages/connectors/src/<kind>` that exports one definition: name, logo, credential fields, sandbox host, capabilities and the adapter. Adding it to the definitions list is the only other change. Every list of providers (API schemas, dashboard, mock data) is derived from that list, and a shared conformance test runs against every definition.
+
+## Control size
+
+Buttons and inputs are 36px tall (`--control`); compact controls are 32px. A filter in a card header has no label above it and matches the header's buttons, so the header keeps its height.
