@@ -99,7 +99,8 @@ const viewports = [
 ]
 
 // Controls that are deliberately not form controls: navigation, calendar cells
-// and micro buttons inside another control keep their own smaller geometry.
+// and micro buttons inside another control keep their own smaller geometry. The
+// network picker wraps onto several rows, so its group is taller than one control.
 const heightExempt = [
   ".ds-tab",
   ".sidebar-account",
@@ -108,6 +109,7 @@ const heightExempt = [
   ".ds-input-action",
   ".ds-id-copy",
   ".provider-card",
+  ".provider-picker .ds-seg",
   ".price-choice",
   ".order-toggle",
   ".order-back",
@@ -471,6 +473,18 @@ try {
         name: "payment-page",
         path: "/p/prod_01J00000000000000000000001",
         ready: "Ogunlesi & Sons Trading Company"
+      },
+      {
+        name: "payment-mobile-xof",
+        path: "/p/prod_01J00000000000000000000001?currency=XOF",
+        ready: "Ogunlesi & Sons Trading Company",
+        tab: "Mobile money"
+      },
+      {
+        name: "payment-mobile-ngn",
+        path: "/p/prod_01J00000000000000000000001?currency=NGN",
+        ready: "Ogunlesi & Sons Trading Company",
+        tab: "Mobile money"
       },
       { name: "checkout-card", scenario: "card", plan: "none", ready: "Card number" },
       {

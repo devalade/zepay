@@ -180,9 +180,11 @@ button {
 /* Brand marks: a light rounded tile so official artwork reads in both themes. */
 
 .ds-brand {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  padding: 1px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -192,32 +194,42 @@ button {
 }
 
 .ds-brand-16 {
-  width: 16px;
+  min-width: 16px;
   height: 16px;
   border-radius: var(--radius-xs);
 }
 
 .ds-brand-20 {
-  width: 20px;
+  min-width: 20px;
   height: 20px;
 }
 
 .ds-brand-32 {
-  width: 32px;
+  min-width: 32px;
   height: 32px;
   border-radius: var(--radius-md);
 }
 
+/* A mark keeps its own aspect ratio, so a wordmark gets a wider tile than a
+   square symbol and stays readable at 16px and 20px. The cap stops a very wide
+   wordmark from turning the tile into a banner next to its label. */
 .ds-brand-image {
   display: block;
-  width: 100%;
+  width: auto;
   height: 100%;
-  padding: 2px;
   object-fit: contain;
 }
 
 .ds-brand-16 .ds-brand-image {
-  padding: 1px;
+  max-width: 32px;
+}
+
+.ds-brand-20 .ds-brand-image {
+  max-width: 40px;
+}
+
+.ds-brand-32 .ds-brand-image {
+  max-width: 64px;
 }
 
 .ds-brand-glyph {

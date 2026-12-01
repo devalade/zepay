@@ -258,14 +258,14 @@ const pageQuoteOf = (pictures: number | undefined, currency: CurrencyCode): Publ
   }
   const ratesAsOf = "2026-11-29T09:12:00.000Z"
   return Schema.decodeSync(PublicQuote)(
-    currency === "XOF"
+    currency === "XOF" || currency === "NGN"
       ? {
         sellerName: "Ogunlesi & Sons Trading Company",
         product,
         currency,
         ratesAsOf,
         currencies: [
-          { currency: "XOF", source: "set" },
+          { currency, source: "set" },
           { currency: "USD", source: "converted" },
           { currency: "EUR", source: "converted" }
         ],
@@ -274,14 +274,14 @@ const pageQuoteOf = (pictures: number | undefined, currency: CurrencyCode): Publ
             id: pagePriceId,
             type: "recurring",
             interval: "month",
-            amount: { currency, amount: "8000" },
+            amount: { currency, amount: currency === "XOF" ? "8000" : "800000" },
             source: "set"
           },
           {
             id: pageYearlyPriceId,
             type: "recurring",
             interval: "year",
-            amount: { currency, amount: "80000" },
+            amount: { currency, amount: currency === "XOF" ? "80000" : "8000000" },
             source: "set"
           }
         ]
