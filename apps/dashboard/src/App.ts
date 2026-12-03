@@ -345,7 +345,7 @@ export const AppNoDeps = Html.component({
             .class("menu-button")
             .attr("type", "button")
             .attr("aria-label", "Open menu")
-            .attr("aria-expanded", String(model.menuOpen))
+            .attr("aria-expanded", model.menuOpen ? "true" : "false")
             .on("click", AppMessage.ToggledMenu())
             .children(Icon(h, { name: "menu", size: 18 })),
           h.div.class("topbar-left").children(title),
@@ -355,7 +355,7 @@ export const AppNoDeps = Html.component({
             .attr("data-compact", "true")
             .attr("aria-label", "Search")
             .attr("aria-haspopup", "dialog")
-            .attr("aria-expanded", String(model.paletteOpen))
+            .attr("aria-expanded", model.paletteOpen ? "true" : "false")
             .on("click", AppMessage.OpenedPalette())
             .children(
               Icon(h, { name: "search", size: 16 }),

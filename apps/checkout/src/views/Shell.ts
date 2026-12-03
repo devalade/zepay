@@ -83,7 +83,7 @@ const Gallery = <M>(
                 .key(url)
                 .class("gallery-thumb", at === index && "is-current")
                 .attr("type", "button")
-                .attr("aria-pressed", String(at === index))
+                .attr("aria-pressed", at === index ? "true" : "false")
                 .attr("aria-label", `Show picture ${at + 1} of ${options.images.length}`)
                 .on("click", options.onPick(at))
                 .children(
@@ -151,7 +151,7 @@ export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M
           h.button
             .class("order-toggle")
             .attr("type", "button")
-            .attr("aria-expanded", String(options.detailsOpen))
+            .attr("aria-expanded", options.detailsOpen ? "true" : "false")
             .on("click", options.onToggleDetails())
             .children(options.detailsOpen ? "Hide details" : "Details")
         ),

@@ -10,14 +10,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
     "@zepay/domain": "workspace:*",
     "@zepay/sdk": "workspace:*",
     "@zepay/ui": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.7",
+    "@effect/vitest": "4.2.0",
     "happy-dom": "^21.0.4",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

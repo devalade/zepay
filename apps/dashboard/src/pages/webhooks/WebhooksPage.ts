@@ -593,7 +593,7 @@ export const WebhooksPageNoDeps = Html.component({
         h.button
           .class("delivery-summary")
           .attr("type", "button")
-          .attr("aria-expanded", String(expanded))
+          .attr("aria-expanded", expanded ? "true" : "false")
           .on("click", WebhooksPageMessage.ClickedDelivery({ id: delivery.id }))
           .children(
             Badge(h, deliveryStatusLabel(delivery), deliveryBadgeTone(delivery)),

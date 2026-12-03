@@ -158,7 +158,7 @@ export const DateRangePicker = Html.component({
                 .children(text ?? "Any date"),
               h.span.class("ds-trigger-icon").children(Icon(h, { name: "chevronDown", size: 16 }))
             ),
-          popover.portal(h.dialog)?.children(
+          popover.portal(h.div)?.children(
             popover.positioner(h.div.class("ds-popover")).children(
               popover.popup(h.div.class("ds-popup", "ds-date-popup")).children(
                 h.div.class("ds-calendar-presets").children(

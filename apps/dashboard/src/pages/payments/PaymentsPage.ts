@@ -285,7 +285,7 @@ export const PaymentsPageNoDeps = Html.component({
         .attr("type", "button")
         .attr("aria-label", "Filters")
         .attr("data-tip", "Filters")
-        .attr("aria-expanded", String(model.filtersOpen))
+        .attr("aria-expanded", model.filtersOpen ? "true" : "false")
         .attr("aria-controls", "payment-filters")
         .on("click", PaymentsPageMessage.ToggledFilters())
         .children(

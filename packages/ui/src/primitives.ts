@@ -273,7 +273,7 @@ export const Segmented = <M, V extends string>(
       h.button
         .key(segment.value)
         .attr("type", "button")
-        .attr("aria-pressed", String(segment.value === options.value))
+        .attr("aria-pressed", segment.value === options.value ? "true" : "false")
         .on("click", options.onPick(segment.value))
         .children(
           segment.mark,

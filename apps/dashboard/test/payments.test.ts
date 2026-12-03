@@ -15,11 +15,12 @@ import { layerMock, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
 
-const rowOf = (text: string): Locator.Locator => ({
-  description: `a payment row containing ${JSON.stringify(text)}`,
-  all: <N extends Locator.Node>(root: N): ReadonlyArray<N> =>
-    Locator.all(root, Locator.tag("tr")).filter((row) => Locator.textOf(row).includes(text))
-})
+const rowOf = (text: string): Locator.Locator =>
+  Locator.make(
+    `a payment row containing ${JSON.stringify(text)}`,
+    <N extends Locator.Node>(root: N): ReadonlyArray<N> =>
+      Locator.all(root, Locator.tag("tr")).filter((row) => Locator.textOf(row).includes(text))
+  )
 
 const countsOfSeed = () => {
   const declined = (payment: (typeof seed.payments)[number]) =>

@@ -57,7 +57,7 @@ export const TabBar = <M, V extends string>(
           .class("ds-tab")
           .attr("type", "button")
           .attr("role", "tab")
-          .attr("aria-selected", String(item.value === options.value))
+          .attr("aria-selected", item.value === options.value ? "true" : "false")
           .attr("aria-label", item.count === undefined ? undefined : `${item.label}, ${item.count}`)
           .on("click", options.onPick(item.value))
           .children(
@@ -130,7 +130,7 @@ export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
     },
     view: (dialog) =>
       h.div.children(
-        dialog.portal(h.dialog)?.children(
+        dialog.portal(h.div)?.children(
           dialog.backdrop(h.div.class("ds-sheet-backdrop")),
           dialog.viewport(h.div.class("ds-sheet-viewport")).children(
             dialog.popup(h.div.class("ds-sheet")).children(
@@ -184,7 +184,7 @@ export const ConfirmDialog = <M>(h: Html.H<M>, options: ConfirmDialogOptions<M>)
     },
     view: (dialog) =>
       h.div.children(
-        dialog.portal(h.dialog)?.children(
+        dialog.portal(h.div)?.children(
           dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
             dialog.popup(h.div.class("ds-dialog")).children(
               dialog.title(h.h2.class("ds-dialog-title")).children(options.title),
@@ -253,7 +253,7 @@ export const Dialog = Html.component({
           dialog
             .trigger(h.button.class("ds-btn ds-btn-danger"))
             .children(Icon(h, { name: "trash", size: 16 }), h.props.trigger),
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
               dialog.popup(h.div.class("ds-dialog", "ds-dialog-open")).children(
                 dialog.title(h.h2.class("ds-dialog-title")).children(h.props.title),
