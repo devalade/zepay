@@ -5,8 +5,13 @@ const roots = ["apps", "packages/ui/src"]
 
 const tokensFile = "packages/ui/src/tokens.css"
 
-// Brand logos and country flags carry their own official colours.
-const allowed = [/^packages\/ui\/src\/brands\//, /^packages\/ui\/src\/flags\./]
+// Brand logos, country flags and vendored Fluid Functionalism source carry
+// their own colours. Zepay's own styles still take every colour from tokens.css.
+const allowed = [
+  /^packages\/ui\/src\/brands\//,
+  /^packages\/ui\/src\/flags\./,
+  /^apps\/[^/]+\/src\/fluid\//
+]
 
 const literal = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g
 
