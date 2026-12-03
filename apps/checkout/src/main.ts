@@ -9,6 +9,7 @@ import type { PaymentPageGateway } from "./api/PageGateway.ts"
 import { paymentPageComponent } from "./PaymentPage.ts"
 import { PaymentResultNoDeps } from "./PaymentResult.ts"
 import { subscriptionStatusComponent } from "./SubscriptionStatus.ts"
+import "@phosphor-icons/web/regular"
 import "@zepay/ui/tokens.css"
 import "./styles.css"
 

@@ -23,7 +23,7 @@
   --line: #e7e7e4;
   --line-strong: #d4d5d2;
 
-  --accent: #014baa;
+  --brand: #014baa;
   --accent-deep: #01367a;
   --accent-mid: #2f6fc4;
   --accent-soft: #e1ebf7;
@@ -62,7 +62,7 @@
   --shadow-pop:
     0 12px 32px color-mix(in srgb, var(--ink) 14%, transparent),
     0 2px 6px color-mix(in srgb, var(--ink) 6%, transparent);
-  --ring: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+  --focus-outline: 0 0 0 2px color-mix(in srgb, var(--brand) 28%, transparent);
 
   --dur: 140ms;
   --dur-fast: 120ms;
@@ -109,7 +109,7 @@ h3 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--brand);
   text-decoration: none;
 }
 
@@ -132,7 +132,7 @@ button {
 :where(a, button, input, textarea, [tabindex]):focus-visible {
   outline: none;
   border-color: var(--accent-mid);
-  box-shadow: var(--ring);
+  box-shadow: var(--focus-outline);
 }
 
 .skip {
@@ -166,7 +166,11 @@ button {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  color: currentColor;
   vertical-align: middle;
 }
 
@@ -307,7 +311,7 @@ button {
 
 .ds-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--accent-mid);
-  color: var(--accent);
+  color: var(--brand);
   background: var(--surface);
 }
 
@@ -329,8 +333,8 @@ button {
 }
 
 .ds-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--brand);
+  border-color: var(--brand);
   color: var(--surface);
 }
 
@@ -350,11 +354,11 @@ button {
 .ds-btn-soft {
   background: var(--accent-soft);
   border-color: transparent;
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-btn-soft:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--accent) 10%, var(--accent-soft));
+  background: color-mix(in srgb, var(--brand) 10%, var(--accent-soft));
   border-color: transparent;
   color: var(--accent-deep);
 }
@@ -539,7 +543,7 @@ button {
 .ds-control:focus-within {
   outline: none;
   border-color: var(--accent-mid);
-  box-shadow: var(--ring);
+  box-shadow: var(--focus-outline);
 }
 
 .ds-control[data-invalid="true"] {
@@ -664,7 +668,7 @@ button {
 
 .ds-money-input:focus-within {
   border-color: var(--accent-mid);
-  box-shadow: var(--ring);
+  box-shadow: var(--focus-outline);
 }
 
 .ds-money-input[data-invalid="true"] {
@@ -719,7 +723,7 @@ button {
 
 .ds-stepper button:hover:not(:disabled) {
   background: var(--accent-tint);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-stepper button:disabled {
@@ -837,7 +841,7 @@ button {
   display: inline-flex;
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-option-check .icon {
@@ -894,7 +898,7 @@ button {
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--brand);
   font-size: 10px;
   font-weight: 700;
 }
@@ -935,7 +939,7 @@ button {
 }
 
 .ds-share-bar span:nth-child(1) {
-  background: var(--accent);
+  background: var(--brand);
 }
 
 .ds-share-bar span:nth-child(2) {
@@ -991,8 +995,8 @@ button {
 }
 
 .ds-check-box[data-checked] {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--brand);
+  border-color: var(--brand);
   color: var(--surface);
 }
 
@@ -1047,8 +1051,8 @@ button {
 }
 
 .ds-switch[data-checked] {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--brand);
+  border-color: var(--brand);
 }
 
 .ds-switch[data-checked] .ds-switch-thumb {
@@ -1156,7 +1160,7 @@ button {
 
 .ds-badge-accent {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-badge-neutral {
@@ -1227,7 +1231,7 @@ button {
 }
 
 .ds-id-link:hover .ds-id-text {
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-id-copy {
@@ -1246,7 +1250,7 @@ button {
 
 .ds-id-copy:hover {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-id-copy .icon {
@@ -1419,7 +1423,7 @@ button {
 
 .ds-tab[aria-selected="true"] .ds-tab-count {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-tab:hover {
@@ -1427,8 +1431,8 @@ button {
 }
 
 .ds-tab[aria-selected="true"] {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--brand);
+  border-bottom-color: var(--brand);
   font-weight: 600;
 }
 
@@ -1620,7 +1624,7 @@ button {
 
 .ds-drop:hover,
 .ds-drop:focus-within {
-  border-color: var(--accent);
+  border-color: var(--brand);
   background: var(--accent-tint);
 }
 
@@ -1638,7 +1642,7 @@ button {
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--line);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-drop-copy {
@@ -1723,7 +1727,7 @@ button {
 .ds-calendar-day[data-selected],
 .ds-calendar-day[data-range-start],
 .ds-calendar-day[data-range-end] {
-  background: var(--accent);
+  background: var(--brand);
   color: var(--surface);
   font-weight: 600;
 }
@@ -1761,7 +1765,7 @@ button {
 
 .ds-calendar-presets button:hover {
   border-color: var(--accent-mid);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-date-popup {
@@ -2034,7 +2038,7 @@ button {
 }
 
 .ds-cell-title a:hover {
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-cell-meta {
@@ -2094,7 +2098,7 @@ button {
 
 .ds-method-icon-accent {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .ds-row-actions {

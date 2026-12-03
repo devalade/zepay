@@ -1,0 +1,10 @@
+/* Fluid Functionalism site settings for the Zepay console.
+ * Imported after src/fluid/tailwind.css so these values win the cascade. */
+:root {
+  /* The owner chose Royal Blue for Zepay; Fluid's focus ring follows it. */
+  --fluid-accent: var(--brand);
+  --focus-ring: var(--brand);
+
+  /* Inter stays the heading face as well as the body face. */
+  --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+}
