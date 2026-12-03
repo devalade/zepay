@@ -30,6 +30,7 @@
     "@zepay/ui": "workspace:*",
     "clsx": "2.1.1",
     "effect": "4.2.0",
+    "motion": "14.7.1",
     "tailwind-merge": "3.7.0"
   },
   "devDependencies": {
