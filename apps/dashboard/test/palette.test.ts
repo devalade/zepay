@@ -35,7 +35,7 @@ const props = {
 const search = HtmlLocator.role("combobox", { name: "Search" })
 
 const openPalette = <M, Msg, Events>(play: HtmlPlay.HtmlPlay<M, Msg, Events>) =>
-  play.press("k", { meta: true })
+  play.keydown("document", "k", { meta: true })
 
 const typeAndSettle = <M, Msg, Events>(play: HtmlPlay.HtmlPlay<M, Msg, Events>, value: string) =>
   Effect.gen(function*() {
@@ -58,7 +58,7 @@ it.effect("opens with ⌘K and closes with Escape", () =>
 it.effect("opens with a slash", () =>
   Effect.gen(function*() {
     const play = yield* HtmlPlay.make(App, props)
-    yield* play.press("/")
+    yield* play.keydown("document", "/")
     yield* play.expect(search).toExist()
   }).pipe(Effect.provide(layers))
 )

@@ -1,9 +1,8 @@
+import { DatePicker as KitDatePicker, Popover, RangeCalendar } from "@effect/ui-kit"
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import type { Day, Selection } from "@zepay/ui/fluid/components/calendar"
-import { DatePicker as FluidDatePicker, DatePickerEvents } from "@zepay/ui/fluid/components/date-picker"
-
-import { DateTime, Option, Schema } from "effect"
+import { DateTime, Schema } from "effect"
+import { Icon } from "./Icon.ts"
 
 export interface DateRangeValue {
   readonly start: DateTime.Utc
@@ -67,37 +66,6 @@ export const rangeText = (from: string, to: string): string | undefined => {
 
 const toUtc = (iso: string, fallback: DateTime.Utc): DateTime.Utc =>
   iso === "" ? fallback : DateTime.makeUnsafe(`${iso.slice(0, 10)}T00:00:00Z`)
-
-const toDay = (date: DateTime.Utc): Day => ({
-  year: DateTime.getPartUtc(date, "year"),
-  month: DateTime.getPartUtc(date, "month"),
-  day: DateTime.getPartUtc(date, "day")
-})
-
-const dayKey = (day: Day): string =>
-  `${String(day.year).padStart(4, "0")}-${String(day.month).padStart(2, "0")}-${String(day.day).padStart(2, "0")}`
-
-const fromDay = (day: Day): DateTime.Utc => DateTime.makeUnsafe(`${dayKey(day)}T00:00:00Z`)
-
-const noSelection = (): Selection => ({ _tag: "None" })
-
-const singleSelection = (date: Day): Selection => ({ _tag: "Single", date })
-
-const rangeSelection = (from?: Day, to?: Day): Selection => ({
-  _tag: "Range",
-  from: Option.fromUndefinedOr(from),
-  to: Option.fromUndefinedOr(to)
-})
-
-const rangeValue = (from: string, to: string, today: DateTime.Utc): Selection =>
-  from === "" && to === ""
-    ? noSelection()
-    : rangeSelection(
-        from === "" ? undefined : toDay(toUtc(from, today)),
-        to === "" ? undefined : toDay(toUtc(to, today))
-      )
-
-const fieldId = (label: string): string => `ds-date-${label.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`
 
 export const DateRangePickerMessage = UiSchema.TaggedEnum({
   RequestedOpenRange: {},
@@ -163,58 +131,111 @@ export const DateRangePicker = Html.component({
     const from = h.props.from
     const to = h.props.to
     const text = rangeText(from, to)
-    return h.div.class("ds-field", "ds-date-field").children(
-      h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
-      FluidDatePicker(h, {
-        key: "range",
-        props: {
-          id: fieldId(h.props.label),
-          today: toDay(today),
-          mode: "range",
-          value: rangeValue(from, to, today),
-          open: model.open,
-          locale: "en-GB",
-          label: h.props.label,
-          placeholder: text ?? "Any date",
-          fitLabel: true,
-          defaultOpen: model.open,
-          size: "default",
-          radius: "rounded",
-          icons: "Phosphor"
-        },
-        onEmit: (event) =>
-          Schema.is(DatePickerEvents)(event)
-            ? DatePickerEvents.match(event, {
-                OpenChanged: ({ open }) =>
-                  open
-                    ? DateRangePickerMessage.RequestedOpenRange()
-                    : DateRangePickerMessage.RequestedCloseRange(),
-                ValueChanged: ({ value }) =>
-                  value._tag === "Range" && Option.isSome(value.from) && Option.isSome(value.to)
-                    ? DateRangePickerMessage.PickedRange({
-                        start: fromDay(value.from.value),
-                        end: fromDay(value.to.value)
-                      })
-                    : DateRangePickerMessage.SettledRange(),
-                TimeChanged: () => DateRangePickerMessage.SettledRange(),
-                TimeRangeChanged: () => DateRangePickerMessage.SettledRange(),
-                Cleared: () => DateRangePickerMessage.SettledRange()
-              })
-            : undefined
-      }),
-      model.open
-        ? h.div.class("ds-calendar-presets").children(
-            datePresets.map((preset) =>
-              h.button
-                .key(preset)
-                .attr("type", "button")
-                .on("click", DateRangePickerMessage.PickedRangePreset({ preset }))
-                .children(presetLabels[preset])
+    const range =
+      from === "" && to === ""
+        ? null
+        : { start: toUtc(from, today), end: toUtc(to, today) }
+
+    return Popover(h, {
+      props: { open: model.open, sideOffset: 6 },
+      onEmit: {
+        RequestedOpen: () => DateRangePickerMessage.RequestedOpenRange(),
+        RequestedClose: () => DateRangePickerMessage.RequestedCloseRange(),
+        Settled: () => DateRangePickerMessage.SettledRange()
+      },
+      view: (popover) =>
+        h.div.class("ds-field", "ds-date-field").children(
+          h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
+          popover
+            .trigger({ element: h.button.class("ds-control", "ds-trigger") })
+            .attr("aria-label", h.props.label)
+            .attr("data-compact", h.props.compact ? "true" : undefined)
+            .children(
+              Icon(h, { name: "calendar", size: 16 }),
+              h.span
+                .class("ds-trigger-value")
+                .attr("data-placeholder", text === undefined ? "true" : undefined)
+                .children(text ?? "Any date"),
+              h.span.class("ds-trigger-icon").children(Icon(h, { name: "chevronDown", size: 16 }))
+            ),
+          popover.portal(h.dialog)?.children(
+            popover.positioner(h.div.class("ds-popover")).children(
+              popover.popup(h.div.class("ds-popup", "ds-date-popup")).children(
+                h.div.class("ds-calendar-presets").children(
+                  datePresets.map((preset) =>
+                    h.button
+                      .key(preset)
+                      .attr("type", "button")
+                      .on("click", DateRangePickerMessage.PickedRangePreset({ preset }))
+                      .children(presetLabels[preset])
+                  )
+                ),
+                RangeCalendar(h, {
+                  props: {
+                    value: range,
+                    month: model.month,
+                    today,
+                    locale: "en-GB"
+                  },
+                  onEmit: {
+                    Picked: ({ start, end }) => DateRangePickerMessage.PickedRange({ start, end }),
+                    RequestedMonth: ({ month }) => DateRangePickerMessage.RequestedRangeMonth({ month })
+                  },
+                  view: (calendar) =>
+                    calendar.root(h.div.class("ds-calendar")).children(
+                      h.div.class("ds-calendar-head").children(
+                        calendar.previous(h.button.class("ds-btn ds-btn-ghost ds-btn-icon ds-btn-sm")).attr("aria-label", "Previous month").children(
+                          Icon(h, { name: "arrowLeft", size: 16 })
+                        ),
+                        h.span.class("ds-calendar-title").children(calendar.months[0]?.title),
+                        calendar.next(h.button.class("ds-btn ds-btn-ghost ds-btn-icon ds-btn-sm")).attr("aria-label", "Next month").children(
+                          Icon(h, { name: "arrowRight", size: 16 })
+                        )
+                      ),
+                      ...calendar.months.map((month) =>
+                        month.grid(h.table.class("ds-calendar-grid")).children(
+                          h.thead.children(
+                            h.tr.children(
+                              ...calendar.weekdays.map((day, index) =>
+                                calendar.weekday({ element: h.th, index }).children(day.short)
+                              )
+                            )
+                          ),
+                          h.tbody.children(
+                            ...month.weeks.map((week) =>
+                              h.tr.children(
+                                ...week.map((date) =>
+                                  month.cell({ element: h.td, date }).children(
+                                    month.day({ element: h.button.class("ds-calendar-day"), date }).children(
+                                      String(DateTime.getPartUtc(date, "day"))
+                                    )
+                                  )
+                                )
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+                }),
+                h.div.class("ds-calendar-foot").children(
+                  h.span.class("ds-inline-meta").children(
+                    text === undefined ? "Pick a start and an end day." : text
+                  ),
+                  h.button
+                    .class("ds-btn ds-btn-sm")
+                    .attr("type", "button")
+                    .on("click", DateRangePickerMessage.RequestedCloseRange())
+                    .children("Done")
+                )
+              )
             )
-          )
-        : undefined,
-      h.props.hint === "" ? undefined : h.span.class("ds-hint").children(h.props.hint)
-    )
+          ),
+          h.props.hint === ""
+            ? undefined
+            : h.span.class("ds-hint").children(h.props.hint)
+        )
+    })
   }
 })
 
@@ -252,42 +273,70 @@ export const DateField = Html.component({
       RequestedDateMonth: ({ month }) => $.evolve({ month }),
       SettledDate: () => $.model
     }),
-  view: (h) => {
-    const today = startOfToday()
-    return h.div.class("ds-field").children(
-      h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
-      FluidDatePicker(h, {
-        key: "date",
-        props: {
-          id: fieldId(h.props.label),
-          today: toDay(today),
-          mode: "single",
-          value: h.props.value === "" ? noSelection() : singleSelection(toDay(toUtc(h.props.value, today))),
-          locale: "en-GB",
-          label: h.props.label,
-          placeholder: "DD/MM/YYYY",
-          fitLabel: true,
-          typeable: true,
-          size: "default",
-          radius: "rounded",
-          icons: "Phosphor"
-        },
-        onEmit: (event) =>
-          Schema.is(DatePickerEvents)(event)
-            ? DatePickerEvents.match(event, {
-                OpenChanged: ({ open }) =>
-                  open ? DateFieldMessage.RequestedOpenDate() : DateFieldMessage.RequestedCloseDate(),
-                ValueChanged: ({ value }) =>
-                  DateFieldMessage.PickedDate({
-                    date: value._tag === "Single" ? fromDay(value.date) : null
-                  }),
-                TimeChanged: () => DateFieldMessage.SettledDate(),
-                TimeRangeChanged: () => DateFieldMessage.SettledDate(),
-                Cleared: () => DateFieldMessage.PickedDate({ date: null })
-              })
-            : undefined
-      }),
-      h.props.hint === "" ? undefined : h.span.class("ds-hint").children(h.props.hint)
-    )
-  }
+  view: (h, model) =>
+    KitDatePicker(h, {
+      props: {
+        value: h.props.value === "" ? null : toUtc(h.props.value, startOfToday()),
+        open: model.open,
+        month: model.month,
+        today: startOfToday(),
+        locale: "en-GB"
+      },
+      onEmit: {
+        Picked: ({ date }) => DateFieldMessage.PickedDate({ date }),
+        RequestedOpen: () => DateFieldMessage.RequestedOpenDate(),
+        RequestedClose: () => DateFieldMessage.RequestedCloseDate(),
+        RequestedMonth: ({ month }) => DateFieldMessage.RequestedDateMonth({ month })
+      },
+      view: (datePicker) =>
+        h.div.class("ds-field").children(
+          h.span.class(h.props.hideLabel ? "ds-sr" : "ds-label").children(h.props.label),
+          h.div.class("ds-control").children(
+            Icon(h, { name: "calendar", size: 16 }),
+            datePicker
+              .input(h.input.class("ds-input"))
+              .attr("placeholder", "DD/MM/YYYY")
+              .attr("aria-label", h.props.label),
+            datePicker
+              .trigger(h.button.class("ds-input-action"))
+              .attr("aria-label", "Choose a date")
+              .children(Icon(h, { name: "chevronDown", size: 16 }))
+          ),
+          datePicker.positioner(h.div.class("ds-popover")).children(
+            datePicker.popup(h.div.class("ds-popup")).children(
+              datePicker.root(h.div.class("ds-calendar")).children(
+                datePicker.previous(h.button.class("ds-btn ds-btn-ghost ds-btn-icon ds-btn-sm")).attr("aria-label", "Previous month").children(
+                  Icon(h, { name: "arrowLeft", size: 16 })
+                ),
+                ...datePicker.months.map((month) =>
+                  h.div.children(
+                    h.div.class("ds-calendar-head").children(
+                      month.heading(h.span.class("ds-calendar-title")).children(month.title),
+                      datePicker.next(h.button.class("ds-btn ds-btn-ghost ds-btn-icon ds-btn-sm")).attr("aria-label", "Next month").children(
+                        Icon(h, { name: "arrowRight", size: 16 })
+                      )
+                    ),
+                    month.grid(h.table.class("ds-calendar-grid")).children(
+                      h.tbody.children(
+                        ...month.weeks.map((week) =>
+                          h.tr.children(
+                            ...week.map((date) =>
+                              month.cell({ element: h.td, date }).children(
+                                month.day({ element: h.button.class("ds-calendar-day"), date }).children(
+                                  String(DateTime.getPartUtc(date, "day"))
+                                )
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          h.props.hint === "" ? undefined : h.span.class("ds-hint").children(h.props.hint)
+        )
+    })
 })

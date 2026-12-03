@@ -1,5 +1,4 @@
 export * from "./Icon.ts"
-export * from "./view.ts"
 export * from "./brand.ts"
 export * from "./primitives.ts"
 export * from "./fields.ts"

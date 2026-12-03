@@ -1,8 +1,6 @@
+import { Checkbox as KitCheckbox, Switch as KitSwitch } from "@effect/ui-kit"
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { CheckboxControl } from "@zepay/ui/fluid/components/checkbox"
-import type { CheckboxControlProps } from "@zepay/ui/fluid/components/checkbox"
-import { Switch as FluidSwitch } from "@zepay/ui/fluid/components/switch"
 import { Schema } from "effect"
 import { Icon, iconNamed } from "./Icon.ts"
 
@@ -34,27 +32,27 @@ export const Checkbox = Html.component({
       ToggledCheckbox: ({ checked }) => $.emit(CheckboxEvents.Toggled({ checked }))
     }),
   view: (h) => {
-    const id = h.props.name === "" ? "checkbox" : h.props.name
     const icon = h.props.icon === undefined ? undefined : iconNamed(h.props.icon)
-    let control: CheckboxControlProps<CheckboxMessage> = {
-      id,
-      checked: h.props.checked,
-      disabled: h.props.disabled,
-      radius: "rounded",
-      size: "default",
-      element: h.button.class("ds-check-box"),
-      onToggle: (checked) => CheckboxMessage.ToggledCheckbox({ checked })
-    }
-    if (h.props.name !== "") {
-      control = { ...control, name: h.props.name }
-    }
-    return h.label.class("ds-check").children(
-      CheckboxControl(h, control),
-      h.span.class("ds-check-label").children(
-        icon === undefined ? undefined : Icon(h, { name: icon, size: 16 }),
-        h.span.id(`${id}-label`).children(h.props.label)
-      )
-    )
+    return KitCheckbox(h, {
+      props: {
+        checked: h.props.checked,
+        name: h.props.name === "" ? undefined : h.props.name,
+        disabled: h.props.disabled
+      },
+      onEmit: {
+        Toggled: ({ checked }) => CheckboxMessage.ToggledCheckbox({ checked })
+      },
+      view: (checkbox) =>
+        h.label.class("ds-check").children(
+          checkbox.root(h.button.class("ds-check-box")).children(
+            checkbox.indicator(h.span).children(Icon(h, { name: "check", size: 16 }))
+          ),
+          h.span.class("ds-check-label").children(
+            icon === undefined ? undefined : Icon(h, { name: icon, size: 16 }),
+            h.span.children(h.props.label)
+          )
+        )
+    })
   }
 })
 
@@ -79,13 +77,13 @@ export const Switch = Html.component({
       ToggledSwitch: ({ checked }) => $.emit(SwitchEvents.Toggled({ checked }))
     }),
   view: (h) =>
-    FluidSwitch(h, {
-      id: h.props.name === "" ? "switch" : h.props.name,
-      label: h.props.label,
-      checked: h.props.checked,
-      name: h.props.name,
-      radius: "rounded",
-      size: "default",
-      onToggle: (checked) => SwitchMessage.ToggledSwitch({ checked })
+    KitSwitch(h, {
+      props: { checked: h.props.checked, name: h.props.name },
+      onToggle: ({ checked }) => SwitchMessage.ToggledSwitch({ checked }),
+      view: (parts) =>
+        h.label.class("ds-setting").children(
+          parts.root(h.button.class("ds-switch")).children(parts.thumb(h.span.class("ds-switch-thumb"))),
+          h.span.children(h.props.label)
+        )
     })
 })

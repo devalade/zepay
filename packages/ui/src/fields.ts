@@ -2,15 +2,6 @@ import { UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { Button } from "@zepay/ui/fluid/components/button"
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldLabel
-} from "@zepay/ui/fluid/components/field"
-import { Input } from "@zepay/ui/fluid/components/input"
 import { Icon } from "./Icon.ts"
 import type { IconName } from "./Icon.ts"
 
@@ -18,105 +9,6 @@ type Slot<M> = View.Input<M> | ((h: Html.H<M>) => View.Input<M>)
 
 const resolveSlot = <M>(h: Html.H<M>, slot: Slot<M>): View.Input<M> =>
   typeof slot === "function" ? slot(h) : slot
-
-const controlSize = "default"
-const controlRadius = "rounded"
-const iconSet = "Phosphor"
-
-interface InputExtras {
-  placeholder?: string
-  describedBy?: string
-  disabled?: boolean
-  required?: boolean
-  autoComplete?: string
-  maxLength?: number
-}
-
-const inputExtras = (values: {
-  readonly placeholder?: string | undefined
-  readonly describedBy?: string | undefined
-  readonly disabled?: boolean | undefined
-  readonly required?: boolean | undefined
-  readonly autoComplete?: string | undefined
-  readonly maxLength?: number | undefined
-}): InputExtras => {
-  const extras: InputExtras = {}
-  if (values.placeholder !== undefined) {
-    extras.placeholder = values.placeholder
-  }
-  if (values.describedBy !== undefined) {
-    extras.describedBy = values.describedBy
-  }
-  if (values.disabled !== undefined) {
-    extras.disabled = values.disabled
-  }
-  if (values.required !== undefined) {
-    extras.required = values.required
-  }
-  if (values.autoComplete !== undefined) {
-    extras.autoComplete = values.autoComplete
-  }
-  if (values.maxLength !== undefined) {
-    extras.maxLength = values.maxLength
-  }
-  return extras
-}
-
-const iconButton = <M>(h: Html.H<M>, label: string, name: IconName, press: M) =>
-  Button(h, {
-    children: Icon(h, { name, size: 16 }),
-    label,
-    variant: "ghost",
-    size: "icon-compact",
-    radius: controlRadius,
-    onPress: press
-  })
-
-const fieldLabel = <M>(
-  h: Html.H<M>,
-  options: {
-    readonly name: string
-    readonly label: string
-    readonly hideLabel?: boolean
-    readonly required?: boolean
-    readonly optional?: boolean
-  }
-) =>
-  h.div.class(options.hideLabel === true ? "ds-sr" : undefined).children(
-    FieldLabel(h, {
-      htmlFor: options.name,
-      size: controlSize,
-      radius: controlRadius,
-      children: [
-        options.label,
-        options.required === true ? h.span.class("ds-required").children("*") : undefined,
-        options.optional === true ? h.span.class("ds-optional").children("optional") : undefined
-      ]
-    })
-  )
-
-const fieldMessage = <M>(
-  h: Html.H<M>,
-  name: string,
-  invalid: string | undefined,
-  hint: string | undefined
-) =>
-  invalid !== undefined
-    ? FieldError(h, {
-        id: `${name}-error`,
-        size: controlSize,
-        radius: controlRadius,
-        icons: iconSet,
-        errors: [{ message: invalid }]
-      })
-    : hint === undefined
-      ? undefined
-      : FieldDescription(h, {
-          id: `${name}-hint`,
-          size: controlSize,
-          radius: controlRadius,
-          children: [hint]
-        })
 
 export interface TextFieldOptions<M> {
   readonly name: string
@@ -144,57 +36,59 @@ export interface TextFieldOptions<M> {
 export const TextField = <M>(h: Html.H<M>, options: TextFieldOptions<M>) => {
   const invalid = options.invalid !== undefined
   const describedBy = invalid ? `${options.name}-error` : options.hint === undefined ? undefined : `${options.name}-hint`
-  const control = Input(h, {
-    id: options.name,
-    name: options.name,
-    value: options.value,
-    type: options.type ?? "text",
-    invalid,
-    size: controlSize,
-    radius: controlRadius,
-    icons: iconSet,
-    onInput: (value) => options.onInput(value),
-    ...inputExtras({
-      placeholder: options.placeholder,
-      describedBy,
-      disabled: options.disabled,
-      required: options.required,
-      autoComplete: options.autoComplete,
-      maxLength: options.maxLength
-    })
-  })
-  return Field(h, {
-    size: controlSize,
-    radius: controlRadius,
-    invalid,
-    children: [
-      fieldLabel(h, {
-        name: options.name,
-        label: options.label,
-        ...(options.hideLabel === true ? { hideLabel: true } : undefined),
-        ...(options.required === true ? { required: true } : undefined),
-        ...(options.optional === true ? { optional: true } : undefined)
-      }),
-      FieldContent(h, {
-        size: controlSize,
-        radius: controlRadius,
-        children: [
-          h.div
-            .class("ds-input-line", options.mono === true && "ds-input-mono")
-            .attr("data-invalid", invalid ? "true" : undefined)
-            .children(
-            options.icon === undefined ? undefined : Icon(h, { name: options.icon, size: 16 }),
-            control,
-            options.onClear === undefined || options.value === ""
-              ? undefined
-              : iconButton(h, `Clear ${options.label.toLowerCase()}`, "close", options.onClear()),
-            options.suffix === undefined ? undefined : resolveSlot(h, options.suffix)
-          )
-        ]
-      }),
-      fieldMessage(h, options.name, options.invalid, options.hint)
-    ]
-  })
+  return h.div.class("ds-field").children(
+    h.label
+      .class(options.hideLabel === true ? "ds-sr" : "ds-label")
+      .attr("for", options.name)
+      .children(
+        options.label,
+        options.required === true ? h.span.class("ds-required").children("*") : undefined,
+        options.optional === true ? h.span.class("ds-optional").children("optional") : undefined
+      ),
+    h.div
+      .class("ds-control", options.mono === true && "ds-input-mono")
+      .attr("data-invalid", invalid ? "true" : undefined)
+      .attr("data-disabled", options.disabled === true ? "true" : undefined)
+      .attr("data-compact", options.size === "sm" ? "true" : undefined)
+      .children(
+        options.icon === undefined ? undefined : Icon(h, { name: options.icon, size: 16 }),
+        h.input
+          .class("ds-input", options.mono === true && "ds-input-mono")
+          .attrs({
+            id: options.name,
+            name: options.name,
+            type: options.type ?? "text",
+            value: options.value,
+            placeholder: options.placeholder,
+            autocomplete: options.autoComplete,
+            maxlength: options.maxLength === undefined ? undefined : String(options.maxLength),
+            inputmode: options.inputMode,
+            "aria-required": options.required === true ? "true" : undefined,
+            "aria-invalid": invalid ? "true" : undefined,
+            "aria-describedby": describedBy,
+            disabled: options.disabled === true ? "true" : undefined,
+            spellcheck: "false"
+          })
+          .on("input", ({ value }) => options.onInput(value)),
+        options.onClear === undefined || options.value === ""
+          ? undefined
+          : h.button
+              .class("ds-input-action")
+              .attr("type", "button")
+              .attr("aria-label", `Clear ${options.label.toLowerCase()}`)
+              .on("click", options.onClear())
+              .children(Icon(h, { name: "close", size: 16 })),
+        options.suffix === undefined ? undefined : resolveSlot(h, options.suffix)
+      ),
+    invalid
+      ? h.p.class("ds-error").attr("id", `${options.name}-error`).children(
+          Icon(h, { name: "alertDiamond", size: 16 }),
+          options.invalid
+        )
+      : options.hint === undefined
+        ? undefined
+        : h.p.class("ds-hint").attr("id", `${options.name}-hint`).children(options.hint)
+  )
 }
 
 export const MoneyField = <M>(
@@ -211,40 +105,39 @@ export const MoneyField = <M>(
 ) => {
   const invalid = options.invalid !== undefined
   const describedBy = invalid ? `${options.name}-error` : options.hint === undefined ? undefined : `${options.name}-hint`
-  return Field(h, {
-    size: controlSize,
-    radius: controlRadius,
-    invalid,
-    children: [
-      fieldLabel(h, { name: options.name, label: options.label }),
-      FieldContent(h, {
-        size: controlSize,
-        radius: controlRadius,
-        children: [
-          h.div
-            .class("ds-money-line")
-            .attr("data-invalid", invalid ? "true" : undefined)
-            .children(
-            h.span.class("ds-money-code").children(options.currency),
-            Input(h, {
-              id: options.name,
-              name: options.name,
-              value: options.value,
-              type: "text",
-              invalid,
-              autoComplete: "off",
-              size: controlSize,
-              radius: controlRadius,
-              icons: iconSet,
-              onInput: (value) => options.onInput(value),
-              ...inputExtras({ describedBy })
-            })
-          )
-        ]
-      }),
-      fieldMessage(h, options.name, options.invalid, options.hint)
-    ]
-  })
+  return h.div.class("ds-field").children(
+    h.label.class("ds-label").attr("for", options.name).children(options.label),
+    h.div
+      .class("ds-money-input")
+      .attr("data-invalid", invalid ? "true" : undefined)
+      .children(
+        h.span.class("ds-adornment").children(
+          h.span.class("ds-adornment-currency").children(options.currency)
+        ),
+        h.input
+          .class("ds-input")
+          .attrs({
+            id: options.name,
+            name: options.name,
+            type: "text",
+            value: options.value,
+            inputmode: "decimal",
+            "aria-invalid": invalid ? "true" : undefined,
+            "aria-describedby": describedBy,
+            autocomplete: "off",
+            spellcheck: "false"
+          })
+          .on("input", ({ value }) => options.onInput(value))
+      ),
+    invalid
+      ? h.p.class("ds-error").attr("id", `${options.name}-error`).children(
+          Icon(h, { name: "alertDiamond", size: 16 }),
+          options.invalid
+        )
+      : options.hint === undefined
+        ? undefined
+        : h.p.class("ds-hint").attr("id", `${options.name}-hint`).children(options.hint)
+  )
 }
 
 export interface FileDropOptions<M> {
@@ -269,14 +162,18 @@ export const FileDrop = <M>(h: Html.H<M>, options: FileDropOptions<M>) =>
     .on("drop", ({ files }) => options.onFiles(files))
     .children(
       h.input
-        .class("ds-file-input")
-        .attr("id", options.name)
-        .attr("name", options.name)
-        .attr("type", "file")
-        .attr("accept", "image/jpeg,image/png,image/webp")
-        .attr("multiple", options.multiple === true ? "multiple" : undefined)
-        .attr("disabled", options.disabled === true ? "true" : undefined)
+        .class("ds-sr")
+        .attrs({
+          id: options.name,
+          name: options.name,
+          type: "file",
+          accept: "image/jpeg,image/png,image/webp",
+          multiple: options.multiple === true ? "true" : undefined,
+          value: "",
+          disabled: options.disabled === true ? "true" : undefined
+        })
         .on("change", ({ files }) => options.onFiles(files)),
+      h.span.class("ds-drop-icon").children(Icon(h, { name: "image", size: 20 })),
       h.span.class("ds-drop-copy").children(
         h.span.class("ds-drop-title").children(options.label),
         h.span.class("ds-drop-hint").children(options.hint ?? "JPEG, PNG or WebP, up to 5 MB each.")
@@ -329,12 +226,13 @@ export const SecretField = Html.component({
       ...(h.props.invalid === "" ? undefined : { invalid: h.props.invalid }),
       onInput: (value) => SecretFieldMessage.UpdatedSecretInput({ value }),
       onClear: () => SecretFieldMessage.UpdatedSecretInput({ value: "" }),
-      suffix: iconButton(
-        h,
-        model.revealed ? "Hide key" : "Show key",
-        model.revealed ? "eyeOff" : "eye",
-        SecretFieldMessage.ToggledSecretReveal()
-      ).attr("data-tip", model.revealed ? "Hide" : "Show")
+      suffix: h.button
+        .class("ds-input-action")
+        .attr("type", "button")
+        .attr("aria-label", model.revealed ? "Hide key" : "Show key")
+        .attr("data-tip", model.revealed ? "Hide" : "Show")
+        .on("click", SecretFieldMessage.ToggledSecretReveal())
+        .children(Icon(h, { name: model.revealed ? "eyeOff" : "eye", size: 16 }))
     })
 })
 
@@ -368,51 +266,44 @@ export const NumberInput = <M>(
     readonly onInput: (value: string) => M
   }
 ) => {
+  const describedBy = options.hint === undefined ? undefined : `${options.name}-hint`
   const step = (direction: 1 | -1): M =>
     options.onInput(stepValue(options.value, direction, options.step, options.min, options.max))
-  return Field(h, {
-    size: controlSize,
-    radius: controlRadius,
-    children: [
-      fieldLabel(h, { name: options.name, label: options.label }),
-      FieldContent(h, {
-        size: controlSize,
-        radius: controlRadius,
-        children: [
-          h.div.class("ds-input-line", "ds-number-group").children(
-            Input(h, {
-              id: options.name,
-              name: options.name,
-              value: options.value,
-              type: "text",
-              size: controlSize,
-              radius: controlRadius,
-              icons: iconSet,
-              onInput: (value) => options.onInput(value),
-              ...inputExtras({
-                describedBy: options.hint === undefined ? undefined : `${options.name}-hint`
-              })
-            }),
-            options.suffix === undefined || options.suffix === ""
-              ? undefined
-              : h.span.class("ds-number-suffix").children(options.suffix),
-            h.div.class("ds-stepper").children(
-              iconButton(h, `Increase ${options.label}`, "arrowUp", step(1)),
-              iconButton(h, `Decrease ${options.label}`, "arrowDown", step(-1))
-            )
-          )
-        ]
-      }),
-      options.hint === undefined
+  return h.div.class("ds-field").children(
+    h.label.class("ds-label").attr("for", options.name).children(options.label),
+    h.div.class("ds-control", "ds-number-group").children(
+      h.input
+        .class("ds-input")
+        .attrs({
+          id: options.name,
+          name: options.name,
+          type: "text",
+          value: options.value,
+          inputmode: "decimal",
+          "aria-describedby": describedBy,
+          autocomplete: "off"
+        })
+        .on("input", ({ value }) => options.onInput(value)),
+      options.suffix === undefined || options.suffix === ""
         ? undefined
-        : FieldDescription(h, {
-            id: `${options.name}-hint`,
-            size: controlSize,
-            radius: controlRadius,
-            children: [options.hint]
-          })
-    ]
-  })
+        : h.span.class("ds-adornment").children(options.suffix),
+      h.div.class("ds-stepper").children(
+        h.button
+          .attr("type", "button")
+          .attr("aria-label", `Increase ${options.label}`)
+          .on("click", step(1))
+          .children(Icon(h, { name: "arrowUp", size: 16 })),
+        h.button
+          .attr("type", "button")
+          .attr("aria-label", `Decrease ${options.label}`)
+          .on("click", step(-1))
+          .children(Icon(h, { name: "arrowDown", size: 16 }))
+      )
+    ),
+    options.hint === undefined
+      ? undefined
+      : h.p.class("ds-hint").attr("id", `${options.name}-hint`).children(options.hint)
+  )
 }
 
 export const NumberFieldMessage = UiSchema.TaggedEnum({ UpdatedNumber: { value: Schema.String } })

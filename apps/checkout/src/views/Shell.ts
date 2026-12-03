@@ -1,6 +1,7 @@
+import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Icon } from "@zepay/ui"
-import type { AnyInput, IconName } from "@zepay/ui"
+import type { IconName } from "@zepay/ui"
 
 export interface OrderLine {
   readonly label: string
@@ -82,7 +83,7 @@ const Gallery = <M>(
                 .key(url)
                 .class("gallery-thumb", at === index && "is-current")
                 .attr("type", "button")
-                .attr("aria-pressed", at === index ? "true" : "false")
+                .attr("aria-pressed", String(at === index))
                 .attr("aria-label", `Show picture ${at + 1} of ${options.images.length}`)
                 .on("click", options.onPick(at))
                 .children(
@@ -127,7 +128,7 @@ const Description = <M>(h: Html.H<M>, text: string) =>
  * phone the order folds into a bar above the payment, with a toggle for the
  * pictures and the price.
  */
-export const CheckoutShell = <M, C extends AnyInput<M> = never, E extends AnyInput<M> = never, P extends AnyInput<M> = never>(
+export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M>, P extends View.Input<M>>(
   h: Html.H<M>,
   options: ShellOptions<M, C, E, P>
 ) => {
@@ -150,7 +151,7 @@ export const CheckoutShell = <M, C extends AnyInput<M> = never, E extends AnyInp
           h.button
             .class("order-toggle")
             .attr("type", "button")
-            .attr("aria-expanded", options.detailsOpen ? "true" : "false")
+            .attr("aria-expanded", String(options.detailsOpen))
             .on("click", options.onToggleDetails())
             .children(options.detailsOpen ? "Hide details" : "Details")
         ),

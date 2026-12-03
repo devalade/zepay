@@ -1,23 +1,24 @@
 import type { View } from "@effect/ui"
-import type { AnyInput, Requirements } from "./view.ts"
 import type { Html } from "@effect/ui/html"
-import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
-import type { Size as FluidButtonSize, Variant as FluidButtonVariant } from "@zepay/ui/fluid/components/button"
-import { Badge as FluidBadge } from "@zepay/ui/fluid/components/badge"
-import type { Color as FluidBadgeColor } from "@zepay/ui/fluid/components/badge"
-import {
-  Card as FluidCard,
-  CardAction as FluidCardAction,
-  CardDescription as FluidCardDescription,
-  CardHeader as FluidCardHeader,
-  CardTitle as FluidCardTitle
-} from "@zepay/ui/fluid/components/card"
-import { Tooltip as FluidTooltip } from "@zepay/ui/fluid/components/tooltip"
 import { DateTime } from "effect"
 import { Icon } from "./Icon.ts"
 import type { IconName } from "./Icon.ts"
 
 export type Tone = "ok" | "warn" | "danger" | "neutral" | "accent"
+
+const buttonClass = (variant: "primary" | "secondary" | "soft" | "ghost" | "danger", size: "md" | "sm", block: boolean): string => {
+  const classes = ["ds-btn"]
+  if (variant !== "secondary") {
+    classes.push(`ds-btn-${variant}`)
+  }
+  if (size === "sm") {
+    classes.push("ds-btn-sm")
+  }
+  if (block) {
+    classes.push("ds-btn-block")
+  }
+  return classes.join(" ")
+}
 
 export interface ButtonOptions {
   readonly label: string
@@ -30,34 +31,20 @@ export interface ButtonOptions {
   readonly block?: boolean
 }
 
-const buttonVariant: Record<NonNullable<ButtonOptions["variant"]>, FluidButtonVariant> = {
-  primary: "primary",
-  secondary: "tertiary",
-  soft: "secondary",
-  ghost: "ghost",
-  danger: "destructive"
-}
-
-const buttonSize: Record<NonNullable<ButtonOptions["size"]>, FluidButtonSize> = {
-  md: "default",
-  sm: "compact"
-}
-
-export const Button = <M>(h: Html.H<M>, options: ButtonOptions) => {
-  const element = FluidButton<M>(h, {
-    children: [
-      options.icon === undefined ? undefined : Icon(h, { name: options.icon, size: 16 }),
-      options.label
-    ],
-    variant: buttonVariant[options.variant ?? "secondary"],
-    size: buttonSize[options.size ?? "md"],
-    radius: "rounded",
-    type: options.type ?? "button",
-    disabled: options.disabled === true,
-    loading: options.loading === true
-  })
-  return options.block === true ? element.style({ width: "100%" }) : element
-}
+export const Button = <M>(h: Html.H<M>, options: ButtonOptions) =>
+  h.button
+    .class(buttonClass(options.variant ?? "secondary", options.size ?? "md", options.block === true))
+    .attr("type", options.type ?? "button")
+    .attr("disabled", options.disabled === true ? "true" : undefined)
+    .attr("data-loading", options.loading === true ? "true" : undefined)
+    .attr("aria-busy", options.loading === true ? "true" : undefined)
+    .children(
+      options.loading === true ? h.span.class("ds-spinner").attr("aria-hidden", "true") : undefined,
+      h.span.class("ds-btn-label").children(
+        options.icon === undefined ? undefined : Icon(h, { name: options.icon, size: 16 }),
+        options.label
+      )
+    )
 
 export interface IconButtonOptions {
   readonly icon: IconName
@@ -72,31 +59,22 @@ export interface IconButtonOptions {
  * a screen reader, and the tooltip shows that same name on hover and focus.
  */
 export const IconButton = <M>(h: Html.H<M>, options: IconButtonOptions) =>
-  FluidButton<M>(h, {
-    children: Icon(h, { name: options.icon, size: 16 }),
-    label: options.label,
-    variant: buttonVariant[options.variant ?? "secondary"],
-    size: "icon-compact",
-    radius: "rounded",
-    disabled: options.disabled === true
-  }).attr("data-tip", options.tooltip ?? options.label)
-
-const badgeColor: Record<Tone, FluidBadgeColor> = {
-  ok: "green",
-  warn: "amber",
-  danger: "red",
-  neutral: "gray",
-  accent: "accent"
-}
+  h.button
+    .class(
+      buttonClass(options.variant ?? "secondary", "sm", false),
+      "ds-btn-icon"
+    )
+    .attr("type", "button")
+    .attr("aria-label", options.label)
+    .attr("data-tip", options.tooltip ?? options.label)
+    .attr("disabled", options.disabled === true ? "true" : undefined)
+    .children(Icon(h, { name: options.icon, size: 16 }))
 
 export const Badge = <M>(h: Html.H<M>, label: string, tone: Tone = "neutral") =>
-  FluidBadge(h, {
-    children: [label],
-    color: badgeColor[tone],
-    variant: tone === "neutral" ? "solid" : "dot",
-    size: "default",
-    radius: "rounded"
-  })
+  h.span.class("ds-badge", `ds-badge-${tone}`).children(
+    tone === "neutral" ? undefined : h.span.class("ds-live-dot").attr("aria-hidden", "true"),
+    h.span.class("ds-badge-label").children(label)
+  )
 
 export interface MethodIconOptions {
   readonly icon: IconName
@@ -117,28 +95,17 @@ export interface SectionOptions<C, A> {
   readonly flush?: boolean
 }
 
-export const Section = <M, C extends AnyInput<M> = never, A extends AnyInput<M> = never>(
+export const Section = <M, C extends View.Input<M>, A extends View.Input<M>>(
   h: Html.H<M>,
   options: SectionOptions<C, A>
-): View.Content<M, Requirements<M, C> | Requirements<M, A>> =>
-  FluidCard(h, {
-    key: options.title,
-    children: [],
-    radius: "rounded",
-    size: "default",
-    icons: "Phosphor",
-    border: "outlined"
-  }).children(
-    FluidCardHeader(h, []).children(
+) =>
+  h.section.class("ds-card").children(
+    h.header.class("ds-section-head").children(
       h.div.class("ds-section-copy").children(
-        FluidCardTitle(h, [options.title]),
-        options.subtitle === undefined ? undefined : FluidCardDescription(h, [options.subtitle])
+        h.h2.class("ds-section-title").children(options.title),
+        options.subtitle === undefined ? undefined : h.span.class("ds-section-subtitle").children(options.subtitle)
       ),
-      options.actions === undefined
-        ? undefined
-        : FluidCardAction(h, []).children(
-            h.div.class("ds-section-actions").children(options.actions)
-          )
+      options.actions === undefined ? undefined : h.div.class("ds-section-actions").children(options.actions)
     ),
     options.flush === true
       ? h.div.class("ds-table-scroll").children(options.children)
@@ -152,10 +119,10 @@ export interface PageHeadOptions<A, D> {
   readonly actions?: A
 }
 
-export const PageHead = <M, A extends AnyInput<M>, D extends AnyInput<M> = never>(
+export const PageHead = <M, A extends View.Input<M>, D extends View.Input<M> = never>(
   h: Html.H<M>,
   options: PageHeadOptions<A, D>
-): View.Content<M, Requirements<M, A> | Requirements<M, D>> =>
+) =>
   h.header.class("ds-page-head").children(
     h.div.class("ds-section-copy").children(
       h.h1.class("ds-page-title").children(options.title),
@@ -172,7 +139,7 @@ export interface EmptyStateOptions<A> {
   readonly action?: A
 }
 
-export const EmptyState = <M, A extends AnyInput<M> = never>(h: Html.H<M>, options: EmptyStateOptions<A>) =>
+export const EmptyState = <M, A extends View.Input<M>>(h: Html.H<M>, options: EmptyStateOptions<A>) =>
   h.div.class("ds-empty").children(
     h.span.class("ds-empty-icon").children(Icon(h, { name: options.icon ?? "searchOff", size: 18 })),
     h.p.class("ds-empty-title").children(options.title),
@@ -184,7 +151,6 @@ export const Skeleton = <M>(h: Html.H<M>, options: { readonly width?: string; re
   h.span
     .class("ds-skeleton")
     .attr("aria-hidden", "true")
-    .attr("data-slot", "skeleton")
     .style({
       width: options.width ?? "100%",
       height: options.height ?? "10px"
@@ -307,7 +273,7 @@ export const Segmented = <M, V extends string>(
       h.button
         .key(segment.value)
         .attr("type", "button")
-        .attr("aria-pressed", segment.value === options.value ? "true" : "false")
+        .attr("aria-pressed", String(segment.value === options.value))
         .on("click", options.onPick(segment.value))
         .children(
           segment.mark,
@@ -326,7 +292,7 @@ export interface BarRow {
   readonly tone?: "accent" | "low"
 }
 
-export const BarList = <M, C extends AnyInput<M> = never>(
+export const BarList = <M, C extends View.Input<M>>(
   h: Html.H<M>,
   options: {
     readonly label: string
@@ -359,7 +325,7 @@ export const BarList = <M, C extends AnyInput<M> = never>(
     )
 }
 
-export const Metrics = <M, C extends AnyInput<M>>(
+export const Metrics = <M, C extends View.Input<M>>(
   h: Html.H<M>,
   items: ReadonlyArray<{ readonly label: string; readonly value: C; readonly hint?: string }>
 ) =>
@@ -373,7 +339,7 @@ export const Metrics = <M, C extends AnyInput<M>>(
     )
   )
 
-export const Notice = <M, C extends AnyInput<M>>(
+export const Notice = <M, C extends View.Input<M>>(
   h: Html.H<M>,
   options: { readonly children: C; readonly tone?: "accent" | "danger" }
 ) =>
@@ -385,15 +351,11 @@ export const Notice = <M, C extends AnyInput<M>>(
       options.children
     )
 
-export const Tooltip = <M, C extends AnyInput<M>>(
+export const Tooltip = <M, C extends View.Input<M>>(
   h: Html.H<M>,
   options: { readonly label: string; readonly children: C }
 ) =>
-  FluidTooltip(h, {
-    key: options.label,
-    props: { content: options.label, radius: "rounded" },
-    trigger: (element) => element.children(options.children)
-  })
+  h.span.class("ds-tip").attr("data-tip", options.label).attr("tabindex", "0").children(options.children)
 
 export const StatusPill = Badge
 

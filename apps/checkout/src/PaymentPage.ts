@@ -57,7 +57,7 @@ const PriceChoice = (
     .key(price.id)
     .class("price-choice", selected && "is-selected")
     .attr("type", "button")
-    .attr("aria-pressed", selected ? "true" : "false")
+    .attr("aria-pressed", String(selected))
     .on("click", PaymentPageMessage.PickedPrice({ value: price.id }))
     .children(
       h.span.class("price-choice-label").children(priceLabel(price)),

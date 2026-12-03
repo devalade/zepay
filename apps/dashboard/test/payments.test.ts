@@ -15,12 +15,11 @@ import { layerMock, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
 
-const rowOf = (text: string): Locator.Locator =>
-  Locator.make(
-    `a payment row containing ${JSON.stringify(text)}`,
-    <N extends Locator.Node>(root: N): ReadonlyArray<N> =>
-      Locator.all(root, Locator.tag("tr")).filter((row) => Locator.textOf(row).includes(text))
-  )
+const rowOf = (text: string): Locator.Locator => ({
+  description: `a payment row containing ${JSON.stringify(text)}`,
+  all: <N extends Locator.Node>(root: N): ReadonlyArray<N> =>
+    Locator.all(root, Locator.tag("tr")).filter((row) => Locator.textOf(row).includes(text))
+})
 
 const countsOfSeed = () => {
   const declined = (payment: (typeof seed.payments)[number]) =>
@@ -70,7 +69,7 @@ it.effect("gives a declined row's method icon the same tone as its badge", () =>
         }
       ])
     const row = rowOf("Order 1044")
-    s.expect(Locator.inside(row, Locator.text("Declined"))).toExist()
+    s.expect(Locator.inside(row, Locator.attr("class", "ds-badge ds-badge-danger"))).toExist()
     s.expect(Locator.inside(row, Locator.attr("class", "ds-method-icon ds-method-icon-danger"))).toExist()
   }))
 

@@ -110,7 +110,7 @@ export const AccountMenuNoDeps = Html.component({
               ),
               h.span.class("sidebar-account-chevron").children(Icon(h, { name: "chevronDown", size: 16 }))
             ),
-          popover.portal(h.div)?.children(
+          popover.portal(h.dialog)?.children(
             popover.positioner(h.div.class("account-positioner")).children(
               popover.popup(h.div.class("account-popup")).children(
                 h.div.class("account-head").children(

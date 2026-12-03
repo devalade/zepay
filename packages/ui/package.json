@@ -5,38 +5,20 @@
   "name": "@zepay/ui",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./src/tokens.css",
-    "./fluid/tailwind.css": "./src/fluid/tailwind.css",
-    "./fluid/components/*/index": {
-      "types": "./dist/fluid-types/components/*/index.d.ts",
-      "default": "./src/fluid/components/*/index.ts"
-    },
-    "./fluid/components/*": {
-      "types": "./dist/fluid-types/components/*/index.d.ts",
-      "default": "./src/fluid/components/*/index.ts"
-    },
-    "./fluid/components/*/*": {
-      "types": "./dist/fluid-types/components/*/*.d.ts",
-      "default": "./src/fluid/components/*/*.ts"
-    }
+    "./tokens.css": "./src/tokens.css"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79",
     "@hugeicons/core-free-icons": "4.4.0",
-    "clsx": "2.1.1",
     "country-flag-icons": "^1.6.20",
-    "effect": "4.2.0",
-    "motion": "14.7.1",
-    "pdfjs-dist": "6.2.108",
-    "tailwind-merge": "3.7.0",
-    "tailwindcss": "4.2.2"
+    "effect": "4.1.7"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.1.7",
     "happy-dom": "^21.0.4",
     "vitest": "^5.1.2"
   }

@@ -3,7 +3,6 @@ import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { Icon } from "./Icon.ts"
 import { splitId } from "./primitives.ts"
-import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
 
 export const IdChipMessage = UiSchema.TaggedEnum({
   RequestedCopyId: { value: Schema.String },
@@ -56,14 +55,13 @@ export const IdChipNoDeps = Html.component({
         h.props.href === ""
           ? body
           : h.a.class("ds-id-link").attr("href", h.props.href).children(body),
-        FluidButton(h, {
-          children: Icon(h, { name: model.copies > 0 ? "check" : "copy", size: 16 }),
-          label: `Copy ${h.props.value}`,
-          variant: "ghost",
-          size: "icon-compact",
-          radius: "rounded",
-          onPress: IdChipMessage.RequestedCopyId({ value: h.props.value })
-        })
+        h.button
+          .class("ds-id-copy")
+          .attr("type", "button")
+          .attr("aria-label", `Copy ${h.props.value}`)
+          .attr("data-tip", "Copy id")
+          .on("click", IdChipMessage.RequestedCopyId({ value: h.props.value }))
+          .children(Icon(h, { name: model.copies > 0 ? "check" : "copy", size: 16 }))
       ),
       model.copies === 0
         ? undefined

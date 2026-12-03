@@ -23,7 +23,7 @@
   --line: #e7e7e4;
   --line-strong: #d4d5d2;
 
-  --brand: #014baa;
+  --accent: #014baa;
   --accent-deep: #01367a;
   --accent-mid: #2f6fc4;
   --accent-soft: #e1ebf7;
@@ -62,7 +62,7 @@
   --shadow-pop:
     0 12px 32px color-mix(in srgb, var(--ink) 14%, transparent),
     0 2px 6px color-mix(in srgb, var(--ink) 6%, transparent);
-  --focus-outline: 0 0 0 2px color-mix(in srgb, var(--brand) 28%, transparent);
+  --ring: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 
   --dur: 140ms;
   --dur-fast: 120ms;
@@ -109,7 +109,7 @@ h3 {
 }
 
 a {
-  color: var(--brand);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -132,7 +132,7 @@ button {
 :where(a, button, input, textarea, [tabindex]):focus-visible {
   outline: none;
   border-color: var(--accent-mid);
-  box-shadow: var(--focus-outline);
+  box-shadow: var(--ring);
 }
 
 .skip {
@@ -166,11 +166,7 @@ button {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  color: currentColor;
+  display: inline-block;
   vertical-align: middle;
 }
 
@@ -311,7 +307,7 @@ button {
 
 .ds-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--accent-mid);
-  color: var(--brand);
+  color: var(--accent);
   background: var(--surface);
 }
 
@@ -333,8 +329,8 @@ button {
 }
 
 .ds-btn-primary {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--surface);
 }
 
@@ -354,11 +350,11 @@ button {
 .ds-btn-soft {
   background: var(--accent-soft);
   border-color: transparent;
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-btn-soft:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--brand) 10%, var(--accent-soft));
+  background: color-mix(in srgb, var(--accent) 10%, var(--accent-soft));
   border-color: transparent;
   color: var(--accent-deep);
 }
@@ -486,12 +482,10 @@ button {
 }
 
 .ds-required {
-  margin-left: 4px;
   color: var(--danger);
 }
 
 .ds-optional {
-  margin-left: 4px;
   font-size: 11px;
   font-weight: 450;
   color: var(--ink-faint);
@@ -545,7 +539,7 @@ button {
 .ds-control:focus-within {
   outline: none;
   border-color: var(--accent-mid);
-  box-shadow: var(--focus-outline);
+  box-shadow: var(--ring);
 }
 
 .ds-control[data-invalid="true"] {
@@ -655,66 +649,6 @@ button {
   height: 15px;
 }
 
-.ds-input-line,
-.ds-money-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: var(--control);
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
-}
-
-.ds-input-line:focus-within,
-.ds-money-line:focus-within {
-  border-color: var(--brand);
-  box-shadow: var(--ring);
-}
-
-.ds-input-line[data-invalid="true"],
-.ds-money-line[data-invalid="true"] {
-  border-color: var(--danger);
-}
-
-.ds-input-line > [data-slot="input"],
-.ds-money-line > [data-slot="input"] {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: calc(var(--control) - 2px);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.ds-input-line > [data-slot="input"]:hover,
-.ds-money-line > [data-slot="input"]:hover {
-  background: transparent;
-}
-
-.ds-input-line > .icon {
-  flex: 0 0 auto;
-  color: var(--ink-faint);
-}
-
-.ds-money-code {
-  flex: 0 0 auto;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
-.ds-number-suffix {
-  flex: 0 0 auto;
-  font-size: 11px;
-  color: var(--ink-faint);
-}
-
 .ds-money-input {
   display: flex;
   align-items: center;
@@ -730,7 +664,7 @@ button {
 
 .ds-money-input:focus-within {
   border-color: var(--accent-mid);
-  box-shadow: var(--focus-outline);
+  box-shadow: var(--ring);
 }
 
 .ds-money-input[data-invalid="true"] {
@@ -785,7 +719,7 @@ button {
 
 .ds-stepper button:hover:not(:disabled) {
   background: var(--accent-tint);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-stepper button:disabled {
@@ -903,7 +837,7 @@ button {
   display: inline-flex;
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-option-check .icon {
@@ -960,7 +894,7 @@ button {
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--brand);
+  color: var(--accent);
   font-size: 10px;
   font-weight: 700;
 }
@@ -1001,7 +935,7 @@ button {
 }
 
 .ds-share-bar span:nth-child(1) {
-  background: var(--brand);
+  background: var(--accent);
 }
 
 .ds-share-bar span:nth-child(2) {
@@ -1057,8 +991,8 @@ button {
 }
 
 .ds-check-box[data-checked] {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--surface);
 }
 
@@ -1113,8 +1047,8 @@ button {
 }
 
 .ds-switch[data-checked] {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .ds-switch[data-checked] .ds-switch-thumb {
@@ -1222,7 +1156,7 @@ button {
 
 .ds-badge-accent {
   background: var(--accent-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-badge-neutral {
@@ -1293,7 +1227,7 @@ button {
 }
 
 .ds-id-link:hover .ds-id-text {
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-id-copy {
@@ -1312,7 +1246,7 @@ button {
 
 .ds-id-copy:hover {
   background: var(--accent-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-id-copy .icon {
@@ -1485,7 +1419,7 @@ button {
 
 .ds-tab[aria-selected="true"] .ds-tab-count {
   background: var(--accent-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-tab:hover {
@@ -1493,8 +1427,8 @@ button {
 }
 
 .ds-tab[aria-selected="true"] {
-  color: var(--brand);
-  border-bottom-color: var(--brand);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
   font-weight: 600;
 }
 
@@ -1673,7 +1607,6 @@ button {
 /* A file drop: the whole box takes a dragged file and opens the picker. */
 
 .ds-drop {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1687,25 +1620,13 @@ button {
 
 .ds-drop:hover,
 .ds-drop:focus-within {
-  border-color: var(--brand);
+  border-color: var(--accent);
   background: var(--accent-tint);
 }
 
 .ds-drop.is-disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-
-.ds-file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .ds-drop-icon {
@@ -1717,7 +1638,7 @@ button {
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--line);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-drop-copy {
@@ -1802,7 +1723,7 @@ button {
 .ds-calendar-day[data-selected],
 .ds-calendar-day[data-range-start],
 .ds-calendar-day[data-range-end] {
-  background: var(--brand);
+  background: var(--accent);
   color: var(--surface);
   font-weight: 600;
 }
@@ -1840,7 +1761,7 @@ button {
 
 .ds-calendar-presets button:hover {
   border-color: var(--accent-mid);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-date-popup {
@@ -2113,7 +2034,7 @@ button {
 }
 
 .ds-cell-title a:hover {
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-cell-meta {
@@ -2173,7 +2094,7 @@ button {
 
 .ds-method-icon-accent {
   background: var(--accent-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 
 .ds-row-actions {

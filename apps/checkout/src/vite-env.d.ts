@@ -1,7 +1,5 @@
 /// <reference types="vite/client" />
 
-declare module "@phosphor-icons/web/regular"
-
 // The hosted checkout holds only a session id, which names one payment. A
 // secret key never reaches this bundle: `scripts/build-site.mjs` fails the
 // build on one.

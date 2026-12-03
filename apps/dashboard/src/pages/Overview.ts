@@ -154,7 +154,7 @@ export const OverviewNoDeps = Html.component({
             ? h.queries.subscriptionCounts.value
             : undefined
 
-          return h.div.class("overview").attr("aria-busy", waiting ? "true" : "false").children(
+          return h.div.class("overview").attr("aria-busy", String(waiting)).children(
             h.section.class("hero").children(
               h.div.class("hero-top").children(
                 h.p.class("hero-label").children("Captured · last 30 days"),

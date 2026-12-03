@@ -9,13 +9,10 @@
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
-    "disableSourceOfProjectReferenceRedirect": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
   "include": [
     "src",
     "test"
-  ],
-  "exclude": ["src/fluid"],
-  "references": [{ "path": "./src/fluid" }]
+  ]
 }

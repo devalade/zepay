@@ -12,10 +12,10 @@
   "dependencies": {
     "@zepay/connectors": "workspace:*",
     "@zepay/domain": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.1.7"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.1.7",
     "@zepay/core": "workspace:*",
     "vitest": "^5.1.2"
   }
