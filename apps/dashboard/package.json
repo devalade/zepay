@@ -31,6 +31,7 @@
     "clsx": "2.1.1",
     "effect": "4.2.0",
     "motion": "14.7.1",
+    "pdfjs-dist": "6.2.108",
     "tailwind-merge": "3.7.0"
   },
   "devDependencies": {
