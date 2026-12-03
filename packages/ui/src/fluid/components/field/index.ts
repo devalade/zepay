@@ -1,8 +1,6 @@
 import type { View } from '@effect/ui';
 import type { Html } from '@effect/ui/html';
-import { domMount } from '../dom-mount';
 import { Icon } from '../icons';
-import { linkDescriptions } from './behaviour';
 import * as classes from './classes';
 
 export type Orientation = 'vertical' | 'horizontal' | 'responsive';
@@ -16,10 +14,9 @@ const shape = (props: { readonly size?: string; readonly radius?: string }) => (
   'data-radius': props.radius,
 });
 
-/** Points this field's control at its own descriptions and errors. */
-export const FieldDescriptions = domMount('FieldDescriptions', linkDescriptions);
-
-/** Each part returns its builder, so callers chain attributes and handlers. */
+/** Each part returns its builder, so callers chain attributes and handlers.
+ * The consumer sets `aria-describedby` on the control, so this field needs no
+ * mount and no pending test acknowledgement. */
 export function Field<Msg, C extends View.Children<Msg> = []>(
   h: Html.H<Msg>,
   props: FieldParts<Msg, C> & {
@@ -38,7 +35,6 @@ export function Field<Msg, C extends View.Children<Msg> = []>(
       role: props.label ? 'group' : undefined,
       'aria-label': props.label,
     })
-    .onMount(FieldDescriptions({}))
     .children(props.children ?? []);
 }
 

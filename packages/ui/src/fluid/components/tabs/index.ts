@@ -9,6 +9,7 @@ import * as classes from './classes';
 export interface TabItem<Msg> {
   readonly value: string;
   readonly label: string;
+  readonly badge?: string;
   readonly icon?: View.Content<Msg>;
   readonly content?: View.Content<Msg, Scope.Scope> | string;
   readonly disabled?: boolean;
@@ -55,14 +56,12 @@ export function Tabs<Msg>(h: Html.H<Msg>, props: TabsProps<Msg>) {
       keepMounted: true,
     },
     onEmit: { Selected: ({ value }) => props.onSelect(value) },
-    view: (tabs) =>
-      tabs
-        .root(
-          h.div
-            .class(classes.root(props.className))
-            .attr('data-slot', 'tabs')
-            .onMount(TabsBehaviour({})),
-        )
+    view: (tabs) => {
+      const root = h.div.class(classes.root(props.className)).attr('data-slot', 'tabs');
+      const panelContent =
+        props.panel !== undefined || props.items.some((item) => item.content !== undefined);
+      return tabs
+        .root(panelContent ? root.onMount(TabsBehaviour({})) : root)
         .children(
           tabs
             .list(
@@ -121,6 +120,9 @@ export function Tabs<Msg>(h: Html.H<Msg>, props: TabsProps<Msg>) {
                               .children(item.label),
                           ),
                       ),
+                    item.badge === undefined
+                      ? null
+                      : h.span.class('ds-tab-count').children(item.badge),
                   );
               }),
             ),
@@ -134,6 +136,7 @@ export function Tabs<Msg>(h: Html.H<Msg>, props: TabsProps<Msg>) {
               ?.attr('hidden', active && content !== null ? undefined : '')
               .children(content);
           }),
-        ),
+        );
+    },
   });
 }
