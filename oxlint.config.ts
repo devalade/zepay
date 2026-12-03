@@ -9,6 +9,6 @@ export default defineConfig({
     'apps/api/worker-configuration.d.ts',
     // Vendored Fluid Functionalism source, installed verbatim by the shadcn CLI.
     // Its upstream style is not ours; the app code that composes it stays linted.
-    'apps/*/src/fluid/**',
+    '**/src/fluid/**',
   ],
 })

@@ -10,7 +10,7 @@ const tokensFile = "packages/ui/src/tokens.css"
 const allowed = [
   /^packages\/ui\/src\/brands\//,
   /^packages\/ui\/src\/flags\./,
-  /^apps\/[^/]+\/src\/fluid\//
+  /^packages\/ui\/src\/fluid\//
 ]
 
 const literal = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g

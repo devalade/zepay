@@ -13,7 +13,7 @@ import { readStoredKey, keyHint } from "./auth/key.ts"
 import { baseUrlOf, demoRequested, demoSource, liveSource } from "./sdk/source.ts"
 import type { DataSource } from "./sdk/source.ts"
 import "@zepay/ui/tokens.css"
-import "./fluid/tailwind.css"
+import "@zepay/ui/fluid/tailwind.css"
 import "./fluid-site.css"
 import "./styles.css"
 

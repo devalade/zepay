@@ -10,7 +10,5 @@
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src", "test"],
-  "exclude": ["src/fluid"],
-  "references": [{ "path": "./src/fluid" }]
+  "include": ["src", "test"]
 }

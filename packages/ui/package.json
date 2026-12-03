@@ -5,7 +5,10 @@
   "name": "@zepay/ui",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./fluid/tailwind.css": "./src/fluid/tailwind.css",
+    "./fluid/components/*": "./src/fluid/components/*/index.ts",
+    "./fluid/components/*/*": "./src/fluid/components/*/*.ts"
   },
   "scripts": {
     "test": "vitest run"
@@ -14,8 +17,13 @@
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82",
     "@hugeicons/core-free-icons": "4.4.0",
+    "clsx": "2.1.1",
     "country-flag-icons": "^1.6.20",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "motion": "14.7.1",
+    "pdfjs-dist": "6.2.108",
+    "tailwind-merge": "3.7.0",
+    "tailwindcss": "4.2.2"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

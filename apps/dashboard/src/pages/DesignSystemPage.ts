@@ -38,7 +38,7 @@ import {
   Tooltip
 } from "@zepay/ui"
 import { DateTime } from "effect"
-import { Button as FluidButton } from "../fluid/components/button"
+import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
 
 export const DesignSystemMessage = UiSchema.TaggedEnum({
   UpdatedDemoText: { value: Schema.String },
