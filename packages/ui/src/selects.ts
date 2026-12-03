@@ -1,6 +1,16 @@
-import { Combobox, Field, Select } from "@effect/ui-kit"
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
+import { Button } from "@zepay/ui/fluid/components/button"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel
+} from "@zepay/ui/fluid/components/field"
+import { Input } from "@zepay/ui/fluid/components/input"
+import type { InputProps } from "@zepay/ui/fluid/components/input"
+import { Select as FluidSelect } from "@zepay/ui/fluid/components/select"
+import type { FluidSelectProps, SelectOptions } from "@zepay/ui/fluid/components/select"
 import { Schema } from "effect"
 import { BrandMark } from "./brand.ts"
 import { CountryFlag, CurrencyFlag } from "./flags.ts"
@@ -17,6 +27,19 @@ export const SelectItem = Schema.Struct({
   currency: Schema.optionalKey(Schema.String)
 })
 export type SelectItem = typeof SelectItem.Type
+
+const markOf = <M>(h: Html.H<M>, item: SelectItem | undefined) => {
+  if (item === undefined) {
+    return undefined
+  }
+  if (item.logo !== undefined) {
+    return BrandMark(h, { brand: item.logo, name: item.label, size: 16 })
+  }
+  if (item.country !== undefined) {
+    return CountryFlag(h, { country: item.country })
+  }
+  return item.currency === undefined ? undefined : CurrencyFlag(h, { currency: item.currency })
+}
 
 export const SelectFieldMessage = UiSchema.TaggedEnum({
   RequestedOpenSelect: {},
@@ -58,88 +81,69 @@ export const SelectField = Html.component({
         $.evolve({ open: false }).emit(SelectFieldEvents.Picked({ value })),
       SettledSelect: () => $.model
     }),
-  view: (h, model) => {
+  view: (h) => {
     const invalid = h.props.invalid !== ""
-    const describedBy = invalid ? `${h.props.name}-error` : h.props.hint === "" ? undefined : `${h.props.name}-hint`
     const selected = h.props.items.find((item) => item.value === h.props.value)
-    const markOf = (item: SelectItem | undefined) => {
-      if (item === undefined) {
-        return undefined
-      }
-      if (item.logo !== undefined) {
-        return BrandMark(h, { brand: item.logo, name: item.label, size: 16 })
-      }
-      if (item.country !== undefined) {
-        return CountryFlag(h, { country: item.country })
-      }
-      return item.currency === undefined ? undefined : CurrencyFlag(h, { currency: item.currency })
+    const mark = markOf(h, selected)
+    let selectProps: FluidSelectProps = {
+      id: h.props.name,
+      name: h.props.name,
+      label: h.props.label,
+      value: h.props.value,
+      placeholder: h.props.placeholder,
+      items: h.props.items.map((item) => ({ value: item.value, label: item.label })),
+      disabled: h.props.disabled,
+      variant: "bordered",
+      size: h.props.compact ? "compact" : "default",
+      radius: "rounded",
+      placement: "bottom-start"
     }
-    return Select(h, {
-      props: {
-        open: model.open,
-        value: h.props.value,
-        items: h.props.items,
-        name: h.props.name,
-        disabled: h.props.disabled,
-        side: "bottom",
-        align: "start",
-        sideOffset: 4,
-        alignItemWithTrigger: false
-      },
-      onEmit: {
-        RequestedOpen: () => SelectFieldMessage.RequestedOpenSelect(),
-        RequestedClose: () => SelectFieldMessage.RequestedCloseSelect(),
-        Picked: ({ value }) =>
-          typeof value === "string" ? SelectFieldMessage.PickedSelectChoice({ value }) : SelectFieldMessage.SettledSelect(),
-        Settled: () => SelectFieldMessage.SettledSelect()
-      },
-      view: (select) =>
-        Field(h, {
-          props: {
-            invalid,
-            described: false,
-            filled: h.props.value !== "",
-            disabled: h.props.disabled
-          },
-          view: (field) =>
-            field.root(h.div.class("ds-field")).children(
-              select.label(h.div.class(h.props.hideLabel ? "ds-sr" : "ds-label")).children(h.props.label),
-              field.focusWithin(h.div).children(
-                select
-                  .trigger(field.member(h.button.class("ds-control", "ds-trigger")))
-                  .attr("aria-describedby", describedBy)
-                  .attr("data-compact", h.props.compact ? "true" : undefined)
-                  .children(
-                    markOf(selected),
-                    select.value(h.span.class("ds-trigger-value").attr("data-placeholder", h.props.value === "" ? "true" : undefined)).children(
-                      h.props.value === "" ? h.props.placeholder : undefined
-                    ),
-                    h.span.class("ds-trigger-icon").children(Icon(h, { name: "chevronDown", size: 16 }))
-                  ),
-                select.positioner(h.div.class("ds-popover")).children(
-                  select.popup(h.div.class("ds-popup")).children(
-                    h.props.items.map((item) =>
-                      select.item({ element: h.div.class("ds-option"), value: item.value }).children(
-                        markOf(item),
-                        select.itemText(h.div.class("ds-option-text")).children(item.label),
-                        select.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
-                          Icon(h, { name: "check", size: 16 })
-                        )
-                      )
-                    )
-                  )
-                )
-              ),
-              invalid
-                ? h.p.class("ds-error").attr("id", `${h.props.name}-error`).children(
-                    Icon(h, { name: "alertDiamond", size: 16 }),
-                    h.props.invalid
-                  )
-                : h.props.hint === ""
-                  ? undefined
-                  : h.p.class("ds-hint").attr("id", `${h.props.name}-hint`).children(h.props.hint)
-            )
-        })
+    if (invalid) {
+      selectProps = { ...selectProps, error: h.props.invalid }
+    }
+    let options: SelectOptions<SelectFieldMessage> = {
+      key: h.props.name,
+      props: selectProps,
+      itemIcon: (item) => markOf(h, h.props.items.find((entry) => entry.value === item.value)),
+      onPick: (value) => SelectFieldMessage.PickedSelectChoice({ value }),
+      onOpenChange: (open) =>
+        open ? SelectFieldMessage.RequestedOpenSelect() : SelectFieldMessage.RequestedCloseSelect()
+    }
+    if (mark !== undefined) {
+      options = { ...options, icon: mark }
+    }
+    if (h.props.value === "") {
+      options = { ...options, valueContent: h.props.placeholder }
+    }
+    return Field(h, {
+      invalid,
+      size: "default",
+      radius: "rounded",
+      children: [
+        FieldLabel(h, {
+          htmlFor: h.props.name,
+          size: "default",
+          radius: "rounded",
+          children: [h.props.hideLabel ? h.span.class("ds-sr").children(h.props.label) : h.props.label]
+        }),
+        FluidSelect(h, options),
+        invalid
+          ? FieldError(h, {
+              id: `${h.props.name}-error`,
+              errors: [{ message: h.props.invalid }],
+              icons: "Phosphor",
+              size: "default",
+              radius: "rounded"
+            })
+          : h.props.hint === ""
+            ? undefined
+            : FieldDescription(h, {
+                id: `${h.props.name}-hint`,
+                size: "default",
+                radius: "rounded",
+                children: [h.props.hint]
+              })
+      ]
     })
   }
 })
@@ -158,6 +162,8 @@ export type ComboboxFieldMessage = typeof ComboboxFieldMessage.Type
 export const ComboboxFieldEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
 
 export type ComboboxFieldEvents = typeof ComboboxFieldEvents.Type
+
+const stripMarks = (value: string) => value.normalize("NFD").replaceAll(/[\u0300-\u036f]/gu, "").toLocaleLowerCase()
 
 export const ComboboxField = Html.component({
   name: "ComboboxField",
@@ -190,68 +196,106 @@ export const ComboboxField = Html.component({
       HighlightedCombobox: () => $.model,
       SettledCombobox: () => $.model
     }),
-  view: (h, model) =>
-    Combobox(h, {
-      props: {
-        open: model.open,
-        value: h.props.value === "" ? null : h.props.value,
-        inputValue: model.text,
-        items: h.props.items,
-        name: h.props.name,
-        side: "bottom",
-        align: "start",
-        sideOffset: 4
-      },
-      onEmit: {
-        RequestedOpen: () => ComboboxFieldMessage.RequestedOpenCombobox(),
-        RequestedClose: () => ComboboxFieldMessage.RequestedCloseCombobox(),
-        Picked: ({ value }) =>
-          typeof value === "string" ? ComboboxFieldMessage.PickedComboboxChoice({ value }) : ComboboxFieldMessage.SettledCombobox(),
-        RequestedInputValue: ({ inputValue }) =>
-          ComboboxFieldMessage.RequestedInputValueCombobox({ text: inputValue }),
-        Highlighted: () => ComboboxFieldMessage.HighlightedCombobox(),
-        Settled: () => ComboboxFieldMessage.SettledCombobox()
-      },
-      view: (combobox) =>
-        Field(h, {
-          props: { filled: model.text !== "" },
-          view: (field) =>
-            field.root(h.div.class("ds-field")).children(
-              field.label(h.label.class("ds-label")).children(h.props.label),
-              combobox.inputGroup(h.div.class("ds-control", "ds-combobox")).children(
-                Icon(h, { name: "search", size: 16 }),
-                combobox
-                  .input(field.control(h.input))
-                  .class("ds-input")
-                  .attr("placeholder", h.props.placeholder)
-                  .attr("autocomplete", "off")
-                  .attr("spellcheck", "false"),
-                combobox.clear({ element: h.button.class("ds-input-action") })?.attr("aria-label", "Clear")?.children(
-                  Icon(h, { name: "close", size: 16 })
-                ),
-                combobox.trigger(h.button.class("ds-input-action")).attr("aria-label", "Show options").children(
-                  Icon(h, { name: "chevronDown", size: 16 })
-                )
-              ),
-              combobox.positioner(h.div.class("ds-popover")).children(
-                combobox.popup(h.div.class("ds-popup")).children(
-                  combobox.empty(h.div.class("ds-empty-options")).children("No match"),
-                  combobox.list(h.div).children(
-                    combobox.items.map((item) =>
-                      combobox.item({ element: h.div.class("ds-option"), value: item.value }).children(
-                        h.div.class("ds-option-text").children(item.label),
-                        combobox.itemIndicator({ element: h.span.class("ds-option-check"), value: item.value })?.children(
-                          Icon(h, { name: "check", size: 16 })
+  view: (h, model) => {
+    const query = stripMarks(model.text)
+    const matches = h.props.items.filter((item) => stripMarks(item.label).includes(query))
+    let inputProps: InputProps<ComboboxFieldMessage> = {
+      id: h.props.name,
+      name: h.props.name,
+      value: model.text,
+      placeholder: h.props.placeholder,
+      autoComplete: "off",
+      icons: "Phosphor",
+      size: "default",
+      radius: "rounded",
+      onInput: (text) => ComboboxFieldMessage.RequestedInputValueCombobox({ text })
+    }
+    if (h.props.hint !== "") {
+      inputProps = { ...inputProps, describedBy: `${h.props.name}-hint` }
+    }
+    return Field(h, {
+      size: "default",
+      radius: "rounded",
+      children: [
+        FieldLabel(h, {
+          htmlFor: h.props.name,
+          size: "default",
+          radius: "rounded",
+          children: [h.props.label]
+        }),
+        h.div.class("ds-control", "ds-combobox").children(
+          Icon(h, { name: "search", size: 16 }),
+          Input(h, inputProps)
+            .attr("role", "combobox")
+            .attr("aria-expanded", model.open ? "true" : "false")
+            .attr("aria-controls", `${h.props.name}-listbox`)
+            .attr("spellcheck", "false")
+            .on("keydown", ({ key }: { readonly key: string }) => {
+              if (key === "Escape") {
+                return ComboboxFieldMessage.RequestedCloseCombobox()
+              }
+              return key === "ArrowDown" || key === "ArrowUp"
+                ? ComboboxFieldMessage.HighlightedCombobox()
+                : undefined
+            }),
+          model.text === ""
+            ? undefined
+            : Button(h, {
+                children: Icon(h, { name: "close", size: 16 }),
+                label: "Clear",
+                variant: "ghost",
+                size: "icon-compact",
+                radius: "rounded",
+                onPress: ComboboxFieldMessage.RequestedInputValueCombobox({ text: "" })
+              }),
+          Button(h, {
+            children: Icon(h, { name: "chevronDown", size: 16 }),
+            label: model.open ? "Hide options" : "Show options",
+            variant: "ghost",
+            size: "icon-compact",
+            radius: "rounded",
+            onPress: model.open
+              ? ComboboxFieldMessage.RequestedCloseCombobox()
+              : ComboboxFieldMessage.RequestedOpenCombobox()
+          })
+        ),
+        model.open
+          ? h.div.class("ds-popover").children(
+              h.div
+                .id(`${h.props.name}-listbox`)
+                .class("ds-popup")
+                .attr("role", "listbox")
+                .attr("aria-label", h.props.label)
+                .children(
+                  matches.length === 0
+                    ? h.div.class("ds-empty-options").children("No match")
+                    : matches.map((item) =>
+                        h.div.key(item.value).children(
+                          Button(h, {
+                            children: [
+                              h.span.class("ds-option-text").children(item.label),
+                              item.value === h.props.value ? Icon(h, { name: "check", size: 16 }) : undefined
+                            ],
+                            label: item.label,
+                            variant: "ghost",
+                            size: "default",
+                            radius: "rounded",
+                            onPress: ComboboxFieldMessage.PickedComboboxChoice({ value: item.value })
+                          })
                         )
                       )
-                    )
-                  )
                 )
-              ),
-              h.props.hint === ""
-                ? undefined
-                : h.p.class("ds-hint").children(h.props.hint)
             )
-        })
+          : undefined,
+        h.props.hint === ""
+          ? undefined
+          : FieldDescription(h, {
+              id: `${h.props.name}-hint`,
+              size: "default",
+              radius: "rounded",
+              children: [h.props.hint]
+            })
+      ]
     })
+  }
 })

@@ -38,7 +38,6 @@ import {
   Tooltip
 } from "@zepay/ui"
 import { DateTime } from "effect"
-import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
 
 export const DesignSystemMessage = UiSchema.TaggedEnum({
   UpdatedDemoText: { value: Schema.String },
@@ -57,8 +56,7 @@ export const DesignSystemMessage = UiSchema.TaggedEnum({
   OpenedDemoSheet: {},
   ClosedDemoSheet: {},
   SettledDemoSheet: {},
-  PickedDemoFiles: { names: Schema.String },
-  ClickedFluidButton: {}
+  PickedDemoFiles: { names: Schema.String }
 })
 
 const statusItems = [
@@ -91,8 +89,7 @@ export const DesignSystemPageNoDeps = Html.component({
     checked: Schema.Boolean,
     notified: Schema.Boolean,
     sheet: Schema.Boolean,
-    files: Schema.String,
-    fluidClicks: Schema.Number
+    files: Schema.String
   }),
   message: DesignSystemMessage
 }).make({
@@ -112,8 +109,7 @@ export const DesignSystemPageNoDeps = Html.component({
     checked: true,
     notified: false,
     sheet: false,
-    files: "",
-    fluidClicks: 0
+    files: ""
   }),
   update: ($, message) =>
     DesignSystemMessage.match(message, {
@@ -133,8 +129,7 @@ export const DesignSystemPageNoDeps = Html.component({
       OpenedDemoSheet: () => $.evolve({ sheet: true }),
       ClosedDemoSheet: () => $.evolve({ sheet: false }),
       SettledDemoSheet: () => $.model,
-      PickedDemoFiles: ({ names }) => $.evolve({ files: names }),
-      ClickedFluidButton: () => $.evolve({ fluidClicks: (clicks) => clicks + 1 })
+      PickedDemoFiles: ({ names }) => $.evolve({ files: names })
     }),
   head: () => [Head.title("Design system")],
   view: (h, model) =>
@@ -166,24 +161,6 @@ export const DesignSystemPageNoDeps = Html.component({
               IconButton(h, { icon: "copy", label: "Copy" }),
               IconButton(h, { icon: "trash", label: "Delete", variant: "danger" })
             )
-          )
-        }),
-        Section(h, {
-          title: "Fluid Functionalism",
-          subtitle: "Effect UI components with Phosphor icons and the Zepay accent",
-          children: h.div.class("ds-demo-row").children(
-            FluidButton(h, {
-              children: `Fluid primary · ${String(model.fluidClicks)}`,
-              radius: "rounded",
-              leadingIcon: Icon(h, { name: "spark", size: 16 }),
-              onPress: DesignSystemMessage.ClickedFluidButton()
-            }),
-            FluidButton(h, {
-              children: "Fluid secondary",
-              variant: "secondary",
-              size: "compact",
-              radius: "rounded"
-            })
           )
         }),
         Section(h, {

@@ -9,6 +9,7 @@
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
+    "disableSourceOfProjectReferenceRedirect": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
   "include": [

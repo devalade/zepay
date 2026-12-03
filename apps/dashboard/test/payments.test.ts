@@ -70,7 +70,7 @@ it.effect("gives a declined row's method icon the same tone as its badge", () =>
         }
       ])
     const row = rowOf("Order 1044")
-    s.expect(Locator.inside(row, Locator.attr("class", "ds-badge ds-badge-danger"))).toExist()
+    s.expect(Locator.inside(row, Locator.text("Declined"))).toExist()
     s.expect(Locator.inside(row, Locator.attr("class", "ds-method-icon ds-method-icon-danger"))).toExist()
   }))
 

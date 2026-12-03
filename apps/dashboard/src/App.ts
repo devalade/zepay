@@ -4,6 +4,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Timestamp } from "@zepay/domain"
 import { Icon, IdChip } from "@zepay/ui"
+import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
 import { AuthSession } from "#auth/Session"
 import { ListConnectors } from "#queries/connectors"
 import { GetPaymentCounts } from "#queries/payments"
@@ -327,12 +328,15 @@ export const AppNoDeps = Html.component({
             RequestedSignOut: () => AppMessage.ClickedSignOut()
           }
         }),
-        h.button
-          .class("menu-button sidebar-close")
-          .attr("type", "button")
-          .attr("aria-label", "Close menu")
-          .on("click", AppMessage.ClosedMenu())
-          .children(Icon(h, { name: "close", size: 18 }))
+        FluidButton(h, {
+          children: Icon(h, { name: "close", size: 18 }),
+          label: "Close menu",
+          className: "menu-button sidebar-close",
+          variant: "ghost",
+          size: "icon",
+          radius: "rounded",
+          onPress: AppMessage.ClosedMenu()
+        })
       ),
       h.button
         .class("drawer-backdrop", model.menuOpen && "open")
@@ -341,27 +345,32 @@ export const AppNoDeps = Html.component({
         .on("click", AppMessage.ClosedMenu()),
       h.div.class("main-column").children(
         h.header.class("topbar").children(
-          h.button
-            .class("menu-button")
-            .attr("type", "button")
-            .attr("aria-label", "Open menu")
-            .attr("aria-expanded", model.menuOpen ? "true" : "false")
-            .on("click", AppMessage.ToggledMenu())
-            .children(Icon(h, { name: "menu", size: 18 })),
+          FluidButton(h, {
+            children: Icon(h, { name: "menu", size: 18 }),
+            label: "Open menu",
+            className: "menu-button",
+            variant: "ghost",
+            size: "icon",
+            radius: "rounded",
+            "aria-expanded": model.menuOpen,
+            onPress: AppMessage.ToggledMenu()
+          }),
           h.div.class("topbar-left").children(title),
-          h.button
-            .class("topbar-search", "ds-btn-sm")
-            .attr("type", "button")
-            .attr("data-compact", "true")
-            .attr("aria-label", "Search")
-            .attr("aria-haspopup", "dialog")
-            .attr("aria-expanded", model.paletteOpen ? "true" : "false")
-            .on("click", AppMessage.OpenedPalette())
-            .children(
+          FluidButton(h, {
+            children: [
               Icon(h, { name: "search", size: 16 }),
               h.span.class("topbar-search-label").children("Search"),
               h.kbd.class("topbar-search-key").children(shortcutLabel())
-            )
+            ],
+            label: "Search",
+            className: "topbar-search",
+            variant: "tertiary",
+            size: "compact",
+            radius: "rounded",
+            "aria-haspopup": "dialog",
+            "aria-expanded": model.paletteOpen,
+            onPress: AppMessage.OpenedPalette()
+          })
         ),
         h.main.class("content").attr("id", "main").children(
           AppRoute.match(model.route, {

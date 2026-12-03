@@ -7,8 +7,18 @@
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
     "./fluid/tailwind.css": "./src/fluid/tailwind.css",
-    "./fluid/components/*": "./src/fluid/components/*/index.ts",
-    "./fluid/components/*/*": "./src/fluid/components/*/*.ts"
+    "./fluid/components/*/index": {
+      "types": "./dist/fluid-types/components/*/index.d.ts",
+      "default": "./src/fluid/components/*/index.ts"
+    },
+    "./fluid/components/*": {
+      "types": "./dist/fluid-types/components/*/index.d.ts",
+      "default": "./src/fluid/components/*/index.ts"
+    },
+    "./fluid/components/*/*": {
+      "types": "./dist/fluid-types/components/*/*.d.ts",
+      "default": "./src/fluid/components/*/*.ts"
+    }
   },
   "scripts": {
     "test": "vitest run"

@@ -1,8 +1,9 @@
-import { Dialog as KitDialog } from "@effect/ui-kit"
 import { Component, Mount, UiSchema } from "@effect/ui"
-import type { View } from "@effect/ui"
+import type { AnyInput } from "./view.ts"
 import { Html } from "@effect/ui/html"
 import type { DialogDismissReason } from "@effect/ui-kit"
+import { Button as FluidButton } from "@zepay/ui/fluid/components/button"
+import { Dialog as FluidDialog } from "@zepay/ui/fluid/components/dialog"
 import { Effect, Schema, Stream } from "effect"
 import { Icon } from "./Icon.ts"
 import type { IconName } from "./Icon.ts"
@@ -52,21 +53,28 @@ export const TabBar = <M, V extends string>(
     .attr("aria-label", options.label)
     .children(
       options.items.map((item) =>
-        h.button
-          .key(item.value)
-          .class("ds-tab")
-          .attr("type", "button")
-          .attr("role", "tab")
-          .attr("aria-selected", item.value === options.value ? "true" : "false")
-          .attr("aria-label", item.count === undefined ? undefined : `${item.label}, ${item.count}`)
-          .on("click", options.onPick(item.value))
-          .children(
+        FluidButton(h, {
+          element: h.button
+            .key(item.value)
+            .class("ds-tab")
+            .attr("type", "button")
+            .attr("role", "tab")
+            .attr("aria-selected", item.value === options.value ? "true" : "false"),
+          ...(item.count === undefined
+            ? undefined
+            : { label: `${item.label}, ${item.count}` }),
+          children: [
             item.icon === undefined ? undefined : Icon(h, { name: item.icon, size: 16 }),
             item.label,
             item.count === undefined
               ? undefined
               : h.span.class("ds-tab-count").children(String(item.count))
-          )
+          ],
+          variant: "ghost",
+          size: "compact",
+          radius: "rounded",
+          onPress: options.onPick(item.value)
+        })
       )
     )
   return options.keepInView === true
@@ -74,14 +82,14 @@ export const TabBar = <M, V extends string>(
     : list
 }
 
-export const Tabs = <M, V extends string>(
+export const Tabs = <M, V extends string, P extends AnyInput<M> = never>(
   h: Html.H<M>,
   options: {
     readonly label: string
     readonly value: V
     readonly items: ReadonlyArray<TabItem<V>>
     readonly onPick: (value: V) => M
-    readonly panels?: View.Input<M>
+    readonly panels?: P
     readonly keepInView?: boolean
   }
 ) =>
@@ -111,52 +119,63 @@ export interface DrawerOptions<M, B, F> {
   readonly footer?: F
 }
 
+const sheetPanel =
+  "left-auto right-0 top-0 bottom-0 h-dvh max-h-none w-[min(28rem,100vw)] max-w-none translate-x-0 translate-y-0 rounded-none p-0"
+
 /**
  * A panel that slides in from the right over the page, with a title bar, a
  * scrolling body and a footer that stays put. It is a dialog underneath, so
  * Escape, an outside press and focus behave the way the kit describes.
  */
-export const Drawer = <M, B extends View.Input<M>, F extends View.Input<M>>(
+export const Drawer = <M, B extends AnyInput<M> = never, F extends AnyInput<M> = never>(
   h: Html.H<M>,
   options: DrawerOptions<M, B, F>
-) => {
-  const dialog = KitDialog(h, {
+) =>
+  FluidDialog(h, {
     ...(options.key === undefined ? undefined : { key: options.key }),
-    props: { open: options.open },
-    onEmit: {
-      RequestedOpen: () => options.onOpen(),
-      RequestedClose: ({ reason }) => options.onClose(reason),
-      Settled: () => options.onSettled()
-    },
-    view: (dialog) =>
-      h.div.children(
-        dialog.portal(h.div)?.children(
-          dialog.backdrop(h.div.class("ds-sheet-backdrop")),
-          dialog.viewport(h.div.class("ds-sheet-viewport")).children(
-            dialog.popup(h.div.class("ds-sheet")).children(
-              h.header.class("ds-sheet-head").children(
-                h.div.class("ds-sheet-copy").children(
-                  dialog.title(h.h2.class("ds-sheet-title")).children(options.title),
-                  options.subtitle === undefined
-                    ? undefined
-                    : dialog.description(h.p.class("ds-sheet-subtitle")).children(options.subtitle)
-                ),
-                dialog.close(h.button.class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon").attr("aria-label", "Close").attr("data-tip", "Close")).children(
-                  Icon(h, { name: "close", size: 16 })
-                )
-              ),
-              h.div.class("ds-sheet-body").children(options.body),
-              options.footer === undefined
-                ? undefined
-                : h.footer.class("ds-sheet-foot").children(options.footer)
-            )
+    open: options.open,
+    title: options.title,
+    ...(options.subtitle === undefined ? undefined : { description: options.subtitle }),
+    hideTrigger: true,
+    hideHeader: true,
+    showCloseButton: false,
+    width: "lg",
+    size: "default",
+    radius: "rounded",
+    icons: "Phosphor",
+    className: sheetPanel,
+    onRequestOpen: options.onOpen(),
+    onRequestClose: options.onClose("close-press"),
+    content: (dialog) =>
+      h.div.class("ds-sheet").children(
+        h.header.class("ds-sheet-head").children(
+          h.div.class("ds-sheet-copy").children(
+            h.h2.class("ds-sheet-title").children(options.title),
+            options.subtitle === undefined
+              ? undefined
+              : h.p.class("ds-sheet-subtitle").children(options.subtitle)
+          ),
+          dialog.close(
+            FluidButton(h, {
+              element: h.button
+                .key("close")
+                .class("ds-btn ds-btn-sm ds-btn-ghost ds-btn-icon")
+                .attr("aria-label", "Close")
+                .attr("data-tip", "Close"),
+              children: Icon(h, { name: "close", size: 16 }),
+              label: "Close",
+              variant: "ghost",
+              size: "icon-compact",
+              radius: "rounded"
+            })
           )
-        )
+        ),
+        h.div.class("ds-sheet-body").children(options.body),
+        options.footer === undefined
+          ? undefined
+          : h.footer.class("ds-sheet-foot").children(options.footer)
       )
   })
-
-  return dialog
-}
 
 export interface ConfirmDialogOptions<M> {
   readonly key?: string
@@ -173,38 +192,40 @@ export interface ConfirmDialogOptions<M> {
  * Asks before something is lost. It is drawn over whatever opened it, so a
  * sheet can keep its own content behind the question.
  */
-export const ConfirmDialog = <M>(h: Html.H<M>, options: ConfirmDialogOptions<M>) => {
-  const dialog = KitDialog(h, {
+export const ConfirmDialog = <M>(h: Html.H<M>, options: ConfirmDialogOptions<M>) =>
+  FluidDialog(h, {
     ...(options.key === undefined ? undefined : { key: options.key }),
-    props: { open: true },
-    onEmit: {
-      RequestedOpen: () => options.onCancel,
-      RequestedClose: () => options.onCancel,
-      Settled: () => options.onSettled
-    },
-    view: (dialog) =>
-      h.div.children(
-        dialog.portal(h.div)?.children(
-          dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
-            dialog.popup(h.div.class("ds-dialog")).children(
-              dialog.title(h.h2.class("ds-dialog-title")).children(options.title),
-              dialog.description(h.p.class("ds-dialog-body")).children(options.body),
-              h.div.class("ds-dialog-actions").children(
-                dialog.close(h.button.class("ds-btn")).children(options.cancel ?? "Keep editing"),
-                h.button
-                  .class("ds-btn ds-btn-primary")
-                  .attr("type", "button")
-                  .on("click", options.onConfirm)
-                  .children(options.confirm)
-              )
-            )
-          )
-        )
+    open: true,
+    title: options.title,
+    description: options.body,
+    hideTrigger: true,
+    showCloseButton: false,
+    width: "sm",
+    size: "default",
+    radius: "rounded",
+    icons: "Phosphor",
+    onRequestOpen: options.onCancel,
+    onRequestClose: options.onCancel,
+    footer: () =>
+      h.div.class("ds-dialog-actions").children(
+        FluidButton(h, {
+          element: h.button.key("cancel"),
+          children: options.cancel ?? "Keep editing",
+          variant: "ghost",
+          size: "default",
+          radius: "rounded",
+          onPress: options.onCancel
+        }),
+        FluidButton(h, {
+          element: h.button.key("confirm"),
+          children: options.confirm,
+          variant: "primary",
+          size: "default",
+          radius: "rounded",
+          onPress: options.onConfirm
+        })
       )
   })
-
-  return dialog
-}
 
 export const DialogMessage = UiSchema.TaggedEnum({
   RequestedOpenDialog: {},
@@ -241,37 +262,45 @@ export const Dialog = Html.component({
       SettledDialog: () => $.model
     }),
   view: (h, model) =>
-    KitDialog(h, {
-      props: { open: model.open },
-      onEmit: {
-        RequestedOpen: () => DialogMessage.RequestedOpenDialog(),
-        RequestedClose: () => DialogMessage.RequestedCloseDialog(),
-        Settled: () => DialogMessage.SettledDialog()
-      },
-      view: (dialog) =>
-        h.div.children(
-          dialog
-            .trigger(h.button.class("ds-btn ds-btn-danger"))
-            .children(Icon(h, { name: "trash", size: 16 }), h.props.trigger),
-          dialog.portal(h.div)?.children(
-            dialog.viewport(h.div.class("ds-dialog-backdrop")).children(
-              dialog.popup(h.div.class("ds-dialog", "ds-dialog-open")).children(
-                dialog.title(h.h2.class("ds-dialog-title")).children(h.props.title),
-                h.p.class("ds-dialog-body").children(h.props.body),
-                h.div.class("ds-dialog-actions").children(
-                  dialog.close(h.button.class("ds-btn")).children("Cancel"),
-                  h.button
-                    .class("ds-btn ds-btn-primary")
-                    .attr("type", "button")
-                    .on("click", DialogMessage.RequestedCloseDialog())
-                    .children(h.props.confirm)
-                ),
-                dialog.close(h.button.class("ds-dialog-close")).attr("aria-label", "Close").children(
-                  Icon(h, { name: "close", size: 16 })
-                )
-              )
-            )
-          )
+    FluidDialog(h, {
+      key: "dialog",
+      open: model.open,
+      title: h.props.title,
+      description: h.props.body,
+      size: "default",
+      radius: "rounded",
+      icons: "Phosphor",
+      width: "sm",
+      onRequestOpen: DialogMessage.RequestedOpenDialog(),
+      onRequestClose: DialogMessage.RequestedCloseDialog(),
+      triggerVariant: "destructive",
+      trigger: (element) =>
+        FluidButton(h, {
+          element: element.key("trigger"),
+          children: h.props.trigger,
+          leadingIcon: Icon(h, { name: "trash", size: 16 }),
+          variant: "destructive",
+          size: "default",
+          radius: "rounded"
+        }),
+      footer: () =>
+        h.div.class("ds-dialog-actions").children(
+          FluidButton(h, {
+            element: h.button.key("cancel"),
+            children: "Cancel",
+            variant: "ghost",
+            size: "default",
+            radius: "rounded",
+            onPress: DialogMessage.RequestedCloseDialog()
+          }),
+          FluidButton(h, {
+            element: h.button.key("confirm"),
+            children: h.props.confirm,
+            variant: "primary",
+            size: "default",
+            radius: "rounded",
+            onPress: DialogMessage.RequestedCloseDialog()
+          })
         )
     })
 })

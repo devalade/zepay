@@ -1,7 +1,6 @@
-import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Icon } from "@zepay/ui"
-import type { IconName } from "@zepay/ui"
+import type { AnyInput, IconName } from "@zepay/ui"
 
 export interface OrderLine {
   readonly label: string
@@ -128,7 +127,7 @@ const Description = <M>(h: Html.H<M>, text: string) =>
  * phone the order folds into a bar above the payment, with a toggle for the
  * pictures and the price.
  */
-export const CheckoutShell = <M, C extends View.Input<M>, E extends View.Input<M>, P extends View.Input<M>>(
+export const CheckoutShell = <M, C extends AnyInput<M> = never, E extends AnyInput<M> = never, P extends AnyInput<M> = never>(
   h: Html.H<M>,
   options: ShellOptions<M, C, E, P>
 ) => {

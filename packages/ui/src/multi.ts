@@ -1,8 +1,9 @@
 import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
+import { Badge } from "@zepay/ui/fluid/components/badge"
+import { Button } from "@zepay/ui/fluid/components/button"
 import { Schema } from "effect"
 import { Icon } from "./Icon.ts"
-import { IconButton } from "./primitives.ts"
 import { SelectField, SelectItem } from "./selects.ts"
 
 export const OrderedMultiSelectMessage = UiSchema.TaggedEnum({
@@ -56,26 +57,41 @@ export const OrderedMultiSelect = Html.component({
         : h.ol.class("ds-multi-list").children(
             h.props.selected.map((value, index) =>
               h.li.key(value).class("ds-multi-item").children(
-                h.span.class("ds-multi-index").children(String(index + 1)),
+                Badge(h, {
+                  children: [String(index + 1)],
+                  color: "accent",
+                  variant: "ghost",
+                  size: "default",
+                  radius: "rounded"
+                }),
                 h.span.class("ds-multi-name").children(labelOf(value)),
                 h.div.class("ds-multi-actions").children(
-                  IconButton(h, {
-                    icon: "arrowUp",
+                  Button(h, {
+                    children: Icon(h, { name: "arrowUp", size: 16 }),
                     label: `Move ${labelOf(value)} up`,
                     variant: "ghost",
-                    disabled: index === 0
-                  }).on("click", OrderedMultiSelectMessage.MovedAccount({ value, direction: "up" })),
-                  IconButton(h, {
-                    icon: "arrowDown",
+                    size: "icon-compact",
+                    radius: "rounded",
+                    disabled: index === 0,
+                    onPress: OrderedMultiSelectMessage.MovedAccount({ value, direction: "up" })
+                  }),
+                  Button(h, {
+                    children: Icon(h, { name: "arrowDown", size: 16 }),
                     label: `Move ${labelOf(value)} down`,
                     variant: "ghost",
-                    disabled: index === h.props.selected.length - 1
-                  }).on("click", OrderedMultiSelectMessage.MovedAccount({ value, direction: "down" })),
-                  IconButton(h, {
-                    icon: "close",
+                    size: "icon-compact",
+                    radius: "rounded",
+                    disabled: index === h.props.selected.length - 1,
+                    onPress: OrderedMultiSelectMessage.MovedAccount({ value, direction: "down" })
+                  }),
+                  Button(h, {
+                    children: Icon(h, { name: "close", size: 16 }),
                     label: `Remove ${labelOf(value)}`,
-                    variant: "ghost"
-                  }).on("click", OrderedMultiSelectMessage.RemovedAccount({ value }))
+                    variant: "ghost",
+                    size: "icon-compact",
+                    radius: "rounded",
+                    onPress: OrderedMultiSelectMessage.RemovedAccount({ value })
+                  })
                 )
               )
             )
