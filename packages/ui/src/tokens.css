@@ -1611,6 +1611,7 @@ button {
 /* A file drop: the whole box takes a dragged file and opens the picker. */
 
 .ds-drop {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1631,6 +1632,18 @@ button {
 .ds-drop.is-disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.ds-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .ds-drop-icon {

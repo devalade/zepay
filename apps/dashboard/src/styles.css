@@ -566,7 +566,14 @@ body {
 
 .list-bar .ds-tabs-list {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 0;
+}
+
+.list-bar .ds-tabs-list::-webkit-scrollbar {
+  display: none;
 }
 
 .list-bar-filters {
@@ -574,6 +581,19 @@ body {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+.list-bar-filters > * {
+  flex: 0 0 auto;
+}
+
+.list-bar-filters > :nth-child(1),
+.list-bar-filters > :nth-child(2) {
+  width: 136px;
+}
+
+.list-bar-filters > :nth-child(3) {
+  width: 164px;
 }
 
 .list-filter-toggle {
@@ -978,7 +998,7 @@ body {
    so a rate, a cost and a health badge sit in the same column in every row. */
 .routing-list {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 104px 152px 104px;
+  grid-template-columns: 20px minmax(0, 1fr) 104px 152px 124px;
   column-gap: 12px;
   padding: 0 16px;
 }
@@ -2557,11 +2577,12 @@ body {
 
 @media (max-width: 520px) {
   .sheet-foot-row {
-    flex-direction: column-reverse;
-    align-items: stretch;
+    align-items: center;
+    gap: 6px;
   }
 
   .sheet-foot-actions {
+    gap: 4px;
     justify-content: flex-start;
   }
 
