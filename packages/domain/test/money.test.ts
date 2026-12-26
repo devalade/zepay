@@ -5,6 +5,7 @@ import {
   compare,
   currencies,
   exponentOf,
+  formatMoney,
   fromMinor,
   isZero,
   makeMoney,
@@ -160,5 +161,13 @@ describe("arithmetic", () => {
 
   it("writes the amount as a decimal string in JSON", () => {
     expect(encodeMoney(makeMoney(1050n, "NGN"))).toEqual({ amount: "1050", currency: "NGN" })
+  })
+})
+
+describe("formatMoney", () => {
+  it("writes each currency with its own decimals", () => {
+    expect(formatMoney(makeMoney(2_450_000n, "NGN"))).toBe("NGN 24,500.00")
+    expect(formatMoney(makeMoney(4_200_000n, "XOF"))).toBe("XOF 4,200,000")
+    expect(formatMoney(makeMoney(-1050n, "EUR"))).toBe("EUR -10.50")
   })
 })

@@ -137,3 +137,13 @@ export const fromMinor = (minor: bigint, currency: CurrencyCode): string => {
   const fraction = padded.slice(padded.length - exponent)
   return `${sign}${whole}.${fraction}`
 }
+
+/** The figure alone, grouped for reading: `24,500` in XOF, `24,500.00` in NGN. */
+export const formatAmount = (minor: bigint, currency: CurrencyCode): string => {
+  const [whole, fraction] = fromMinor(minor, currency).split(".")
+  const grouped = (whole ?? "").replaceAll(/\B(?=(\d{3})+(?!\d))/gu, ",")
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`
+}
+
+export const formatMoney = (money: Money): string =>
+  `${money.currency} ${formatAmount(money.amount, money.currency)}`
