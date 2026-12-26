@@ -1,0 +1,47 @@
+{
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "name": "@zepay/console",
+  "imports": {
+    "#app/*": "./src/app/*",
+    "#data/*": "./src/data/*",
+    "#domain/*": "./src/domain/*",
+    "#pages/*": "./src/pages/*",
+    "#parts/*": "./src/parts/*"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@tanstack/react-query": "~5.108.4",
+    "@tanstack/react-router": "^1.172.1",
+    "@zepay/api-spec": "workspace:*",
+    "@zepay/connectors": "workspace:*",
+    "@zepay/core": "workspace:*",
+    "@zepay/domain": "workspace:*",
+    "@zepay/kit": "workspace:*",
+    "@zepay/sdk": "workspace:*",
+    "cn": "^0.5.2",
+    "effect": "4.1.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

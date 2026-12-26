@@ -1,0 +1,164 @@
+import type { QueryClient } from "@tanstack/react-query"
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  HeadContent,
+  Link,
+  redirect,
+  retainSearchParams
+} from "@tanstack/react-router"
+import type { RouterHistory } from "@tanstack/react-router"
+import { PaymentMethodFilter, PaymentStatusGroup } from "@zepay/api-spec"
+import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId } from "@zepay/domain"
+import { Headline } from "@zepay/kit/parts/headline"
+import { buttonVariants } from "@zepay/kit/ui/button"
+import { run } from "#data/client.ts"
+import type { Session } from "#data/session.ts"
+import { Home } from "#pages/home/Home.tsx"
+import type { PaymentsSearch } from "#pages/payments/filters.ts"
+import { Payments } from "#pages/payments/Payments.tsx"
+import { day, known, parseSearch, printSearch, text } from "./search.ts"
+import type { Address } from "./search.ts"
+import { Shell } from "./Shell.tsx"
+
+export interface Context {
+  readonly session: Session
+  readonly queries: QueryClient
+}
+
+const title = (name: string) => () => ({ meta: [{ title: `${name} · Zepay` }] })
+
+const NotFound = () => (
+  <Headline lead="Page not found." rest="The address may be old or mistyped.">
+    <Link to="/" className={buttonVariants({ variant: "outline" })}>
+      Go to Home
+    </Link>
+  </Headline>
+)
+
+const root = createRootRouteWithContext<Context>()({
+  validateSearch: (search: Address): { readonly mock?: string } =>
+    search.mock === undefined ? {} : { mock: "1" },
+  // The demo stays the demo on every link inside it.
+  search: { middlewares: [retainSearchParams(["mock"])] },
+  component: () => (
+    <>
+      <HeadContent />
+      <Shell />
+    </>
+  ),
+  notFoundComponent: NotFound
+})
+
+const home = createRoute({ getParentRoute: () => root, path: "/", head: title("Home"), component: Home })
+
+const groupOf = known(PaymentStatusGroup)
+const methodOf = known(PaymentMethodFilter)
+const currencyOf = known(CurrencyCode)
+const accountOf = known(ConnectorAccountId)
+const paymentIdOf = known(PaymentId)
+const refundIdOf = known(RefundId)
+
+const payments = createRoute({
+  getParentRoute: () => root,
+  path: "/payments",
+  head: title("Payments"),
+  validateSearch: (search: Address): PaymentsSearch => ({
+    group: groupOf(search.group),
+    q: text(search.q),
+    method: methodOf(search.method),
+    currency: currencyOf(search.currency),
+    account: accountOf(search.account),
+    from: day(search.from),
+    to: day(search.to)
+  }),
+  component: Payments
+})
+
+const payment = createRoute({
+  getParentRoute: () => payments,
+  path: "$id",
+  params: { parse: ({ id }) => ({ id: paymentIdOf(id) }), stringify: ({ id }) => ({ id: id ?? "" }) }
+})
+
+const later = (name: string) => {
+  const Later = () => <Headline lead={name} rest="Moving here next." />
+  return Later
+}
+
+const products = createRoute({ getParentRoute: () => root, path: "/products", head: title("Products"), component: later("Products") })
+const newProduct = createRoute({ getParentRoute: () => products, path: "new" })
+const product = createRoute({ getParentRoute: () => products, path: "$id" })
+const subscriptions = createRoute({ getParentRoute: () => root, path: "/subscriptions", head: title("Subscriptions"), component: later("Subscriptions") })
+const payouts = createRoute({ getParentRoute: () => root, path: "/payouts", head: title("Payouts"), component: later("Payouts") })
+const reconciliation = createRoute({ getParentRoute: () => root, path: "/payouts/reconciliation", head: title("Reconciliation"), component: later("Reconciliation") })
+const providers = createRoute({ getParentRoute: () => root, path: "/providers", head: title("Providers"), component: later("Providers") })
+const routing = createRoute({ getParentRoute: () => root, path: "/providers/routing", head: title("Routing"), component: later("Routing") })
+const developers = createRoute({ getParentRoute: () => root, path: "/developers", head: title("Developers"), component: later("Developers") })
+const webhooks = createRoute({ getParentRoute: () => root, path: "/developers/webhooks", head: title("Webhooks"), component: later("Webhooks") })
+const errors = createRoute({ getParentRoute: () => root, path: "/developers/errors", head: title("Errors"), component: later("Errors") })
+const settings = createRoute({ getParentRoute: () => root, path: "/settings", head: title("Settings"), component: later("Settings") })
+
+// Addresses from before the pages moved. Links in emails, docs and errors still use them.
+const moved = (path: string, to: string) =>
+  createRoute({ getParentRoute: () => root, path, beforeLoad: () => redirect({ to, replace: true, throw: true }) })
+
+const refunds = createRoute({
+  getParentRoute: () => root,
+  path: "/refunds",
+  beforeLoad: () => redirect({ to: "/payments", search: { group: "refunded" }, replace: true, throw: true })
+})
+
+const refund = createRoute({
+  getParentRoute: () => root,
+  path: "/refunds/$id",
+  beforeLoad: async ({ params, context }) => {
+    const id = refundIdOf(params.id)
+    const found = id === undefined ? undefined : await run(context.session.client.refunds.get(id)).catch(() => undefined)
+    return found === undefined
+      ? redirect({ to: "/payments", search: { group: "refunded" }, replace: true, throw: true })
+      : redirect({ to: "/payments/$id", params: { id: found.intentId }, replace: true, throw: true })
+  }
+})
+
+const tree = root.addChildren([
+  home,
+  payments.addChildren([payment]),
+  products.addChildren([newProduct, product]),
+  subscriptions,
+  payouts,
+  reconciliation,
+  providers,
+  routing,
+  developers,
+  webhooks,
+  errors,
+  settings,
+  refunds,
+  refund,
+  moved("/reconciliation", "/payouts/reconciliation"),
+  moved("/connectors", "/providers"),
+  moved("/routing", "/providers/routing"),
+  moved("/webhooks", "/developers/webhooks"),
+  moved("/errors", "/developers/errors"),
+  moved("/keys", "/developers")
+])
+
+export const makeRouter = (context: Context, history?: RouterHistory) =>
+  createRouter({
+    routeTree: tree,
+    context,
+    parseSearch,
+    stringifySearch: printSearch,
+    defaultPreload: "intent",
+    scrollRestoration: true,
+    ...(history === undefined ? undefined : { history })
+  })
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof makeRouter>
+  }
+}
+

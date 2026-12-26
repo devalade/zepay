@@ -20,6 +20,9 @@
       "path": "packages/ui"
     },
     {
+      "path": "packages/kit"
+    },
+    {
       "path": "packages/api-spec"
     },
     {
@@ -30,6 +33,9 @@
     },
     {
       "path": "apps/dashboard"
+    },
+    {
+      "path": "apps/console"
     },
     {
       "path": "apps/checkout"

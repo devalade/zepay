@@ -1,0 +1,97 @@
+import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
+import { RequestFailed } from "@zepay/sdk"
+import type { ZepayClient, ZepayFailure } from "@zepay/sdk"
+import { Effect } from "effect"
+import type { Session } from "./session.ts"
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: ZepayFailure
+  }
+}
+
+/** Runs one call. It rejects with a typed failure and nothing else. */
+export const run = <A>(call: Effect.Effect<A, ZepayFailure>, signal?: AbortSignal): Promise<A> =>
+  Effect.runPromise(
+    call.pipe(
+      Effect.catchDefect(() => Effect.fail(new RequestFailed({ reason: "decode", message: "The answer could not be read." })))
+    ),
+    signal === undefined ? undefined : { signal }
+  )
+
+const canRetry = (failure: ZepayFailure): boolean =>
+  failure._tag === "ApiError" ? failure.retryable : failure.reason === "transport"
+
+export const makeQueryClient = (): QueryClient =>
+  new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: 10_000, retry: (count, failure) => count < 2 && canRetry(failure) },
+      mutations: { retry: false }
+    }
+  })
+
+export const useSession = (): Session => useRouteContext({ from: "__root__", select: (context) => context.session })
+
+/** What a read is about. The first word is the subject a write can mark as changed. */
+export type Subject =
+  | "analytics"
+  | "connectors"
+  | "errors"
+  | "fraud"
+  | "keys"
+  | "merchant"
+  | "payments"
+  | "payouts"
+  | "products"
+  | "reconciliation"
+  | "routing"
+  | "subscriptions"
+  | "webhooks"
+
+export type ReadKey = readonly [Subject, ...ReadonlyArray<string | number | undefined>]
+
+type Call<A> = (zepay: ZepayClient) => Effect.Effect<A, ZepayFailure>
+
+/** Reads something, and keeps what was on screen while a changed filter loads. */
+export const useRead = <A>(key: ReadKey, call: Call<A>, options: { readonly enabled?: boolean } = {}) => {
+  const { client } = useSession()
+  return useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => run(call(client), signal),
+    placeholderData: keepPreviousData,
+    ...options
+  })
+}
+
+interface Page<A> {
+  readonly data: ReadonlyArray<A>
+  readonly hasMore: boolean
+  readonly nextCursor?: string
+}
+
+/** Reads a list page by page. */
+export const usePages = <A>(key: ReadKey, call: (zepay: ZepayClient, cursor: { readonly cursor?: string }) => Effect.Effect<Page<A>, ZepayFailure>) => {
+  const { client } = useSession()
+  return useInfiniteQuery({
+    queryKey: [...key, "pages"],
+    queryFn: ({ pageParam, signal }) => run(call(client, pageParam), signal),
+    initialPageParam: {},
+    getNextPageParam: (last: Page<A>): { readonly cursor?: string } | undefined =>
+      last.hasMore && last.nextCursor !== undefined ? { cursor: last.nextCursor } : undefined,
+    placeholderData: keepPreviousData
+  })
+}
+
+/** Changes something, then refreshes every read about the given subjects. */
+export const useWrite = <A, Input = void>(
+  call: (zepay: ZepayClient, input: Input) => Effect.Effect<A, ZepayFailure>,
+  changes: ReadonlyArray<Subject>
+) => {
+  const { client } = useSession()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Input) => run(call(client, input)),
+    onSuccess: () => Promise.all(changes.map((subject) => queries.invalidateQueries({ queryKey: [subject] })))
+  })
+}
