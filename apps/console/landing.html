@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eff1f4" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23014baa'/%3E%3Cpath d='M10 11h12l-8 10h8' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <title>Zepay: a provider goes down, your sale doesn’t</title>
+    <meta name="description" content="One payment page and one SDK in front of the payment providers you already use. When one stops answering, the next one takes the payment. For solo sellers and small teams." />
+    <link rel="canonical" href="https://zepay.zecreator.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://zepay.zecreator.com/" />
+    <meta property="og:title" content="A provider goes down. Your sale doesn’t." />
+    <meta property="og:description" content="One payment page and one SDK in front of the payment providers you already use. For solo sellers and small teams." />
+    <meta property="og:image" content="https://zepay.zecreator.com/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // A tab signed in with a secret key keeps it here, where the server cannot see it.
+      try {
+        if (sessionStorage.getItem("zepay.console.secret-key") !== null) location.replace("/?console")
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="landing"><!--landing--></div>
+    <script type="module" src="/src/landing/main.tsx"></script>
+  </body>
+</html>

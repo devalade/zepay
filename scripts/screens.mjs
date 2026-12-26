@@ -42,7 +42,8 @@ const sample = (prefix, n) => `${prefix}_${String(n).padStart(26, "01J0000000000
 
 // Each page with the words that prove it is drawn.
 const pages = [
-  { name: "sign-in", path: "/", ready: "Sign in to Zepay." },
+  { name: "landing", path: "/landing.html", ready: "Your sale" },
+  { name: "sign-in", path: "/login", ready: "Sign in to Zepay." },
   { name: "home", path: "/?mock=1", ready: "Latest payments" },
   { name: "home-new", path: "/?mock=new", ready: "4 steps left." },
   { name: "payments", path: "/payments?mock=1", ready: "Adaeze Okafor" },

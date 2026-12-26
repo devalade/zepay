@@ -96,6 +96,7 @@ const durableObjects: ReadonlyArray<DurableObjectSpec> = [
 ]
 
 const runWorkerFirst: ReadonlyArray<string> = [
+  "/",
   "/v1/*",
   "/admin/v1/*",
   "/auth/*",

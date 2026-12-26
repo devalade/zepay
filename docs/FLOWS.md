@@ -99,6 +99,29 @@ Must be: pick the provider → copy our address into its dashboard → paste the
 | 8.1 | Errors carry a `doc_url` that opens the console, not an explanation. | fixed |
 | 8.2 | There is no quickstart. A key is created and the page ends there. | fixed |
 
+## 9. Arrive and sign in
+
+Walked on 26 December 2026 as a developer who was sent the link, and as a seller coming back.
+
+| # | Wrong | Status |
+|---|---|---|
+| 9.1 | A visitor at `/` gets a sign-in form. Nothing says what Zepay is, who it is for, or why to give an email. | fixed |
+| 9.2 | `/demo`, the link in the README, opens the sign-in form. | fixed |
+| 9.3 | The sign-in page waits for the network before it draws, and downloads the whole console first. | fixed |
+| 9.4 | Asking for too many links says "Too many requests for this merchant" to someone who is not one yet. | fixed |
+| 9.5 | After the link is sent, the only thing to do is change the email. It cannot be sent again. | fixed |
+| 9.6 | No demo payment was saved by a second provider, which is what Zepay is for. | fixed |
+
+Must be: `/` → what goes wrong today, seen happening, and how it ends → "Start with a test payment" or the
+demo → `/login`, one field → "Check your inbox", with the inbox one press away → the console at `/`.
+
+- `/` is the landing page for a visitor and the console for a browser with a session. The Worker decides
+  (`apps/api/src/page-shell.ts`), so neither ever flashes the other.
+- `/login` is the sign-in page. Someone already signed in goes on to the console. Any console address
+  still shows the sign-in when there is no session.
+- The landing page is HTML before any script: `apps/console/scripts/prerender.mjs` writes it at build. The code
+  it shows is in `apps/console/src/landing/shown`, which the typecheck covers.
+
 ## The SDK
 
 Done on 26 December 2026: every line of "Must be" below works, and `apps/api/test/sdk.test.ts` proves it against the real API.

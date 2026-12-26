@@ -1,5 +1,11 @@
+import { sessionCookieName } from "@zepay/api-spec"
+
 /**
- * Page shells for `/p/:productId` and `/s/:token`.
+ * Page shells for `/`, `/p/:productId` and `/s/:token`.
+ *
+ * `/` is the landing page for a visitor and the console for a seller. A browser
+ * that holds a session cookie gets the console, which asks for a sign-in itself
+ * when the session has ended.
  *
  * The assets runtime has no per-prefix fallback, so the Worker hands it the
  * directory that holds the shell for the prefix. Asking for the file directly
@@ -15,7 +21,20 @@ export interface AssetFetcher {
   readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 }
 
-const shellPath = (pathname: string): string | undefined => {
+/** What `/` is asked for when it is not the landing page: the demo, a dead sign-in link, a tab signed in with a key. */
+const consoleQuestions = ["mock", "link", "console"]
+
+const hasSessionCookie = (request: Request): boolean =>
+  (request.headers.get("cookie") ?? "").split(";").some((pair) => pair.trim().startsWith(`${sessionCookieName}=`))
+
+const frontDoor = (request: Request, { searchParams }: URL): "/" | "/landing" =>
+  hasSessionCookie(request) || consoleQuestions.some((name) => searchParams.has(name)) ? "/" : "/landing"
+
+const shellPath = (request: Request, url: URL): string | undefined => {
+  const { pathname } = url
+  if (pathname === "/") {
+    return frontDoor(request, url)
+  }
   if (pathname.startsWith("/s/")) {
     return "/s/"
   }
@@ -46,19 +65,7 @@ const shellUnavailable = (): Response =>
     headers: { "content-type": "text/plain; charset=utf-8" }
   })
 
-export const deliverPageShell = async (
-  request: Request,
-  assets: AssetFetcher | undefined
-): Promise<Response | undefined> => {
-  if (assets === undefined || request.method !== "GET") {
-    return undefined
-  }
-  const url = new URL(request.url)
-  const shell = shellPath(url.pathname)
-  if (shell === undefined) {
-    return undefined
-  }
-  const shellUrl = new URL(shell, url)
+const pageAt = async (shellUrl: URL, assets: AssetFetcher): Promise<Response> => {
   const served = await assets.fetch(shellRequest(shellUrl))
   if (!isRedirect(served)) {
     return served
@@ -69,4 +76,29 @@ export const deliverPageShell = async (
   }
   const followed = await assets.fetch(shellRequest(target))
   return isRedirect(followed) ? shellUnavailable() : asOk(followed)
+}
+
+/** The same address answers two pages, so nothing may keep one and show it to the other visitor. */
+const perVisitor = (response: Response): Response => {
+  const headers = new Headers(response.headers)
+  headers.set("cache-control", "private, no-cache")
+  headers.set("vary", "Cookie")
+  headers.delete("etag")
+  return new Response(response.body, { status: response.status, headers })
+}
+
+export const deliverPageShell = async (
+  request: Request,
+  assets: AssetFetcher | undefined
+): Promise<Response | undefined> => {
+  if (assets === undefined || (request.method !== "GET" && request.method !== "HEAD")) {
+    return undefined
+  }
+  const url = new URL(request.url)
+  const shell = shellPath(request, url)
+  if (shell === undefined) {
+    return undefined
+  }
+  const page = await pageAt(new URL(shell, url), assets)
+  return url.pathname === "/" ? perVisitor(page) : page
 }

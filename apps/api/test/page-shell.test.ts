@@ -102,3 +102,37 @@ describe("page shells", () => {
     expect(requested).toEqual([])
   })
 })
+
+describe("the front door", () => {
+  const pages: AssetFetcher = {
+    fetch: async (input: RequestInfo | URL) => new Response(pathOf(input) === "/landing" ? "landing" : "console", { headers: { etag: "one", "cache-control": "public" } })
+  }
+  const open = async (address: string, cookie?: string) => {
+    const headers = new Headers(cookie === undefined ? undefined : { cookie })
+    return deliverPageShell(new Request(`https://zepay.test${address}`, { headers }), pages)
+  }
+
+  it("shows a visitor the landing page, and a seller the console", async () => {
+    expect(await (await open("/"))?.text()).toBe("landing")
+    expect(await (await open("/?utm_source=x", "theme=light"))?.text()).toBe("landing")
+    expect(await (await open("/", "theme=light; zepay_session=abc"))?.text()).toBe("console")
+  })
+
+  it("keeps the demo, a dead sign-in link and a tab with a key out of the landing page", async () => {
+    for (const address of ["/?mock=1", "/?link=invalid", "/?console"]) {
+      expect(await (await open(address))?.text()).toBe("console")
+    }
+  })
+
+  it("lets nobody keep one page and show it to the other", async () => {
+    const response = await open("/")
+    expect(response?.headers.get("cache-control")).toBe("private, no-cache")
+    expect(response?.headers.get("vary")).toBe("Cookie")
+    expect(response?.headers.get("etag")).toBeNull()
+  })
+
+  it("leaves every other address to the console's own files", async () => {
+    expect(await open("/login")).toBeUndefined()
+    expect(await open("/payments")).toBeUndefined()
+  })
+})
