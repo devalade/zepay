@@ -445,6 +445,35 @@ describe("payments", () => {
     expect((await get(`/v1/payments/${refunded.id}`, otherKey)).status).toBe(422)
   })
 
+  it("finds a payment by the shopper's email in any letter case, only for its merchant", async () => {
+    await addSimulator()
+    const email = "Oluwadamilare.Adebayo-Ogunleye+orders@adebayo-and-daughters-wholesale.example.ng"
+    const byEmail = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", { ...cardPayment("1234"), metadata: { email } })).json()
+    )
+    const bySubscriber = decode(
+      PaymentIntent,
+      await (await post("/v1/payments", {
+        ...cardPayment("1234"),
+        metadata: { subscriber_email: "Awa_Diop@example.sn" }
+      })).json()
+    )
+    const found = async (q: string, key: string = apiKey): Promise<ReadonlyArray<string>> => {
+      const response = await get(`/v1/payments?q=${encodeURIComponent(q)}`, key)
+      expect(response.status).toBe(200)
+      return decode(Page, await response.json()).data.map((payment) => payment.id)
+    }
+
+    expect(await found(email.toUpperCase())).toEqual([byEmail.id])
+    expect(await found("awa_diop@EXAMPLE.sn")).toEqual([bySubscriber.id])
+    expect(await found("awaXdiop")).toEqual([])
+
+    const otherKey = `sk_test_${"b".repeat(48)}`
+    await seedMerchant(otherMerchantId, otherKey)
+    expect(await found(email, otherKey)).toEqual([])
+  })
+
   it("searches payments by id, description and amount", async () => {
     await addSimulator()
     const created = decode(

@@ -94,11 +94,6 @@ export interface PaymentCountRow {
   readonly waiting: number
 }
 
-// `%`, `_` and the escape character itself have to reach SQLite escaped, or a
-// search for an id tail would read them as wildcards.
-const escapeLike = (value: string): string =>
-  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`)
-
 // The console shows a formatted amount ("1,250.00"), while the row stores
 // minor units ("125000"). Searching the digits the shopper typed covers both.
 const likeTerms = (query: string): ReadonlyArray<string> => {
@@ -113,6 +108,10 @@ const likeTerms = (query: string): ReadonlyArray<string> => {
   }
   return Array.from(terms)
 }
+
+// Not LIKE: D1 refuses a LIKE pattern over 50 bytes, which an email or an id
+// with its prefix can pass. Both ignore the case of ASCII letters only.
+const contains = (column: string): string => `instr(lower(${column}), lower(?)) > 0`
 
 // A failed payment is a decline when its last attempt carries the provider's
 // refusal. Any other error on that attempt is a provider failure.
@@ -214,9 +213,8 @@ export const listPayments = (
     params.push(filter.cursor)
   }
   const searchClauses = likeTerms(filter.q ?? "").flatMap((term) => {
-    const needle = `%${escapeLike(term)}%`
-    params.push(needle, needle)
-    return [String.raw`id LIKE ? ESCAPE '\'`, String.raw`intent_json LIKE ? ESCAPE '\'`]
+    params.push(term, term)
+    return [contains("id"), contains("intent_json")]
   })
   if (searchClauses.length > 0) {
     where.push(`(${searchClauses.join(" OR ")})`)
@@ -332,13 +330,8 @@ export const listEvents = (
     params.push(cursor)
   }
   const search = likeTerms(q ?? "").flatMap((term) => {
-    const needle = `%${escapeLike(term)}%`
-    params.push(needle, needle, needle)
-    return [
-      String.raw`event_id LIKE ? ESCAPE '\'`,
-      String.raw`intent_id LIKE ? ESCAPE '\'`,
-      String.raw`event_json LIKE ? ESCAPE '\'`
-    ]
+    params.push(term, term, term)
+    return [contains("event_id"), contains("intent_id"), contains("event_json")]
   })
   if (search.length > 0) {
     clauses.push(`(${search.join(" OR ")})`)

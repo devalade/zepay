@@ -217,6 +217,7 @@ interface PaymentSpec {
   readonly account: 1 | 2 | 3 | 4
   readonly method: PaymentMethod
   readonly description: string
+  readonly shopper?: { readonly email: string; readonly name?: string }
   readonly hour: number
   readonly decline: DeclineCode | undefined
   readonly providerFailure?: boolean
@@ -245,6 +246,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(1),
     description: "Order 1042",
+    shopper: { email: "adaeze.okafor@example.com", name: "Adaeze Okafor" },
     hour: 1,
     decline: undefined,
     networkToken: true
@@ -256,6 +258,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 1,
     method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348012345678" },
     description: "Order 1043",
+    shopper: { email: "tunde.balogun@example.com", name: "Tunde Balogun" },
     hour: 2,
     decline: undefined
   },
@@ -277,6 +280,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 4,
     method: { _tag: "wallet_redirect", provider: "wave" },
     description: "Order 1045",
+    shopper: { email: "fatou.ndiaye@example.sn", name: "Fatou Ndiaye" },
     hour: 4,
     decline: undefined
   },
@@ -287,6 +291,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(3),
     description: "Order 1046",
+    shopper: { email: "camille.laurent@example.fr", name: "Camille Laurent" },
     hour: 5,
     decline: undefined
   },
@@ -307,6 +312,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(4),
     description: "Order 1048",
+    shopper: { email: "thandiwe.dlamini@example.co.za", name: "Thandiwe Dlamini" },
     hour: 7,
     decline: undefined,
     networkToken: true
@@ -330,6 +336,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 3,
     method: { _tag: "mobile_money", provider: "orange", phoneNumber: "+2348098765432" },
     description: "Order 1050",
+    shopper: { email: "chidi.eze@example.com" },
     hour: 9,
     decline: undefined
   },
@@ -340,6 +347,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(6),
     description: "Order 1051",
+    shopper: { email: "oluwadamilare.adebayo-ogunleye.procurement@adebayo-and-daughters-wholesale.example.ng", name: "Oluwadamilare Adebayo-Ogunleye" },
     hour: 10,
     decline: undefined
   },
@@ -371,6 +379,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(8),
     description: "Order 0987",
+    shopper: { email: "ngozi.nwosu@example.com", name: "Ngozi Nwosu" },
     hour: 840,
     decline: undefined
   },
@@ -401,6 +410,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 4,
     method: { _tag: "wallet_redirect", provider: "wave" },
     description: "Order 0990",
+    shopper: { email: "aissatou.bah@example.com", name: "Aïssatou Bah" },
     hour: 1200,
     decline: undefined
   },
@@ -442,6 +452,7 @@ const specs: ReadonlyArray<PaymentSpec> = [
     account: 2,
     method: card(12),
     description: "Order 0993",
+    shopper: { email: "kwame.mensah@example.com", name: "Kwame Mensah" },
     hour: 300,
     decline: undefined,
     recovery: {
@@ -634,7 +645,7 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     paymentMethod: spec.method,
     attempts,
     description: spec.description,
-    metadata: { order: spec.description.replace("Order ", "") },
+    metadata: { order: spec.description.replace("Order ", ""), ...spec.shopper },
     createdAt,
     updatedAt,
     ...(spec.recovery === undefined

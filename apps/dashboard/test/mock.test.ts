@@ -137,3 +137,11 @@ it.effect("counts the demo payments waiting on the merchant and on others", () =
     assert.isAbove(counts.needsYou, 0)
     assert.isAbove(counts.waiting, 0)
   }).pipe(Effect.provide(layerMock)))
+
+it.effect("finds a demo payment by the shopper's email in any letter case", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const found = yield* zepay.payments.list({ q: "ADAEZE.Okafor@example.com" })
+
+    assert.deepStrictEqual(found.data.map((payment) => payment.id), [mockIds.payment])
+  }).pipe(Effect.provide(layerMock)))
