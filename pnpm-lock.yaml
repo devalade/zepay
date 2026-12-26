@@ -90,28 +90,58 @@ importers:
 
   apps/checkout:
     dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
+      '@zepay/api-spec':
+        specifier: workspace:*
+        version: link:../../packages/api-spec
       '@zepay/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@zepay/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
       '@zepay/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@zepay/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
+      cn:
+        specifier: ^0.5.2
+        version: 0.5.2
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: ^14.6.15
+        version: 14.6.15(@testing-library/dom@10.4.2)
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: ^6.4.0
+        version: 6.4.0(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
       vite:
         specifier: ^8.4.0
         version: 8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
@@ -353,34 +383,6 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/ui:
-    dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
-      '@effect/ui-kit':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7))(effect@4.1.7)
-      '@hugeicons/core-free-icons':
-        specifier: 4.4.0
-        version: 4.4.0
-      country-flag-icons:
-        specifier: ^1.6.20
-        version: 1.6.20
-      effect:
-        specifier: 4.1.7
-        version: 4.1.7
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      happy-dom:
-        specifier: ^21.0.4
-        version: 21.0.4
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -699,19 +701,6 @@ packages:
     resolution: {integrity: sha512-V3UVSFU9Fkvb2eU4EnD0mAm5E9DwH7miuMxgBvHm2C5w23nSSw+GuBo7oQdJrzSBwX45l+O1L+MJlVgUW2jxgA==}
     peerDependencies:
       effect: ^4.1.7
-
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79':
-    resolution: {integrity: sha512-6L1z6jbPVEyDGwDFUgOF1cnFzz/6xgfOg0jFZvEmsx/qbi2FTJGuMIm8NcGpZg/3HZK/QWQtW4jPPUsIgjSooA==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79}
-    version: 0.0.0
-    peerDependencies:
-      '@effect/ui': ^0.0.0
-      effect: ^4.1.6
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79':
-    resolution: {integrity: sha512-I2bORC0NxOJmWhRhqWgkxJRlOlkDKbw5ikhTq+x6Jtl3xM+WJy7N43/Xx65z31gw+5VFzTjrFdNxFGXEwi1tOQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79}
-    version: 0.0.0
-    peerDependencies:
-      effect: ^4.1.4
 
   '@effect/vitest@4.1.7':
     resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
@@ -1671,9 +1660,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
-
-  '@rolldown/pluginutils@1.1.1':
-    resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
@@ -3268,15 +3254,6 @@ snapshots:
     dependencies:
       effect: 4.1.7
 
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@ce02e79(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7))(effect@4.1.7)':
-    dependencies:
-      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)
-      effect: 4.1.7
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79(effect@4.1.7)':
-    dependencies:
-      effect: 4.1.7
-
   '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
       effect: 4.1.7
@@ -3876,8 +3853,6 @@ snapshots:
 
   '@rolldown/binding-win32-x64-msvc@1.3.4':
     optional: true
-
-  '@rolldown/pluginutils@1.1.1': {}
 
   '@rolldown/pluginutils@1.1.2': {}
 
@@ -4674,7 +4649,7 @@ snapshots:
   rolldown@1.2.16:
     dependencies:
       '@oxc-project/types': 0.156.0
-      '@rolldown/pluginutils': 1.1.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.2.16
       '@rolldown/binding-android-arm64': 1.2.16
@@ -4695,7 +4670,7 @@ snapshots:
   rolldown@1.3.4:
     dependencies:
       '@oxc-project/types': 0.160.0
-      '@rolldown/pluginutils': 1.1.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.3.4
       '@rolldown/binding-android-arm64': 1.3.4

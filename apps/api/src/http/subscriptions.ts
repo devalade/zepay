@@ -17,6 +17,8 @@ import type { DomainError, SubscriptionRecord } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { nowIso } from "../time.ts"
 import { send as sendPayment, requestHash } from "../payments/client.ts"
+import { findMerchant } from "../db/merchants.ts"
+import { findProduct } from "../db/catalog.ts"
 import { findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
@@ -57,10 +59,18 @@ const canPayRenewal = (record: SubscriptionRecord): boolean =>
   !record.subscription.cancelAtPeriodEnd &&
   (record.subscription.state === "active" || record.subscription.state === "past_due")
 
-const viewOf = (record: SubscriptionRecord): SubscriberView => ({
-  subscription: record.subscription,
-  canPayRenewal: canPayRenewal(record)
-})
+const viewOf = (db: D1Database, record: SubscriptionRecord): Effect.Effect<SubscriberView, DomainError> =>
+  Effect.gen(function* () {
+    const { merchantId, productId } = record.subscription
+    const merchant = yield* findMerchant(db, merchantId)
+    const product = yield* findProduct(db, merchantId, productId)
+    return {
+      subscription: record.subscription,
+      productName: product?.name ?? "Subscription",
+      sellerName: merchant?.name ?? "the seller",
+      canPayRenewal: canPayRenewal(record)
+    }
+  })
 
 const openSubscriber = (
   env: Env,
@@ -237,7 +247,7 @@ export const PublicSubscriptionsLive = HttpApiBuilder.group(
           Effect.gen(function* () {
             const env = yield* Bindings
             const record = yield* openSubscriber(env, params.token)
-            return viewOf(record)
+            return yield* viewOf(env.DB, record)
           })
         )
       )
@@ -248,7 +258,7 @@ export const PublicSubscriptionsLive = HttpApiBuilder.group(
             const record = yield* openSubscriber(env, params.token)
             const at = yield* nowIso
             const canceled = yield* cancelSubscription(env, record.subscription.id, at)
-            return viewOf(canceled)
+            return yield* viewOf(env.DB, canceled)
           })
         )
       )

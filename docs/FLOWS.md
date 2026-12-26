@@ -43,7 +43,9 @@ Must be: name, price and picture in one form → "Create product" → the link, 
 | 3.2 | With no provider for the payment, the shopper fills in a card and is refused after. The payment stays "Processing" for ever. | fixed |
 | 3.3 | Methods no provider can take are offered. | fixed |
 | 3.4 | "Your receipt goes here", but no receipt is ever sent. | fixed |
-| 3.5 | After paying there is no way back to the shop. No API accepts a return address. | open |
+| 3.5 | After paying there is no way back to the shop. No API accepts a return address. | fixed |
+| 3.8 | A bank with its own page sent the shopper there and never back. | fixed |
+| 3.9 | A subscriber's page did not say what the subscription was for or who sold it. | fixed |
 | 3.6 | After a declined card, a second card was refused with "This payment has already moved on". | fixed |
 
 Must be: only methods that can work → pay → receipt by email → back to the shop when it gave an address.

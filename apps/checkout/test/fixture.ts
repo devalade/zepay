@@ -4,10 +4,8 @@ import { AttemptId, CheckoutSessionId as CheckoutSessionIdSchema, ConnectorAccou
 import { PublicQuote } from "@zepay/api-spec"
 import type { CheckoutSessionView, CheckoutSummary, SubscriberView } from "@zepay/api-spec"
 import { ApiError } from "@zepay/sdk"
-import { Effect, Layer, Option, Schema } from "effect"
-import { CheckoutGateway } from "../src/api/Gateway.ts"
-import { PaymentPageGateway } from "../src/api/PageGateway.ts"
-import type { CheckoutGatewayShape } from "../src/api/Gateway.ts"
+import { Option, Result, Schema } from "effect"
+import type { Answer, Gateway } from "../src/data/gateway.ts"
 
 type EncodedIntent = typeof PaymentIntentSchema.Encoded
 type EncodedAttempt = EncodedIntent["attempts"][number]
@@ -223,23 +221,6 @@ const fixturePayment = (scenario: FixtureScenario): PaymentIntent => {
   }
 }
 
-export const fixtureGatewayLayer = (params: URLSearchParams): Layer.Layer<CheckoutGateway> => {
-  const scenario = scenarioOf(params)
-  const loaded = fixturePayment(scenario)
-  const pictures = pictureCountOf(params)
-  const summary = summaryWith({
-    ...(pictures === undefined ? undefined : { pictures }),
-    ...(params.get("plan") === "none" ? { oneTime: true } : undefined)
-  })
-  const gateway: CheckoutGatewayShape = {
-    loadCheckout: () => Effect.succeed(checkoutOf(loaded, summary)),
-    refreshPayment: () => Effect.succeed(fixturePayments.paid),
-    tokenizeCard: (_session, _card) => Effect.succeed(tokenizedCard),
-    confirmPayment: () => (scenario === "decline" ? Effect.fail(decline) : Effect.succeed(fixturePayments.paid))
-  }
-  return Layer.succeed(CheckoutGateway, gateway)
-}
-
 export const fixtureSessionId = "cs_0BJS07ENW3AHRZ6DMV29GQY5CK"
 
 const pageProductId = Schema.decodeSync(ProductId)("prod_01J00000000000000000000001")
@@ -345,44 +326,43 @@ const fixtureSubscriber: SubscriberView = {
     createdAt: Schema.decodeSync(Timestamp)("2026-10-01T00:00:00.000Z"),
     updatedAt: Schema.decodeSync(Timestamp)("2026-12-01T00:00:00.000Z")
   },
+  productName: "Ledger for small shops",
+  sellerName: "Ogunlesi & Sons Trading Company",
   canPayRenewal: true
 }
 
-export const fixturePageGatewayLayer = (
-  params: URLSearchParams = new URLSearchParams()
-): Layer.Layer<PaymentPageGateway> => {
+const yes = <A>(value: A): Answer<A> => Promise.resolve(Result.succeed(value))
+
+/** Every page's answers, without a server. The address picks the scenario. */
+export const fixtureGateway = (params: URLSearchParams = new URLSearchParams()): Gateway => {
+  const scenario = scenarioOf(params)
   const pictures = pictureCountOf(params)
   const summary = summaryWith({
-    ...(pictures === undefined ? undefined : { pictures })
+    ...(pictures === undefined ? undefined : { pictures }),
+    ...(params.get("plan") === "none" ? { oneTime: true } : undefined)
   })
-  const checkout = checkoutOf(fixturePayments.card, summary)
-  const pagePaid: PaymentIntent = {
-    ...fixturePayments.paid,
-    amount: { currency: "USD", amount: 499n }
-  }
+  const checkout = checkoutOf(fixturePayment(scenario), summary)
   const opened = {
     checkoutUrl: checkout.session.checkoutUrl,
     paymentId: checkout.payment.id,
     sessionId: checkout.session.id
   }
-  return Layer.succeed(PaymentPageGateway, {
-    loadQuote: (_productId, currency) =>
-      Effect.succeed(pageQuoteOf(pictures, currency ?? "USD")),
-    openSession: () => Effect.succeed(opened),
-    loadSession: () => Effect.succeed(checkoutOf(pagePaid, summary)),
-    tokenizeCard: () => Effect.succeed(tokenizedCard),
-    confirmPayment: () => Effect.succeed(pagePaid),
-    loadSubscription: () => Effect.succeed(fixtureSubscriber),
+  return {
+    quote: (_product, query) => yes(pageQuoteOf(pictures, query.currency ?? "USD")),
+    open: () => yes(opened),
+    session: () => yes(checkout),
+    keepCard: () => yes({ id: tokenizedCard }),
+    confirm: () => (scenario === "decline" ? Promise.resolve(Result.fail(decline)) : yes(fixturePayments.paid)),
+    subscription: () => yes(fixtureSubscriber),
     cancelSubscription: () =>
-      Effect.succeed({
+      yes({
         ...fixtureSubscriber,
-        subscription: {
-          ...fixtureSubscriber.subscription,
-          state: "canceling",
-          cancelAtPeriodEnd: true
-        },
+        subscription: { ...fixtureSubscriber.subscription, state: "canceling", cancelAtPeriodEnd: true },
         canPayRenewal: false
       }),
-    startRenewal: () => Effect.succeed(opened)
-  })
+    renew: () => yes(opened),
+    go: (address) => window.location.assign(address)
+  }
 }
+
+export const viewOf = checkoutOf

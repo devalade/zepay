@@ -3,6 +3,12 @@
   "private": true,
   "type": "module",
   "name": "@zepay/checkout",
+  "imports": {
+    "#data/*": "./src/data/*",
+    "#domain/*": "./src/domain/*",
+    "#pages/*": "./src/pages/*",
+    "#parts/*": "./src/parts/*"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build --base=/checkout/",
@@ -10,15 +16,25 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@ce02e79",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@zepay/api-spec": "workspace:*",
     "@zepay/domain": "workspace:*",
+    "@zepay/kit": "workspace:*",
     "@zepay/sdk": "workspace:*",
-    "@zepay/ui": "workspace:*",
-    "effect": "4.1.7"
+    "cn": "^0.5.2",
+    "effect": "4.1.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }

@@ -88,6 +88,8 @@ export const PayMark = ({ id, className }: MarkProps & { readonly id: string }) 
       return <Glyph icon={BankIcon} className={className} />
     case "wallet_redirect":
       return <Glyph icon={Wallet01Icon} className={className} />
+    case "mobile_money":
+      return <Glyph icon={SmartPhone01Icon} className={className} />
     default:
       return <BrandMark brand={id} className={className} />
   }

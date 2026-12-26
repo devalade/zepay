@@ -348,6 +348,7 @@ describe("subscriptions", () => {
     )
     expect(view.subscription.state).toBe("past_due")
     expect(view.canPayRenewal).toBe(true)
+    expect(view.productName).toBe("Mobile renewal")
 
     const renewalResponse = await SELF.fetch(
       `https://api.zepay.test/v1/public/subscriptions/${token}/renewal`,

@@ -1,26 +1,13 @@
 import { RequestFailed, apiErrorTags } from "@zepay/sdk"
 import type { ApiErrorTag } from "@zepay/sdk"
 import { ApiError } from "@zepay/sdk"
-import { declineCodes, makeMoney } from "@zepay/domain"
-import { assert, describe, it } from "@effect/vitest"
+import { declineCodes } from "@zepay/domain"
+import { assert, describe, it } from "vitest"
 import { Option } from "effect"
-import { declineGuidance, failureGuidance } from "../src/domain/Failure.ts"
-import { moneyParts, shortId } from "../src/domain/Money.ts"
-
-describe("money", () => {
-  it("splits minor units by the currency exponent", () => {
-    assert.deepStrictEqual(moneyParts(makeMoney(105_000n, "NGN")), { prefix: "₦", amount: "1,050.00" })
-    assert.deepStrictEqual(moneyParts(makeMoney(5000n, "XOF")), { prefix: "CFA ", amount: "5,000" })
-    assert.deepStrictEqual(moneyParts(makeMoney(1050n, "JPY")), { prefix: "¥", amount: "1,050" })
-    assert.deepStrictEqual(moneyParts(makeMoney(1_234_567n, "KWD")), { prefix: "KD ", amount: "1,234.567" })
-    assert.deepStrictEqual(moneyParts(makeMoney(99n, "USD")), { prefix: "$", amount: "0.99" })
-    assert.deepStrictEqual(moneyParts(makeMoney(-105_000n, "NGN")), { prefix: "-₦", amount: "1,050.00" })
-  })
-
-  it("shortens an id without losing its prefix or last four characters", () => {
-    assert.strictEqual(shortId("pay_0ENW3AHRZ6DMV29GQY5CKT18FP"), "pay_0ENW…18FP")
-  })
-})
+import { declineGuidance, failureGuidance } from "#domain/failure.ts"
+import { cardPayload, emptyCard, typedInto } from "#domain/card.ts"
+import { phoneProblem, waysIn } from "#domain/method.ts"
+import { isWebAddress } from "#domain/payment.ts"
 
 const errorOf = (type: ApiErrorTag) =>
   new ApiError({
@@ -76,4 +63,39 @@ describe("failure copy", () => {
     const failure = new RequestFailed({ reason: "schema", message: "bad shape" })
     assert.strictEqual(failureGuidance(failure, "confirm", undefined).next, "check_status")
   })
+})
+
+describe("a card", () => {
+  const card = { ...emptyCard, number: "4242424242424242", expiry: "11/26", cvc: "123" }
+
+  it("is sent only when every field is right", () => {
+    assert.deepStrictEqual(cardPayload(card, { year: 2026, month: 11 }), { number: "4242424242424242", expMonth: 11, expYear: 2026, cvc: "123" })
+    assert.isUndefined(cardPayload(card, { year: 2026, month: 12 }))
+    assert.isUndefined(cardPayload({ ...card, number: "4242424242424241" }, { year: 2026, month: 11 }))
+    assert.isUndefined(cardPayload({ ...card, cvc: "12" }, { year: 2026, month: 11 }))
+  })
+
+  it("keeps only what belongs in each field", () => {
+    assert.strictEqual(typedInto("number", "4242 4242-4242 4242"), "4242424242424242")
+    assert.strictEqual(typedInto("expiry", "1229"), "12/29")
+    assert.strictEqual(typedInto("expiry", "12/"), "12")
+  })
+})
+
+describe("ways to pay", () => {
+  it("offers mobile money only where a network takes the currency", () => {
+    assert.deepStrictEqual(waysIn(["mobile_money", "card"], "XOF"), ["card", "mobile_money"])
+    assert.deepStrictEqual(waysIn(["mobile_money", "card"], "USD"), ["card"])
+  })
+
+  it("wants a whole phone number", () => {
+    assert.isUndefined(phoneProblem("+229 01 97 12 34 56"))
+    assert.isString(phoneProblem("0197"))
+    assert.isString(phoneProblem(""))
+  })
+})
+
+it("follows web addresses only", () => {
+  assert.isTrue(isWebAddress("https://shop.test/thanks"))
+  assert.isFalse(isWebAddress("data:text/html,hi"))
 })

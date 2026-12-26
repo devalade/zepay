@@ -23,7 +23,7 @@ unless a path is given.
 | Delegating a coding task | `factory` (roles: `setup-factory`) |
 
 Library docs ship in `node_modules`. Read them before using the library, and verify every import exists:
-`effect/AGENTS.md`, `@effect/platform-cloudflare/AGENTS.md`, `@effect/ui/AGENTS.md`,
+`effect/AGENTS.md`, `@effect/platform-cloudflare/AGENTS.md`,
 and `alchemy` / `@alchemy.run/cloudflare` (plus https://alchemy.run/llms.txt). Effect is v4.
 v3 APIs and docs are wrong here.
 
@@ -90,4 +90,4 @@ A select looks and behaves like every other input: same height, border, padding,
 
 ## Colour
 
-Zepay is Royal Blue on a light background: accent #014BAA, frame #EFF1F4, white surfaces. The owner chose blue over the green and the cream ("Like more the light background."), and the grey frame came with the direction they love. Blue marks what matters (primary buttons, links, the selected item, key numbers, bars); there are no large solid blue blocks. Every colour comes from a token in `packages/kit/src/tokens.css` (the payment page still uses `packages/ui/src/tokens.css`); no hex or rgb values in app styles.
+Zepay is Royal Blue on a light background: accent #014BAA, frame #EFF1F4, white surfaces. The owner chose blue over the green and the cream ("Like more the light background."), and the grey frame came with the direction they love. Blue marks what matters (primary buttons, links, the selected item, key numbers, bars); there are no large solid blue blocks. Every colour comes from a token in `packages/kit/src/tokens.css`; no hex or rgb values in app styles.

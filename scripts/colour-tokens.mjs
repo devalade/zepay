@@ -1,12 +1,9 @@
 import { readdir, readFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 
-const roots = ["apps", "packages/ui/src", "packages/kit/src"]
+const roots = ["apps", "packages/kit/src"]
 
-const tokensFiles = new Set(["packages/ui/src/tokens.css", "packages/kit/src/tokens.css"])
-
-// Brand logos and country flags carry their own official colours.
-const allowed = [/^packages\/ui\/src\/brands\//, /^packages\/ui\/src\/flags\./]
+const tokensFiles = new Set(["packages/kit/src/tokens.css"])
 
 const literal = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g
 
@@ -40,7 +37,7 @@ export const scan = async (cwd) => {
   }))
   const offenders = []
   for (const { file, path } of files) {
-    if (tokensFiles.has(file) || allowed.some((pattern) => pattern.test(file))) {
+    if (tokensFiles.has(file)) {
       continue
     }
     for (const value of colourLiterals(await readFile(path, "utf8"))) {

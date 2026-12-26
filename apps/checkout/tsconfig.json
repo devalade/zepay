@@ -2,16 +2,15 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "rewriteRelativeImportExtensions": false,
     "types": ["vite/client"],
     "rootDir": ".",
     "outDir": "dist",
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src", "test"],
-  "references": [
-    { "path": "../../packages/domain" },
-    { "path": "../../packages/api-spec" },
-    { "path": "../../packages/sdk" }
-  ]
+  "include": ["src", "test", "vite.config.ts"]
 }

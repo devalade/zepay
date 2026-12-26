@@ -134,6 +134,8 @@ export const SubscriptionsGroup = HttpApiGroup.make("subscriptions")
 
 export const SubscriberView = Schema.Struct({
   subscription: Subscription,
+  productName: Schema.String,
+  sellerName: Schema.String,
   canPayRenewal: Schema.Boolean
 })
 

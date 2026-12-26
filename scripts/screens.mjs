@@ -233,9 +233,11 @@ try {
         ready: "Card number",
         tab: "Mobile money"
       },
-      { name: "checkout-mobile-wait", scenario: "mobile", ready: "Confirm the payment on your phone" },
-      { name: "checkout-paid", scenario: "paid", ready: "Payment received" },
-      { name: "checkout-otp", scenario: "otp", ready: "Confirm the payment with your bank" },
+      { name: "checkout-mobile-wait", scenario: "mobile", ready: "Say yes on your phone." },
+      { name: "checkout-paid", scenario: "paid", ready: "has your payment." },
+      { name: "checkout-otp", scenario: "otp", ready: "Your bank sent you a code." },
+      { name: "checkout-redirect", scenario: "redirect", ready: "One more step." },
+      { name: "subscriber", path: "/s/sub_token_for_the_fixture", ready: "every month." },
       { name: "checkout-one-picture", scenario: "card", plan: "none", pictures: 1, ready: "Card number" },
       { name: "checkout-no-picture", scenario: "card", plan: "none", pictures: 0, ready: "Card number" }
     ]
@@ -260,8 +262,8 @@ try {
         await page.goto(`${checkoutBase}${entry.path ?? `/?${query}`}`, { waitUntil: "networkidle" })
         await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
         if (entry.tab !== undefined) {
-          await page.getByRole("button", { name: entry.tab }).click()
-          await page.getByText("Mobile money provider", { exact: false }).first().waitFor({ state: "visible" })
+          await page.getByText(entry.tab, { exact: true }).click()
+          await page.getByRole("combobox", { name: "Network" }).waitFor({ state: "visible" })
         }
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(180)
@@ -286,7 +288,7 @@ try {
         await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
 
         if (entry.name === "payment-currency-open") {
-          await page.locator(".order-currency button.ds-trigger").click()
+          await page.getByRole("combobox", { name: "Currency" }).click()
           await page.getByRole("listbox").waitFor({ state: "visible" })
           await page.waitForTimeout(220)
           await shoot(page, `payment-currency-open-${viewport.suffix}`)
@@ -296,33 +298,27 @@ try {
 
         if (entry.name === "payment-page") {
           if (viewport.width <= 400) {
-            const toggle = page.getByRole("button", { name: /^(Details|Hide details)$/ })
-            if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-              await toggle.click()
-            }
+            await page.getByText("About this product", { exact: true }).click()
             await page.waitForTimeout(220)
             await shoot(page, "payment-details-390x844")
           }
           await page.getByLabel("Email").fill("ada@example.test")
-          const consent = page.getByRole("checkbox", { name: /I agree to be charged/ })
-          if ((await consent.count()) > 0) {
-            await consent.click()
-          }
+          await page.getByRole("checkbox", { name: /may charge me/ }).click()
           await page.getByLabel("Card number").fill("4242 4242 4242 4242")
-          await page.getByLabel("Expiry (MM/YY)").fill("12/29")
+          await page.getByLabel("Expires").fill("12/29")
           await page.getByLabel("Security code").fill("123")
           await page.getByLabel("Name on card").fill("Ada Lovelace")
           await page.waitForTimeout(260)
           await shoot(page, `payment-filled-${viewport.suffix}`)
           await page.getByRole("button", { name: /^(Pay|Subscribe)/ }).click()
-          await page.getByText("Payment received", { exact: false }).first().waitFor({ state: "visible" })
+          await page.getByText("has your payment.", { exact: false }).first().waitFor({ state: "visible" })
           await page.waitForTimeout(260)
           await shoot(page, `payment-success-${viewport.suffix}`)
         }
 
         if (entry.name === "checkout-card") {
           await page.getByLabel("Card number").fill("4242 4242 4242 4242")
-          await page.getByLabel("Expiry (MM/YY)").fill("12/29")
+          await page.getByLabel("Expires").fill("12/29")
           await page.getByLabel("Security code").fill("123")
           await page.getByLabel("Name on card").fill("Ada Lovelace")
           await page.waitForTimeout(180)
@@ -330,7 +326,7 @@ try {
         }
 
         if (entry.name === "checkout-card" && viewport.width <= 400) {
-          await page.getByRole("button", { name: "Details" }).click()
+          await page.getByText("About this product", { exact: true }).click()
           await page.waitForTimeout(220)
           await shoot(page, "checkout-details-390x844")
         }

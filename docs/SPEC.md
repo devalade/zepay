@@ -31,8 +31,8 @@
    magic amounts/cards and seeded randomness, plus a chaos mode that injects
    PSP latency/outages, so routing and retries are testable end to end.
 5. **Effect everywhere.** Backend on Effect v4 (`effect@4.x`,
-   `@effect/platform-cloudflare`), dashboard and hosted checkout on Effect UI
-   (`@effect/ui`, `@effect/ui-kit`), one shared Schema package, a typed client
+   `@effect/platform-cloudflare`), console and payment page in React
+   (Base UI, ReUI, Tailwind), one shared Schema package, a typed client
    derived from the HttpApi definition.
 
 ## 3. Architecture (Cloudflare)
@@ -50,7 +50,7 @@
 | Ledger | D1 double-entry tables | Every state change posts balanced entries; invariants tested |
 | Audit archive | R2 `zepay-events` | Daily NDJSON of all payment events |
 | Console | `apps/console` React SPA served by Workers static assets | Merchant console |
-| Hosted checkout | `apps/checkout` Effect UI, served by Workers static assets | Card form posts to vault, never to the merchant |
+| Hosted checkout | `apps/checkout` React SPA, served by Workers static assets | Card form posts to vault, never to the merchant |
 | Observability | `CloudflareTracer`, Effect spans, structured logs | Trace id on every error response |
 
 ### Monorepo
@@ -63,7 +63,7 @@ packages/api-spec     HttpApi definition (groups, endpoints, error schemas) — 
 packages/sdk          Typed client derived from api-spec (HttpApiClient)
 apps/api              Worker: HttpApi handlers, DOs, Queues consumers, Workflows, D1 repos, migrations
 apps/console          React merchant console
-apps/checkout         Effect UI hosted checkout
+apps/checkout         React payment page
 ```
 
 Pure logic (state machine, routing, ledger posting, error mapping) lives in
