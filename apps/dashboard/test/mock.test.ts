@@ -172,3 +172,15 @@ it.effect("splits the demo's volume by day and by method without losing money", 
     assert.strictEqual(sum(overview.byMethod), total)
     assert.deepStrictEqual(overview.byDay.map((row) => row.day), overview.byDay.map((row) => row.day).toSorted())
   }).pipe(Effect.provide(layerMock)))
+
+it.effect("renames the demo merchant and refuses a blank name", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const renamed = yield* zepay.merchant.update({ name: "  Ada Stores  " })
+    const read = yield* zepay.merchant.get()
+    const refused = yield* messageOf(zepay.merchant.update({ name: "   " }))
+
+    assert.strictEqual(renamed.name, "Ada Stores")
+    assert.strictEqual(read.name, "Ada Stores")
+    assert.strictEqual(refused, "Use a name of 1 to 60 characters.")
+  }).pipe(Effect.provide(layerMock)))

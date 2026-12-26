@@ -1178,6 +1178,7 @@ interface Store {
   images: Record<string, Array<string>>
   payments: Array<PaymentIntent>
   events: Array<PaymentEvent>
+  merchantName: string
   accounts: Array<ConnectorAccount>
   refunds: Array<Refund>
   payouts: Array<Payout>
@@ -1193,6 +1194,8 @@ interface Store {
   nextKey: number
   simulations: number
 }
+
+const demoProfile = (name: string): MerchantProfile => ({ id: merchantId, name, country: "NG", mode: "test" })
 
 const seedStore = (): Store => {
   const built = specs.map(buildPayment)
@@ -1212,6 +1215,7 @@ const seedStore = (): Store => {
     images: {},
     payments,
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
+    merchantName: "Ogunlesi & Sons Trading Company",
     accounts: seedAccounts().slice(),
     refunds,
     payouts: seedPayouts(),
@@ -2071,13 +2075,15 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         signOut: () => Effect.fail(unsupported("The demo has no sign-in to end."))
       },
       merchant: {
-        get: () =>
-          Effect.succeed<MerchantProfile>({
-            id: merchantId,
-            name: "Ogunlesi & Sons Trading Company",
-            country: "NG",
-            mode: "test"
-          })
+        get: () => Effect.succeed(demoProfile(store.merchantName)),
+        update: (request) => {
+          const name = request.name.trim()
+          if (name === "" || name.length > 60) {
+            return Effect.fail(apiError("ValidationFailed", "validation_failed", "Use a name of 1 to 60 characters."))
+          }
+          store.merchantName = name
+          return Effect.succeed(demoProfile(name))
+        }
       },
       payments: {
         create: () => Effect.fail(unsupported("The demo cannot take payments. Sign in to take one.")),

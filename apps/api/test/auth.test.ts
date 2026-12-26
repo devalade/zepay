@@ -90,6 +90,18 @@ describe("seller sign-in", () => {
     await resetData()
   })
 
+  it("lets a signed-in merchant rename the business", async () => {
+    const cookie = await signIn("ada@example.com")
+    const renamed = await SELF.fetch(`${origin}/v1/merchant`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({ name: " Ada Stores " })
+    })
+    expect(renamed.status).toBe(200)
+    const read = await (await SELF.fetch(`${origin}/v1/merchant`, { headers: { cookie } })).json()
+    expect(Schema.decodeUnknownSync(Schema.Struct({ name: Schema.String }))(read).name).toBe("Ada Stores")
+  })
+
   it("creates a merchant with test keys and a session on the first sign-in", async () => {
     const response = await requestLink("  Ada@Example.com ")
     expect(response.status).toBe(200)

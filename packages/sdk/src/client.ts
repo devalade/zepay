@@ -39,6 +39,7 @@ import type {
   EventListQuery,
   HealthResponse,
   MerchantProfile,
+  MerchantUpdateRequest,
   SignedOut,
   PaymentCancelRequest,
   PaymentCaptureRequest,
@@ -189,6 +190,10 @@ export interface ZepayClient {
   }
   readonly merchant: {
     readonly get: () => Effect.Effect<MerchantProfile, ZepayFailure>
+    readonly update: (
+      merchant: MerchantUpdateRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<MerchantProfile, ZepayFailure>
   }
   readonly payments: {
     readonly create: (
@@ -503,7 +508,9 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
       signOut: () => call(client.auth.signOut({ headers: keyOf(undefined) }))
     },
     merchant: {
-      get: () => call(client.merchant.get())
+      get: () => call(client.merchant.get()),
+      update: (merchant, idempotencyKey) =>
+        call(client.merchant.update({ payload: merchant, headers: keyOf(idempotencyKey) }))
     },
     payments: {
       create: (payment, idempotencyKey) =>
