@@ -51,7 +51,10 @@ export const paymentStatusGroups = [
   "in_review",
   "needs_action",
   "canceled",
-  "refunded"
+  "refunded",
+  // Who has to act next. These overlap the outcome groups above.
+  "needs_you",
+  "waiting"
 ] as const
 
 export const PaymentStatusGroup = Schema.Literals(paymentStatusGroups)
@@ -89,7 +92,9 @@ export const PaymentCounts = Schema.Struct({
   inReview: Schema.Int,
   needsAction: Schema.Int,
   canceled: Schema.Int,
-  refunded: Schema.Int
+  refunded: Schema.Int,
+  needsYou: Schema.Int,
+  waiting: Schema.Int
 })
 
 export type PaymentCounts = typeof PaymentCounts.Type

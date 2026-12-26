@@ -47,7 +47,18 @@ const countsOfSeed = () => {
         payment.state === "processing"
     ).length,
     canceled: seed.payments.filter((payment) => payment.state === "canceled").length,
-    refunded: 1
+    refunded: 1,
+    needsYou: seed.payments.filter(
+      (payment) => payment.state === "requires_capture" || payment.state === "partially_captured"
+    ).length,
+    waiting: seed.payments.filter(
+      (payment) =>
+        payment.state === "requires_payment_method" ||
+        payment.state === "requires_confirmation" ||
+        payment.state === "requires_action" ||
+        payment.state === "processing" ||
+        payment.state === "recovering"
+    ).length
   }
 }
 

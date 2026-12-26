@@ -1393,10 +1393,23 @@ const viewOf = (payment: PaymentIntent, refunds: ReadonlyArray<Refund>): Payment
       }
 }
 
+const needsYou = (state: PaymentState): boolean => state === "requires_capture" || state === "partially_captured"
+
+const isWaiting = (state: PaymentState): boolean =>
+  state === "requires_payment_method" ||
+  state === "requires_confirmation" ||
+  state === "requires_action" ||
+  state === "processing" ||
+  state === "recovering"
+
 const inGroup = (payment: PaymentView, group: PaymentStatusGroup): boolean => {
   switch (group) {
     case "refunded":
       return payment.refunded !== undefined
+    case "needs_you":
+      return needsYou(payment.state)
+    case "waiting":
+      return isWaiting(payment.state)
     case "succeeded":
     case "declined":
     case "failed":
@@ -1441,7 +1454,9 @@ const countsOfPayments = (
     inReview: inRange.filter((payment) => inGroup(payment, "in_review")).length,
     needsAction: inRange.filter((payment) => inGroup(payment, "needs_action")).length,
     canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length,
-    refunded: inRange.filter((payment) => inGroup(payment, "refunded")).length
+    refunded: inRange.filter((payment) => inGroup(payment, "refunded")).length,
+    needsYou: inRange.filter((payment) => inGroup(payment, "needs_you")).length,
+    waiting: inRange.filter((payment) => inGroup(payment, "waiting")).length
   }
 }
 

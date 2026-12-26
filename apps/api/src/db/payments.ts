@@ -90,6 +90,8 @@ export interface PaymentCountRow {
   readonly needs_action: number
   readonly canceled: number
   readonly refunded: number
+  readonly needs_you: number
+  readonly waiting: number
 }
 
 // `%`, `_` and the escape character itself have to reach SQLite escaped, or a
@@ -140,6 +142,11 @@ const refundedMinorColumn = (alias: string): string =>
 
 const hasRefund = (alias: string): string => `EXISTS (SELECT 1 ${succeededRefunds(alias)})`
 
+const needsYou = (alias: string): string => `${alias}.state IN ('requires_capture', 'partially_captured')`
+
+const waiting = (alias: string): string =>
+  `${alias}.state IN ('requires_payment_method', 'requires_confirmation', 'requires_action', 'processing', 'recovering')`
+
 const groupClause = (group: string, alias: string): string | undefined => {
   switch (group) {
     case "succeeded":
@@ -148,6 +155,10 @@ const groupClause = (group: string, alias: string): string | undefined => {
       return `${alias}.state = 'canceled'`
     case "refunded":
       return hasRefund(alias)
+    case "needs_you":
+      return needsYou(alias)
+    case "waiting":
+      return waiting(alias)
     case "needs_action":
       return needsAction(alias)
     case "in_review":
@@ -281,7 +292,9 @@ export const countPayments = (
         COALESCE(SUM(CASE WHEN ${needsAction("payments")} THEN 1 ELSE 0 END), 0) AS needs_action,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS declined,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed,
-        COALESCE(SUM(CASE WHEN ${hasRefund("payments")} THEN 1 ELSE 0 END), 0) AS refunded
+        COALESCE(SUM(CASE WHEN ${hasRefund("payments")} THEN 1 ELSE 0 END), 0) AS refunded,
+        COALESCE(SUM(CASE WHEN ${needsYou("payments")} THEN 1 ELSE 0 END), 0) AS needs_you,
+        COALESCE(SUM(CASE WHEN ${waiting("payments")} THEN 1 ELSE 0 END), 0) AS waiting
        FROM payments WHERE ${where.join(" AND ")}`,
       ...params
     ).all<PaymentCountRow>()

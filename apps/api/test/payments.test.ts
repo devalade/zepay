@@ -373,6 +373,44 @@ describe("payments", () => {
     expect(counts.all).toBe(copies.length + 2)
   })
 
+  it("groups payments by who has to act next", async () => {
+    await addSimulator()
+    const captured = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("5000"))).json())
+    const variants: ReadonlyArray<PaymentIntent> = [
+      ...paymentStates.map((state) => ({ ...captured, state })),
+      {
+        ...captured,
+        state: "requires_capture",
+        fraud: { decision: "review", score: 80, source: "builtin", reasons: [], checkedAt: captured.createdAt }
+      }
+    ]
+    for (const [index, copy] of variants.entries()) {
+      const id = Schema.decodeUnknownSync(PaymentId)(`pay_01ARZ3NDEKTSV4RRFFQ69G5F${String(index).padStart(2, "0")}`)
+      await Effect.runPromise(projectPayment(env.DB, { ...copy, id }))
+    }
+
+    const statesOf = async (group: string): Promise<ReadonlyArray<string>> =>
+      decode(Page, await (await get(`/v1/payments?group=${group}&limit=100`)).json()).data
+        .map((payment) => payment.state)
+        .toSorted()
+    expect(await statesOf("needs_you")).toEqual(["partially_captured", "requires_capture", "requires_capture"])
+    expect(await statesOf("waiting")).toEqual([
+      "processing",
+      "recovering",
+      "requires_action",
+      "requires_confirmation",
+      "requires_payment_method"
+    ])
+    const counts = decode(PaymentCounts, await (await get("/v1/payments/counts")).json())
+    expect(counts.needsYou).toBe(3)
+    expect(counts.waiting).toBe(5)
+
+    const otherKey = `sk_test_${"b".repeat(48)}`
+    await seedMerchant(otherMerchantId, otherKey)
+    const theirs = decode(PaymentCounts, await (await get("/v1/payments/counts", otherKey)).json())
+    expect([theirs.needsYou, theirs.waiting]).toEqual([0, 0])
+  })
+
   it("shows what was refunded on each payment and lists refunded payments", async () => {
     await addSimulator()
     const Views = Schema.Struct({ data: Schema.Array(PaymentView) })

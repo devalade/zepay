@@ -124,3 +124,16 @@ it.effect("shows the demo's refunded money on the payment it came from", () =>
     assert.deepStrictEqual(listed.data.map((entry) => entry.id), [mockIds.payment])
     assert.strictEqual(counts.refunded, 1)
   }).pipe(Effect.provide(layerMock)))
+
+it.effect("counts the demo payments waiting on the merchant and on others", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const counts = yield* zepay.payments.counts()
+    const mine = yield* zepay.payments.list({ group: "needs_you", limit: 100 })
+    const theirs = yield* zepay.payments.list({ group: "waiting", limit: 100 })
+
+    assert.strictEqual(mine.data.length, counts.needsYou)
+    assert.strictEqual(theirs.data.length, counts.waiting)
+    assert.isAbove(counts.needsYou, 0)
+    assert.isAbove(counts.waiting, 0)
+  }).pipe(Effect.provide(layerMock)))

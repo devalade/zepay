@@ -199,7 +199,9 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             inReview: counts?.in_review ?? 0,
             needsAction: counts?.needs_action ?? 0,
             canceled: counts?.canceled ?? 0,
-            refunded: counts?.refunded ?? 0
+            refunded: counts?.refunded ?? 0,
+            needsYou: counts?.needs_you ?? 0,
+            waiting: counts?.waiting ?? 0
           }
         })
       )
