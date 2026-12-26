@@ -52,6 +52,13 @@ Owner's decision, 26 December 2026: "redesign everything. Every pages."
 
 - Check a section's flow before drawing it: walk it as a real merchant and as a shopper, write what is wrong in `docs/FLOWS.md`, fix the flow, then design the page. A page is not redesigned while its flow is wrong.
 - The interface is rebuilt in React with ReUI (ADR 0008). Owner, 26 December 2026: "some interaction act weirdo. That's the reason why I ask you to redo with REUI". The "Routes" look is dropped: "Can you change the UI direction plz ?"
+- The new direction is the owner's, 26 December 2026: "i love the new direction. continue and finish thing". It lives in
+  `apps/console`, which replaces `apps/dashboard` in one go once every page has moved. What it is:
+  a soft grey frame with the menu on it and the work on one white sheet; every page opens with a two-line sentence, the fact
+  dark and the next thing to know faint; money is the largest thing, its currency small; a record opens beside its list, and
+  as a full sheet on a phone; eight menu entries (Home, Payments, Products, Subscriptions, Payouts, Providers, Developers,
+  Settings), with refunds inside Payments, reconciliation inside Payouts, routing inside Providers, and keys, webhooks and
+  errors inside Developers. No blur behind a sheet or dialog.
 - Look at references before each section: Polar, Lemon Squeezy, Creem, Dodo Payments, and any better one outside that list. Take what works, never copy a screen.
 - The SDK is part of the product and gets the same care. The bar: "smooth, the best one that any developer has ever seen. Better than Polar."
 
@@ -83,4 +90,4 @@ A select looks and behaves like every other input: same height, border, padding,
 
 ## Colour
 
-Zepay is Royal Blue on a light background: accent #014BAA, canvas #FBFAF8, white surfaces. The owner chose it over the green and the cream: "Like more the light background." Blue marks what matters (primary buttons, links, the selected item, key numbers, bars); there are no large solid blue blocks. Every colour comes from a token in `packages/ui/src/tokens.css`; no hex or rgb values in app styles.
+Zepay is Royal Blue on a light background: accent #014BAA, frame #EFF1F4, white surfaces. The owner chose blue over the green and the cream ("Like more the light background."), and the grey frame came with the direction they love. Blue marks what matters (primary buttons, links, the selected item, key numbers, bars); there are no large solid blue blocks. Every colour comes from a token in `packages/ui/src/tokens.css`; no hex or rgb values in app styles.
