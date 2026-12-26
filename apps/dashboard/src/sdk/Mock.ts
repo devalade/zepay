@@ -63,6 +63,7 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PaymentStatusGroup,
   PayoutCounts,
   PayoutCountsQuery,
   PayoutListQuery,
@@ -1355,30 +1356,32 @@ const compareDescending = (left: string, right: string): number => (left < right
 const endedInDecline = (payment: PaymentIntent): boolean =>
   payment.attempts.at(-1)?.error?._tag === "ConnectorDeclined"
 
-const inGroup = (payment: PaymentIntent, group: string): boolean => {
-  switch (group) {
+export const groupOf = (payment: PaymentIntent): PaymentStatusGroup => {
+  const { state } = payment
+  switch (state) {
     case "succeeded":
-      return payment.state === "succeeded"
     case "canceled":
-      return payment.state === "canceled"
-    case "in_review":
-      return payment.state === "requires_capture" && payment.fraud?.decision === "review"
-    case "needs_action":
-      return (
-        payment.state === "requires_action" ||
-        (payment.state === "requires_capture" && payment.fraud?.decision !== "review") ||
-        payment.state === "processing"
-      )
-    case "declined":
-      return payment.state === "failed" && endedInDecline(payment)
     case "recovering":
-      return payment.state === "recovering"
+      return state
     case "failed":
-      return payment.state === "failed" && !endedInDecline(payment)
-    default:
-      return true
+      return endedInDecline(payment) ? "declined" : "failed"
+    case "requires_capture":
+      return payment.fraud?.decision === "review" ? "in_review" : "needs_action"
+    case "requires_payment_method":
+    case "requires_confirmation":
+    case "requires_action":
+    case "processing":
+    case "partially_captured":
+      return "needs_action"
+    default: {
+      const unreachable: never = state
+      return unreachable
+    }
   }
 }
+
+const inGroup = (payment: PaymentIntent, group: PaymentStatusGroup): boolean =>
+  groupOf(payment) === group
 
 const isInCountsRange = (
   payment: PaymentIntent,

@@ -3,7 +3,10 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, TestHost } from "@effect/ui/testing"
 import { Router } from "@effect/ui"
 import { TabScrollIntoView } from "@zepay/ui"
-import { it } from "@effect/vitest"
+import { expect, it } from "@effect/vitest"
+import type { PaymentStatusGroup } from "@zepay/api-spec"
+import { paymentStates } from "@zepay/domain"
+import type { PaymentState } from "@zepay/domain"
 import { ApiError } from "@zepay/sdk"
 import { Effect, Layer, Option } from "effect"
 import { App } from "../src/App.ts"
@@ -11,7 +14,8 @@ import { AuthSession } from "../src/auth/Session.ts"
 import { ReachedEnd } from "../src/components/ReachedEnd.ts"
 import { PaymentsPageNoDeps } from "../src/pages/payments/PaymentsPage.ts"
 import { AppRoute } from "../src/routes.ts"
-import { layerMock, mockSeed } from "../src/sdk/Mock.ts"
+import { Zepay } from "../src/sdk/Zepay.ts"
+import { groupOf, layerMock, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
 
@@ -35,6 +39,9 @@ const countsOfSeed = () => {
     ).length,
     needsAction: seed.payments.filter(
       (payment) =>
+        payment.state === "requires_payment_method" ||
+        payment.state === "requires_confirmation" ||
+        payment.state === "partially_captured" ||
         payment.state === "requires_action" ||
         (payment.state === "requires_capture" && payment.fraud?.decision !== "review") ||
         payment.state === "processing"
@@ -164,3 +171,35 @@ it.effect("renders the typed failure for a refused list read", () =>
       )
     s.expect(Locator.text("Too many requests for this merchant")).toExist()
   }))
+
+it("puts a payment in every state into exactly one status tab", () => {
+  const base = seed.payments[0]
+  if (base === undefined) {
+    throw new Error("the mock seed must contain a payment")
+  }
+  const expected = {
+    requires_payment_method: "needs_action",
+    requires_confirmation: "needs_action",
+    processing: "needs_action",
+    requires_action: "needs_action",
+    requires_capture: "needs_action",
+    partially_captured: "needs_action",
+    recovering: "recovering",
+    succeeded: "succeeded",
+    failed: "failed",
+    canceled: "canceled"
+  } satisfies Record<PaymentState, PaymentStatusGroup>
+  for (const state of paymentStates) {
+    expect(groupOf({ ...base, state }), state).toBe(expected[state])
+  }
+})
+
+it.effect("adds the tab counts up to all payments", () =>
+  Effect.gen(function*() {
+    const zepay = yield* Zepay
+    const counts = yield* zepay.payments.counts({})
+    expect(
+      counts.succeeded + counts.declined + counts.failed + counts.recovering + counts.inReview +
+        counts.needsAction + counts.canceled
+    ).toBe(counts.all)
+  }).pipe(Effect.provide(layerMock)))

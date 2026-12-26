@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { PaymentEvent, PaymentIntent, Refund } from "@zepay/domain"
+import { PaymentEvent, PaymentId, PaymentIntent, Refund, paymentStates } from "@zepay/domain"
+import { PaymentCounts, paymentStatusGroups } from "@zepay/api-spec"
+import { projectPayment } from "../src/db/payments.ts"
 import {
   addSimulator,
   apiKey,
@@ -312,6 +314,52 @@ describe("payments", () => {
       pending: 0,
       failed: 0
     })
+  })
+
+  it("puts a payment in every state into exactly one status tab", async () => {
+    await addSimulator()
+    const captured = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("5000"))).json())
+    await post("/v1/payments", cardPayment("2"))
+    const declined = decode(Page, await (await get("/v1/payments?group=declined")).json()).data[0]
+    if (declined === undefined) {
+      throw new Error("the simulator must decline this amount")
+    }
+    const variants: ReadonlyArray<PaymentIntent> = [
+      ...paymentStates.map((state) => ({ ...captured, state })),
+      {
+        ...captured,
+        state: "requires_capture",
+        fraud: {
+          decision: "review",
+          score: 80,
+          source: "builtin",
+          reasons: [],
+          checkedAt: captured.createdAt
+        }
+      },
+      declined
+    ]
+    const copies = variants.map((copy, index) => ({
+      ...copy,
+      id: Schema.decodeUnknownSync(PaymentId)(`pay_01ARZ3NDEKTSV4RRFFQ69G5F${String(index).padStart(2, "0")}`)
+    }))
+    for (const copy of copies) {
+      await Effect.runPromise(projectPayment(env.DB, copy))
+    }
+
+    const counts = decode(PaymentCounts, await (await get("/v1/payments/counts")).json())
+    const listed: Array<string> = []
+    for (const group of paymentStatusGroups) {
+      const page = decode(Page, await (await get(`/v1/payments?group=${group}&limit=100`)).json())
+      listed.push(...page.data.map((payment) => payment.id))
+    }
+    const all = decode(Page, await (await get("/v1/payments?limit=100")).json())
+    expect(listed.toSorted()).toEqual(all.data.map((payment) => payment.id).toSorted())
+    expect(
+      counts.succeeded + counts.declined + counts.failed + counts.recovering + counts.inReview +
+        counts.needsAction + counts.canceled
+    ).toBe(counts.all)
+    expect(counts.all).toBe(copies.length + 2)
   })
 
   it("searches payments by id, description and amount", async () => {

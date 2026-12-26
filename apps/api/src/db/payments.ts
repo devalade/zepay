@@ -125,7 +125,7 @@ const inReview = (alias: string): string =>
 
 // A review is its own tab, so it is not also a payment that needs action.
 const needsAction = (alias: string): string =>
-  `(${alias}.state IN ('requires_action', 'processing') OR (${alias}.state = 'requires_capture' AND NOT ${inReview(alias)}))`
+  `(${alias}.state IN ('requires_payment_method', 'requires_confirmation', 'requires_action', 'processing', 'partially_captured') OR (${alias}.state = 'requires_capture' AND NOT ${inReview(alias)}))`
 
 const groupClause = (group: string, alias: string): string | undefined => {
   switch (group) {
