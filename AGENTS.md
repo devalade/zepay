@@ -4,6 +4,8 @@ Read `CONTEXT.md` first. It defines the business language and rules. Use its
 terms in code names, UI copy, and commit messages. `docs/adr/` holds the few
 decisions that are hard to reverse, and `docs/SPEC.md` holds the product scope.
 
+Zepay is for solo sellers and small teams first (ADR 0011). When a choice helps them and a bigger business differently, choose for them.
+
 ## Skills to load
 
 Load the skill before the matching work. Skills live in `~/.agents/skills/<name>/SKILL.md`

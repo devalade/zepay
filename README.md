@@ -55,20 +55,20 @@ unclassified error.
 
 ## Who it is for, and what hurts
 
-**For** an online business taking 1,000 to 1,000,000 payments a month across
-several markets (the design targets Africa, the EU and the US at once), and the
-platform or payments engineer who owns checkout and reconciliation.
+**For** solo sellers and small teams who sell online, with their own app or with
+only a payment page to share. No payments engineer needed. Bigger businesses can
+use it too, but they are not who it is designed for first.
 
-**What hurts today.** Every provider is integrated by hand. Each one answers
-errors in its own shape, so retries, failover and the sentence a customer reads
-are guesswork. When one acquirer degrades, nobody routes around it until finance
-notices missing revenue. Refunds, webhooks, idempotency and reconciliation get
-rebuilt once per provider, and each rebuild is the one that drifts.
+**What hurts today.** Taking cards and mobile money in several countries means an
+account, an integration and a dashboard for each provider. When one is down, the
+sale is lost and nobody notices. Mobile money does not renew by itself, so
+subscriptions are chased by hand. Knowing who has paid means storing every
+webhook yourself.
 
 **What this is.** An open payment orchestrator: one versioned HTTP API, a closed
 error taxonomy that every outcome maps into, one signed webhook format, a
-double-entry ledger, and a router with merchant rules, a seeded volume split, a
-success-rate bandit and per-account circuit breakers. It runs as a Cloudflare
+double-entry ledger, and an automatic router with a success-rate bandit and
+per-account circuit breakers. It runs as a Cloudflare
 Worker with a Durable Object per payment, D1 for merchant state and read models,
 Queues for webhooks, Workflows for long-running flows, R2 for the event archive
 and Analytics Engine for attempt metrics.

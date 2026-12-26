@@ -2,13 +2,14 @@
 
 ## 1. Who it is for, what hurts
 
-- **For:** online businesses doing 1k–1M payments/month across several markets
-  (Africa + EU + US is the target mix), and the platform/payments engineer who
-  owns checkout.
-- **Pain today:** each payment provider (PSP) is integrated by hand. Errors come
-  back in N different shapes, so retries, failover and customer messages are
-  guesswork. When one PSP degrades, nobody routes around it until finance notices
-  lost revenue. Refunds, webhooks and reconciliation are re-built per PSP.
+- **For, first:** solo sellers and small teams who sell online, with their own
+  app or with only a payment page to share (ADR 0011). They have no payments
+  engineer. Bigger businesses can use Zepay, but they do not decide what comes next.
+- **Pain today:** taking cards and mobile money in several countries means an
+  account, an integration and a dashboard for each provider. When one is down, the
+  sale is lost and nobody notices. Mobile money does not renew by itself, so
+  subscriptions are chased by hand. Knowing who has paid means storing every
+  webhook.
 - **What it is:** an open payment orchestrator (category: Hyperswitch, Primer,
   Spreedly). One API, one error model, one webhook format, one ledger, smart
   routing across PSPs, running entirely on Cloudflare's edge.
@@ -22,7 +23,7 @@
    PSP outage, our own bug — maps to a closed, documented, versioned taxonomy.
    The API never returns an unclassified error. The dashboard shows errors by
    class, and routing reacts to them.
-2. **Self-driving routing.** Rules first, then a success-rate bandit (Thompson
+2. **Self-driving routing.** A success-rate bandit (Thompson
    sampling per connector × method × currency × country × amount band) with
    automatic circuit breaking and cascade retries on retryable failures only.
 3. **Edge-native consistency.** One Durable Object per payment = a single-writer
@@ -133,25 +134,21 @@ Rules:
 - The taxonomy is published at `GET /v1/errors` and in `docs/errors.md`
   (generated from the schemas, checked in CI for drift).
 
-## 6. Routing — see ADR 0003
+## 6. Routing — see ADR 0007
 
 Pipeline per attempt (pure function in `packages/core/routing`):
 1. **Eligibility:** connector accounts that support method × currency × country
    × capture mode and are not circuit-open.
-2. **Rules:** merchant-defined ordered rules (`if currency = NGN and method =
-   mobile_money then [paystack, flutterwave]`), a small typed rule DSL stored as
-   JSON, validated with Schema.
-3. **Volume split:** optional weighted split (`stripe 70 / adyen 30`), seeded by
-   payment id for determinism.
-4. **Success-rate bandit:** Thompson sampling over Beta(α,β) per routing key, with
-   exploration floor and decay. Random source injected (seeded in tests).
-5. **Cascade:** on a retryable failure, next connector in the ranked list, up to
+2. **Success-rate bandit:** Thompson sampling over Beta(α,β) per routing key, with
+   exploration floor and decay. Random source injected (seeded in tests). When the
+   merchant chose Balanced, the provider's fee is weighed too.
+3. **Cascade:** on a retryable failure, next connector in the ranked list, up to
    `maxAttempts` (default 3) and within a total time budget.
-6. **Circuit breaker:** per connector account: open after N consecutive
+4. **Circuit breaker:** per connector account: open after N consecutive
    `ConnectorUnavailable|Timeout` in window, half-open probe after cooldown.
 
 Every decision is recorded on the attempt as a `RoutingDecision` (candidates,
-scores, rule hit, reason) and shown in the dashboard: "why did this payment go
+scores, reason) and shown in the dashboard: "why did this payment go
 to Adyen?" is always answerable.
 
 ## 7. API surface (v1)
