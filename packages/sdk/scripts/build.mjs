@@ -187,7 +187,7 @@ writeFileSync(
   )}\n`
 )
 
-copyFileSync(path.resolve(packages, "..", "LICENSE"), path.join(out, "LICENSE"))
+copyFileSync(path.resolve(packages, "sdk", "LICENSE"), path.join(out, "LICENSE"))
 if (existsSync(path.join(sdk, "README.md"))) {
   copyFileSync(path.join(sdk, "README.md"), path.join(out, "README.md"))
 }

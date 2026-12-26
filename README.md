@@ -293,3 +293,15 @@ redesign, a Claude Code session leads the work, reviews and deploys it.
 - [`docs/errors.md`](docs/errors.md): the generated taxonomy (`pnpm errors:docs`).
 - [`apps/api/NOTES.md`](apps/api/NOTES.md): per-unit decisions, deviations and open product calls.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): the human-gated Alchemy deploy, smoke test, rollback and destroy.
+
+## License
+
+You can read, change and deploy Zepay for free for any noncommercial purpose, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE).
+
+**Using it to make money needs a paid license.** That includes running your own copy to
+take payments for a business, or offering it to customers. Write to
+[@devalade](https://github.com/devalade) to get one.
+
+The SDK in [`packages/sdk`](packages/sdk) is [MIT](packages/sdk/LICENSE), so you can put it
+in any app, paid or not.

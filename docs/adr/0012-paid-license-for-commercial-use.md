@@ -1,0 +1,3 @@
+# Commercial use needs a paid license
+
+Owner's decision, 26 December 2026: "don't make it MIT", "make someone deploy it but if they are using it to make money, they should pay me something". Zepay moves from MIT to PolyForm Noncommercial 1.0.0: anyone may read, change and deploy it for a noncommercial purpose, and anyone who earns with their own copy buys a license from the owner. The SDK stays MIT, because sellers put it inside the apps they sell. Copies taken while the repo was MIT keep that license. Code from other contributors needs their agreement that the owner may sell it under a commercial license.
