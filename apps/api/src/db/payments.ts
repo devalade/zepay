@@ -28,6 +28,7 @@ export interface PaymentRow {
   readonly intent_json: string
   readonly created_at: string
   readonly updated_at: string
+  readonly key_mode: "test" | "live" | null
 }
 
 export interface RefundRow {

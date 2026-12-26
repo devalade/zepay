@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { Access, Checkout, PublicCheckout } from "@zepay/api-spec"
 import { IdGenerator, PaymentIntent, Price, Product, TokenId, makeMoney, MerchantId } from "@zepay/domain"
 import type { SubscriptionId } from "@zepay/domain"
+import { deliveryEventById } from "../src/db/webhooks.ts"
 import { runSubscriptionMaintenance } from "../src/subscriptions/maintenance.ts"
 import { endAfterGrace, runRenewal } from "../src/subscriptions/renewal.ts"
 import { startSubscription } from "../src/subscriptions/service.ts"
+import { deliveryContext } from "../src/webhooks/context.ts"
 import {
   addSimulator,
   cardPayment,
@@ -248,6 +250,17 @@ describe("access", () => {
 
     await Effect.runPromise(endAfterGrace(env, id, new Date(Date.now() + 30 * day).toISOString()))
     expect((await accessOf("user-7")).products).toEqual([])
+  })
+
+  it("names the same user on the subscription's webhook", async () => {
+    await post("/v1/webhook_endpoints", { url: "https://merchant.test/zepay", events: ["subscription.created"] })
+    await buy(await sell("Monthly ledger", "recurring"), "user-7")
+
+    const delivery = await env.DB.prepare("SELECT event_id FROM webhook_deliveries").first<{ event_id: string }>()
+    const stored = await Effect.runPromise(deliveryEventById(env.DB, delivery?.event_id ?? ""))
+    const context = stored === undefined ? undefined : await Effect.runPromise(deliveryContext(env.DB, stored))
+
+    expect(context).toEqual({ mode: "test", user: { id: "user-7", email: "ada@example.com" } })
   })
 
   it("carries the user onto a renewal, which adds no second entry", async () => {

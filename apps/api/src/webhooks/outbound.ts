@@ -13,6 +13,7 @@ import {
 } from "../db/webhooks.ts"
 import type { WebhookEndpointRow } from "../db/webhooks.ts"
 import type { PaymentDeps } from "../payments/deps.ts"
+import { deliveryContext } from "./context.ts"
 import { encodeDelivery } from "./messages.ts"
 import { activeSecretsNow, signatureHeader } from "./signing.ts"
 import { nowIso } from "../time.ts"
@@ -227,7 +228,8 @@ export const attemptDelivery = (
       id: row.event_id,
       type: name,
       created: stored.occurred_at,
-      data: JSON.parse(stored.event_json) as unknown
+      data: JSON.parse(stored.event_json) as unknown,
+      ...(yield* deliveryContext(input.db, stored))
     })
     const secrets = yield* activeSecretsNow(endpoint)
     const signature = yield* Effect.promise(() => signatureHeader(secrets, input.timestampSeconds, body))

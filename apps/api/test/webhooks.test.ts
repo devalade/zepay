@@ -12,6 +12,7 @@ import {
   simulatorDefaults,
   simulatorWebhookHeader
 } from "@zepay/connectors"
+import { WebhookContext } from "@zepay/api-spec"
 import { addSimulator, cardPayment, expectErrorCode, get, patch, post, resetData, seed } from "./fixtures.ts"
 import { encodeDelivery, encodePspEvent } from "../src/webhooks/messages.ts"
 import { handleQueue } from "../src/webhooks/queue.ts"
@@ -278,6 +279,20 @@ const failingSender: WebhookSender = async () => ({ status: 500, body: "boom" })
 
 const okSender: WebhookSender = async () => ({ status: 204, body: "" })
 
+const sentFor = async (events: ReadonlyArray<string>, act: () => Promise<void>) => {
+  const created = await endpoint(events)
+  await addSimulator()
+  await act()
+  const sent: Array<OutboundRequest> = []
+  const sender: WebhookSender = async (request) => {
+    sent.push(request)
+    return { status: 204, body: "" }
+  }
+  const rows = (await deliveryRows()).filter((row) => row.endpoint_id === created.endpoint.id)
+  await queueRun("zepay-webhooks-out", rows.map((row) => encodeDelivery({ deliveryId: row.id })), { sender })
+  return sent.map((request) => Schema.decodeUnknownSync(WebhookContext)(JSON.parse(request.body)))
+}
+
 describe("outbound merchant webhooks", () => {
   beforeEach(async () => {
     await resetData()
@@ -318,6 +333,39 @@ describe("outbound merchant webhooks", () => {
     const settled = (await deliveryRows()).find((row) => row.id === rows[0]?.id)
     expect(settled?.status).toBe("succeeded")
     expect(settled?.attempts).toBe(1)
+  })
+
+  it("says who paid, for what and in which mode beside the event", async () => {
+    const [context] = await sentFor(["payment.succeeded"], async () => {
+      await post("/v1/payments", {
+        ...cardPayment(),
+        metadata: { user_id: "user-7", subscriber_email: "ada@example.com" }
+      })
+    })
+
+    expect(context?.user).toEqual({ id: "user-7", email: "ada@example.com" })
+    expect(context?.mode).toBe("test")
+    expect(context?.payment?.state).toBe("succeeded")
+    expect(context?.error).toBeUndefined()
+  })
+
+  it("leaves the user out when the merchant's app never named one", async () => {
+    const [context] = await sentFor(["payment.succeeded"], async () => {
+      await post("/v1/payments", cardPayment())
+    })
+
+    expect(context?.payment?.state).toBe("succeeded")
+    expect(context?.user).toBeUndefined()
+  })
+
+  it("says why a payment failed", async () => {
+    const [context] = await sentFor(["payment.failed"], async () => {
+      await post("/v1/payments", cardPayment("10002"))
+    })
+
+    expect(context?.payment?.state).toBe("failed")
+    expect(context?.error?.code).toBe("payment_declined")
+    expect(context?.error?.decline_code).toBe("insufficient_funds")
   })
 
   it("backs off a failing endpoint and leaves the delivery failed once the dead-letter queue runs", async () => {

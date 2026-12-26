@@ -1,9 +1,10 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { EventId, PaymentEvent, Timestamp, WebhookId } from "@zepay/domain"
+import { DeclineCode, EventId, PaymentEvent, Timestamp, WebhookId } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import { requestErrors, webhookReadErrors, webhookWriteErrors, writeErrors } from "./errors.ts"
-import { IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
+import { PaymentView } from "./payments.ts"
+import { ApiKeyMode, IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
 
 export const webhookEventNames = [
   "payment.succeeded",
@@ -31,6 +32,38 @@ export const webhookTestEventName = "webhook.test"
 export const WebhookDeliveryEventName = Schema.Literals([...webhookEventNames, webhookTestEventName])
 
 export type WebhookDeliveryEventName = typeof WebhookDeliveryEventName.Type
+
+export const WebhookUser = Schema.Struct({
+  /** The merchant's own ID for the person, as the checkout gave it. */
+  id: Schema.String,
+  email: Schema.optionalKey(Schema.String)
+})
+
+export type WebhookUser = typeof WebhookUser.Type
+
+/**
+ * What a payment or subscription delivery says beside its `data`, so a merchant
+ * can act on it without calling the API back.
+ */
+export const WebhookContext = Schema.Struct({
+  /** Test payments reach the same endpoints as live ones. */
+  mode: Schema.optionalKey(ApiKeyMode),
+  /** Absent when the shopper came from a public payment page. */
+  user: Schema.optionalKey(WebhookUser),
+  /** The payment as it is when the delivery is sent. */
+  payment: Schema.optionalKey(PaymentView),
+  /** Why the payment failed. */
+  error: Schema.optionalKey(
+    Schema.Struct({
+      code: Schema.String,
+      message: Schema.String,
+      retryable: Schema.Boolean,
+      decline_code: Schema.optionalKey(DeclineCode)
+    })
+  )
+})
+
+export type WebhookContext = typeof WebhookContext.Type
 
 // The scheme, then a host name or a bracketed IPv6 address, then an optional
 // port and path. A user name or password (`@`) is not part of a host.
