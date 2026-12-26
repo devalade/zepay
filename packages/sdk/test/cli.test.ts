@@ -1,12 +1,13 @@
 import { Schema } from "effect"
 import { currencyCodes, formatMoney, makeMoney } from "@zepay/domain"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkConfig } from "../src/cli/check.ts"
 import { init, pull, push } from "../src/cli/run.ts"
 import type { Flags, World } from "../src/cli/run.ts"
 import { moneyWords } from "../src/cli/words.ts"
 import { defineConfig, env } from "../src/config.ts"
-import type { ZepayConfig } from "../src/config.ts"
+import type { PriceName, ProductName, SoldName, ZepayConfig } from "../src/config.ts"
+import { Zepay } from "../src/public.ts"
 import { at, id, json, key } from "./support.ts"
 
 const Write = Schema.Struct({
@@ -167,8 +168,9 @@ const shop = defineConfig({
 describe("push", () => {
   it("makes what the file says, and has nothing to do the second time", async () => {
     const backend = zepay()
-    const first = worldOf(backend, shop)
+    const first = worldOf(backend, shop, { file: { present: "zepay.config.ts", fresh: "zepay.config.ts" } })
     expect(await push(first.world, flags)).toBe(true)
+    expect(first.said()).toContain('import type config from "./zepay.config.ts"')
     expect(first.said()).toContain("+   pro.monthly: XOF 5,000 and EUR 8.00 each month")
     expect(first.said()).toContain(`https://zepay.zecreator.com/webhooks/fedapay/${id("ca")}`)
     expect(backend.products.map(({ key: name }) => name)).toEqual(["pro", "starter"])
@@ -265,6 +267,25 @@ describe("init", () => {
     expect(await init(world, ["fedpay"])).toBe(false)
     expect(await init({ ...world, file: { present: "zepay.config.ts", fresh: "zepay.config.ts" } }, [])).toBe(false)
     expect(files.size).toBe(1)
+  })
+})
+
+describe("the names", () => {
+  const named = new Zepay<typeof shop>({ secretKey: key })
+
+  it("are the ones in the file, and nothing else", () => {
+    expectTypeOf<SoldName<typeof shop>>().toEqualTypeOf<"pro" | "pro.monthly" | "pro.once" | "starter" | "starter.once" | `prod_${string}`>()
+    expectTypeOf<ProductName<typeof shop>>().toEqualTypeOf<"pro" | "starter" | `prod_${string}`>()
+    expectTypeOf<PriceName<typeof shop>>().toEqualTypeOf<"monthly" | "once" | `price_${string}`>()
+    expectTypeOf(named.checkout).parameter(0).toHaveProperty("product").toEqualTypeOf<SoldName<typeof shop>>()
+    expectTypeOf(named.access).returns.resolves.toHaveProperty("has").parameter(0).toEqualTypeOf<ProductName<typeof shop>>()
+  })
+
+  it("can be anything without a file, or when the file has no products", () => {
+    const onlyRouting = defineConfig({ routing: "approval" })
+    expectTypeOf<SoldName>().toEqualTypeOf<string>()
+    expectTypeOf<ProductName>().toEqualTypeOf<string>()
+    expectTypeOf<SoldName<typeof onlyRouting>>().toEqualTypeOf<string>()
   })
 })
 

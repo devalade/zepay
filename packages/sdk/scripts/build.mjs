@@ -97,7 +97,8 @@ const sizeOf = async (entry) => {
   return `${(file.contents.length / 1024).toFixed(1)} kB minified, ${(gzipSync(file.contents).length / 1024).toFixed(1)} kB gzipped`
 }
 
-const specifier = /(from\s+|import\s*\(\s*|import\s+)"([^"]+)"/g
+/** Import names, except in the examples inside comments. */
+const specifier = /(?<!^\s*\*.*)(from\s+|import\s*\(\s*|import\s+)"([^"]+)"/gm
 
 /** The declaration file a specifier names, or undefined when it is not ours to ship. */
 const declarationOf = (name, from) => {

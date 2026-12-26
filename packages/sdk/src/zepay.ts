@@ -1,3 +1,4 @@
+import type { PriceName, ProductName, SoldName, ZepayConfig } from "./config.ts"
 import { ZepayError } from "./error.ts"
 import { Connection } from "./http.ts"
 import type { RequestOptions, WriteOptions } from "./http.ts"
@@ -53,11 +54,11 @@ export interface ZepayOptions {
   readonly fetch?: typeof fetch | undefined
 }
 
-export interface CheckoutRequest {
+export interface CheckoutRequest<Config extends ZepayConfig = ZepayConfig> {
   /** What to sell: a name from your zepay.config file, such as `pro.monthly`, or a product's ID. */
-  readonly product: string
+  readonly product: SoldName<Config>
   /** The ID or name of the price to select first. A name like `pro.monthly` already says it. */
-  readonly price?: string | undefined
+  readonly price?: PriceName<Config> | undefined
   /** Who is buying: your own ID for them, and their email if you know it. */
   readonly user: { readonly id: string; readonly email?: string | undefined }
   /** Where to send them after they paid. `payment_id` is added to it. */
@@ -145,10 +146,18 @@ const pageQuery = (query: PageQuery) => ({ limit: query.limit, cursor: query.cur
  * const { url } = await zepay.checkout({ product: "pro.monthly", user: { id: "user_123" } })
  * ```
  *
+ * Give it your file's type, and your editor completes the names you sell:
+ *
+ * ```ts
+ * import type config from "./zepay.config.ts"
+ *
+ * const zepay = new Zepay<typeof config>()
+ * ```
+ *
  * A key that is missing or wrong is reported by the first call, not here, so a
  * build that has no secrets can still load your code.
  */
-export class Zepay {
+export class Zepay<Config extends ZepayConfig = ZepayConfig> {
   readonly #connection: Connection
   readonly #secretKey: () => SecretKey
 
@@ -170,7 +179,7 @@ export class Zepay {
   }
 
   /** Makes a payment page for one of your users. Send them to `url`; it works for a day. */
-  readonly checkout = (request: CheckoutRequest, options: WriteOptions = {}): Promise<Checkout> =>
+  readonly checkout = (request: CheckoutRequest<Config>, options: WriteOptions = {}): Promise<Checkout> =>
     this.#connection
       .send(
         {
@@ -197,7 +206,7 @@ export class Zepay {
    * if (access.has("pro")) { … }
    * ```
    */
-  readonly access = (userId: string, options: RequestOptions = {}): Promise<Access> =>
+  readonly access = (userId: string, options: RequestOptions = {}): Promise<Access<ProductName<Config>>> =>
     this.#get(["access", userId], options, readAccess)
 
   /**

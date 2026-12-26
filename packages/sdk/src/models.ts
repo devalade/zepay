@@ -5,9 +5,10 @@ type OneOf<Known extends string> = Known | (string & Record<never, never>)
 
 export type Mode = "test" | "live"
 
-export type Currency = OneOf<
+export type KnownCurrency =
   "NGN" | "GHS" | "KES" | "ZAR" | "XOF" | "XAF" | "RWF" | "UGX" | "ZMW" | "EUR" | "USD" | "GBP" | "JPY" | "KWD"
->
+
+export type Currency = OneOf<KnownCurrency>
 
 export type MobileMoneyNetwork = OneOf<
   "mtn" | "orange" | "mpesa" | "moov" | "wave" | "celtiis" | "togocom" | "free" | "airtel"
@@ -52,12 +53,12 @@ export interface AccessProduct {
   readonly until: Date | undefined
 }
 
-export interface Access {
+export interface Access<Name extends string = string> {
   readonly userId: string
   /** One entry for each product this user can use now. */
   readonly products: ReadonlyArray<AccessProduct>
   /** Can this user use this product now? Say its name in your zepay.config file, or its ID. */
-  readonly has: (product: string) => boolean
+  readonly has: (product: Name) => boolean
 }
 
 export type PaymentState = OneOf<

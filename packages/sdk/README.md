@@ -27,8 +27,9 @@ Then sell it:
 
 ```ts
 import { Zepay } from "@zepay/sdk"
+import type config from "./zepay.config.ts"
 
-const zepay = new Zepay()
+const zepay = new Zepay<typeof config>()
 
 const { url } = await zepay.checkout({
   product: "pro.monthly",
@@ -43,7 +44,11 @@ customer to create first.
 A `sk_test_` key makes test payments and a `sk_live_` key makes real ones. Nothing else changes.
 `zepay.mode` says which one you have.
 
-`product` is a name from your file, or the ID of a product you made in the console.
+`product` is a name from your file, or the ID of a product you made in the console. With
+`<typeof config>` your editor completes the names, in `checkout` and in `access.has`, and a name that
+is not in the file is an error before you run anything. It imports a type only, so nothing from the file
+reaches your app. Write the file's name in full, with its ending. In plain JavaScript, leave that import
+and `<typeof config>` out.
 
 On Cloudflare Workers, pass the key: `new Zepay({ secretKey: env.ZEPAY_SECRET_KEY })`.
 

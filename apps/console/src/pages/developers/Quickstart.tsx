@@ -21,7 +21,7 @@ interface Language {
 }
 
 const javascript: Language = {
-  name: "JavaScript",
+  name: "TypeScript",
   code: "javascript",
   startTitle: "Install it and give it the key",
   start: `npm install ${place.baseUrl}/sdk.tgz
@@ -33,8 +33,9 @@ export ZEPAY_SECRET_KEY=sk_test_…`,
 # change the file, then
 npx zepay push`,
   checkout: (productId) => `import { Zepay } from "@zepay/sdk"
+import type config from "./zepay.config.mts"
 
-const zepay = new Zepay()
+const zepay = new Zepay<typeof config>()
 
 const { url } = await zepay.checkout({
   product: "${productId}",

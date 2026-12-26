@@ -112,10 +112,19 @@ const apply = async (world: World, { connection, baseUrl }: Reached, steps: Read
   return true
 }
 
-const saleWords = (steps: ReadonlyArray<Step>): ReadonlyArray<string> => {
+const saleWords = (steps: ReadonlyArray<Step>, file: string | undefined): ReadonlyArray<string> => {
   const made = steps.find((step) => step._tag === "make_product")
   const [price] = made?.prices ?? []
-  return made === undefined || price === undefined ? [] : ["", "Sell it from your app:", `  zepay.checkout({ product: "${made.key}.${price.key}", user: { id: "your user's ID" } })`]
+  if (made === undefined || price === undefined) {
+    return []
+  }
+  const typed = file !== undefined && /\.m?ts$/u.test(file)
+  return [
+    "",
+    "Sell it from your app:",
+    ...(typed ? [`  import type config from "./${file}"`, "  const zepay = new Zepay<typeof config>()"] : ["  const zepay = new Zepay()"]),
+    `  zepay.checkout({ product: "${made.key}.${price.key}", user: { id: "your user's ID" } })`
+  ]
 }
 
 export const push = async (world: World, flags: Flags): Done => {
@@ -150,7 +159,7 @@ export const push = async (world: World, flags: Flags): Done => {
   if (!(await apply(world, reached, plan.steps))) {
     return false
   }
-  world.say([changes ? "Done." : "Zepay already matches the file.", ...saleWords(plan.steps)].join("\n"))
+  world.say([changes ? "Done." : "Zepay already matches the file.", ...saleWords(plan.steps, world.file.present)].join("\n"))
   return true
 }
 

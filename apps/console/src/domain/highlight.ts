@@ -15,7 +15,7 @@ export interface CodePart {
 /** One named group per kind; the first that matches wins. */
 const grammars: Record<CodeLanguage, RegExp> = {
   javascript:
-    /(?<comment>\/\/.*)|(?<key>"[^"\n]*"(?=:)|\b\w+(?=:))|(?<string>"[^"\n]*")|(?<keyword>\b(?:async|await|const|export|from|if|import|new)\b)|(?<name>\b[A-Z]\w*|\b\w+(?=\())/gu,
+    /(?<comment>\/\/.*)|(?<key>"[^"\n]*"(?=:)|\b\w+(?=:))|(?<string>"[^"\n]*")|(?<keyword>\b(?:async|await|const|export|from|if|import|new|type|typeof)\b)|(?<name>\b[A-Z]\w*|\b\w+(?=\())/gu,
   shell: /(?<comment>^#.*)|(?<key>"[^"\n]*"(?=:))|(?<string>"[^"\n]*")|(?<keyword>^(?:curl|export|npm install|npx)\b)|(?<option>(?<=\s)-\w+)|(?<name>\b[A-Z_]+(?==))/gmu
 }
 
