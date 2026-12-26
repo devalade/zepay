@@ -13,7 +13,7 @@ Where the only official file is a PNG, the PNG is committed as served.
 | `flutterwave.png` | Flutterwave | Site app icon (64 px) | https://flutterwave.com/_nuxt/icons/icon_64x64.776a2a.png |
 | `pawapay.png` | pawaPay | Site app icon (256 px) | https://cdn.prod.website-files.com/62824591015aa314fd308df1/698c49b57e27c462d64e15e0_webp.png (apple-touch-icon of https://pawapay.io) |
 | `fedapay.svg` | FedaPay | Docs favicon symbol (512 px) | https://docs.fedapay.com/favicon.svg |
-| `feexpay.png` | FeexPay | Site favicon (48 px, converted from the ICO) | https://feexpay.me/favicon.ico |
+| `feexpay.png` | FeexPay | The mark, cut at its own pixels from the site logo | https://feexpay.me/images/brands/feexpay-logo.png |
 | `payplus.png` | PayPlus Africa | Site favicon (256 px, converted from the ICO) | https://payplus.africa/img/favicon.ico |
 | `kkiapay.png` | KkiaPay | Site favicon (192 px) | https://kkiapay.me/wp-content/uploads/2024/04/cropped-favicon-kkiapay-192x192.png |
 | `mtn.svg` | MTN | Site favicon, oval mark | https://www.mtn.com/wp-content/themes/mtn-refresh/public/img/favicon.svg |
