@@ -51,6 +51,7 @@ v3 APIs and docs are wrong here.
 Owner's decision, 26 December 2026: "redesign everything. Every pages."
 
 - Check a section's flow before drawing it: walk it as a real merchant and as a shopper, write what is wrong in `docs/FLOWS.md`, fix the flow, then design the page. A page is not redesigned while its flow is wrong.
+- The interface is rebuilt in React with ReUI (ADR 0008). Owner, 26 December 2026: "some interaction act weirdo. That's the reason why I ask you to redo with REUI". The "Routes" look is dropped: "Can you change the UI direction plz ?"
 - Look at references before each section: Polar, Lemon Squeezy, Creem, Dodo Payments, and any better one outside that list. Take what works, never copy a screen.
 - The SDK is part of the product and gets the same care. The bar: "smooth, the best one that any developer has ever seen. Better than Polar."
 
