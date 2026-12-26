@@ -64,30 +64,30 @@ describe("beta sampling", () => {
     }).pipe(Effect.provideService(Random.Random, zeroRandom))
   )
 
-  it.effect("draws a uniform mean from a flat prior", () =>
+  it.effect.each([
+    { alpha: 0.5, beta: 0.5 },
+    { alpha: 1, beta: 1 },
+    { alpha: 2, beta: 1 },
+    { alpha: 2, beta: 5 },
+    { alpha: 9, beta: 1 },
+    { alpha: 95, beta: 5 }
+  ])("draws Beta($alpha, $beta) with its exact mean and spread", ({ alpha, beta }) =>
     Effect.gen(function* () {
+      const count = 20_000
+      const total = alpha + beta
+      const mean = alpha / total
+      const variance = (alpha * beta) / (total * total * (total + 1))
       let sum = 0
-      for (let index = 0; index < 4000; index += 1) {
-        const draw = yield* sampleBeta({ alpha: 1, beta: 1 })
-        expect(draw).toBeGreaterThanOrEqual(0)
-        expect(draw).toBeLessThanOrEqual(1)
+      let squares = 0
+      for (let index = 0; index < count; index += 1) {
+        const draw = yield* sampleBeta({ alpha, beta })
         sum += draw
+        squares += (draw - mean) ** 2
       }
 
-      expect(sum / 4000).toBeGreaterThan(0.47)
-      expect(sum / 4000).toBeLessThan(0.53)
-    }).pipe(Random.withSeed("beta-flat"))
-  )
-
-  it.effect("leans toward the larger alpha", () =>
-    Effect.gen(function* () {
-      let sum = 0
-      for (let index = 0; index < 2000; index += 1) {
-        sum += yield* sampleBeta({ alpha: 20, beta: 2 })
-      }
-
-      expect(sum / 2000).toBeGreaterThan(0.85)
-    }).pipe(Random.withSeed("beta-skew"))
+      expect(Math.abs(sum / count - mean)).toBeLessThan(4 * Math.sqrt(variance / count))
+      expect(Math.abs(squares / count / variance - 1)).toBeLessThan(0.06)
+    }).pipe(Random.withSeed("beta-exact"))
   )
 
   it.effect("samples a tiny prior shape without leaving the unit interval", () =>

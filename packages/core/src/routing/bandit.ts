@@ -83,7 +83,8 @@ const sampleGamma = Effect.fnUntraced(function* (
 ): Effect.fn.Return<number, never> {
   const boosted = shape < 1
   const adjusted = boosted ? shape + 1 : shape
-  const spread = 1 / (3 * Math.sqrt(adjusted))
+  const center = adjusted - 1 / 3
+  const spread = 1 / (3 * Math.sqrt(center))
   for (let attempt = 0; attempt < maxGammaAttempts; attempt += 1) {
     const normal = yield* sampleStandardNormal()
     const cube = (1 + spread * normal) ** 3
@@ -93,9 +94,9 @@ const sampleGamma = Effect.fnUntraced(function* (
     const uniform = yield* Random.next
     const accepted =
       Math.log(uniform) <
-      0.5 * normal * normal + adjusted - adjusted * cube + adjusted * Math.log(cube)
+      0.5 * normal * normal + center - center * cube + center * Math.log(cube)
     if (accepted) {
-      const sample = adjusted * cube
+      const sample = center * cube
       if (!boosted) {
         return sample
       }
