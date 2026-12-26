@@ -199,7 +199,7 @@ describe("analytics overview", () => {
     })
   })
 
-  it("splits authorized volume by UTC day and by payment method", async () => {
+  it("splits the money taken by UTC day and by payment method", async () => {
     await addSimulator()
     const mobile = await pay("3000")
     await env.DB.prepare("UPDATE payments SET intent_json = json_set(intent_json, '$.paymentMethod', json(?)) WHERE id = ?")
@@ -208,7 +208,13 @@ describe("analytics overview", () => {
     await move(mobile, "2026-03-02T23:59:59.000Z")
     await move(await pay("5000"), "2026-03-02T00:00:00.000Z")
     await move(await pay("700"), "2026-03-01T12:00:00.000Z")
-    // Declined: no money, so it counts nowhere.
+    const partly = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(
+      await (await post("/v1/payments", { ...cardPayment("900"), captureMode: "manual" })).json()
+    ).id
+    expect((await post(`/v1/payments/${partly}/capture`, { amount: { currency: "NGN", amount: "300" } })).status).toBe(200)
+    await move(partly, "2026-03-01T13:00:00.000Z")
+    // Held or declined: no money came in, so neither counts.
+    expect((await post("/v1/payments", { ...cardPayment("4000"), captureMode: "manual" })).status).toBe(201)
     expect((await post("/v1/payments", cardPayment("10002"))).status).toBe(402)
     const otherKey = "sk_test_111111111111111111111111111111111111111111111111"
     await seedMerchant(otherMerchantId, otherKey)
@@ -218,11 +224,11 @@ describe("analytics overview", () => {
     const overview = await overviewOf("?from=2026-03-01T00:00:00.000Z&to=2099-01-01T00:00:00.000Z")
 
     expect(overview.byDay).toEqual([
-      { day: "2026-03-01", volume: ngn(700n), payments: 1 },
+      { day: "2026-03-01", volume: ngn(1000n), payments: 2 },
       { day: "2026-03-02", volume: ngn(8000n), payments: 2 }
     ])
     expect(overview.byMethod).toEqual([
-      { method: "card", volume: ngn(5700n), payments: 2 },
+      { method: "card", volume: ngn(6000n), payments: 3 },
       { method: "mtn", volume: ngn(3000n), payments: 1 }
     ])
   })

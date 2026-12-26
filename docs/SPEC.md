@@ -171,7 +171,7 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
 - `GET /v1/errors` (taxonomy)
-- `GET /v1/analytics/overview` (auth rate, volume by day and by payment method, by
+- `GET /v1/analytics/overview` (auth rate, money taken by day and by payment method, by
   connector, by error class)
 - `POST /webhooks/:connector/:connectorAccountId` (PSP inbound)
 - `GET /openapi.json`

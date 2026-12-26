@@ -77,15 +77,6 @@ const decodeError = Schema.decodeUnknownOption(Schema.fromJsonString(ConnectorEr
 
 const authorizedResults = "('authorized', 'captured')"
 
-// The payments of one merchant that any attempt authorized or captured. Binds
-// the merchant id.
-const authorizedIntents = `WITH authorized AS (
-         SELECT DISTINCT e.intent_id AS intent_id
-         FROM payment_events e
-         WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
-           AND json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults}
-       )`
-
 // An intent counts as authorized when any of its attempts authorized or
 // captured. The subquery reads the stored event JSON because the projections
 // keep the last attempt only, and a retried payment's first decline must not
@@ -98,7 +89,12 @@ const intentsByCurrency = (
   all<CurrencyRow>("analytics.intents", () =>
     statement(
       db,
-      `${authorizedIntents}
+      `WITH authorized AS (
+         SELECT DISTINCT e.intent_id AS intent_id
+         FROM payment_events e
+         WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
+           AND json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults}
+       )
        SELECT p.currency AS currency,
               COUNT(*) AS intents,
               SUM(CASE WHEN a.intent_id IS NULL THEN 0 ELSE 1 END) AS authorized,
@@ -115,7 +111,9 @@ const intentsByCurrency = (
     ).all<CurrencyRow>()
   )
 
-const authorizedVolume = (
+// Money taken from shoppers. A payment that is approved and still held is not
+// money in, and a part capture counts for the part.
+const takenVolume = (
   db: D1Database,
   merchantId: MerchantId,
   window: OverviewWindow
@@ -123,14 +121,20 @@ const authorizedVolume = (
   all<VolumeRow>("analytics.volume", () =>
     statement(
       db,
-      `${authorizedIntents}
+      `WITH taken AS (
+         SELECT e.intent_id AS intent_id,
+                SUM(CAST(json_extract(e.event_json, '$.amount.amount') AS INTEGER)) AS minor
+         FROM payment_events e
+         WHERE e.merchant_id = ? AND e.tag IN ('payment_captured', 'payment_recovered')
+         GROUP BY e.intent_id
+       )
        SELECT substr(p.created_at, 1, 10) AS day,
               p.currency AS currency,
               ${methodColumn("p")} AS method,
               COUNT(*) AS payments,
-              CAST(SUM(CAST(p.amount_minor AS INTEGER)) AS TEXT) AS volume_minor
+              CAST(SUM(t.minor) AS TEXT) AS volume_minor
        FROM payments p
-       JOIN authorized a ON a.intent_id = p.id
+       JOIN taken t ON t.intent_id = p.id
        WHERE p.merchant_id = ? AND p.created_at >= ? AND p.created_at <= ?
        GROUP BY day, p.currency, method
        ORDER BY day, p.currency, method`,
@@ -311,7 +315,7 @@ export const overview = Effect.fn("analytics.overview")(function* (
   window: OverviewWindow
 ): Effect.fn.Return<Omit<AnalyticsOverview, "window">> {
   const currencyRows = yield* intentsByCurrency(db, merchantId, window)
-  const volumeRows = yield* authorizedVolume(db, merchantId, window)
+  const volumeRows = yield* takenVolume(db, merchantId, window)
   const attemptRows = yield* attemptsByConnector(db, merchantId, window)
   const costRows = yield* costsByConnector(db, merchantId, window)
   const errorRows = yield* errorsByCode(db, merchantId, window)

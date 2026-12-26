@@ -49,7 +49,8 @@ export const ErrorClassAnalytics = Schema.Struct({
 
 export type ErrorClassAnalytics = typeof ErrorClassAnalytics.Type
 
-// Authorized money of the payments created on one UTC day, per currency.
+// Money taken for the payments created on one UTC day, per currency. Approved
+// money that is still held is not in it.
 export const DayVolume = Schema.Struct({
   day: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
   volume: Money,
