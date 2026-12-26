@@ -101,9 +101,12 @@ Must be: pick the provider → copy our address into its dashboard → paste the
 
 ## The SDK
 
-Compared with the current docs of Polar, Creem and Dodo Payments.
+Done on 26 December 2026: every line of "Must be" below works, and `apps/api/test/sdk.test.ts` proves it against the real API.
+The site serves the package at `/sdk.tgz`. Publishing `packages/sdk/dist/npm` to npm is the owner's step.
 
-| | Zepay today | Polar | Must be |
+Compared with the docs of Polar, Creem and Dodo Payments.
+
+| | Zepay before | Polar | Must be |
 |---|---|---|---|
 | Works without learning a library | No, every call is an Effect | Yes | Yes. Effect stays at `@zepay/sdk/effect` |
 | Start a checkout | 2 calls, no return address | 1 call | 1 call |
