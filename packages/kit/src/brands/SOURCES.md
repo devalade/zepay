@@ -18,7 +18,7 @@ Where the only official file is a PNG, the PNG is committed as served.
 | `kkiapay.png` | KkiaPay | Site favicon (192 px) | https://kkiapay.me/wp-content/uploads/2024/04/cropped-favicon-kkiapay-192x192.png |
 | `mtn.svg` | MTN | Site favicon, oval mark | https://www.mtn.com/wp-content/themes/mtn-refresh/public/img/favicon.svg |
 | `orange.png` | Orange | Site logo, orange square (32 px) | https://www.orange.com/themes/theme_boosted/Small_Logo_RGB.png |
-| `mpesa.png` | M-Pesa | Official M-PESA logo (169 x 32 px) | https://www.safaricom.co.ke/images/calendars/M-PESA-logo-thumbnail.png (Safaricom brand assets, https://www.safaricom.co.ke/brand-assets?id=2021) |
+| `mpesa.png` | M-Pesa | M-PESA Africa site icon (180 px) | https://www.m-pesa.africa/images/favicon/apple-touch-icon.png |
 | `moov.png` | Moov Africa | Site favicon (192 px) | https://www.moov-africa.bj/wp-content/uploads/2022/10/cropped-LOGO-MOOV-AFRICA--192x192.png |
 | `wave.png` | Wave | Site favicon (192 px) | https://www.wave.com/img/favicon.png |
 | `celtiis.svg` | Celtiis | Site logo mark | https://www.celtiis.bj/wp-content/themes/celtiis.bj/assets/images/logo-primary.svg |
