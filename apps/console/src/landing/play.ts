@@ -17,6 +17,15 @@ export const players: ReadonlyArray<Player> = [
   { brand: "feexpay", name: "FeexPay" }
 ]
 
+/** What is played by itself, over and over: who is down each time. */
+export const scenarios: readonly [ReadonlySet<string>, ...ReadonlyArray<ReadonlySet<string>>] = [
+  new Set(["fedapay"]),
+  new Set(),
+  new Set(["fedapay", "kkiapay"])
+]
+
+export const scenarioAt = (round: number): ReadonlySet<string> => scenarios[round % scenarios.length] ?? scenarios[0]
+
 /** Each provider is asked in turn until one takes the payment. Nobody after that is asked. */
 export const play = (down: ReadonlySet<string>): ReadonlyArray<Moment> => {
   const taker = players.findIndex(({ brand }) => !down.has(brand))

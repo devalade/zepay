@@ -71,6 +71,9 @@ export const sales: ReadonlyArray<Sale> = [
   }
 ]
 
+/** The payment that follows when they are sent one after the other, over and over. */
+export const saleAfter = (sale: Sale): Sale => sales[(sales.indexOf(sale) + 1) % sales.length] ?? firstSale
+
 /** Who gets the payment on this turn. Which one approves best differs per seller, so the drawing favours nobody. */
 export const takerOf = (sale: Sale, turn: number): string => sale.takers[turn % sale.takers.length] ?? sale.takers[0]
 

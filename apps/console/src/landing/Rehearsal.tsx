@@ -5,12 +5,14 @@ import { Button } from "@zepay/kit/ui/button"
 import { Switch } from "@zepay/kit/ui/switch"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
-import { play, players, standingOf, verdictOf } from "./play.ts"
+import { PauseButton, still, useLoop } from "./loop.tsx"
+import { play, players, scenarioAt, standingOf, verdictOf } from "./play.ts"
 import type { Answer, Moment, Standing } from "./play.ts"
 
 const holdMs = { asking: 850, silent: 950, paid: 0 } as const satisfies Record<Answer, number>
 const firstPlayMs = 1100
-const leavingMs = 350
+/** Long enough to see which switches moved. */
+const leavingMs = 650
 
 const standings = {
   waiting: "Next in line",
@@ -25,8 +27,6 @@ const chipTone = {
   silent: "border-destructive/40 bg-background text-destructive line-through",
   paid: "border-success/30 bg-background text-success-foreground"
 } as const satisfies Record<Answer, string>
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /** The money itself. It leaves the amount above and stops at the provider that has it. */
 const Chip = ({ now }: { readonly now: Moment | undefined }) => (
@@ -45,35 +45,45 @@ const Chip = ({ now }: { readonly now: Moment | undefined }) => (
 
 /** The visitor turns a provider off and watches the payment find the next one. */
 export const Rehearsal = () => {
-  const [down, setDown] = useState<ReadonlySet<string>>(new Set(["fedapay"]))
+  const loop = useLoop()
+  const [down, setDown] = useState(scenarioAt(0))
   const moments = play(down)
   // It is drawn finished, so the page tells its story before any script runs.
   const [reached, setReached] = useState(moments.length)
-  const [touched, setTouched] = useState(false)
+  /** How many scenarios have started by themselves. */
+  const [round, setRound] = useState(0)
+  /** The visitor is about to use a switch, so it must not move under them. */
+  const [reaching, setReaching] = useState(false)
   const now = moments[Math.min(reached, moments.length) - 1]
   const verdict = verdictOf(moments, now)
+  const over = reached >= moments.length
+  const hold = now === undefined ? leavingMs : holdMs[now.answer]
+  const pause = round === 0 && !loop.byVisitor ? firstPlayMs : loop.rest
 
   useEffect(() => {
-    if (touched || still()) {
+    if (over || !loop.moves) {
+      return undefined
+    }
+    const timer = setTimeout(() => setReached(reached + 1), hold)
+    return () => clearTimeout(timer)
+  }, [reached, over, hold, loop.moves])
+
+  const { goesOn, setByVisitor } = loop
+  useEffect(() => {
+    if (!over || !goesOn || reaching) {
       return undefined
     }
     const timer = setTimeout(() => {
-      setTouched(true)
+      setByVisitor(false)
+      setDown(scenarioAt(round))
+      setRound(round + 1)
       setReached(0)
-    }, firstPlayMs)
+    }, pause)
     return () => clearTimeout(timer)
-  }, [touched])
-
-  useEffect(() => {
-    if (reached >= moments.length) {
-      return undefined
-    }
-    const timer = setTimeout(() => setReached(reached + 1), now === undefined ? leavingMs : holdMs[now.answer])
-    return () => clearTimeout(timer)
-  }, [reached, moments.length, now])
+  }, [over, goesOn, reaching, pause, round, setByVisitor])
 
   const start = (next: ReadonlySet<string>) => {
-    setTouched(true)
+    setByVisitor(true)
     setReached(still() ? play(next).length : 0)
   }
   const turn = (brand: string, works: boolean) => {
@@ -88,11 +98,11 @@ export const Rehearsal = () => {
   }
 
   return (
-    <div>
+    <div ref={loop.place}>
       <p className="tnum flex items-baseline gap-2 font-display text-[60px] leading-none font-medium tracking-[-0.04em] md:text-[84px]">
         <span className="font-sans text-[17px] font-normal tracking-normal text-muted-foreground">XOF</span>5,000
       </p>
-      <p aria-live="polite" className="mt-6 min-h-[56px] font-display text-[20px] leading-[1.25] font-medium tracking-[-0.02em] md:text-[24px]">
+      <p aria-live={loop.byVisitor ? "polite" : "off"} className="mt-6 min-h-[56px] font-display text-[20px] leading-[1.25] font-medium tracking-[-0.02em] md:text-[24px]">
         <span className="block">{verdict.lead}</span>
         <span className="block text-faint">{verdict.rest}</span>
       </p>
@@ -114,7 +124,15 @@ export const Rehearsal = () => {
                   {standings[standing]}
                 </span>
               </span>
-              <Switch aria-label={`${name} is working`} checked={!down.has(brand)} onCheckedChange={(works) => turn(brand, works)} />
+              <Switch
+                aria-label={`${name} is working`}
+                checked={!down.has(brand)}
+                onCheckedChange={(works) => turn(brand, works)}
+                onPointerEnter={() => setReaching(true)}
+                onPointerLeave={() => setReaching(false)}
+                onFocus={(event) => setReaching(event.currentTarget.matches(":focus-visible"))}
+                onBlur={() => setReaching(false)}
+              />
             </li>
           )
         })}
@@ -122,9 +140,12 @@ export const Rehearsal = () => {
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t pt-5">
         <p className="text-[13px] text-muted-foreground">Turn one off and see where the money goes.</p>
-        <Button variant="outline" onClick={() => start(down)}>
-          Pay again
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => start(down)}>
+            Pay again
+          </Button>
+          <PauseButton paused={loop.paused} toggle={loop.toggle} />
+        </div>
       </div>
     </div>
   )

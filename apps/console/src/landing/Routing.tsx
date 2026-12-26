@@ -1,15 +1,13 @@
 import { CountryFlag, PayMark } from "@zepay/kit/parts/marks"
 import { cn } from "cn"
-import { useEffect, useRef, useState } from "react"
-import { firstSale, lengthOf, poseAt, sales, takerOf, verdictOf } from "./route.ts"
+import { useEffect, useEffectEvent, useState } from "react"
+import { PauseButton, still, useLoop } from "./loop.tsx"
+import { firstSale, lengthOf, poseAt, saleAfter, sales, takerOf, verdictOf } from "./route.ts"
 import type { Run, Sale } from "./route.ts"
 import { Sorter } from "./Sorter.tsx"
 
 const firstRun: Run = { sale: firstSale, taker: takerOf(firstSale, 0), before: undefined }
 const longestFrameMs = 50
-const enoughInView = 0.4
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /** The visitor sends a payment and watches it reach a provider that can take it. */
 export const Routing = () => {
@@ -17,36 +15,14 @@ export const Routing = () => {
   // It is drawn finished, so the page shows its answer before any script runs.
   const [ms, setMs] = useState(lengthOf(firstRun))
   const [turns, setTurns] = useState<ReadonlyMap<Sale, number>>(new Map([[firstSale, 0]]))
-  const [onScreen, setOnScreen] = useState(false)
-  const figure = useRef<HTMLDivElement>(null)
-  const played = useRef(false)
+  const loop = useLoop()
+  const [played, setPlayed] = useState(false)
 
   const moving = ms < lengthOf(run)
   const verdict = verdictOf(run, ms)
 
   useEffect(() => {
-    const place = figure.current
-    if (place === null) {
-      return undefined
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const share = entries.at(-1)?.intersectionRatio ?? 0
-        setOnScreen(share > 0)
-        if (share >= enoughInView && !played.current && !still()) {
-          played.current = true
-          setRun((shown) => ({ ...shown, before: { sale: shown.sale, pose: poseAt(shown, lengthOf(shown)) } }))
-          setMs(0)
-        }
-      },
-      { threshold: [0, 0.01, enoughInView] }
-    )
-    observer.observe(place)
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    if (!onScreen || !moving) {
+    if (!loop.moves || !moving) {
       return undefined
     }
     let last: number | undefined
@@ -58,35 +34,60 @@ export const Routing = () => {
     }
     let frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-  }, [onScreen, moving])
+  }, [loop.moves, moving])
 
-  const send = (sale: Sale) => {
-    const before = turns.get(sale)
-    const turn = before === undefined ? 0 : before + 1
+  const send = (sale: Sale, turn: number) => {
     const next: Run = { sale, taker: takerOf(sale, turn), before: { sale: run.sale, pose: poseAt(run, ms) } }
-    played.current = true
+    setPlayed(true)
     setTurns(new Map(turns).set(sale, turn))
     setRun(next)
     setMs(still() ? lengthOf(next) : 0)
   }
+  const nextTurnOf = (sale: Sale): number => (turns.get(sale) ?? -1) + 1
+
+  const goOn = useEffectEvent(() => {
+    loop.setByVisitor(false)
+    if (played) {
+      const sale = saleAfter(run.sale)
+      send(sale, nextTurnOf(sale))
+    } else {
+      send(firstSale, 0)
+    }
+  })
+  const pause = played ? loop.rest : 0
+  useEffect(() => {
+    if (moving || !loop.goesOn) {
+      return undefined
+    }
+    const timer = setTimeout(goOn, pause)
+    return () => clearTimeout(timer)
+  }, [moving, loop.goesOn, pause])
+
+  const choose = (sale: Sale) => {
+    loop.setByVisitor(true)
+    send(sale, nextTurnOf(sale))
+  }
 
   return (
     <>
-      <div ref={figure} className="-mx-1 mt-8 md:mx-auto md:max-w-[640px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:w-full lg:max-w-[820px]">
+      <div ref={loop.place} className="-mx-1 mt-8 md:mx-auto md:max-w-[640px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:w-full lg:max-w-[820px]">
         <Sorter run={run} ms={ms} />
       </div>
       <div className="px-2 pb-5 md:px-0 md:pb-12 lg:self-end lg:pt-10 lg:pb-20">
-        <p aria-live="polite" className="mt-4 min-h-[50px] font-display text-[20px] leading-[1.25] font-medium tracking-[-0.02em] md:mt-8 md:min-h-[60px] md:text-[24px] lg:mt-0">
-          <span className="block">{verdict.lead}</span>
-          <span className="block text-faint">{verdict.rest}</span>
-        </p>
+        <div className="mt-4 flex items-start justify-between gap-4 md:mt-8 lg:mt-0 lg:max-w-[440px]">
+          <p aria-live={loop.byVisitor ? "polite" : "off"} className="min-h-[50px] font-display text-[20px] leading-[1.25] font-medium tracking-[-0.02em] md:min-h-[60px] md:text-[24px]">
+            <span className="block">{verdict.lead}</span>
+            <span className="block text-faint">{verdict.rest}</span>
+          </p>
+          <PauseButton paused={loop.paused} toggle={loop.toggle} />
+        </div>
         <ul aria-label="Send a payment" className="mt-5 grid grid-cols-2 gap-2 md:mt-6 md:grid-cols-4 lg:max-w-[440px] lg:grid-cols-2">
           {sales.map((sale) => (
             <li key={sale.currency}>
               <button
                 type="button"
                 aria-pressed={sale === run.sale}
-                onClick={() => send(sale)}
+                onClick={() => choose(sale)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-lg border bg-background px-3 py-2.5 text-left outline-none transition-[scale,border-color,background-color] duration-150 ease-out hover:bg-foreground/3 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97]",
                   sale === run.sale && "border-primary bg-accent hover:bg-accent"
