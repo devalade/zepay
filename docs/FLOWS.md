@@ -42,7 +42,7 @@ Must be: name, price and picture in one form → "Create product" → the link, 
 | 3.1 | Opening the page creates a payment. Every visit fills "Needs action" and lowers the approval rate (4 of 10 when 4 of 4 tries were approved). | fixed |
 | 3.2 | With no provider for the payment, the shopper fills in a card and is refused after. The payment stays "Processing" for ever. | fixed |
 | 3.3 | Methods no provider can take are offered. | fixed |
-| 3.4 | "Your receipt goes here", but no receipt is ever sent. | open |
+| 3.4 | "Your receipt goes here", but no receipt is ever sent. | fixed |
 | 3.5 | After paying there is no way back to the shop. No API accepts a return address. | open |
 | 3.6 | After a declined card, a second card was refused with "This payment has already moved on". | fixed |
 
@@ -55,9 +55,9 @@ the page offers no second try, because the first may have charged.
 
 | # | Wrong | Status |
 |---|---|---|
-| 4.1 | A payment cannot be refunded from the console. The Refunds page can only stay empty. | open |
-| 4.2 | A payment shows raw metadata, with Zepay's own fields in it (`subscription_intent`, `rate_as_of`). | open |
-| 4.3 | The shopper is missing: no email on the list or the payment. | open |
+| 4.1 | A payment cannot be refunded from the console. The Refunds page can only stay empty. | fixed |
+| 4.2 | A payment shows raw metadata, with Zepay's own fields in it (`subscription_intent`, `rate_as_of`). | fixed |
+| 4.3 | The shopper is missing: no email on the list or the payment. | fixed |
 | 4.4 | Reasons read like logs: "Only connector account eligible for bank_transfer in XOF from BJ". | open |
 
 Must be: find by shopper, order or reference → see who paid, what happened and where the money is →
@@ -67,8 +67,8 @@ Refund, Capture or Cancel right there, each asking first.
 
 | # | Wrong | Status |
 |---|---|---|
-| 5.1 | The product is an ID, not its name. | open |
-| 5.2 | The first payment is not listed: "No renewal has been attempted yet" beside a paid period. | open |
+| 5.1 | The product is an ID, not its name. | fixed |
+| 5.2 | The first payment is not listed: "No renewal has been attempted yet" beside a paid period. | fixed |
 
 Must be: who, which product, how much, paid until when, every payment so far, cancel.
 

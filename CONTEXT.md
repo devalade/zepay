@@ -184,6 +184,19 @@ _Avoid_: FX, conversion factor (in prose)
 A public page for one product where a shopper picks a price and pays.
 _Avoid_: storefront, payment link (in prose), checkout page
 
+**Checkout**:
+A product offered to one user of the merchant's own app, with the address to come back to. Its link opens the payment page. The payment starts only when the shopper presses Pay.
+
+**User ID**:
+The merchant's own name for a person in their app. Zepay stores it as given and never guesses that two are the same person.
+
+**Access**:
+The products a user can use now, because they bought them or are subscribed.
+_Avoid_: entitlement, benefit
+
+**Receipt**:
+The one email a shopper gets when they have paid. In test mode it goes to the merchant's own address, whoever the shopper is.
+
 ### Subscriptions
 
 **Subscription**:
