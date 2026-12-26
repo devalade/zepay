@@ -47,6 +47,7 @@ const parity = {
   analytics: true,
   pspWebhooks: true,
   checkouts: true,
+  access: true,
   checkoutSessions: true,
   publicCheckoutSessions: true,
   products: true,

@@ -16,7 +16,8 @@ import type {
   SubscriptionMethodKind,
   SubscriptionRecord
 } from "@zepay/domain"
-import { firstPaymentUserId } from "../db/subscriptions.ts"
+import { hasLiveSecretKey } from "../db/merchants.ts"
+import { firstPaymentFacts } from "../db/subscriptions.ts"
 import { decodeError } from "../payments/protocol.ts"
 import { provisionNetworkTokenOf } from "../vault/client.ts"
 import { SubscriptionCommandSchema } from "./protocol.ts"
@@ -164,11 +165,13 @@ export const subscriptionIdOf = (value: string): Effect.Effect<SubscriptionId> =
   Schema.decodeUnknownEffect(SubscriptionId)(value).pipe(Effect.orDie)
 
 /**
- * What a renewal payment says about itself, whichever way it is charged. It is
- * what receipts, search and access read.
+ * How a renewal is charged, whichever way it is paid: what the payment says
+ * about itself, which receipts, search and access read, and the key mode of the
+ * first payment, so a test subscription never renews with real money.
  */
-export const renewalMetadataOf = (env: Env, subscription: Subscription) =>
-  Effect.map(firstPaymentUserId(env.DB, subscription.id), (userId) => {
+export const renewalTermsOf = (env: Env, subscription: Subscription) =>
+  Effect.gen(function* () {
+    const facts = yield* firstPaymentFacts(env.DB, subscription.id)
     const metadata = {
       subscription_id: subscription.id,
       subscription_renewal: "true",
@@ -177,7 +180,14 @@ export const renewalMetadataOf = (env: Env, subscription: Subscription) =>
       price_id: subscription.priceId,
       subscriber_email: subscription.subscriberEmail
     }
-    return userId === undefined ? metadata : { ...metadata, user_id: userId }
+    const stored = facts?.key_mode ?? undefined
+    const live =
+      stored === undefined ? yield* hasLiveSecretKey(env.DB, subscription.merchantId) : stored === "live"
+    const userId = facts?.user_id ?? undefined
+    return {
+      metadata: userId === undefined ? metadata : { ...metadata, user_id: userId },
+      keyMode: live ? ("live" as const) : ("test" as const)
+    }
   })
 
 const methodKindOf = (intent: PaymentIntent): SubscriptionMethodKind => {

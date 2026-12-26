@@ -3,14 +3,14 @@ import { PaymentCreateRequest } from "@zepay/api-spec"
 import { IdGenerator, InvalidSubscriptionTransition, Timestamp, toPublicCode } from "@zepay/domain"
 import type { DeclineCode, DomainError, Subscription, SubscriptionId } from "@zepay/domain"
 import { addDays, isAtOrAfter, nextRecovery } from "@zepay/core"
-import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
+import { findMerchant } from "../db/merchants.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import {
   endSubscription,
   missSubscription,
   readSubscription,
   renewSubscription,
-  renewalMetadataOf
+  renewalTermsOf
 } from "./service.ts"
 
 const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
@@ -103,23 +103,23 @@ export const renewalAttempt = (
     const ids = yield* IdGenerator
     const paymentId = yield* ids.paymentId()
     const key = `sub-renew:${id}:${subscription.periodIndex}:${attempt}`
+    const terms = yield* renewalTermsOf(env, subscription)
     const body = JSON.stringify(
       encodePaymentCreate({
         amount: subscription.amount,
         description: "Subscription renewal",
         paymentMethod: { _tag: "card", token: subscription.cardToken },
         confirm: true,
-        metadata: yield* renewalMetadataOf(env, subscription)
+        metadata: terms.metadata
       })
     )
-    const keyMode = (yield* hasLiveSecretKey(env.DB, subscription.merchantId)) ? "live" : "test"
     const charge = yield* Effect.result(
       send(env, paymentId, {
         _tag: "create",
         paymentId,
         merchantId: subscription.merchantId,
         request: body,
-        keyMode,
+        keyMode: terms.keyMode,
         idempotencyKey: key,
         requestHash: yield* requestHash(key),
         now: iso(at)

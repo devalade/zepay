@@ -189,20 +189,27 @@ export const takenByPayment = `taken AS (
   GROUP BY e.intent_id
 )`
 
-export const projectPayment = (db: D1Database, intent: PaymentIntent): Effect.Effect<void> => {
+export const projectPayment = (
+  db: D1Database,
+  intent: PaymentIntent,
+  keyMode?: "test" | "live"
+): Effect.Effect<void> => {
   const money = encodeMoney(intent.amount)
   const lastAttempt = intent.attempts.at(-1)
+  const userId = intent.metadata["user_id"]?.trim() ?? ""
   return run("payments.upsert", () =>
     statement(
       db,
       `INSERT INTO payments
-        (id, merchant_id, state, connector_account_id, amount_minor, currency, capture_mode, intent_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, merchant_id, state, connector_account_id, amount_minor, currency, capture_mode, intent_json, created_at, updated_at, user_id, key_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          state = excluded.state,
          connector_account_id = excluded.connector_account_id,
          intent_json = excluded.intent_json,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at,
+         user_id = excluded.user_id,
+         key_mode = COALESCE(excluded.key_mode, payments.key_mode)`,
       intent.id,
       intent.merchantId,
       intent.state,
@@ -212,7 +219,9 @@ export const projectPayment = (db: D1Database, intent: PaymentIntent): Effect.Ef
       intent.captureMode,
       JSON.stringify(encodeIntent(intent)),
       encodeTimestamp(intent.createdAt),
-      encodeTimestamp(intent.updatedAt)
+      encodeTimestamp(intent.updatedAt),
+      userId === "" ? null : userId,
+      keyMode ?? null
     ).run()
   )
 }

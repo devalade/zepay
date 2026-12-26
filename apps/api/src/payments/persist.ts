@@ -18,7 +18,7 @@ const project = (deps: PaymentDeps, after: Payment, events: ReadonlyArray<Paymen
       yield* insertEntries(deps.db, post(event, after), Schema.encodeSync(Timestamp)(event.occurredAt))
       yield* projectEvent(deps.db, merchantId, event)
     }
-    yield* projectPayment(deps.db, after.intent)
+    yield* projectPayment(deps.db, after.intent, deps.store.keyMode())
     for (const refund of after.refunds) {
       yield* projectRefund(deps.db, merchantId, refund)
     }

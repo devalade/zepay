@@ -17,7 +17,6 @@ import type { DomainError, SubscriptionRecord } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { nowIso } from "../time.ts"
 import { send as sendPayment, requestHash } from "../payments/client.ts"
-import { hasLiveSecretKey } from "../db/merchants.ts"
 import { findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
@@ -38,7 +37,7 @@ import {
   subscriptionRenewalsOf
 } from "../db/subscriptions.ts"
 import { verifySubscriberToken } from "../subscriptions/links.ts"
-import { cancelSubscription, readSubscription, renewalMetadataOf } from "../subscriptions/service.ts"
+import { cancelSubscription, readSubscription, renewalTermsOf } from "../subscriptions/service.ts"
 
 const decodePaymentId = Schema.decodeUnknownSync(PaymentId)
 const decodeCheckoutSessionId = Schema.decodeUnknownSync(CheckoutSessionId)
@@ -93,7 +92,7 @@ const startRenewalPayment = (env: Env, record: SubscriptionRecord, requestKey: s
     const ids = yield* IdGenerator
     const request = yield* HttpServerRequest.HttpServerRequest
     const merchantId = subscription.merchantId
-    const keyMode = (yield* hasLiveSecretKey(env.DB, merchantId)) ? "live" : "test"
+    const { metadata, keyMode } = yield* renewalTermsOf(env, subscription)
     const selection = [subscription.id, subscription.periodIndex, requestKey].join(":")
     const key = `sub_renewal_${yield* requestHash(`sub-renewal:${selection}`)}`
     const hash = yield* requestHash(`sub-renewal-pay:${selection}`)
@@ -110,7 +109,6 @@ const startRenewalPayment = (env: Env, record: SubscriptionRecord, requestKey: s
     }
 
     const paymentId = yield* ids.paymentId()
-    const metadata = yield* renewalMetadataOf(env, subscription)
     const body = JSON.stringify(
       encodePaymentCreate({
         amount: subscription.amount,

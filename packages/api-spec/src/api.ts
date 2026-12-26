@@ -16,6 +16,7 @@ import { AnalyticsGroup } from "./analytics.ts"
 import { MerchantGroup } from "./merchant.ts"
 import { PspWebhooksGroup } from "./psp-webhooks.ts"
 import { CheckoutSessionsGroup, PublicCheckoutSessionsGroup } from "./checkout-sessions.ts"
+import { AccessGroup } from "./access.ts"
 import { CheckoutsGroup } from "./checkouts.ts"
 import { PricesGroup, ProductsGroup, PublicProductsGroup } from "./products.ts"
 import { ReconciliationGroup } from "./reconciliation.ts"
@@ -45,6 +46,7 @@ export const ZepayApi = HttpApi.make("Zepay")
     CheckoutSessionsGroup,
     PublicCheckoutSessionsGroup,
     CheckoutsGroup,
+    AccessGroup,
     ProductsGroup,
     PricesGroup,
     PublicProductsGroup,

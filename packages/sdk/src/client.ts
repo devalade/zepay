@@ -29,6 +29,7 @@ import type {
   ConnectorAccountTestResult,
   ConnectorAccountUpdateRequest,
   ConnectorName,
+  Access,
   Checkout,
   CheckoutCreateRequest,
   CheckoutSessionConfirmRequest,
@@ -244,6 +245,10 @@ export interface ZepayClient {
       request: CheckoutCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<Checkout, ZepayFailure>
+  }
+  readonly access: {
+    /** The products this user can use now, by your own ID for them. */
+    readonly get: (userId: string) => Effect.Effect<Access, ZepayFailure>
   }
   readonly checkoutSessions: {
     readonly create: (
@@ -552,6 +557,9 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     checkouts: {
       create: (request, idempotencyKey) =>
         call(client.checkouts.create({ payload: request, headers: keyOf(idempotencyKey) }))
+    },
+    access: {
+      get: (userId) => call(client.access.get({ params: { userId } }))
     },
     checkoutSessions: {
       create: (request, idempotencyKey) =>

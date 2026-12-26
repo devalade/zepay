@@ -1,4 +1,5 @@
-import { DateTime, Effect, Schema } from "effect"
+import { DateTime, Schema } from "effect"
+import type { Effect } from "effect"
 import {
   CurrencyCode,
   MerchantId,
@@ -605,17 +606,14 @@ export const dueGraceExpiryRows = (
     ).all<SubscriptionRow>()
   )
 
-/** The merchant's own ID for the subscriber, taken from the first payment. */
-export const firstPaymentUserId = (db: D1Database, id: SubscriptionId): Effect.Effect<string | undefined> =>
-  Effect.map(
-    first<{ readonly user_id: string | null }>("subscriptions.userId", () =>
-      statement(
-        db,
-        `SELECT json_extract(p.intent_json, '$.metadata.user_id') AS user_id
-           FROM subscriptions s JOIN payments p ON p.id = s.first_payment_id AND p.merchant_id = s.merchant_id
-          WHERE s.id = ?`,
-        id
-      ).all<{ user_id: string | null }>()
-    ),
-    (row) => row?.user_id ?? undefined
+/** What a renewal takes over from the first payment: the user and the mode. */
+export const firstPaymentFacts = (db: D1Database, id: SubscriptionId) =>
+  first<{ readonly user_id: string | null; readonly key_mode: string | null }>("subscriptions.firstPayment", () =>
+    statement(
+      db,
+      `SELECT p.user_id AS user_id, p.key_mode AS key_mode
+         FROM subscriptions s JOIN payments p ON p.id = s.first_payment_id AND p.merchant_id = s.merchant_id
+        WHERE s.id = ?`,
+      id
+    ).all<{ user_id: string | null; key_mode: string | null }>()
   )

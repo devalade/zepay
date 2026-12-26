@@ -16,6 +16,7 @@ import { MerchantLive } from "./merchant.ts"
 import { TokensLive } from "../vault/http.ts"
 import { PspWebhooksLive, SystemLive } from "./system.ts"
 import { CheckoutSessionsLive, PublicCheckoutSessionsLive } from "./checkout.ts"
+import { AccessLive } from "./access.ts"
 import { CheckoutsLive } from "./checkouts.ts"
 import { PricesLive, ProductsLive, PublicProductsLive } from "./products.ts"
 import { RatesLive } from "../rates/service.ts"
@@ -43,6 +44,7 @@ const Groups = Layer.mergeAll(
   CheckoutSessionsLive,
   PublicCheckoutSessionsLive,
   CheckoutsLive,
+  AccessLive,
   ProductsLive,
   PricesLive,
   PublicProductsLive,

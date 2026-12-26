@@ -172,6 +172,11 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET /v1/public/products/:id/quote` and `POST …/pay` (no key; `checkout` and
   `checkoutId` tie the page to a checkout, which decides the user ID, the email
   and test or live)
+- `GET /v1/access/:userId` (the products this user can use now: a purchase from
+  the moment it is fully paid until fully refunded; a subscription until the
+  period paid for ends, or through grace after a missed renewal. Test and live
+  payments never mix. A payment the merchant creates itself counts when its
+  metadata has `user_id` and `product_id`; ADR 0009)
 - `POST /v1/tokens` (pk key; card → `tok_`)
 - `GET|POST|PATCH /v1/connector_accounts`
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
