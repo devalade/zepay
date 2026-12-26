@@ -714,7 +714,7 @@ export const WebhooksPageNoDeps = Html.component({
                       name: "endpoint-url",
                       label: "Endpoint address",
                       value: model.editUrl,
-                      ...(model.editUrlError === null ? undefined : { invalid: model.editUrlError }),
+                      ...(model.editUrlError === null ? undefined : { invalid: model.editUrlError, revealInvalid: true }),
                       placeholder: "https://merchant.example/webhooks/zepay",
                       type: "url",
                       onInput: (value) => WebhooksPageMessage.UpdatedUrl({ value })
@@ -784,7 +784,7 @@ export const WebhooksPageNoDeps = Html.component({
               name: "new-endpoint-url",
               label: "Endpoint address",
               value: model.createUrl,
-              ...(model.createUrlError === null ? undefined : { invalid: model.createUrlError }),
+              ...(model.createUrlError === null ? undefined : { invalid: model.createUrlError, revealInvalid: true }),
               placeholder: "https://merchant.example/webhooks/zepay",
               type: "url",
               onInput: (value) => WebhooksPageMessage.UpdatedCreateUrl({ value })

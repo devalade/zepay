@@ -4,7 +4,7 @@ import { Locator } from "@effect/ui/testing"
 import { Dialog, DialogEvents } from "@effect/ui-kit"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
-import { Checkbox, CheckboxEvents } from "@zepay/ui"
+import { Checkbox, CheckboxEvents, RevealError } from "@zepay/ui"
 import {
   CreateWebhookEndpoint,
   LoadWebhookEndpoint,
@@ -89,9 +89,11 @@ it.effect("refuses an address that is not a web address before any request", () 
   Effect.gen(function*() {
     const s = yield* openCreate
     s.click(createButton)
+    s.expectMount(RevealError({}))
     s.expect(Locator.text("Add an endpoint address.")).toExist()
     s.type(HtmlLocator.label("Endpoint address"), "shop.example/hooks")
     s.click(createButton)
+    s.expectMount(RevealError({}))
     s.expect(Locator.text("Enter a full address, such as https://shop.example/webhooks.")).toExist()
   }))
 

@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui"
+import { Component, Mount, UiSchema } from "@effect/ui"
 import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Icon } from "./Icon.ts"
 import type { IconName } from "./Icon.ts"
 
@@ -10,12 +10,28 @@ type Slot<M> = View.Input<M> | ((h: Html.H<M>) => View.Input<M>)
 const resolveSlot = <M>(h: Html.H<M>, slot: Slot<M>): View.Input<M> =>
   typeof slot === "function" ? slot(h) : slot
 
+// On a phone the button that finds the error can be far below the field.
+export const RevealError = Mount.make(
+  "RevealError",
+  {},
+  (node: HTMLElement) =>
+    Effect.sync(() => {
+      const { left, top, bottom } = node.getBoundingClientRect()
+      const shown = node.contains(document.elementFromPoint(left + 1, (top + bottom) / 2))
+      if (!shown) {
+        node.scrollIntoView({ block: "center" })
+      }
+    }).pipe(Effect.as(Component.noop))
+)
+
 export interface TextFieldOptions<M> {
   readonly name: string
   readonly label: string
   readonly value: string
   readonly hint?: string
   readonly invalid?: string
+  /** Scrolls a new error into view. For long forms checked on submit, not while typing. */
+  readonly revealInvalid?: boolean
   readonly required?: boolean
   readonly optional?: boolean
   readonly hideLabel?: boolean
@@ -81,7 +97,7 @@ export const TextField = <M>(h: Html.H<M>, options: TextFieldOptions<M>) => {
         options.suffix === undefined ? undefined : resolveSlot(h, options.suffix)
       ),
     invalid
-      ? h.p.class("ds-error").attr("id", `${options.name}-error`).children(
+      ? (options.revealInvalid === true ? h.p.onMount(RevealError({})) : h.p).class("ds-error").attr("id", `${options.name}-error`).children(
           Icon(h, { name: "alertDiamond", size: 16 }),
           options.invalid
         )
