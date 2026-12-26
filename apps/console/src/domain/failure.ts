@@ -1,6 +1,6 @@
-import type { ApiErrorTag, RequestFailureReason } from "@zepay/sdk"
+import type { ApiErrorTag, RequestFailureReason } from "@zepay/sdk/effect"
 import { Option } from "effect"
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 
 export interface FailureCopy {
   readonly title: string

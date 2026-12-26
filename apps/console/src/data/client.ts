@@ -1,8 +1,8 @@
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 import type { MerchantProfile } from "@zepay/api-spec"
-import { RequestFailed } from "@zepay/sdk"
-import type { ZepayClient, ZepayFailure } from "@zepay/sdk"
+import { RequestFailed } from "@zepay/sdk/effect"
+import type { ZepayClient, ZepayFailure } from "@zepay/sdk/effect"
 import { Effect } from "effect"
 import type { Session } from "./session.ts"
 

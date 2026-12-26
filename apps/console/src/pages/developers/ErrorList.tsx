@@ -1,6 +1,6 @@
 import { taxonomyResponse } from "@zepay/api-spec"
 import type { ErrorTaxonomyEntry, TaxonomyErrorKind } from "@zepay/api-spec"
-import type { ApiErrorTag } from "@zepay/sdk"
+import type { ApiErrorTag } from "@zepay/sdk/effect"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
 import { apiFailureCopy } from "#domain/failure.ts"

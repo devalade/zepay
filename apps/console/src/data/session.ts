@@ -1,6 +1,6 @@
 import type { MerchantProfile } from "@zepay/api-spec"
-import { makeZepayClient } from "@zepay/sdk"
-import type { ZepayClient } from "@zepay/sdk"
+import { makeZepayClient } from "@zepay/sdk/effect"
+import type { ZepayClient } from "@zepay/sdk/effect"
 import { Effect } from "effect"
 import { normalizeEmail } from "./email.ts"
 import { clearStoredKey, keyHint, normalizeKey, readStoredKey, storeKey } from "./key.ts"

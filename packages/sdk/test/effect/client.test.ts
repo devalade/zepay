@@ -11,8 +11,8 @@ import {
   paymentErrorSamples
 } from "@zepay/domain"
 import type { ConnectorName } from "@zepay/api-spec"
-import { ApiError, RequestFailed } from "../src/index.ts"
-import type { ZepayFailure } from "../src/index.ts"
+import { ApiError, RequestFailed } from "../../src/effect/index.ts"
+import type { ZepayFailure } from "../../src/effect/index.ts"
 import { groupIdentifiers, testClient, testOperatorClient } from "./support.ts"
 import type { RecordedRequest } from "./support.ts"
 

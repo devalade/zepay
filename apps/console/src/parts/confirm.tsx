@@ -1,4 +1,4 @@
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import { Button } from "@zepay/kit/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@zepay/kit/ui/dialog"
 import { Spinner } from "@zepay/kit/ui/spinner"

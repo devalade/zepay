@@ -4,7 +4,8 @@
   "type": "module",
   "name": "@zepay/sdk",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./effect": "./src/effect/index.ts"
   },
   "scripts": {
     "test": "vitest run"

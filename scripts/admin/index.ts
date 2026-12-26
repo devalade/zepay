@@ -4,8 +4,8 @@ import { parseArgs } from "node:util"
 import { Effect, Schema } from "effect"
 import type { AdminKeyListQuery, AdminMerchantListQuery } from "@zepay/api-spec"
 import { ApiKeyId, MerchantId } from "@zepay/domain"
-import { makeOperatorClient } from "@zepay/sdk"
-import type { OperatorClient, ZepayFailure } from "@zepay/sdk"
+import { makeOperatorClient } from "@zepay/sdk/effect"
+import type { OperatorClient, ZepayFailure } from "@zepay/sdk/effect"
 
 type Command =
   | "create-merchant"

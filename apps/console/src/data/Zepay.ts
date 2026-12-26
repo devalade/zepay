@@ -1,5 +1,5 @@
-import { makeZepayClient } from "@zepay/sdk"
-import type { ZepayClient, ZepayClientOptions } from "@zepay/sdk"
+import { makeZepayClient } from "@zepay/sdk/effect"
+import type { ZepayClient, ZepayClientOptions } from "@zepay/sdk/effect"
 import { Context, Effect, Layer } from "effect"
 
 /** The one client the console reads and writes through: the API, or the demo. */

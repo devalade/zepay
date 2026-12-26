@@ -2,7 +2,7 @@ import { Cancel01Icon, ImageAdd02Icon, StarIcon } from "@hugeicons/core-free-ico
 import type { ProductId } from "@zepay/domain"
 import { Icon } from "@zepay/kit/parts/icon"
 import { Button } from "@zepay/kit/ui/button"
-import type { ZepayClient } from "@zepay/sdk"
+import type { ZepayClient } from "@zepay/sdk/effect"
 import { cn } from "cn"
 import { Effect } from "effect"
 import { useEffect, useRef, useState } from "react"

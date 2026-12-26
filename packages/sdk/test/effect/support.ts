@@ -3,8 +3,8 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import type { HttpClientRequest } from "effect/http"
 import { IdempotencyKey, ZepayApi } from "@zepay/api-spec"
 import type { HttpApiClient } from "effect/http-api"
-import { makeOperatorClient, makeZepayClient } from "../src/index.ts"
-import type { OperatorClient, ZepayClient } from "../src/index.ts"
+import { makeOperatorClient, makeZepayClient } from "../../src/effect/index.ts"
+import type { OperatorClient, ZepayClient } from "../../src/effect/index.ts"
 
 export type DefinitionClient = HttpApiClient.ForApi<typeof ZepayApi>
 

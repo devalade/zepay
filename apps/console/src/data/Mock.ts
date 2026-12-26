@@ -111,7 +111,7 @@ import type {
   SubscriptionListQuery,
   SubscriptionPage
 } from "@zepay/api-spec"
-import { ApiError, RequestFailed } from "@zepay/sdk"
+import { ApiError, RequestFailed } from "@zepay/sdk/effect"
 import { definitionOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { formatAmount, formatMoney } from "@zepay/domain"

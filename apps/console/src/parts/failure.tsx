@@ -1,4 +1,4 @@
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import { Button } from "@zepay/kit/ui/button"
 import { cn } from "cn"
 import type { ReactNode } from "react"

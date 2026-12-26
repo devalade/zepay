@@ -1,5 +1,5 @@
 import { Mail01Icon } from "@hugeicons/core-free-icons"
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import { Icon } from "@zepay/kit/parts/icon"
 import { Button } from "@zepay/kit/ui/button"
 import { Input } from "@zepay/kit/ui/input"

@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { ZepayApi } from "@zepay/api-spec"
 import type { DomainErrorTag } from "@zepay/domain"
-import type { ApiErrorTag, OperatorClient, ZepayClient } from "../src/index.ts"
+import type { ApiErrorTag, OperatorClient, ZepayClient } from "../../src/effect/index.ts"
 import type { DefinitionClient } from "./support.ts"
 
 // Compile-time only: the browser-only callback group is left out of the SDK.
