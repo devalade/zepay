@@ -26,7 +26,7 @@ describe("payments", () => {
 
     const record = await screen.findByRole("article", { name: "Payment from Fatou Ndiaye" })
     expect(await within(record).findByText("Paid")).toBeTruthy()
-    expect(await screen.findByText("2 payments need you.")).toBeTruthy()
+    expect(await screen.findByText("3 payments need you.")).toBeTruthy()
   })
 
   it("cancels a held payment only once confirmed", async () => {
@@ -38,6 +38,22 @@ describe("payments", () => {
     const record = await screen.findByRole("article", { name: "Payment from Fatou Ndiaye" })
     expect((await within(record).findAllByText("Canceled")).length).toBeGreaterThan(0)
     expect(within(record).queryByRole("button", { name: "Refund" })).toBeNull()
+  })
+
+  it("blocks a disputed shopper in one step, offers no refund, and can take it back", async () => {
+    const { user } = await openAt("/payments")
+    await user.click(await screen.findByRole("link", { name: /Dale Whitfield/ }))
+    const record = await screen.findByRole("article", { name: "Payment from Dale Whitfield" })
+    expect(within(record).queryByRole("button", { name: "Refund" })).toBeNull()
+
+    await user.click(within(record).getByRole("button", { name: "Mark as fraud" }))
+    const dialog = await screen.findByRole("dialog", { name: "Mark this payment as fraud?" })
+    expect(within(dialog).getByRole("checkbox", { name: "Block their card and email too" })).toBeTruthy()
+    await user.click(within(dialog).getByRole("button", { name: "Mark as fraud" }))
+
+    await user.click(await within(record).findByRole("button", { name: "Not fraud" }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Not fraud" }))
+    expect(await within(record).findByRole("button", { name: "Mark as fraud" })).toBeTruthy()
   })
 
   it("keeps its filters in the address and offers a way out when nothing matches", async () => {

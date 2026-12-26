@@ -5,7 +5,7 @@ import { connectorReference } from "../primitives.ts"
 import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
 import { refundStateOf, syncStatusOf } from "./codes.ts"
 import { toMoney } from "./money.ts"
-import { PaymentEventData, RefundEventData, WebhookEnvelope } from "./schemas.ts"
+import { DisputeEventData, PaymentEventData, RefundEventData, WebhookEnvelope } from "./schemas.ts"
 
 export const paystackSignatureHeader = "x-paystack-signature"
 
@@ -125,6 +125,19 @@ const refundEventOf = (rawType: string, occurredAt: DateTime.Utc, raw: unknown):
     })
   })
 
+// Paystack asks the seller to accept or decline a dispute. Declined and closed
+// means the money stayed.
+const disputeEventOf = (rawType: string, raw: unknown): Option.Option<WebhookEvent> =>
+  Option.map(Schema.decodeUnknownOption(DisputeEventData)(raw), (data) => ({
+    _tag: "dispute",
+    eventId: `${rawType}:${String(data.id)}`,
+    occurredAt: Option.getOrElse(firstTimestampOf([data.created_at, data.createdAt]), () => unknownOccurredAt),
+    rawType,
+    paymentReference: connectorReference(data.transaction.reference),
+    status: rawType !== "charge.dispute.resolve" ? "open" : data.resolution === "declined" ? "won" : "lost",
+    fraud: data.category === "fraud"
+  }))
+
 const refundTimeSchema = Schema.Struct({
   refunded_at: Schema.optional(Schema.NullOr(Timestamp)),
   created_at: Schema.optional(Schema.NullOr(Timestamp)),
@@ -151,6 +164,13 @@ export const parsePaystackWebhook = (secret: string, request: WebhookRequest): E
       return yield* rejected(request)
     }
     const { event, data } = decoded.value
+    if (event.startsWith("charge.dispute.")) {
+      const parsed = disputeEventOf(event, data)
+      if (Option.isNone(parsed)) {
+        return yield* rejected(request)
+      }
+      return parsed.value
+    }
     if (event.startsWith("charge.")) {
       const parsed = paymentEventOf(event, data)
       if (Option.isNone(parsed)) {

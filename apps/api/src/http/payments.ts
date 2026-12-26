@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest, RefundCreateRequest, ZepayApi } from "@zepay/api-spec"
-import type { PaymentPage, PaymentView } from "@zepay/api-spec"
+import type { PaymentFraudRequest, PaymentPage, PaymentView } from "@zepay/api-spec"
 import {
   IdempotencyConflict,
   IdGenerator,
@@ -20,8 +20,9 @@ import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { paymentHere } from "../payments/here.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
+import { blockShopper, recordReview, recordSellerVerdict } from "../fraud/verdict.ts"
 import { startRecovery } from "../payments/recovery.ts"
-import { listPayments, countPayments, countRefunds, refundRow, refundedMinorOf } from "../db/payments.ts"
+import { listPayments, countPayments, countRefunds, refundRow, aftermathOf } from "../db/payments.ts"
 import {
   completeIdempotency,
   findIdempotency,
@@ -29,7 +30,7 @@ import {
   reservedStatusCode
 } from "../db/idempotency.ts"
 import type { IdempotencyRow } from "../db/idempotency.ts"
-import type { ListedPaymentRow } from "../db/payments.ts"
+import type { AftermathRow, ListedPaymentRow } from "../db/payments.ts"
 import type { DoCommand } from "../payments/protocol.ts"
 import type { Mutable } from "../optional.ts"
 
@@ -41,15 +42,21 @@ export const run = <A, R>(effect: Effect.Effect<A, DomainError, R>) =>
   effect.pipe(Effect.catch((error) => failWire(error)))
 
 // A refund is always in its payment's currency.
-const viewOf = (intent: PaymentIntent, refundedMinor: string | null): PaymentView =>
-  refundedMinor === null
-    ? intent
-    : { ...intent, refunded: makeMoney(BigInt(refundedMinor), intent.amount.currency) }
+const viewOf = (intent: PaymentIntent, after: AftermathRow | undefined): PaymentView => {
+  const refunded = after?.refunded_minor ?? undefined
+  const dispute = after?.dispute ?? undefined
+  return {
+    ...intent,
+    ...(refunded === undefined ? undefined : { refunded: makeMoney(BigInt(refunded), intent.amount.currency) }),
+    ...(after?.seller_verdict === "fraud" ? { markedFraud: true as const } : undefined),
+    ...(dispute === undefined ? undefined : { dispute })
+  }
+}
 
 const page = (rows: ReadonlyArray<ListedPaymentRow>, limit: number): PaymentPage => {
   const visible = rows.slice(0, limit)
   const data = visible.map((row) =>
-    viewOf(Schema.decodeUnknownSync(PaymentIntentSchema)(JSON.parse(row.intent_json)), row.refunded_minor)
+    viewOf(Schema.decodeUnknownSync(PaymentIntentSchema)(JSON.parse(row.intent_json)), row)
   )
   const last = visible.at(-1)
   return rows.length > limit && last !== undefined
@@ -147,7 +154,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const intent = yield* intentOf(
             yield* send(env, params.id, { _tag: "get", paymentId: params.id })
           )
-          return viewOf(intent, yield* refundedMinorOf(env.DB, merchantId, intent.id))
+          return viewOf(intent, yield* aftermathOf(env.DB, merchantId, intent.id))
         })
       )
     )
@@ -242,7 +249,9 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             requestHash: yield* requestHash(`capture:${params.id}:${body}`),
             now: yield* nowIso
           })
-          return yield* intentOf(result)
+          const intent = yield* intentOf(result)
+          yield* recordReview(env, intent, yield* CurrentKeyMode, "approved")
+          return intent
         })
       )
     )
@@ -260,7 +269,27 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             requestHash: yield* requestHash(`cancel:${params.id}:${body}`),
             now: yield* nowIso
           })
-          return yield* intentOf(result)
+          const intent = yield* intentOf(result)
+          yield* recordReview(env, intent, yield* CurrentKeyMode, "refused")
+          return intent
+        })
+      )
+    )
+    .handle("markFraud", ({ params, payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const { block = false, fraud }: PaymentFraudRequest = payload
+          yield* paymentHere(env, params.id)
+          const intent = yield* intentOf(
+            yield* send(env, params.id, { _tag: "get", paymentId: params.id })
+          )
+          yield* recordSellerVerdict(env, intent, yield* CurrentKeyMode, fraud ? "fraud" : undefined)
+          if (block || !fraud) {
+            yield* blockShopper(env.DB, intent, fraud)
+          }
+          return viewOf(intent, yield* aftermathOf(env.DB, merchantId, intent.id))
         })
       )
     )

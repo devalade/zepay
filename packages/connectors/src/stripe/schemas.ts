@@ -110,3 +110,10 @@ export const StripeEventEnvelope = Schema.Struct({
 })
 
 export type StripeEventEnvelope = typeof StripeEventEnvelope.Type
+
+export const StripeDispute = Schema.Struct({
+  id: Schema.String,
+  payment_intent: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  reason: Schema.String,
+  status: Schema.String
+})

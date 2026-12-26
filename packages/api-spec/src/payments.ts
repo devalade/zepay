@@ -42,6 +42,14 @@ export const PaymentCancelRequest = Schema.Struct({
 
 export type PaymentCancelRequest = typeof PaymentCancelRequest.Type
 
+export const PaymentFraudRequest = Schema.Struct({
+  fraud: Schema.Boolean,
+  /** Also refuse the next payments with this card, phone or email. */
+  block: Schema.optionalKey(Schema.Boolean)
+})
+
+export type PaymentFraudRequest = typeof PaymentFraudRequest.Type
+
 // One tab of the console's status strip. A decline and a provider failure are
 // both `failed` payments, but CONTEXT.md keeps them apart for the merchant.
 export const paymentStatusGroups = [
@@ -117,7 +125,11 @@ export type PaymentCounts = typeof PaymentCounts.Type
 // refunds, absent when nothing was refunded.
 export const PaymentView = Schema.Struct({
   ...PaymentIntent.fields,
-  refunded: Schema.optionalKey(Money)
+  refunded: Schema.optionalKey(Money),
+  /** The seller marked it as fraud. */
+  markedFraud: Schema.optionalKey(Schema.Literal(true)),
+  /** The shopper asked their bank for the money back. Absent when the seller won. */
+  dispute: Schema.optionalKey(Schema.Literals(["open", "lost"]))
 })
 
 export type PaymentView = typeof PaymentView.Type
@@ -169,6 +181,13 @@ export const PaymentsGroup = HttpApiGroup.make("payments")
       headers: IdempotentHeaders,
       payload: PaymentCancelRequest.pipe(HttpApiSchema.asJson()),
       success: PaymentIntent,
+      error: paymentMutationErrors
+    }),
+    HttpApiEndpoint.put("markFraud", "/payments/:id/fraud", {
+      params: PaymentParams,
+      headers: IdempotentHeaders,
+      payload: PaymentFraudRequest.pipe(HttpApiSchema.asJson()),
+      success: PaymentView,
       error: paymentMutationErrors
     })
   )

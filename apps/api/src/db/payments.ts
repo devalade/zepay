@@ -44,9 +44,14 @@ export interface RefundRow {
   readonly updated_at: string
 }
 
-export interface ListedPaymentRow extends PaymentRow {
+/** What came after a payment: money given back, a fraud mark, a dispute. */
+export interface AftermathRow {
   readonly refunded_minor: string | null
+  readonly seller_verdict: string | null
+  readonly dispute: "open" | "lost" | null
 }
+
+export interface ListedPaymentRow extends PaymentRow, AftermathRow {}
 
 export interface EventRow {
   readonly intent_id: string
@@ -142,9 +147,17 @@ const succeededRefunds = (alias: string): string =>
 const refundedMinorColumn = (alias: string): string =>
   `(SELECT CAST(SUM(CAST(r.amount_minor AS INTEGER)) AS TEXT) ${succeededRefunds(alias)})`
 
+const verdictColumn = (column: string, alias: string): string =>
+  `(SELECT v.${column} FROM payment_verdicts v WHERE v.payment_id = ${alias}.id)`
+
+const aftermathColumns = (alias: string): string =>
+  `${refundedMinorColumn(alias)} AS refunded_minor, ${verdictColumn("seller", alias)} AS seller_verdict, ${verdictColumn("dispute", alias)} AS dispute`
+
 const hasRefund = (alias: string): string => `EXISTS (SELECT 1 ${succeededRefunds(alias)})`
 
-const needsYou = (alias: string): string => `${alias}.state IN ('requires_capture', 'partially_captured')`
+// An open dispute is lost when nobody answers it.
+const needsYou = (alias: string): string =>
+  `(${alias}.state IN ('requires_capture', 'partially_captured') OR COALESCE(${verdictColumn("dispute", alias)}, '') = 'open')`
 
 const waiting = (alias: string): string =>
   `${alias}.state IN ('requires_payment_method', 'requires_confirmation', 'requires_action', 'processing', 'recovering')`
@@ -285,7 +298,7 @@ export const listPayments = (
   return all<ListedPaymentRow>("payments.list", () =>
     statement(
       db,
-      `SELECT payments.*, ${refundedMinorColumn("payments")} AS refunded_minor FROM payments WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+      `SELECT payments.*, ${aftermathColumns("payments")} FROM payments WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
       ...params
     ).all<ListedPaymentRow>()
   )
@@ -451,6 +464,20 @@ export const refundedMinorOf = (
       ).all<{ readonly refunded_minor: string | null }>()
     ),
     (row) => row?.refunded_minor ?? null
+  )
+
+export const aftermathOf = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: PaymentId
+): Effect.Effect<AftermathRow | undefined> =>
+  first<AftermathRow>("payments.aftermath", () =>
+    statement(
+      db,
+      `SELECT ${aftermathColumns("payments")} FROM payments WHERE id = ? AND merchant_id = ?`,
+      id,
+      merchantId
+    ).all<AftermathRow>()
   )
 
 /** For the receipt consumer, which acts for no key and so names no merchant. */

@@ -1,5 +1,7 @@
 import { fromMinor } from "@zepay/domain"
 import { knownCountry } from "../routing/country.ts"
+import { isTrusted, noFraudPast, pastReasons } from "./past.ts"
+import type { FraudPast } from "./past.ts"
 import type {
   FraudAssessment,
   FraudBlocklist,
@@ -38,15 +40,18 @@ const decisionFor = (score: number, rules: FraudRules): FraudDecision => {
 
 const blocklistReasons = (
   input: FraudCheckInput,
-  blocklist: FraudBlocklist
+  blocklist: FraudBlocklist,
+  past: FraudPast
 ): ReadonlyArray<string> => {
   if (!blocklist.enabled) {
     return []
   }
   const reasons: Array<string> = []
-  const cardToken = input.cardToken === undefined ? undefined : normalText(input.cardToken)
-  if (cardToken !== undefined && blocklist.cardTokens.some((value) => normalText(value) === cardToken)) {
-    reasons.push("The card token is on the blocklist.")
+  const cardTokens = new Set(
+    [...(input.cardToken === undefined ? [] : [input.cardToken]), ...past.cardTokens].map(normalText)
+  )
+  if (blocklist.cardTokens.some((value) => cardTokens.has(normalText(value)))) {
+    reasons.push("The card is on the blocklist.")
   }
   const phone = input.phoneNumber === undefined ? undefined : normalPhone(input.phoneNumber)
   if (phone !== undefined && blocklist.phones.some((value) => normalPhone(value) === phone)) {
@@ -165,9 +170,10 @@ const countriesOf = (input: FraudCheckInput, rules: FraudRules) => {
 export const fraudCheck = (
   input: FraudCheckInput,
   rules: FraudRules,
-  history: FraudHistory
+  history: FraudHistory,
+  past: FraudPast = noFraudPast
 ): FraudAssessment => {
-  const blocked = blocklistReasons(input, rules.blocklist)
+  const blocked = blocklistReasons(input, rules.blocklist, past)
   if (blocked.length > 0) {
     return { score: blocklistPoints, decision: "block", reasons: blocked }
   }
@@ -175,7 +181,8 @@ export const fraudCheck = (
   let score = 0
   const reasons: Array<string> = []
 
-  const amount = amountReason(input, rules)
+  const trusted = isTrusted(input, past)
+  const amount = trusted ? undefined : amountReason(input, rules)
   if (amount !== undefined) {
     score += amountPoints
     reasons.push(amount)
@@ -185,7 +192,11 @@ export const fraudCheck = (
   score += velocity.points
   reasons.push(...velocity.reasons)
 
-  const countries = countriesOf(input, rules)
+  const earlier = pastReasons(past)
+  score += earlier.points
+  reasons.push(...earlier.reasons)
+
+  const countries = trusted ? { points: 0, reasons: [] } : countriesOf(input, rules)
   score += countries.points
   reasons.push(...countries.reasons)
 

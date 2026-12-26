@@ -26,6 +26,7 @@ const specRoutes = [
   "POST /v1/payments/:id/confirm",
   "POST /v1/payments/:id/capture",
   "POST /v1/payments/:id/cancel",
+  "PUT /v1/payments/:id/fraud",
   "POST /v1/refunds",
   "GET /v1/refunds/:id",
   "GET /v1/refunds/counts",
@@ -137,7 +138,7 @@ it("declares the expected groups", () => {
       "webhooks"
     ].sort()
   )
-  expect(byGroup.get("payments")).toHaveLength(7)
+  expect(byGroup.get("payments")).toHaveLength(8)
   expect(byGroup.get("fraud")).toHaveLength(2)
   expect(byGroup.get("merchant")).toHaveLength(2)
   expect(byGroup.get("auth")).toHaveLength(3)

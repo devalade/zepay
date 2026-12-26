@@ -1,4 +1,4 @@
-import { Cancel01Icon, CheckmarkCircle02Icon, Undo03Icon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, CheckmarkCircle02Icon, SecurityBlockIcon, SecurityCheckIcon, Undo03Icon } from "@hugeicons/core-free-icons"
 import type { PaymentView } from "@zepay/api-spec"
 import { Link } from "@tanstack/react-router"
 import { formatMoney, makeMoney, SubscriptionId } from "@zepay/domain"
@@ -6,6 +6,8 @@ import type { PaymentId } from "@zepay/domain"
 import { Amount } from "@zepay/kit/parts/amount"
 import { Icon } from "@zepay/kit/parts/icon"
 import { Button } from "@zepay/kit/ui/button"
+import { Checkbox } from "@zepay/kit/ui/checkbox"
+import { Label } from "@zepay/kit/ui/label"
 import { toast } from "@zepay/kit/ui/sonner"
 import { Spinner } from "@zepay/kit/ui/spinner"
 import { useState } from "react"
@@ -17,6 +19,7 @@ import { Confirm } from "#parts/confirm.tsx"
 import { CopyIcon } from "#parts/copy.tsx"
 import { Fact, Facts } from "#parts/facts.tsx"
 import { Failure } from "#parts/failure.tsx"
+import { IconAction } from "#parts/icon-action.tsx"
 import { LoadingRows } from "#parts/loading.tsx"
 import { MethodName } from "#parts/payment-row.tsx"
 import { ProviderName, useProviders } from "#parts/provider.tsx"
@@ -46,7 +49,8 @@ const Actions = ({ payment, taken, givenBack }: ActionsProps) => {
   const inReview = held && payment.fraud?.decision === "review"
   const untaken = payment.state === "partially_captured" ? payment.amount.amount - taken : payment.amount.amount
   const canTake = held || (payment.state === "partially_captured" && untaken > 0n)
-  const left = taken - givenBack
+  // The bank is already moving a disputed payment, and a refund would pay it back twice.
+  const left = payment.dispute === undefined ? taken - givenBack : 0n
   const canCancel = held || cancelable.has(payment.state)
   if (!canTake && !canCancel && left <= 0n) {
     return null
@@ -104,6 +108,65 @@ const Actions = ({ payment, taken, givenBack }: ActionsProps) => {
   )
 }
 
+const blockable = ({ metadata, paymentMethod }: PaymentView): string => {
+  const parts = [
+    ...(paymentMethod?._tag === "card" ? ["card"] : []),
+    ...(paymentMethod?._tag === "mobile_money" ? ["phone number"] : []),
+    ...((metadata["email"] ?? metadata["subscriber_email"] ?? "") === "" ? [] : ["email"])
+  ]
+  return parts.join(" and ")
+}
+
+const FraudMark = ({ payment }: { readonly payment: PaymentView }) => {
+  const [asking, setAsking] = useState(false)
+  const [block, setBlock] = useState(true)
+  const mark = useWrite((zepay, fraud: boolean) => zepay.payments.markFraud(payment.id, { fraud, block: fraud && block }), ["payments", "fraud"])
+  const marked = payment.markedFraud === true
+  const traces = blockable(payment)
+  if (payment.attempts.length === 0 || (traces === "" && !marked)) {
+    return null
+  }
+  const close = () => {
+    setAsking(false)
+    mark.reset()
+  }
+  return (
+    <>
+      <IconAction label={marked ? "Not fraud" : "Mark as fraud"} icon={marked ? SecurityCheckIcon : SecurityBlockIcon} press={() => setAsking(true)} />
+      <Confirm
+        open={asking}
+        close={close}
+        title={marked ? "Not fraud after all?" : "Mark this payment as fraud?"}
+        text={
+          marked
+            ? "This shopper can pay you again, with the same card, phone or email."
+            : "Zepay will be stricter with this shopper from now on. This does not refund them."
+        }
+        yes={marked ? "Not fraud" : "Mark as fraud"}
+        no="Go back"
+        danger={!marked}
+        busy={mark.isPending}
+        failure={mark.error}
+        confirm={() =>
+          mark.mutate(!marked, {
+            onSuccess: () => {
+              close()
+              toast.success(marked ? "No longer marked as fraud" : block ? "Marked as fraud and blocked" : "Marked as fraud")
+            }
+          })
+        }
+      >
+        {marked ? null : (
+          <Label className="items-start font-normal">
+            <Checkbox checked={block} onCheckedChange={setBlock} className="mt-0.5" />
+            Block their {traces} too
+          </Label>
+        )}
+      </Confirm>
+    </>
+  )
+}
+
 const Record = ({ payment, close }: { readonly payment: PaymentView; readonly close: () => void }) => {
   const providerOf = useProviders()
   const events = useRead(["payments", "events", payment.id, payment.state, String(payment.refunded?.amount ?? 0n)], (zepay) =>
@@ -125,12 +188,16 @@ const Record = ({ payment, close }: { readonly payment: PaymentView; readonly cl
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-6 pb-8">
         <div className="mb-5 flex h-7 items-center justify-between">
           <Status label={status.label} tone={status.tone} />
-          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
-            <Icon icon={Cancel01Icon} />
-          </Button>
+          <div className="flex gap-1">
+            <FraudMark payment={payment} />
+            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
+              <Icon icon={Cancel01Icon} />
+            </Button>
+          </div>
         </div>
         <Amount money={payment.amount} size="xl" struck={status.tone === "bad"} />
         <h2 className="mt-3 text-[15px] font-medium text-pretty break-words">{titleOf(payment)}</h2>
+        {payment.dispute === undefined ? null : <p className="mt-2 text-[13px] text-pretty">{status.why}</p>}
         {contact === "" ? null : <p className="mt-0.5 text-[13px] break-words text-muted-foreground">{contact}</p>}
         {payment.description === undefined || payment.description === titleOf(payment) ? null : (
           <p className="mt-0.5 text-[13px] text-pretty break-words text-muted-foreground">{payment.description}</p>
@@ -155,7 +222,7 @@ const Record = ({ payment, close }: { readonly payment: PaymentView; readonly cl
                 <Amount money={attempt.fee.amount} />
               </Fact>
             )}
-            {taken.amount > 0n && attempt?.fee?.amount !== undefined ? (
+            {taken.amount > 0n && payment.dispute === undefined && attempt?.fee?.amount !== undefined ? (
               <Fact label="You keep">
                 <Amount money={makeMoney(kept < 0n ? 0n : kept, payment.amount.currency)} />
               </Fact>

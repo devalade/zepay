@@ -24,6 +24,7 @@ import type {
   CaptureMode,
   ConnectorError,
   DeclineCode,
+  FraudBlocklist,
   FraudCheck,
   FraudRules,
   Money,
@@ -239,6 +240,7 @@ interface PaymentSpec {
   /** The account that was down before `account` took the money. */
   readonly savedFrom?: 1 | 2 | 3 | 4
   readonly fraud?: FraudCheck
+  readonly dispute?: "open" | "lost"
   readonly networkToken?: boolean
   readonly recovery?: {
     readonly startedAt: Timestamp
@@ -556,6 +558,18 @@ const specs: ReadonlyArray<PaymentSpec> = [
       checkedAt: momentAt(900)
     }
   },
+  {
+    state: "succeeded",
+    currency: "NGN",
+    amount: 4_250_000n,
+    account: 2,
+    method: card(9),
+    description: "Order 0987",
+    hour: 860,
+    decline: undefined,
+    shopper: { email: "d.whitfield@example.com", name: "Dale Whitfield" },
+    dispute: "open"
+  },
   ...subscriptionPayments
 ]
 
@@ -747,7 +761,8 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     ...(spec.recovery === undefined
       ? undefined
       : { recovery: spec.recovery, offSession: true }),
-    ...(spec.fraud === undefined ? undefined : { fraud: spec.fraud })
+    ...(spec.fraud === undefined ? undefined : { fraud: spec.fraud }),
+    ...(spec.dispute === undefined ? undefined : { dispute: spec.dispute })
   }
 
   const held = spec.state === "requires_capture" || spec.state === "partially_captured"
@@ -1429,7 +1444,21 @@ const viewOf = (payment: PaymentIntent, refunds: ReadonlyArray<Refund>): Payment
       }
 }
 
-const needsYou = (state: PaymentState): boolean => state === "requires_capture" || state === "partially_captured"
+const blocklistWith = (blocklist: FraudBlocklist, { metadata, paymentMethod: method }: PaymentIntent, blocked: boolean): FraudBlocklist => {
+  const put = (list: ReadonlyArray<string>, value: string | undefined): ReadonlyArray<string> => {
+    const others = list.filter((entry) => entry !== value)
+    return blocked && value !== undefined ? [...others, value] : others
+  }
+  return {
+    ...blocklist,
+    enabled: blocked || blocklist.enabled,
+    cardTokens: put(blocklist.cardTokens, method?._tag === "card" ? method.token : undefined),
+    phones: put(blocklist.phones, method?._tag === "mobile_money" ? method.phoneNumber : undefined),
+    emails: put(blocklist.emails, metadata["email"])
+  }
+}
+
+const needsYou = ({ dispute, state }: PaymentView): boolean => state === "requires_capture" || state === "partially_captured" || dispute === "open"
 
 const isWaiting = (state: PaymentState): boolean =>
   state === "requires_payment_method" ||
@@ -1443,7 +1472,7 @@ const inGroup = (payment: PaymentView, group: PaymentStatusGroup): boolean => {
     case "refunded":
       return payment.refunded !== undefined
     case "needs_you":
-      return needsYou(payment.state)
+      return needsYou(payment)
     case "waiting":
       return isWaiting(payment.state)
     case "succeeded":
@@ -2101,7 +2130,20 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
               event: { _tag: "payment_captured", amount }
             }
           }),
-        cancel: (id) => change(store, id, () => ({ state: "canceled", event: { _tag: "payment_canceled" } }))
+        cancel: (id) => change(store, id, () => ({ state: "canceled", event: { _tag: "payment_canceled" } })),
+        markFraud: (id, { block = false, fraud }): Effect.Effect<PaymentView, ApiError> => {
+          const payment = store.payments.find((candidate) => candidate.id === id)
+          if (payment === undefined) {
+            return Effect.fail(notFound(id))
+          }
+          const { markedFraud: _mark, ...plain }: PaymentView = payment
+          const marked: PaymentView = fraud ? { ...plain, markedFraud: true } : plain
+          store.payments = store.payments.map((candidate) => (candidate.id === id ? marked : candidate))
+          if (block || !fraud) {
+            store.fraud = { ...store.fraud, blocklist: blocklistWith(store.fraud.blocklist, payment, fraud) }
+          }
+          return Effect.succeed(viewOf(marked, store.refunds))
+        }
       },
       refunds: {
         create: (request: RefundCreateRequest) => {

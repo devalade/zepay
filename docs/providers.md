@@ -178,3 +178,14 @@ refused key. Read on 2026-12-26.
 
 A Stripe restricted key without permission to read the balance is answered 403
 and is refused.
+
+## Disputes
+
+Four adapters read disputes, checked against each provider's documentation on 27 December 2026 (Paystack: its published API schema, because its webhook page shows no example). The provider only sends them when they are switched on for the webhook that points to Zepay:
+
+- **Stripe**: `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`. https://docs.stripe.com/api/disputes/object
+- **Adyen**: the standard webhook sends them. Turn on "Include the originalReference for CHARGEBACK_REVERSED events" and "Include the dispute category", or a dispute the seller wins cannot be matched. https://docs.adyen.com/risk-management/disputes-api/dispute-notifications
+- **Checkout.com**: the `dispute_*` events of the workflow. https://www.checkout.com/docs/developer-resources/event-notifications/event-types/dispute_received
+- **Paystack**: `charge.dispute.create`, `charge.dispute.remind`, `charge.dispute.resolve`. https://paystack.com/docs/payments/webhooks/
+
+Flutterwave's dispute events are not read: no public description of them was found.

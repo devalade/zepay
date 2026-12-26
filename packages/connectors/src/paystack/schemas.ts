@@ -113,6 +113,17 @@ export const RefundEventData = Schema.Struct({
   transaction: Schema.optional(Schema.NullOr(Schema.Struct({ reference: nullableText })))
 })
 
+/** The dispute of Paystack's published API schema, which its webhooks carry. */
+export const DisputeEventData = Schema.Struct({
+  id: PaystackId,
+  status: nullableText,
+  resolution: nullableText,
+  category: nullableText,
+  transaction: Schema.Struct({ reference: Schema.String }),
+  created_at: nullableTimestamp,
+  createdAt: nullableTimestamp
+})
+
 export type ChargeData = typeof ChargeData.Type
 export type VerifyData = typeof VerifyData.Type
 export type RefundData = typeof RefundData.Type

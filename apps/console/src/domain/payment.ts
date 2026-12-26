@@ -33,6 +33,14 @@ const isRefund = (payment: PaymentView): payment is PaymentView & { readonly ref
   payment.refunded !== undefined && payment.refunded.amount > 0n
 
 const paidStatus = (payment: PaymentView): PaymentStatus => {
+  if (payment.dispute !== undefined) {
+    return payment.dispute === "open"
+      ? { label: "Disputed", tone: "you", why: "The shopper asked their bank for the money back. Answer it in your provider's dashboard." }
+      : { label: "Dispute lost", tone: "bad", why: "The bank gave the money back to the shopper." }
+  }
+  if (payment.markedFraud === true) {
+    return { label: "Fraud", tone: "bad", why: "You marked this payment as fraud." }
+  }
   if (!isRefund(payment)) {
     return { label: "Paid", tone: "good" }
   }

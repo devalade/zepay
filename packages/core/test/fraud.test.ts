@@ -110,7 +110,7 @@ it("blocks a card token on the blocklist", () => {
   expect(decision).toEqual({
     score: 100,
     decision: "block",
-    reasons: ["The card token is on the blocklist."]
+    reasons: ["The card is on the blocklist."]
   })
 })
 

@@ -4,13 +4,15 @@ import { ConnectorDeclined, CurrencyCode, makeMoney, Timestamp } from "@zepay/do
 import type { Money } from "@zepay/domain"
 import { fromHex, sha256, utf8 } from "../simulator/hmac.ts"
 import { connectorReference } from "../primitives.ts"
-import type { ConnectorSyncStatus, RefundSyncStatus, WebhookEvent } from "../protocol.ts"
+import type { ConnectorSyncStatus, DisputeWebhookEvent, RefundSyncStatus, WebhookEvent } from "../protocol.ts"
 import { declineCodeOf } from "./declines.ts"
 
 const Success = Schema.Union([Schema.Literals(["true", "false"]), Schema.Boolean])
 
 const AdditionalData = Schema.Struct({
-  hmacSignature: Schema.optionalKey(Schema.String)
+  hmacSignature: Schema.optionalKey(Schema.String),
+  chargebackReasonCode: Schema.optionalKey(Schema.String),
+  disputeCategory: Schema.optionalKey(Schema.String)
 })
 
 export const AdyenNotificationItem = Schema.Struct({
@@ -255,6 +257,36 @@ const paymentEventOf = (item: AdyenNotificationItem): Option.Option<AdyenParsedN
     return { event, refundStatus: Option.none() }
   })
 
+// Visa keeps its fraud reasons under 10. The other networks are read from the
+// category or the reason's own words.
+const isFraudDispute = ({ additionalData, eventCode, reason }: AdyenNotificationItem): boolean =>
+  eventCode === "NOTIFICATION_OF_FRAUD" ||
+  (additionalData?.chargebackReasonCode?.startsWith("10.") ?? false) ||
+  /fraud/iu.test(`${additionalData?.disputeCategory ?? ""} ${reason ?? ""}`)
+
+/** Adyen names the payment on every one of these only when the account asks for it. */
+const disputeEventOf = (
+  item: AdyenNotificationItem,
+  status: DisputeWebhookEvent["status"]
+): Option.Option<AdyenParsedNotification> =>
+  Option.gen(function*() {
+    const occurredAt = yield* Schema.decodeUnknownOption(Timestamp)(item.eventDate)
+    const payment = yield* Option.fromUndefinedOr(item.originalReference)
+    if (payment.length === 0) {
+      return yield* Option.none()
+    }
+    const event: WebhookEvent = {
+      _tag: "dispute",
+      eventId: `${item.pspReference}:${item.eventCode}`,
+      occurredAt,
+      rawType: item.eventCode,
+      paymentReference: connectorReference(payment),
+      status,
+      fraud: isFraudDispute(item)
+    }
+    return { event, refundStatus: Option.none() }
+  })
+
 /**
  * Adyen batches notifications. `WebhookEvent` carries one event, so an item
  * the adapter cannot name, or a batch with anything other than one item,
@@ -282,6 +314,16 @@ export const parsedNotificationOf = (
     case "REFUND_FAILED":
     case "REFUNDED_REVERSED":
       return refundEventOf(item)
+    case "NOTIFICATION_OF_FRAUD":
+    case "NOTIFICATION_OF_CHARGEBACK":
+    case "CHARGEBACK":
+      return disputeEventOf(item, "open")
+    case "CHARGEBACK_REVERSED":
+    case "PREARBITRATION_WON":
+      return disputeEventOf(item, "won")
+    case "SECOND_CHARGEBACK":
+    case "PREARBITRATION_LOST":
+      return disputeEventOf(item, "lost")
     default:
       return Option.none()
   }

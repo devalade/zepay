@@ -82,3 +82,10 @@ export const CkoWebhook = Schema.Struct({
 })
 
 export type CkoWebhook = typeof CkoWebhook.Type
+
+export const CkoDisputeWebhook = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  created_on: Timestamp,
+  data: Schema.Struct({ payment_id: Schema.String, category: Schema.optionalKey(Schema.String) })
+})

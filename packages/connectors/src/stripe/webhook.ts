@@ -2,11 +2,11 @@ import { Clock, Effect, Option, Schema } from "effect"
 import { ConnectorAuthFailed, ConnectorUnexpectedResponse, Timestamp } from "@zepay/domain"
 import type { ConnectorError } from "@zepay/domain"
 import { connectorReference } from "../primitives.ts"
-import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
+import type { DisputeWebhookEvent, WebhookEvent, WebhookRequest } from "../protocol.ts"
 import { constantTimeEqual, fromHex, hmacSha256, toHex } from "../simulator/hmac.ts"
 import type { StripeConfig } from "./config.ts"
 import { snippet } from "./errors.ts"
-import { StripeEventEnvelope, StripePaymentIntent, StripeRefund } from "./schemas.ts"
+import { StripeDispute, StripeEventEnvelope, StripePaymentIntent, StripeRefund } from "./schemas.ts"
 import { currencyOfStripe, declinedStatusOf, moneyOf, refundStateOf, syncStatusOf } from "./state.ts"
 
 export const stripeSignatureHeader = "stripe-signature"
@@ -154,9 +154,45 @@ const refundEventOf = (
   })
 }
 
+const disputeStatusOf = (status: string): DisputeWebhookEvent["status"] => {
+  switch (status) {
+    case "won":
+    case "warning_closed":
+    case "prevented":
+      return "won"
+    case "lost":
+      return "lost"
+    default:
+      return "open"
+  }
+}
+
+const disputeEventOf = (
+  event: typeof StripeEventEnvelope.Type,
+  body: string
+): Effect.Effect<WebhookEvent, ConnectorUnexpectedResponse> => {
+  const dispute = Schema.decodeUnknownOption(StripeDispute)(event.data.object)
+  const occurredAt = occurredAtOf(event.created)
+  if (Option.isNone(dispute) || Option.isNone(occurredAt)) {
+    return unexpectedEvent(body)
+  }
+  const { payment_intent: payment, reason, status } = dispute.value
+  return payment === undefined || payment === null
+    ? unexpectedEvent(body)
+    : Effect.succeed({
+        _tag: "dispute",
+        eventId: event.id,
+        occurredAt: occurredAt.value,
+        rawType: event.type,
+        paymentReference: connectorReference(payment),
+        status: disputeStatusOf(status),
+        fraud: reason === "fraudulent"
+      })
+}
+
 /**
  * A verified body still has to be an event this adapter normalizes. The event
- * type decides whether `data.object` is a PaymentIntent or a Refund, so the
+ * type decides whether `data.object` is a PaymentIntent, a Refund or a Dispute, so the
  * wrong shape fails here instead of being coerced.
  */
 export const webhookEventOf = (body: string): Effect.Effect<WebhookEvent, ConnectorUnexpectedResponse> => {
@@ -170,6 +206,9 @@ export const webhookEventOf = (body: string): Effect.Effect<WebhookEvent, Connec
   }
   if (event.type.startsWith("refund.")) {
     return refundEventOf(event, body)
+  }
+  if (event.type.startsWith("charge.dispute.")) {
+    return disputeEventOf(event, body)
   }
   return unexpectedEvent(body)
 }

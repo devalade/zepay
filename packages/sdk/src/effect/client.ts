@@ -54,6 +54,7 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PaymentFraudRequest,
   PaymentView,
   PayoutCounts,
   PayoutCountsQuery,
@@ -237,6 +238,12 @@ export interface ZepayClient<Config extends ZepayConfig = ZepayConfig> {
       cancel?: PaymentCancelRequest,
       idempotencyKey?: string
     ) => Effect.Effect<PaymentIntent, ZepayFailure>
+    /** Marks a payment as fraud, or takes the mark back and lets the shopper pay again. */
+    readonly markFraud: (
+      id: PaymentId,
+      mark: PaymentFraudRequest,
+      idempotencyKey?: string
+    ) => Effect.Effect<PaymentView, ZepayFailure>
   }
   readonly refunds: {
     readonly create: (refund: RefundCreateRequest, idempotencyKey?: string) => Effect.Effect<Refund, ZepayFailure>
@@ -567,7 +574,9 @@ const make = Effect.fn("makeZepayClient")(function*(
       capture: (id, capture, idempotencyKey) =>
         call(client.payments.capture({ params: { id }, payload: capture ?? {}, headers: keyOf(idempotencyKey) })),
       cancel: (id, cancel, idempotencyKey) =>
-        call(client.payments.cancel({ params: { id }, payload: cancel ?? {}, headers: keyOf(idempotencyKey) }))
+        call(client.payments.cancel({ params: { id }, payload: cancel ?? {}, headers: keyOf(idempotencyKey) })),
+      markFraud: (id, mark, idempotencyKey) =>
+        call(client.payments.markFraud({ params: { id }, payload: mark, headers: keyOf(idempotencyKey) }))
     },
     refunds: {
       create: (refund, idempotencyKey) => call(client.refunds.create({ payload: refund, headers: keyOf(idempotencyKey) })),

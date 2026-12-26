@@ -10,6 +10,8 @@ export interface ConfirmProps {
   readonly close: () => void
   readonly title: string
   readonly text: ReactNode
+  /** A choice that goes with the answer. */
+  readonly children?: ReactNode
   /** What happens, as a verb: "Cancel the payment". */
   readonly yes: string
   readonly no: string
@@ -20,7 +22,7 @@ export interface ConfirmProps {
 }
 
 /** Asks once before something that cannot be undone, and stays open if it fails. */
-export const Confirm = ({ open, close, title, text, yes, no, danger = false, busy, failure, confirm }: ConfirmProps) => (
+export const Confirm = ({ open, close, title, text, children, yes, no, danger = false, busy, failure, confirm }: ConfirmProps) => (
   <Dialog
     open={open}
     onOpenChange={(next) => {
@@ -34,6 +36,7 @@ export const Confirm = ({ open, close, title, text, yes, no, danger = false, bus
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{text}</DialogDescription>
       </DialogHeader>
+      {children}
       {failure === null ? null : <Failure failure={failure} />}
       <DialogFooter>
         <Button variant="outline" onClick={close} disabled={busy}>

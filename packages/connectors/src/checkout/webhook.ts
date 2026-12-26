@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from "effect"
 import { ConnectorAuthFailed, ConnectorUnexpectedResponse } from "@zepay/domain"
-import type { WebhookEvent, WebhookRequest } from "../protocol.ts"
+import type { DisputeWebhookEvent, WebhookEvent, WebhookRequest } from "../protocol.ts"
 import { connectorReference } from "../primitives.ts"
-import { CkoWebhook } from "./schemas.ts"
+import { CkoDisputeWebhook, CkoWebhook } from "./schemas.ts"
 import { constantTimeEqual, fromHex, hmacSha256, toHex } from "./signature.ts"
 import { refundWebhookStatusOf, webhookPaymentStatusOf } from "./status.ts"
 
@@ -25,6 +25,45 @@ export const verifyCheckoutWebhook = (secret: string, request: WebhookRequest): 
 const ignored = (rawBody: string, detail: string): ConnectorUnexpectedResponse =>
   new ConnectorUnexpectedResponse({ status: 400, bodySnippet: `${detail}: ${rawBody.slice(0, 160)}` })
 
+const disputeStatusOf = (type: string): DisputeWebhookEvent["status"] | undefined => {
+  switch (type) {
+    case "dispute_received":
+    case "dispute_evidence_required":
+      return "open"
+    case "dispute_won":
+    case "dispute_arbitration_won":
+    case "dispute_canceled":
+      return "won"
+    case "dispute_lost":
+    case "dispute_arbitration_lost":
+    case "dispute_accepted":
+    case "dispute_expired":
+      return "lost"
+    default:
+      return undefined
+  }
+}
+
+const disputeEventOf = (rawBody: string): WebhookEvent | undefined => {
+  const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(CkoDisputeWebhook))(rawBody)
+  if (Option.isNone(decoded)) {
+    return undefined
+  }
+  const { created_on: occurredAt, data, id: eventId, type: rawType } = decoded.value
+  const status = disputeStatusOf(rawType)
+  return status === undefined
+    ? undefined
+    : {
+        _tag: "dispute",
+        eventId,
+        occurredAt,
+        rawType,
+        paymentReference: connectorReference(data.payment_id),
+        status,
+        fraud: data.category === "fraudulent"
+      }
+}
+
 export const parseCheckoutWebhook = (
   secret: string,
   request: WebhookRequest
@@ -32,6 +71,10 @@ export const parseCheckoutWebhook = (
   Effect.gen(function*() {
     if (!verifyCheckoutWebhook(secret, request)) {
       return yield* new ConnectorAuthFailed()
+    }
+    const dispute = disputeEventOf(request.rawBody)
+    if (dispute !== undefined) {
+      return dispute
     }
     const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(CkoWebhook))(request.rawBody)
     if (Option.isNone(decoded)) {

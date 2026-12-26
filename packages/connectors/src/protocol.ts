@@ -374,6 +374,19 @@ export const RefundWebhookEvent = Schema.TaggedStruct("refund", {
   amount: Money
 })
 
-export const WebhookEvent = Schema.Union([PaymentWebhookEvent, RefundWebhookEvent])
+/** The shopper's bank asks for the money back, or says how that ended. */
+export const DisputeWebhookEvent = Schema.TaggedStruct("dispute", {
+  eventId: Schema.String,
+  occurredAt: Timestamp,
+  rawType: Schema.String,
+  paymentReference: ConnectorReference,
+  status: Schema.Literals(["open", "won", "lost"]),
+  /** The shopper says they never made the payment, as opposed to a complaint about what they bought. */
+  fraud: Schema.Boolean
+})
+
+export type DisputeWebhookEvent = typeof DisputeWebhookEvent.Type
+
+export const WebhookEvent = Schema.Union([PaymentWebhookEvent, RefundWebhookEvent, DisputeWebhookEvent])
 
 export type WebhookEvent = typeof WebhookEvent.Type

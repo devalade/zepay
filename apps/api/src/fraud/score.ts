@@ -1,5 +1,6 @@
 import { Effect, Option } from "effect"
 import { combineFraudScores, fraudCheck } from "@zepay/core"
+import type { FraudPast } from "@zepay/core"
 import type { FraudProviderShape } from "@zepay/connectors"
 import type {
   FraudCheck,
@@ -30,12 +31,13 @@ export const scoreFraud = (
   input: FraudCheckInput,
   rules: FraudRules,
   history: FraudHistory,
+  past: FraudPast,
   provider: FraudProviderShape | undefined,
   at: Timestamp,
   timeoutMs: number = fraudProviderTimeoutMs
 ): Effect.Effect<FraudCheck> =>
   Effect.gen(function* () {
-    const builtIn = fraudCheck(input, rules, history)
+    const builtIn = fraudCheck(input, rules, history, past)
     if (provider === undefined) {
       return { ...builtIn, source: "builtin" as const, checkedAt: at }
     }

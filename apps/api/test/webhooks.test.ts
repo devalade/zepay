@@ -67,7 +67,11 @@ const deliveryRows = async () => {
   return rows.results
 }
 
-const captureEvent = (intent: PaymentIntent, eventId: string, amount = 5000n): WebhookEvent => ({
+const captureEvent = (
+  intent: PaymentIntent,
+  eventId: string,
+  amount = 5000n
+): Extract<WebhookEvent, { readonly _tag: "payment" }> => ({
   _tag: "payment",
   eventId,
   occurredAt: DateTime.makeUnsafe(new Date().toISOString()),

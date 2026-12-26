@@ -626,7 +626,7 @@ export const makeAdyenConnector = Effect.fn("makeAdyenConnector")(function*(
       const event = parsed.value.event
       if (event._tag === "payment") {
         yield* recordPayment(event.reference, event.status)
-      } else if (Option.isSome(parsed.value.refundStatus)) {
+      } else if (event._tag === "refund" && Option.isSome(parsed.value.refundStatus)) {
         yield* recordRefund(event.reference, parsed.value.refundStatus.value)
       }
       return event

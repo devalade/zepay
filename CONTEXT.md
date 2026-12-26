@@ -74,7 +74,7 @@ _Avoid_: void (in prose), abort, delete
 
 **Refund**:
 Returning captured money to the shopper, in full or in part.
-_Avoid_: reversal, chargeback (a chargeback is the shopper's bank pulling money back, which Zepay does not handle)
+_Avoid_: reversal, chargeback (that is a **dispute**)
 
 **Next action**:
 What the shopper must do before a payment can continue (open a link, enter a code, approve on their phone).
@@ -277,6 +277,14 @@ _Avoid_: risk engine
 A fraud check outcome: the payment is authorized but not captured until the merchant approves it.
 _Avoid_: manual review queue (in prose), hold
 
+**Dispute**:
+The shopper asks their bank to take a payment back, because they say it was fraud or because something was wrong with what they bought. The seller answers it at the provider. Zepay shows it on the payment and learns from it.
+_Avoid_: chargeback (in prose)
+
+**Fraud mark**:
+The seller's word that a payment was fraud. They can block that card, phone and email in the same step, and take it all back.
+_Avoid_: flag, report
+
 **Card testing**:
 Someone trying many stolen cards on a **payment page** to find the ones that work. The seller pays for it in fees and disputes.
 _Avoid_: carding, card attack
@@ -352,3 +360,4 @@ _Avoid_: token service provider, TSP (in prose)
 - "void" in provider APIs is what we call **cancel** when it happens before capture.
 - "customer" was used for both **merchant** and **shopper**. These are different people, and "customer" is not used.
 - "admin" was used for both the **platform operator** and a merchant's own staff. Only the platform operator creates merchants. Merchant staff are out of scope for now.
+31. The **fraud check** learns from what the seller's earlier payments turned out to be, matched by card, phone or email, within the same seller and the same mode. One payment marked as fraud, or disputed as fraud, holds the next one; two block it. Any other **dispute**, or a payment the seller refused in **review**, adds to the score and never holds a payment alone. When the seller accepts a held payment, the amount and country signs no longer count for that card or phone, up to that amount. An email alone earns no trust, because anyone can type one. A dispute the seller wins is forgotten. A dispute never changes the payment or its amounts: the provider moves that money. Stripe, Adyen, Checkout.com and Paystack report disputes to Zepay.

@@ -1,3 +1,4 @@
+import { noFraudPast } from "@zepay/core"
 import { expect, it } from "vitest"
 import { ConnectorTimeout, Timestamp, defaultFraudRules, makeMoney } from "@zepay/domain"
 import type { FraudCheckInput } from "@zepay/domain"
@@ -14,7 +15,7 @@ it("falls back to the built-in score when the provider fails", async () => {
     score: () => Effect.fail(new ConnectorTimeout({}))
   }
   const check = await Effect.runPromise(
-    scoreFraud(input, defaultFraudRules, [], failing, checkedAt)
+    scoreFraud(input, defaultFraudRules, [], noFraudPast, failing, checkedAt)
   )
   expect(check.source).toBe("provider_failed")
   expect(check.decision).toBe("allow")
@@ -27,7 +28,7 @@ it("falls back to the built-in score when the provider times out", async () => {
     score: () => Effect.never
   }
   const check = await Effect.runPromise(
-    scoreFraud(input, defaultFraudRules, [], hanging, checkedAt, 0)
+    scoreFraud(input, defaultFraudRules, [], noFraudPast, hanging, checkedAt, 0)
   )
   expect(check.source).toBe("provider_failed")
   expect(check.decision).toBe("allow")
@@ -39,7 +40,7 @@ it("takes the provider score when it is higher", async () => {
     score: () => Effect.succeed({ score: 70, reasons: ["The fraud provider asked for a review."] })
   }
   const check = await Effect.runPromise(
-    scoreFraud(input, defaultFraudRules, [], provider, checkedAt)
+    scoreFraud(input, defaultFraudRules, [], noFraudPast, provider, checkedAt)
   )
   expect(check.source).toBe("provider")
   expect(check.score).toBe(70)
@@ -56,7 +57,7 @@ it("keeps the built-in score when the provider is lower", async () => {
     blocklist: { ...defaultFraudRules.blocklist, cardTokens: ["tok_1"] }
   }
   const check = await Effect.runPromise(
-    scoreFraud({ ...input, cardToken: "tok_1" }, blocked, [], provider, checkedAt)
+    scoreFraud({ ...input, cardToken: "tok_1" }, blocked, [], noFraudPast, provider, checkedAt)
   )
   expect(check.source).toBe("builtin")
   expect(check.score).toBe(100)

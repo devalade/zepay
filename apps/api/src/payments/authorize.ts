@@ -65,6 +65,7 @@ import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
 import { fraudHistoryOf, fraudRulesOf, recordFraudVelocity } from "../db/fraud.ts"
 import { findMerchant } from "../db/merchants.ts"
 import { routingConfigOf } from "../db/routing.ts"
+import { fraudPastOf } from "../db/verdicts.ts"
 import { cardTestingOf } from "../fraud/card-testing.ts"
 import { fraudInputOf, shopperOf } from "../fraud/input.ts"
 import type { Shopper } from "../fraud/input.ts"
@@ -328,7 +329,9 @@ export const authorize = (
       const fraudInput = fraudInputOf(payment.intent, shopper)
       const rules = yield* fraudRulesOf(deps.db, merchantId)
       const history = yield* fraudHistoryOf(deps.db, merchantId, fraudInput, at)
-      const scored = yield* scoreFraud(fraudInput, rules, history, deps.fraudProviderOf(keyMode), at)
+      const card = method._tag === "card" ? yield* deps.cardFingerprint(merchantId, method.token) : Option.none()
+      const past = yield* fraudPastOf(deps.db, merchantId, keyMode, fraudInput, Option.getOrUndefined(card))
+      const scored = yield* scoreFraud(fraudInput, rules, history, past, deps.fraudProviderOf(keyMode), at)
       const testing = yield* cardTestingOf(deps, payment.intent, shopper, keyMode, at)
       const check = testing === undefined ? scored : blockedBy(scored, testing)
       current = yield* apply(deps, current, at, (envelope) => ({

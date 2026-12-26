@@ -12,10 +12,11 @@ import type {
 import { ConnectorDeclined, PaymentId as PaymentIdSchema } from "@zepay/domain"
 import { fold, outcomeOfError, transition } from "@zepay/core"
 import type { Payment, PaymentCommand, RoutingOutcome } from "@zepay/core"
-import type { ConnectorSyncStatus, WebhookEvent } from "@zepay/connectors"
+import type { ConnectorSyncStatus, DisputeWebhookEvent, WebhookEvent } from "@zepay/connectors"
 import type { PaymentDeps } from "../payments/deps.ts"
 import { commitLearned } from "../payments/learn.ts"
 import { commit } from "../payments/persist.ts"
+import { saveDispute } from "../db/verdicts.ts"
 import { paymentLinkOfEvent, projectReferences } from "./references.ts"
 import type { PspEventMessage } from "./messages.ts"
 
@@ -253,6 +254,24 @@ const learnFrom = (deps: PaymentDeps, payment: Payment, event: WebhookEvent): Ef
     : commitLearned(deps.routerStats(payment.intent.merchantId), [{ key, outcome: taught.outcome }], new Map())
 }
 
+/** A dispute leaves the payment as it is, and is remembered for the shopper's next one. */
+const rememberDispute = (
+  deps: PaymentDeps,
+  intent: PaymentIntent,
+  event: DisputeWebhookEvent,
+  at: string
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const method = intent.paymentMethod
+    const card = method?._tag === "card" ? yield* deps.cardFingerprint(intent.merchantId, method.token) : Option.none()
+    yield* saveDispute(
+      deps.db,
+      { intent, mode: deps.store.keyMode() ?? "test", card: Option.getOrUndefined(card), at },
+      event.status === "won" ? undefined : event.status,
+      event.fraud
+    )
+  })
+
 /**
  * Applies one verified provider event to the payment's DO through the same
  * command path the API uses. The provider event id is recorded once the steps
@@ -279,6 +298,11 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
   const current = fold(deps.store.events())
   if (Option.isNone(current) || current.value.intent.id !== paymentId) {
     return { outcome: "unmatched", reason: `the payment ${paymentId} has no event log` } satisfies ApplyResult
+  }
+  if (event._tag === "dispute") {
+    yield* rememberDispute(deps, current.value.intent, event, at)
+    record(sql, message, at, "applied")
+    return { outcome: "applied", steps: 0 } satisfies ApplyResult
   }
   const providerReference = event._tag === "payment" ? event.providerReference : undefined
   let adopted = false
