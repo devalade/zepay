@@ -49,7 +49,7 @@ On Cloudflare Workers, pass the key: `new Zepay({ secretKey: env.ZEPAY_SECRET_KE
 
 ## Your products and providers, in a file
 
-`zepay.config.ts` lives with your code, so test and live sell the same things and a change is a
+`zepay.config.ts` lives with your code (`init` names it `.mts` when your project is not an ES module), so test and live sell the same things and a change is a
 review away.
 
 ```ts

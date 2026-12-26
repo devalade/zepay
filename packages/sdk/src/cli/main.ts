@@ -90,15 +90,15 @@ const load = async (name: string | undefined): Promise<Loaded> => {
   }
 }
 
-/** A name this Node can read in this project. */
+/** A name this Node reads in this project without a warning. Only an ES module project can use plain `.ts`. */
 const freshName = async (): Promise<string> => {
   const manifest = existsSync("package.json") ? parseJson(await readFile("package.json", "utf8")) : undefined
-  const isCommonJs = isObject(manifest) && manifest["type"] === "commonjs"
+  const isModule = isObject(manifest) && manifest["type"] === "module"
   const readsTypes = process.features.typescript !== undefined && process.features.typescript !== false
   if (!readsTypes) {
     return "zepay.config.mjs"
   }
-  return isCommonJs ? "zepay.config.mts" : "zepay.config.ts"
+  return isModule ? "zepay.config.ts" : "zepay.config.mts"
 }
 
 /** False when the file that was asked for is not there. What the shell already has wins over both. */
