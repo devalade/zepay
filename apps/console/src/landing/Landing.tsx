@@ -223,10 +223,15 @@ const Close = () => (
         Start
       </a>
       <div className="mt-16 flex flex-wrap items-center justify-between gap-4 text-[13px] text-muted-foreground md:mt-28">
-        <span className="flex items-center gap-2">
+        <p className="flex items-center gap-2">
           <Mark className="size-4" />
-          Zepay
-        </span>
+          <span>
+            Zepay is built by{" "}
+            <a href="https://github.com/devalade" rel="author" className="rounded font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+              @devalade
+            </a>
+          </span>
+        </p>
         <a href="/docs/errors" className="rounded outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
           Error codes
         </a>
