@@ -296,12 +296,14 @@ redesign, a Claude Code session leads the work, reviews and deploys it.
 
 ## License
 
-You can read, change and deploy Zepay for free for any noncommercial purpose, under the
-[PolyForm Noncommercial License 1.0.0](LICENSE).
+You can read, change and deploy Zepay.
 
-**Using it to make money needs a paid license.** That includes running your own copy to
-take payments for a business, or offering it to customers. Write to
-[@devalade](https://github.com/devalade) to get one.
+| How you use it | What it costs |
+| --- | --- |
+| Not to make money | Free |
+| To make money, up to $1,000 a month in payments | Free |
+| To make money, once a month goes over $1,000 | [Sponsor @devalade](https://github.com/sponsors/devalade) from $10 a month |
 
-The SDK in [`packages/sdk`](packages/sdk) is [MIT](packages/sdk/LICENSE), so you can put it
-in any app, paid or not.
+The terms are in [`LICENSE`](LICENSE) (PolyForm Noncommercial 1.0.0) and
+[`COMMERCIAL.md`](COMMERCIAL.md). The SDK in [`packages/sdk`](packages/sdk) is
+[MIT](packages/sdk/LICENSE), so you can put it in any app.
