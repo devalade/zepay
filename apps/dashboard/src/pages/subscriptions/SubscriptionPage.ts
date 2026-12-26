@@ -1,8 +1,18 @@
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AbsoluteTime, Amount, Badge, Button, Facts, IdChip, RelativeTime, Section } from "@zepay/ui"
+import {
+  AbsoluteTime,
+  Amount,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Facts,
+  IdChip,
+  RelativeTime,
+  Section
+} from "@zepay/ui"
 import { Subscription, SubscriptionId } from "@zepay/domain"
 import type { RenewalAttempt, SubscriptionPeriod } from "@zepay/domain"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
@@ -28,8 +38,79 @@ const renewalState = (renewal: RenewalAttempt): string => {
   }
 }
 
+const canCancel = (subscription: Subscription): boolean => {
+  switch (subscription.state) {
+    case "incomplete":
+    case "active":
+    case "past_due":
+      return !subscription.cancelAtPeriodEnd
+    case "canceling":
+    case "ended":
+      return false
+  }
+}
+
+const periodRunning = (subscription: Subscription, now: DateTime.Utc): boolean =>
+  DateTime.toEpochMillis(subscription.currentPeriodEnd) > DateTime.toEpochMillis(now)
+
+type PeriodFact =
+  | { readonly label: "Next renewal"; readonly value: "date" | "none" | "overdue" }
+  | { readonly label: "Access ends"; readonly value: "date" | "none" }
+  | { readonly label: "Ended"; readonly value: "date" }
+
+/** What the end of the current billing period means for this subscription. */
+const periodFact = (subscription: Subscription, now: DateTime.Utc): PeriodFact => {
+  const closing: PeriodFact = periodRunning(subscription, now)
+    ? { label: "Access ends", value: "date" }
+    : { label: "Ended", value: "date" }
+  // A subscription that never took a first payment has no paid period.
+  const unpaid: PeriodFact = { label: "Access ends", value: "none" }
+  const ending = subscription.firstPaymentId === undefined ? unpaid : closing
+  switch (subscription.state) {
+    case "incomplete":
+      return subscription.cancelAtPeriodEnd ? unpaid : { label: "Next renewal", value: "none" }
+    case "active":
+      return subscription.cancelAtPeriodEnd ? ending : { label: "Next renewal", value: "date" }
+    case "past_due":
+      return subscription.cancelAtPeriodEnd ? ending : { label: "Next renewal", value: "overdue" }
+    case "canceling":
+      return ending
+    case "ended":
+      return { label: "Ended", value: "date" }
+  }
+}
+
+const periodRow = <M>(h: Html.H<M>, subscription: Subscription, now: DateTime.Utc) => {
+  const fact = periodFact(subscription, now)
+  const value = (): ReturnType<typeof AbsoluteTime<M>> | string => {
+    switch (fact.value) {
+      case "date":
+        return AbsoluteTime(h, subscription.currentPeriodEnd)
+      case "none":
+        return "—"
+      case "overdue":
+        return "Overdue"
+    }
+  }
+  return [fact.label, value()] as const
+}
+
+const cancelBody = (subscription: Subscription, now: DateTime.Utc): string => {
+  const refund = "Nothing is refunded automatically."
+  if (subscription.state === "incomplete") {
+    return `No billing period has been paid yet. ${refund}`
+  }
+  const end = DateTime.formatIso(subscription.currentPeriodEnd).slice(0, 10)
+  return periodRunning(subscription, now)
+    ? `Access continues until ${end}, the end of the paid billing period. ${refund}`
+    : `The paid billing period ended on ${end}. ${refund}`
+}
+
 export const SubscriptionPageMessage = UiSchema.TaggedEnum({
   ClickedCancel: {},
+  DismissedCancel: {},
+  ConfirmedCancel: {},
+  SettledDialog: {},
   CanceledSubscription: { subscription: Subscription },
   FailedAction: { failure: ZepayFailure }
 })
@@ -62,6 +143,7 @@ export const SubscriptionPageNoDeps = Html.component({
   props: Schema.Struct({ id: SubscriptionId }),
   model: Schema.Struct({
     subscription: Schema.Option(Subscription),
+    confirming: Schema.Boolean,
     canceling: Schema.Boolean,
     failure: Schema.Option(ZepayFailure)
   }),
@@ -70,12 +152,18 @@ export const SubscriptionPageNoDeps = Html.component({
     subscription: { query: GetSubscription, args: ({ props }) => ({ id: props.id }) }
   }
 }).make({
-  init: () => ({ subscription: Option.none(), canceling: false, failure: Option.none() }),
+  init: () => ({ subscription: Option.none(), confirming: false, canceling: false, failure: Option.none() }),
   update: ($, message) =>
     SubscriptionPageMessage.match(message, {
-      ClickedCancel: () => $.set({ ...$.model, canceling: true, failure: Option.none() }).run(
-        CancelSubscription.make({ id: $.props.id })
-      ),
+      ClickedCancel: () => ($.model.canceling ? $.model : $.evolve({ confirming: true })),
+      DismissedCancel: () => $.evolve({ confirming: false }),
+      ConfirmedCancel: () =>
+        $.model.confirming && !$.model.canceling
+          ? $.set({ ...$.model, confirming: false, canceling: true, failure: Option.none() }).run(
+              CancelSubscription.make({ id: $.props.id })
+            )
+          : $.model,
+      SettledDialog: () => $.model,
       CanceledSubscription: ({ subscription }) =>
         $.set({ ...$.model, subscription: Option.some(subscription), canceling: false }),
       FailedAction: ({ failure }) =>
@@ -90,7 +178,7 @@ export const SubscriptionPageNoDeps = Html.component({
         onDefect: (defect) => DefectBlock(h, defect),
         onSuccess: ({ value: detail }) => {
           const live = Option.getOrElse(model.subscription, () => detail.subscription)
-          const canCancel = live.state === "active" || live.state === "past_due" || live.state === "incomplete"
+          const now = DateTime.nowUnsafe()
           return h.div.class("stack").children(
             Section(h, {
               title: "Subscription",
@@ -125,7 +213,7 @@ export const SubscriptionPageNoDeps = Html.component({
                         ? "Bank transfer link"
                         : "Wallet link"
                 ],
-                ["Next renewal", AbsoluteTime(h, live.currentPeriodEnd)],
+                periodRow(h, live, now),
                 ["Started", AbsoluteTime(h, live.createdAt)],
                 [
                   "Grace ends",
@@ -133,14 +221,28 @@ export const SubscriptionPageNoDeps = Html.component({
                 ]
               ])
             }),
-            canCancel
+            canCancel(live)
               ? h.div.class("inline-actions").children(
                   Button(h, {
                     label: "Cancel subscription",
                     variant: "secondary",
-                    loading: model.canceling
+                    loading: model.canceling,
+                    disabled: model.canceling
                   }).on("click", SubscriptionPageMessage.ClickedCancel())
                 )
+              : undefined,
+            model.confirming && canCancel(live)
+              ? ConfirmDialog(h, {
+                  key: "cancel-subscription",
+                  title: "Cancel this subscription?",
+                  body: cancelBody(live, now),
+                  confirm: "Cancel subscription",
+                  cancel: "Keep subscription",
+                  danger: true,
+                  onCancel: SubscriptionPageMessage.DismissedCancel(),
+                  onConfirm: SubscriptionPageMessage.ConfirmedCancel(),
+                  onSettled: SubscriptionPageMessage.SettledDialog()
+                })
               : undefined,
             Option.match(model.failure, {
               onNone: () => undefined,
