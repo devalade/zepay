@@ -4,25 +4,27 @@ Payment orchestration and simple selling on Cloudflare, built with Effect.
 One API, one error language, smart routing across payment providers, and
 payment pages with subscriptions that anyone can set up in minutes.
 
-**Live:** <https://zepay.zecreator.com> · open the console with **View demo data**, no account needed.
+**Live:** <https://zepay.zecreator.com> · look around with [demo data](https://zepay.zecreator.com/demo), no account needed.
 
 <p align="center">
-  <img src="docs/screenshots/checkout-desktop.png" alt="Two-panel checkout: product summary with gallery on the left, payment on the right" width="100%">
+  <img src="docs/screenshots/checkout-desktop.png" alt="The payment page of a small seller: a sewing pattern club at XOF 5,000 every month, with card, mobile money and bank" width="100%">
 </p>
 
 ## Screenshots
 
-| Checkout (desktop) | Checkout (phone) |
-| --- | --- |
-| ![Checkout with a card filled in](docs/screenshots/checkout-filled-desktop.png) | ![Checkout on a phone](docs/screenshots/checkout-filled-mobile.png) |
-| ![Payment received with next renewal](docs/screenshots/checkout-success-desktop.png) | ![Payment received on a phone](docs/screenshots/checkout-success-mobile.png) |
-| ![Price converted to EUR at the live rate](docs/screenshots/checkout-converted-desktop.png) | ![Product pictures under Details on a phone](docs/screenshots/checkout-details-mobile.png) |
+### What the shopper sees
 
-| Console | |
+| Mobile money on a phone | Paid | In the shopper's own currency |
+| --- | --- | --- |
+| <img src="docs/screenshots/mobile-money-phone.png" alt="Paying with MTN on a phone" width="240"> | <img src="docs/screenshots/paid-phone.png" alt="XOF 5,000 paid, with the date of the next payment and a button to manage the subscription" width="240"> | <img src="docs/screenshots/converted-desktop.png" alt="The same product shown as EUR 7.99, converted at today's rate" width="520"> |
+
+### What the seller sees
+
+| | |
 | --- | --- |
-| ![Overview: captured volume, currencies, recent payments, provider health](docs/screenshots/overview-desktop.png) | ![Payments with status tabs and counts](docs/screenshots/payments-desktop.png) |
-| ![Product sheet with pictures and currency prices](docs/screenshots/product-sheet-desktop.png) | ![Subscriptions with renewals](docs/screenshots/subscriptions-desktop.png) |
-| ![⌘K search across payments, refunds and pages](docs/screenshots/search-desktop.png) | ![Sign in with an email link](docs/screenshots/signin-desktop.png) |
+| ![Home: what came in this month, day by day, and the payments that need you](docs/screenshots/home-desktop.png) | ![A payment opened beside the list, with every step it went through](docs/screenshots/payment-desktop.png) |
+| ![Products on sale, one opened with its prices and its link to share](docs/screenshots/product-desktop.png) | ![Subscriptions: what comes in every month and who missed a payment](docs/screenshots/subscriptions-desktop.png) |
+| ![Providers with their approval rates](docs/screenshots/providers-desktop.png) | ![Developers: from an install to a paid user in five steps](docs/screenshots/developers-desktop.png) |
 
 ## What you can do with it
 
@@ -35,6 +37,10 @@ subscribe monthly or yearly.
 **Run subscriptions.** Cards renew automatically. Mobile money and bank
 subscribers get a renewal link by email. A missed renewal gets a 7-day grace
 period with retries, and subscribers cancel from a link in every email.
+
+**Sell from your own app.** Say what you sell in a `zepay.config` file, run
+`npx zepay push`, then make one call to sell and one to know who paid. Your
+editor completes your product names. See the [SDK guide](packages/sdk/README.md).
 
 **Orchestrate payments.** One API in front of Stripe, Adyen, Checkout.com,
 Paystack, Flutterwave, pawaPay, FedaPay, FeexPay, PayPlus Africa and KkiaPay (plus a built-in simulator). Every payment is routed automatically:
@@ -106,11 +112,11 @@ checkout (pk_ key) ─┘        │
                              └─ EMAIL         Cloudflare Email Sending: sign-in and renewal links
 
 apps/console     React console (email or key sign-in, or ?mock=1)
-apps/checkout    Effect UI two-panel checkout and payment pages at /p/:product
+apps/checkout    React payment pages at /p/:product
 ```
 
 Every attempt records the routing decision that produced it: candidate list,
-scores, the rule that matched and the reason. "Why did this payment go to that
+scores and the reason. "Why did this payment go to that
 account?" is answered from the payment itself, not from logs.
 
 ## Repository layout
@@ -119,13 +125,13 @@ account?" is answered from the payment itself, not from logs.
 | --- | --- |
 | `packages/domain` | Money, ids, `PaymentIntent`, events, the closed error taxonomy |
 | `packages/core` | Pure payment state machine, ledger posting, router, retry policy |
-| `packages/connectors` | Connector interface, the simulator, seven PSP adapters, fixtures |
+| `packages/connectors` | Connector interface, the simulator, ten provider adapters, fixtures |
 | `packages/api-spec` | The `HttpApi` definition both the server and the clients decode |
-| `packages/sdk` | Typed client derived from the spec |
+| `packages/sdk` | The JavaScript and Effect clients, and the `zepay` command ([guide](packages/sdk/README.md)) |
 | `apps/api` | The Worker: handlers, Durable Objects, queues, workflows, migrations |
 | `apps/console` | Merchant console (React, ReUI) |
 | `packages/kit` | The interface kit: tokens, components, logos and flags |
-| `apps/checkout` | Hosted checkout (Effect UI) |
+| `apps/checkout` | Payment page (React, ReUI) |
 | `scripts/seed` | The deterministic seed and its generator tests |
 | `docs` | Spec, phases, ADRs, generated error reference, deploy checklist |
 
@@ -269,9 +275,9 @@ Infrastructure is the Alchemy v2 stack in [`alchemy.run.ts`](alchemy.run.ts):
 
 ## How it was built
 
-The code is written by OpenCode on DeepSeek v4.1 Flash, one brief per unit
-(`scripts/run-unit.sh`); a supervising Claude Code session writes the briefs and
-docs, reviews every diff and screenshot, and deploys.
+The first version was written by OpenCode on DeepSeek v4.1 Flash, one brief per
+unit (`scripts/run-unit.sh`), with a Claude Code session reviewing. Since the
+redesign, a Claude Code session leads the work, reviews and deploys it.
 
 ## Documentation
 
