@@ -309,6 +309,8 @@ describe("seller sign-in", () => {
     const cleared = signedOut.headers.getSetCookie().find((entry) => entry.startsWith("zepay_session="))
     expect(cleared).toBeDefined()
     expect(cleared).toContain("Max-Age=0")
+    // Without the path it was set with, the browser keeps the old cookie.
+    expect(cleared).toContain("Path=/;")
 
     const after = await SELF.fetch(`${origin}/v1/merchant`, { headers: { cookie } })
     expect(after.status).toBe(401)

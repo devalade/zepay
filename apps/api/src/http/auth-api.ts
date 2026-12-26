@@ -111,7 +111,7 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
           if (token !== undefined) {
             yield* revokeSession(env.DB, token)
           }
-          yield* HttpApiBuilder.securitySetCookie(sessionCookie, "", { maxAge: 0 })
+          yield* HttpApiBuilder.securitySetCookie(sessionCookie, "", { path: "/", maxAge: 0 })
           return { signedOut: true } satisfies SignedOut
         })
       )
