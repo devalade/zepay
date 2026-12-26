@@ -1,5 +1,6 @@
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
+import type { MerchantProfile } from "@zepay/api-spec"
 import { RequestFailed } from "@zepay/sdk"
 import type { ZepayClient, ZepayFailure } from "@zepay/sdk"
 import { Effect } from "effect"
@@ -57,6 +58,12 @@ interface ReadOptions<A> {
   readonly enabled?: boolean
   /** How soon to read again, in milliseconds, while the answer is still moving. */
   readonly every?: (data: A) => number | undefined
+}
+
+/** The business, with the name it has now. The session only knows the name it signed in with. */
+export const useMerchant = (): MerchantProfile => {
+  const { client, merchant } = useSession()
+  return useQuery({ queryKey: ["merchant"], queryFn: ({ signal }) => run(client.merchant.get(), signal), initialData: merchant }).data
 }
 
 /** Reads something, and keeps what was on screen while a changed filter loads. */

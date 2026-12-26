@@ -19,6 +19,7 @@ import { LoadingRows } from "#parts/loading.tsx"
 import { PaymentRow, paymentRow } from "#parts/payment-row.tsx"
 import { cn } from "cn"
 import { DayChart } from "./DayChart.tsx"
+import { StartList, useStart } from "./Start.tsx"
 import type { DayMoney } from "./DayChart.tsx"
 
 /** Every day of the month so far, with nothing on the days nobody paid. */
@@ -130,12 +131,13 @@ export const Home = () => {
   const from = DateTime.fromDateUnsafe(monthStart(now))
   const month = useRead(["analytics", "month", dayKey(monthStart(now))], (zepay) => zepay.analytics.overview({ from }))
   const counts = useRead(["payments", "counts"], (zepay) => zepay.payments.counts())
+  const start = useStart(counts.data)
   const currencies = month.data === undefined ? [] : currenciesOf(month.data)
   const currency = picked ?? currencies[0]
   const waiting = counts.data?.needsYou ?? 0
   const rest = counts.data === undefined ? "\u00a0" : waiting === 0 ? "Nothing needs you." : `${count(waiting, "payment")} ${waiting === 1 ? "needs" : "need"} you.`
 
-  if (month.data === undefined) {
+  if (month.data === undefined || start === "loading") {
     return month.error === null ? (
       <Headline lead={"\u00a0"} rest={"\u00a0"} />
     ) : (
@@ -143,6 +145,15 @@ export const Home = () => {
         <Headline lead="Home" />
         <Failure failure={month.error} again={() => void month.refetch()} className="mx-5 md:mx-8" />
       </>
+    )
+  }
+
+  if (start !== undefined && !start.paid) {
+    return (
+      <div data-scroll-restoration-id="home" className="h-full overflow-y-auto overscroll-contain pb-10">
+        <Headline lead="Let’s make your first sale." rest={`${count(start.left, "step")} left.`} />
+        <StartList start={start} />
+      </div>
     )
   }
 
@@ -167,6 +178,11 @@ export const Home = () => {
           </Tabs>
         )}
       </Headline>
+      {start === undefined || start.left === 0 ? null : (
+        <section className="mb-9" aria-label="Before you sell for real">
+          <StartList start={start} />
+        </section>
+      )}
       {currency === undefined ? null : <DayChart days={days} currency={currency} />}
       <div className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-9 px-5 md:px-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div>

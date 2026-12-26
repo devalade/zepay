@@ -1105,6 +1105,7 @@ interface Store {
   payments: Array<PaymentIntent>
   events: Array<PaymentEvent>
   merchantName: string
+  named: boolean
   accounts: Array<ConnectorAccount>
   refunds: Array<Refund>
   payouts: Array<Payout>
@@ -1121,7 +1122,7 @@ interface Store {
   simulations: number
 }
 
-const demoProfile = (name: string): MerchantProfile => ({ id: merchantId, name, country: "NG", mode: "test" })
+const demoProfile = ({ merchantName, named }: Store): MerchantProfile => ({ id: merchantId, name: merchantName, named, country: "NG", mode: "test" })
 
 const seedStore = (): Store => {
   const built = specs.map(buildPayment)
@@ -1142,6 +1143,7 @@ const seedStore = (): Store => {
     payments,
     events: [...built.flatMap((entry) => entry.events), ...refundEvents],
     merchantName: "Ogunlesi & Sons Trading Company",
+    named: true,
     accounts: seedAccounts().slice(),
     refunds,
     payouts: seedPayouts(),
@@ -1158,6 +1160,27 @@ const seedStore = (): Store => {
     simulations: 0
   }
 }
+
+/** Someone who signed up a minute ago: two test keys, the simulator, and nothing else. */
+const newStore = (): Store => ({
+  ...seedStore(),
+  products: [],
+  prices: [],
+  payments: [],
+  events: [],
+  merchantName: "awa.dossou",
+  named: false,
+  accounts: seedAccounts().slice(0, 1),
+  refunds: [],
+  payouts: [],
+  reconciliationRuns: [],
+  reconciliationMismatches: [],
+  endpoints: [],
+  deliveries: [],
+  subscriptions: [],
+  subscriptionPeriods: [],
+  keys: seedKeys().slice(0, 2)
+})
 
 const seedSubscriptions = (): Array<Subscription> =>
   stories.map((story, at) => {
@@ -2030,8 +2053,6 @@ export const mockAccountIds = {
   kkiapay: accountIdOf(9)
 }
 
-export const mockMerchant = { id: merchantId, country: "NG" } as const
-
 export const mockIds = {
   payment: paymentIdOf(1),
   failedPayment: paymentIdOf(3),
@@ -2054,14 +2075,15 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         signOut: () => Effect.fail(unsupported("The demo has no sign-in to end."))
       },
       merchant: {
-        get: () => Effect.succeed(demoProfile(store.merchantName)),
+        get: () => Effect.succeed(demoProfile(store)),
         update: (request) => {
           const name = request.name.trim()
           if (name === "" || name.length > 60) {
             return Effect.fail(apiError("ValidationFailed", "validation_failed", "Use a name of 1 to 60 characters."))
           }
           store.merchantName = name
-          return Effect.succeed(demoProfile(name))
+          store.named = true
+          return Effect.succeed(demoProfile(store))
         }
       },
       payments: {
@@ -2736,3 +2758,5 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
 // One store per Layer build: two pages mounted together share it, as the live
 // API would, and a rebuilt layer starts from the seed again.
 export const layerMock = Layer.suspend(() => buildClient(seedStore()))
+
+export const layerMockNew = Layer.suspend(() => buildClient(newStore()))

@@ -12,7 +12,7 @@ import { Toaster } from "@zepay/kit/ui/sonner"
 import { TooltipProvider } from "@zepay/kit/ui/tooltip"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
-import { useRead, useSession } from "#data/client.ts"
+import { useMerchant, useRead, useSession } from "#data/client.ts"
 import { countryLabel } from "#domain/country.ts"
 import { CopyIcon } from "#parts/copy.tsx"
 import { shortId } from "#domain/words.ts"
@@ -27,7 +27,8 @@ const useHere = (): ((place: Place) => boolean) => {
 }
 
 const Account = () => {
-  const { merchant, demo, keyHint } = useSession()
+  const { demo, keyHint } = useSession()
+  const merchant = useMerchant()
   const mode = demo ? "Demo" : merchant.mode === "live" ? "Live" : "Test mode"
   return (
     <DropdownMenu>

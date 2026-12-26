@@ -32,6 +32,7 @@ import { Reconciliation } from "#pages/reconciliation/Reconciliation.tsx"
 import type { ReconciliationSearch } from "#pages/reconciliation/Reconciliation.tsx"
 import { Routing } from "#pages/routing/Routing.tsx"
 import type { RoutingSearch } from "#pages/routing/Routing.tsx"
+import { Settings } from "#pages/settings/Settings.tsx"
 import { Subscriptions } from "#pages/subscriptions/Subscriptions.tsx"
 import type { SubscriptionsSearch } from "#pages/subscriptions/Subscriptions.tsx"
 import { day, known, parseSearch, printSearch, text } from "./search.ts"
@@ -55,7 +56,7 @@ const NotFound = () => (
 
 const root = createRootRouteWithContext<Context>()({
   validateSearch: (search: Address): { readonly mock?: string } =>
-    search.mock === undefined ? {} : { mock: "1" },
+    search.mock === undefined ? {} : { mock: search.mock === "new" ? "new" : "1" },
   // The demo stays the demo on every link inside it.
   search: { middlewares: [retainSearchParams(["mock"])] },
   component: () => (
@@ -97,11 +98,6 @@ const payment = createRoute({
   path: "$id",
   params: { parse: ({ id }) => ({ id: paymentIdOf(id) }), stringify: ({ id }) => ({ id: id ?? "" }) }
 })
-
-const later = (name: string) => {
-  const Later = () => <Headline lead={name} rest="Moving here next." />
-  return Later
-}
 
 const products = createRoute({ getParentRoute: () => root, path: "/products", head: title("Products"), component: Products })
 const newProduct = createRoute({ getParentRoute: () => products, path: "new" })
@@ -170,7 +166,7 @@ const webhooks = createRoute({ getParentRoute: () => root, path: "/developers/we
 const newEndpoint = createRoute({ getParentRoute: () => webhooks, path: "new" })
 const endpoint = createRoute({ getParentRoute: () => webhooks, path: "$id" })
 const errors = createRoute({ getParentRoute: () => root, path: "/developers/errors", head: title("Errors"), component: Errors })
-const settings = createRoute({ getParentRoute: () => root, path: "/settings", head: title("Settings"), component: later("Settings") })
+const settings = createRoute({ getParentRoute: () => root, path: "/settings", head: title("Settings"), component: Settings })
 
 // Addresses from before the pages moved. Links in emails, docs and errors still use them.
 const moved = (path: string, to: string) =>

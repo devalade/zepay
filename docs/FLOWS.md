@@ -12,11 +12,11 @@ Today: email link, then the Overview with "NGN 0.00", "No decline spike" and fou
 
 | # | Wrong | Status |
 |---|---|---|
-| 1.1 | A new seller is given no first step. | open |
-| 1.2 | The business name is the part of the email before the `@`. Shoppers see "awa" on the payment page, and no screen can change it. | open |
-| 1.3 | "Welcome back." greets people who have never been here. | open |
-| 1.4 | Settings says "Live · host" to a seller who only has test keys. | open |
-| 1.5 | "Decline spike" shows as soon as one payment is declined. Nothing is compared with a usual level. | open |
+| 1.1 | A new seller is given no first step. | fixed |
+| 1.2 | The business name is the part of the email before the `@`. Shoppers see "awa" on the payment page, and no screen can change it. | fixed |
+| 1.3 | "Welcome back." greets people who have never been here. | fixed |
+| 1.4 | Settings says "Live · host" to a seller who only has test keys. | fixed |
+| 1.5 | "Decline spike" shows as soon as one payment is declined. Nothing is compared with a usual level. | fixed |
 
 Must be: sign in → name the business → connect a provider (the simulator is ready in test) → create a
 product with its price → open the payment page and pay it once → "You can sell". The Overview is this list
@@ -76,7 +76,7 @@ Must be: who, which product, how much, paid until when, every payment so far, ca
 
 | # | Wrong | Status |
 |---|---|---|
-| 6.1 | Routing says "No accounts can take a payment" while the simulator is taking them. | open |
+| 6.1 | Routing says "No accounts can take a payment" while the simulator is taking them. | fixed |
 | 6.2 | A provider asks for its webhook secret without showing the address to register there first. | open |
 | 6.3 | A new account says "Never tested". The keys are not checked when they are saved. | open |
 
@@ -94,8 +94,8 @@ Must be: pick the provider → copy our address into its dashboard → paste the
 
 | # | Wrong | Status |
 |---|---|---|
-| 8.1 | Errors carry a `doc_url` that opens the console, not an explanation. | open |
-| 8.2 | There is no quickstart. A key is created and the page ends there. | open |
+| 8.1 | Errors carry a `doc_url` that opens the console, not an explanation. | fixed |
+| 8.2 | There is no quickstart. A key is created and the page ends there. | fixed |
 
 ## The SDK
 
