@@ -35,6 +35,8 @@ import {
   nextAttempt,
   nextRecovery,
   observeOutcome,
+  knownCountry,
+  paymentCountries,
   planRoute,
   earlierTryOf,
   retryReason,
@@ -44,10 +46,12 @@ import {
   routingKeyOf,
   statsFor,
   supportsPayment,
-  transition
+  transition,
+  walletCountries
 } from "@zepay/core"
 import type {
   BreakerState,
+  CountryCode,
   Payment,
   PaymentCommand,
   RecoveryDecision,
@@ -55,7 +59,7 @@ import type {
   RoutingKey,
   RoutingStat
 } from "@zepay/core"
-import { CountryCode as ConnectorCountryCode, connectorReference } from "@zepay/connectors"
+import { connectorReference, countryCode as connectorCountry } from "@zepay/connectors"
 import { paymentMethodKinds } from "@zepay/api-spec"
 import type { PaymentMethodKind } from "@zepay/api-spec"
 import type { Mutable } from "../optional.ts"
@@ -172,26 +176,28 @@ const commitStats = (
     )
   })
 
-const merchantCountry = (country: string | null): string =>
-  country === null || country.length === 0 ? "NG" : country
+const defaultCountry = Schema.decodeUnknownSync(RoutingCountryCode)("NG")
 
-const routingCountryOf = (country: string | null) =>
-  Schema.decodeUnknownEffect(RoutingCountryCode)(merchantCountry(country)).pipe(Effect.orDie)
+const sellerCountryOf = (country: string | null): CountryCode => knownCountry(country) ?? defaultCountry
 
 /** The methods routing would find an account for, so a page offers no other. */
 export const payableMethods = (
   db: D1Database,
   merchant: { readonly id: MerchantId; readonly country: string | null },
   currency: CurrencyCode,
-  keyMode: "test" | "live"
+  keyMode: "test" | "live",
+  visitorCountry: string | undefined
 ): Effect.Effect<ReadonlyArray<PaymentMethodKind>> =>
   Effect.gen(function* () {
     const rows = yield* enabledAccounts(db, merchant.id, keyMode)
     const accounts = yield* Effect.forEach(rows, routingAccountOf)
-    const country = yield* routingCountryOf(merchant.country)
+    const seller = sellerCountryOf(merchant.country)
+    const wallets = walletCountries(currency, visitorCountry, seller)
     return paymentMethodKinds.filter((method) =>
-      accounts.some((account) =>
-        supportsPayment(account, { method, currency, country, captureMode: "automatic" })
+      (method === "mobile_money" ? wallets : [seller]).some((country) =>
+        accounts.some((account) =>
+          supportsPayment(account, { method, currency, country, captureMode: "automatic" })
+        )
       )
     )
   })
@@ -346,12 +352,12 @@ export const authorize = (
     // carries its result never runs it again, so a failover try and a second
     // authorize after a next action both reuse the first answer.
     let current = payment
+    const shopper = shopperOf(payment.intent, options?.shopper)
     const unchecked =
       payment.intent.fraud === undefined &&
       payment.intent.attempts.length === 0 &&
       options?.recovery !== true
     if (unchecked) {
-      const shopper = shopperOf(payment.intent, options?.shopper)
       const fraudInput = fraudInputOf(payment.intent, shopper)
       const rules = yield* fraudRulesOf(deps.db, merchantId)
       const history = yield* fraudHistoryOf(deps.db, merchantId, fraudInput, at)
@@ -387,16 +393,24 @@ export const authorize = (
       breaker: snapshot.breakers[account.connectorAccountId] ?? closedBreaker
     }))
 
-    const countryCode = merchantCountry(merchant.country)
+    const sellerCountry = sellerCountryOf(merchant.country)
+    const countries = paymentCountries(method, shopper?.country, sellerCountry)
     const routingPayment = {
       paymentId: payment.intent.id,
       amount: payment.intent.amount,
       method,
-      country: yield* routingCountryOf(merchant.country),
+      country: countries.origin,
       captureMode
     }
     const planned = yield* Effect.result(
-      planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at })
+      planRoute({
+        config,
+        payment: routingPayment,
+        eligibilityCountry: countries.eligibility,
+        accounts,
+        stats: snapshot.stats,
+        at
+      })
     )
     if (planned._tag === "Failure") {
       return yield* abandon(deps, current, at, planned.failure)
@@ -472,7 +486,7 @@ export const authorize = (
               connectorAccountId: row.id,
               connector: row.connector,
               method: method._tag,
-              country: countryCode,
+              country: countries.origin,
               amount: current.intent.amount,
               result,
               latencyMs: now - attemptStarted,
@@ -488,7 +502,8 @@ export const authorize = (
         paymentMethod: method,
         idempotencyKey: `${idempotencyKey}:${attemptId}`,
         metadata: current.intent.metadata,
-        country: yield* Schema.decodeUnknownEffect(ConnectorCountryCode)(countryCode).pipe(Effect.orDie)
+        country: connectorCountry(countries.origin),
+        sellerCountry: connectorCountry(sellerCountry)
       }
       if (current.intent.description !== undefined) {
         authorizeRequest.description = current.intent.description
@@ -664,7 +679,7 @@ export const authorize = (
         // An off-session decline that may pass later enters recovery instead of
         // ending the payment; the plan decides the next try or the stop.
         if (payment.intent.offSession === true && captureMode === "automatic") {
-          const scheduled = yield* scheduleRecovery(deps, current, at, error, row.id, countryCode)
+          const scheduled = yield* scheduleRecovery(deps, current, at, error, row.id, countries.origin)
           if (Option.isSome(scheduled)) {
             yield* commitStats(routerStats, stats, breakers)
             return scheduled.value

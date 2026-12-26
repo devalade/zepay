@@ -589,7 +589,8 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             env.DB,
             { id: merchantId, country: seller?.country ?? null },
             currency,
-            product.mode
+            product.mode,
+            countryOf(request)
           )
           const pictures = yield* imageRowsOf(env.DB, decodeProductId(product.id))
           const images =

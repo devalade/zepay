@@ -102,7 +102,10 @@ export interface AuthorizeRequest {
   readonly idempotencyKey: string
   readonly metadata: Readonly<Record<string, string>>
   readonly description?: string
+  /** Where the shopper is, or the country of their wallet for mobile money. */
   readonly country?: CountryCode
+  /** Where the seller is. */
+  readonly sellerCountry?: CountryCode
   readonly returnUrl?: string
 }
 

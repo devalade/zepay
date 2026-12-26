@@ -387,6 +387,7 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
       case "card": {
         const country = Option.firstSomeOf([
           Option.fromNullishOr(resolved.merchantCountry),
+          Option.fromNullishOr(request.sellerCountry),
           Option.fromNullishOr(request.country),
           currencyCountry(currency)
         ])

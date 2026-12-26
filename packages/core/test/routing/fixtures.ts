@@ -93,3 +93,6 @@ export const account = (options: AccountOptions = {}): RoutingAccount => ({
   breaker: options.breaker ?? closedBreaker,
   ...(options.feeSchedule === undefined ? undefined : { feeSchedule: options.feeSchedule })
 })
+
+export const mobileMoneyMethod = (phoneNumber: string): PaymentMethod =>
+  Schema.decodeSync(PaymentMethodSchema)({ _tag: "mobile_money", provider: "mtn", phoneNumber })

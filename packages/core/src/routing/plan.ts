@@ -22,6 +22,8 @@ import type { CountryCode, RoutingAccount, RoutingMethod, RoutingMode, RoutingPa
 export interface RoutingInput {
   readonly config: RoutingConfig
   readonly payment: RoutingPayment
+  /** What an account must cover, when it is not where the payment comes from. */
+  readonly eligibilityCountry?: CountryCode
   readonly accounts: ReadonlyArray<RoutingAccount>
   readonly stats: ReadonlyArray<RoutingStat>
   readonly at: Timestamp
@@ -85,31 +87,27 @@ const supportsPayout = (account: RoutingAccount, payment: RoutingPayment): boole
   )
 }
 
-const supports = (
-  account: RoutingAccount,
-  payment: RoutingPayment,
-  mode: RoutingMode
-): boolean =>
-  mode === "payout"
+const supports = (account: RoutingAccount, input: RoutingInput): boolean => {
+  const { payment, eligibilityCountry, mode } = input
+  return mode === "payout"
     ? supportsPayout(account, payment)
     : supportsPayment(account, {
       method: methodKindOf(payment.method),
       currency: payment.amount.currency,
-      country: payment.country,
+      country: eligibilityCountry ?? payment.country,
       captureMode: payment.captureMode
     })
+}
 
 const eligibleAccounts = (
   input: RoutingInput
-): ReadonlyArray<RoutingAccount> => {
-  const mode: RoutingMode = input.mode ?? "payment"
-  return input.accounts.filter(
+): ReadonlyArray<RoutingAccount> =>
+  input.accounts.filter(
     (account) =>
       account.enabled &&
-      supports(account, input.payment, mode) &&
+      supports(account, input) &&
       breakerAllowsAttempt(account.breaker, input.at, input.config.breaker)
   )
-}
 
 const scoreAccounts = Effect.fnUntraced(function* (
   eligible: ReadonlyArray<RoutingAccount>,
@@ -279,7 +277,7 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
           }
         : { _tag: "bandit" }
   const ordered = yield* orderCandidates(stage, scored)
-  const able = input.accounts.filter((account) => account.enabled && supports(account, input.payment, mode))
+  const able = input.accounts.filter((account) => account.enabled && supports(account, input))
   const decision = buildDecision({
     stage,
     ordered,

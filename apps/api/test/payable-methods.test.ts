@@ -72,6 +72,14 @@ describe("the methods a payment page offers", () => {
     expect(await methodsOf()).toContain("card")
   })
 
+  it("offers mobile money in a currency the seller's own country does not use", async () => {
+    await addSimulator()
+    await env.DB.prepare(
+      "UPDATE connector_accounts SET capabilities_json = json_set(capabilities_json, '$.countries', json('[\"BJ\"]'))"
+    ).run()
+    expect(await methodsOf("XOF")).toEqual(["mobile_money"])
+  })
+
   it("offers none from a disabled account", async () => {
     await addSimulator()
     await env.DB.prepare("UPDATE connector_accounts SET status = 'disabled'").run()
