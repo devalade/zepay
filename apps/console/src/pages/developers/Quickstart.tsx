@@ -13,7 +13,9 @@ interface Language {
   readonly startTitle: string
   readonly start: string
   readonly startText: string
-  readonly checkout: (productId: string) => string
+  /** How to say what is sold from a file, for a language that can. */
+  readonly sell?: string
+  readonly checkout: (product: string) => string
   readonly access: (productId: string) => string
   readonly hear?: string
 }
@@ -26,6 +28,10 @@ const javascript: Language = {
 
 export ZEPAY_SECRET_KEY=sk_test_…`,
   startText: "On your server: Node, Bun, Deno or Cloudflare Workers. Never put the key in a page or an app a shopper can open.",
+  sell: `npx zepay init
+
+# change the file, then
+npx zepay push`,
   checkout: (productId) => `import { Zepay } from "@zepay/sdk"
 
 const zepay = new Zepay()
@@ -85,8 +91,12 @@ const Step = ({ number, title, text, children }: { readonly number: number; read
 export const Quickstart = () => {
   const products = useRead(["products", "first"], (zepay) => zepay.products.list({ limit: 20 }))
   const product = products.data?.data.find((entry) => entry.active)
-  const productId = product?.id ?? "prod_…"
+  const priceKey = product?.prices.find((price) => price.active && price.key !== undefined)?.key
+  const named = product?.key === undefined ? undefined : `${product.key}${priceKey === undefined ? "" : `.${priceKey}`}`
+  const sold = named ?? product?.id ?? "pro.monthly"
+  const used = product?.key ?? product?.id ?? "pro"
   const [language, setLanguage] = useState(javascript)
+  const first = language.sell === undefined ? 2 : 3
   return (
     <section aria-labelledby="quickstart" className="mt-10 px-5 md:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,8 +117,13 @@ export const Quickstart = () => {
         <Step number={1} title={language.startTitle} text={language.startText}>
           <Snippet label="the setup" language="shell" code={language.start} />
         </Step>
+        {language.sell === undefined ? null : (
+          <Step number={2} title="Say what you sell, in a file" text="Your products and providers live with your code. Push shows what changes and asks first. Already sell here? Start with npx zepay pull.">
+            <Snippet label="the file commands" language="shell" code={language.sell} />
+          </Step>
+        )}
         <Step
-          number={2}
+          number={first}
           title="Make a checkout"
           text={
             product === undefined ? (
@@ -127,14 +142,14 @@ export const Quickstart = () => {
             )
           }
         >
-          <Snippet label="the checkout call" language={language.code} code={language.checkout(productId)} />
+          <Snippet label="the checkout call" language={language.code} code={language.checkout(product === undefined && language.sell === undefined ? "prod_…" : sold)} />
         </Step>
-        <Step number={3} title="Ask what they can use" text="Use your own ID for the user. You get every product they paid for.">
-          <Snippet label="the access call" language={language.code} code={language.access(productId)} />
+        <Step number={first + 1} title="Ask what they can use" text="Use your own ID for the user. You get every product they paid for.">
+          <Snippet label="the access call" language={language.code} code={language.access(used)} />
         </Step>
         {language.hear === undefined ? null : (
           <Step
-            number={4}
+            number={first + 2}
             title="Hear when someone pays"
             text={
               <>

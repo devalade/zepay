@@ -27,7 +27,7 @@ const isJson = (value: unknown): value is Json => {
 
 const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
 
-const isObject = (value: Json | undefined): value is JsonObject =>
+export const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !isList(value)
 
 const isMissing = (value: Json | undefined): value is null | undefined => value === null || value === undefined
@@ -79,6 +79,15 @@ export class Fields {
     }
     this.#wrong(name)
     return false
+  }
+
+  count(name: string): number {
+    const value = this.#object[name]
+    if (typeof value === "number") {
+      return value
+    }
+    this.#wrong(name)
+    return 0
   }
 
   /** Amounts travel as text, because JSON numbers are not exact in every language. */

@@ -124,18 +124,18 @@ export const placedIn = (definition: ConnectorDefinition, credentials: Credentia
 /** Why these keys cannot be used in this mode, if they cannot. */
 export const modeProblemOf = (definition: ConnectorDefinition, credentials: Credentials, mode: Mode): string | undefined => {
   if (definition.kind === "simulator") {
-    return mode === "live" ? "The simulator moves no money, so it works in test only." : undefined
+    return mode === "live" ? "The simulator moves no money, so it works in test only" : undefined
   }
   if (mode === "test" && !hasSandbox(definition)) {
-    return `${definition.label} has no sandbox, so a test would move real money. Connect it in live.`
+    return `${definition.label} has no sandbox, so a test would move real money. Connect it in live`
   }
   const from = definition.keysMode?.(placedIn(definition, credentials, mode))
   if (from === undefined || from === mode) {
     return undefined
   }
   return from === "live"
-    ? `These are live ${definition.label} keys, and you are in test. Use their sandbox keys, or switch to live.`
-    : `These are ${definition.label} sandbox keys, and you are in live. Use their live keys, or switch to test.`
+    ? `These are live ${definition.label} keys, and you are in test. Use their sandbox keys, or switch to live`
+    : `These are ${definition.label} sandbox keys, and you are in live. Use their live keys, or switch to test`
 }
 
 const standardIssues = SchemaIssue.makeFormatterStandardSchemaV1()

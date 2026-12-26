@@ -20,7 +20,7 @@ export interface WriteOptions extends RequestOptions {
 type Payload = string | number | boolean | undefined | { readonly [name: string]: Payload } | ReadonlyArray<Payload>
 
 export interface Call {
-  readonly method: "GET" | "POST"
+  readonly method: "GET" | "POST" | "PUT" | "PATCH"
   readonly path: ReadonlyArray<string>
   readonly query?: { readonly [name: string]: string | number | undefined } | undefined
   readonly body?: Payload
@@ -145,7 +145,7 @@ export class Connection {
       return { ok: false, error: new ZepayError({ code: "validation_failed", message: "The ID is empty. Pass the ID of the record you want." }) }
     }
     const headers = new Headers({ accept: "application/json", authorization: `Bearer ${key.value}` })
-    if (call.method === "POST") {
+    if (call.method !== "GET") {
       headers.set("content-type", "application/json")
       headers.set("idempotency-key", options.idempotencyKey ?? crypto.randomUUID())
     }
@@ -182,7 +182,7 @@ export class Connection {
       const response = await this.#settings.fetch(this.#url(call), {
         method: call.method,
         headers,
-        body: call.method === "POST" ? JSON.stringify(call.body ?? {}) : null,
+        body: call.method === "GET" ? null : JSON.stringify(call.body ?? {}),
         signal: signal === undefined ? clock : AbortSignal.any([clock, signal])
       })
       const body = parseJson(await response.text())

@@ -54,9 +54,9 @@ export interface ZepayOptions {
 }
 
 export interface CheckoutRequest {
-  /** The ID of the product to sell. */
+  /** What to sell: a name from your zepay.config file, such as `pro.monthly`, or a product's ID. */
   readonly product: string
-  /** The price to select first, when the product has more than one. */
+  /** The ID or name of the price to select first. A name like `pro.monthly` already says it. */
   readonly price?: string | undefined
   /** Who is buying: your own ID for them, and their email if you know it. */
   readonly user: { readonly id: string; readonly email?: string | undefined }
@@ -80,6 +80,8 @@ export interface RefundRequest {
 }
 
 export interface NewPrice {
+  /** The name your code calls it by, such as `monthly`. It takes the place of the price that has it now. */
+  readonly key?: string | undefined
   /** In the currency's smallest unit: 1050 is EUR 10.50, and 1050 is XOF 1,050. */
   readonly amount: number
   readonly currency: Currency
@@ -90,6 +92,8 @@ export interface NewPrice {
 }
 
 export interface NewProduct {
+  /** The name your code calls it by, such as `pro`. */
+  readonly key?: string | undefined
   readonly name: string
   readonly description?: string | undefined
   readonly imageUrl?: string | undefined
@@ -117,7 +121,7 @@ export interface PayoutQuery extends PageQuery {
   readonly currency?: Currency | undefined
 }
 
-const productionUrl = "https://zepay.zecreator.com"
+export const productionUrl = "https://zepay.zecreator.com"
 
 const moneyBody = (money: Money) => ({ amount: String(money.amount), currency: money.currency })
 
@@ -138,7 +142,7 @@ const pageQuery = (query: PageQuery) => ({ limit: query.limit, cursor: query.cur
  *
  * ```ts
  * const zepay = new Zepay() // reads ZEPAY_SECRET_KEY
- * const { url } = await zepay.checkout({ product: "prod_…", user: { id: "user_123" } })
+ * const { url } = await zepay.checkout({ product: "pro.monthly", user: { id: "user_123" } })
  * ```
  *
  * A key that is missing or wrong is reported by the first call, not here, so a
@@ -190,7 +194,7 @@ export class Zepay {
    *
    * ```ts
    * const access = await zepay.access("user_123")
-   * if (access.has("prod_…")) { … }
+   * if (access.has("pro")) { … }
    * ```
    */
   readonly access = (userId: string, options: RequestOptions = {}): Promise<Access> =>
@@ -333,13 +337,13 @@ export class Zepay {
   }
 
   async #createProduct(product: NewProduct, options: RequestOptions): Promise<Result<Product>> {
-    const { price, name, description, imageUrl } = product
+    const { price, key, name, description, imageUrl } = product
     const problem = priceProblem(price)
     if (problem !== undefined) {
       return { ok: false, error: problem }
     }
     const made = await this.#connection.send(
-      { method: "POST", path: ["products"], body: { name, description, imageUrl }, repeatable: false },
+      { method: "POST", path: ["products"], body: { key, name, description, imageUrl }, repeatable: false },
       options,
       readNewProduct
     )
@@ -362,6 +366,7 @@ export class Zepay {
         method: "POST",
         path: ["products", productId, "prices"],
         body: {
+          key: price.key,
           type: price.interval === undefined ? "one_time" : "recurring",
           interval: price.interval,
           currencyPrices: [price, ...(price.otherCurrencies ?? [])].map(moneyBody)

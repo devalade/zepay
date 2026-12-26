@@ -60,7 +60,9 @@ packages/domain       Schemas: Money, Currency, ids, PaymentIntent, events, erro
 packages/connectors   Connector interface + adapters: simulator, stripe, adyen, checkout, paystack, flutterwave
 packages/core         Payment state machine (pure), routing engine (pure), retry policy, ledger posting (pure)
 packages/api-spec     HttpApi definition (groups, endpoints, error schemas) — shared by server and client
-packages/sdk          Typed client derived from api-spec (HttpApiClient)
+packages/sdk          Clients for JavaScript and Effect, and the `zepay` command: `init`, `push`
+                      and `pull` keep products, prices, providers and the routing goal in
+                      `zepay.config.ts` (ADR 0010)
 apps/api              Worker: HttpApi handlers, DOs, Queues consumers, Workflows, D1 repos, migrations
 apps/console          React merchant console
 apps/checkout         React payment page

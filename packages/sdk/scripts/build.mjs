@@ -33,6 +33,51 @@ const dropUnused = {
   }
 }
 
+/**
+ * The facts about each provider, read once from the providers themselves. The
+ * package gets the values and the types, and none of the providers' code.
+ */
+const readProviders = async () => {
+  const { outputFiles } = await build({
+    entryPoints: ["src/providers.ts"],
+    absWorkingDir: sdk,
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false
+  })
+  const [file] = outputFiles
+  const { providers } = await import(`data:text/javascript;base64,${Buffer.from(file.contents).toString("base64")}`)
+  return providers
+}
+
+const providersAsValues = (providers) => ({
+  name: "providers-as-values",
+  setup: (bundler) => {
+    bundler.onLoad({ filter: /\/sdk\/src\/providers\.ts$/ }, () => ({
+      contents: `export const providers = ${JSON.stringify(providers)}`,
+      loader: "js"
+    }))
+  }
+})
+
+const fieldType = ({ name, label, optional, liveOnly, hint }) =>
+  [
+    `    /** ${label}.${liveOnly ? " Used in live only." : ""}${hint === undefined ? "" : ` ${hint}`} */`,
+    `    readonly ${name}${optional ? "?" : ""}: Variable${optional ? " | undefined" : ""}`
+  ].join("\n")
+
+const providerType = ({ kind, label, sandbox, fields }) =>
+  [
+    `  /** ${label}.${sandbox ? "" : " It has no sandbox, so it is connected in live only."} */`,
+    `  readonly ${kind}?: {`,
+    ...fields.map(fieldType),
+    "  } | undefined"
+  ].join("\n")
+
+const typesOfProviders = (providers) =>
+  `import type { Variable } from "./config.js"\n\nexport interface ProviderKeys {\n${providers.map(providerType).join("\n")}\n}\n`
+
 const bundle = (options) =>
   build({
     bundle: true,
@@ -95,11 +140,21 @@ const shipTypes = (entry) => {
 rmSync(out, { recursive: true, force: true })
 execFileSync(path.resolve(packages, "..", "node_modules", ".bin", "tsc"), ["-b", sdk], { stdio: "inherit" })
 
+const providers = await readProviders()
 await bundle({ entryPoints: entries, outdir: out })
+await bundle({
+  entryPoints: { cli: "src/cli/main.ts" },
+  outdir: out,
+  platform: "node",
+  banner: { js: "#!/usr/bin/env node" },
+  plugins: [providersAsValues(providers), dropUnused]
+})
 
 for (const source of Object.values(entries)) {
   shipTypes(path.join(sdk, "dist", source.replace(/\.ts$/, ".d.ts")))
 }
+
+writeFileSync(path.join(out, "types", "sdk", "providers.d.ts"), typesOfProviders(providers))
 
 const typesOf = (source) => `./types/sdk/${source.replace(/^src\//, "").replace(/\.ts$/, ".d.ts")}`
 
@@ -121,6 +176,7 @@ writeFileSync(
         "./effect": { types: typesOf(entries.effect), default: "./effect.js" },
         "./package.json": "./package.json"
       },
+      bin: { zepay: "cli.js" },
       files: ["*.js", "types"],
       peerDependencies: { effect: manifest.dependencies.effect },
       peerDependenciesMeta: { effect: { optional: true } }

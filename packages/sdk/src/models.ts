@@ -43,6 +43,8 @@ export interface Checkout {
 
 export interface AccessProduct {
   readonly productId: string
+  /** The name your code calls it by, if it has one. */
+  readonly key: string | undefined
   readonly name: string
   readonly kind: OneOf<"purchase" | "subscription">
   readonly since: Date
@@ -54,8 +56,8 @@ export interface Access {
   readonly userId: string
   /** One entry for each product this user can use now. */
   readonly products: ReadonlyArray<AccessProduct>
-  /** Can this user use this product now? */
-  readonly has: (productId: string) => boolean
+  /** Can this user use this product now? Say its name in your zepay.config file, or its ID. */
+  readonly has: (product: string) => boolean
 }
 
 export type PaymentState = OneOf<
@@ -123,6 +125,8 @@ export type Interval = OneOf<"month" | "year">
 
 export interface Price {
   readonly id: string
+  /** The name your code calls it by, if it has one. */
+  readonly key: string | undefined
   readonly productId: string
   /** How often it is paid. Absent for a price paid once. */
   readonly interval: Interval | undefined
@@ -137,6 +141,8 @@ export interface Price {
 
 export interface Product {
   readonly id: string
+  /** The name your code calls it by, if it has one. */
+  readonly key: string | undefined
   readonly name: string
   readonly description: string | undefined
   readonly imageUrl: string | undefined
@@ -223,13 +229,14 @@ export const readCheckout = (fields: Fields): Checkout => ({
 export const readAccess = (fields: Fields): Access => {
   const products = fields.list("products", (item) => ({
     productId: item.text("productId"),
+    key: item.maybeText("key"),
     name: item.text("name"),
     kind: item.text("kind"),
     since: item.date("since"),
     until: item.maybeDate("until")
   }))
-  const usable = new Set(products.map((product) => product.productId))
-  return { userId: fields.text("userId"), products, has: (productId) => usable.has(productId) }
+  const usable = new Set(products.flatMap(({ productId, key }) => (key === undefined ? [productId] : [productId, key])))
+  return { userId: fields.text("userId"), products, has: (product) => usable.has(product) }
 }
 
 const readMethod = (fields: Fields): PaymentMethod => {
@@ -278,6 +285,7 @@ export const readPrice = (fields: Fields): Price => {
   const currency = fields.text("mainCurrency")
   return {
     id: fields.text("id"),
+    key: fields.maybeText("key"),
     productId: fields.text("productId"),
     interval: fields.maybeText("interval"),
     amount: amounts.find((entry) => entry.currency === currency)?.amount ?? 0,
@@ -291,6 +299,7 @@ export const readPrice = (fields: Fields): Price => {
 /** A product that was just made has no `prices` in the API's answer yet. */
 export const readNewProduct = (fields: Fields): Omit<Product, "prices"> => ({
   id: fields.text("id"),
+  key: fields.maybeText("key"),
   name: fields.text("name"),
   description: fields.maybeText("description"),
   imageUrl: fields.maybeText("imageUrl"),

@@ -5,11 +5,12 @@
     "outDir": "dist",
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo",
-    "lib": ["ES2024", "DOM"]
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"]
   },
   "include": [
     "src",
     "test"
   ],
-  "references": [{ "path": "../api-spec" }, { "path": "../domain" }]
+  "references": [{ "path": "../api-spec" }, { "path": "../connectors" }, { "path": "../domain" }]
 }

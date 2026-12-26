@@ -16,7 +16,7 @@ export interface CodePart {
 const grammars: Record<CodeLanguage, RegExp> = {
   javascript:
     /(?<comment>\/\/.*)|(?<key>"[^"\n]*"(?=:)|\b\w+(?=:))|(?<string>"[^"\n]*")|(?<keyword>\b(?:async|await|const|export|from|if|import|new)\b)|(?<name>\b[A-Z]\w*|\b\w+(?=\())/gu,
-  shell: /(?<key>"[^"\n]*"(?=:))|(?<string>"[^"\n]*")|(?<keyword>^(?:curl|export|npm install)\b)|(?<option>(?<=\s)-\w+)|(?<name>\b[A-Z_]+(?==))/gmu
+  shell: /(?<comment>^#.*)|(?<key>"[^"\n]*"(?=:))|(?<string>"[^"\n]*")|(?<keyword>^(?:curl|export|npm install|npx)\b)|(?<option>(?<=\s)-\w+)|(?<name>\b[A-Z_]+(?==))/gmu
 }
 
 /** Splits code into parts to colour. Joined again, they are the code, unchanged. */

@@ -370,6 +370,9 @@ importers:
       '@zepay/api-spec':
         specifier: workspace:*
         version: link:../api-spec
+      '@zepay/connectors':
+        specifier: workspace:*
+        version: link:../connectors
       '@zepay/domain':
         specifier: workspace:*
         version: link:../domain
