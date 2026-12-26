@@ -66,9 +66,15 @@ cpSync(path.join(checkout, "index.html"), path.join(site, "p", "index.html"))
 mkdirSync(path.join(site, "s"), { recursive: true })
 cpSync(path.join(checkout, "index.html"), path.join(site, "s", "index.html"))
 
+// The SDK as a package, so `npm install <site>/sdk.tgz` works before it is on npm.
+run(["exec", "tsc", "-b", "packages/sdk"])
+run(["--filter", "@zepay/sdk", "build"])
+const sdk = path.join(root, "packages", "sdk", "dist", "npm")
+run(["--dir", sdk, "pack", "--out", path.join(site, "sdk.tgz")])
+
 // Second line of defence: something the guard cannot see (a plugin, a JSON
 // fixture, a hard-coded literal) may still have put a key in the output.
-const leaked = findSecretsInTree(site).map((finding) => ({
+const leaked = [site, sdk].flatMap((tree) => findSecretsInTree(tree)).map((finding) => ({
   name: path.relative(root, finding.file),
   label: finding.label
 }))
