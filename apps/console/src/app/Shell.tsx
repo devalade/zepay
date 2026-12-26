@@ -16,7 +16,6 @@ import { useRead, useSession } from "#data/client.ts"
 import { countryLabel } from "#domain/country.ts"
 import { CopyIcon } from "#parts/copy.tsx"
 import { shortId } from "#domain/words.ts"
-import { useWide } from "#parts/wide.ts"
 import { Find } from "./Find.tsx"
 import { leave } from "./leave.ts"
 import { developers, home, payments, payouts, places, products, providers, settings, subscriptions } from "./places.ts"
@@ -79,8 +78,6 @@ const phoneItem = "flex h-14 flex-1 flex-col items-center justify-center gap-1 t
 
 /** The frame every page sits in: the menu on a soft grey frame, the work on one white sheet. */
 export const Shell = () => {
-  // On a phone the bottom is where the buttons are.
-  const wide = useWide(768)
   const [finding, setFinding] = useState(false)
   const isHere = useHere()
   const navigate = useNavigate()
@@ -174,7 +171,7 @@ export const Shell = () => {
         </nav>
       </div>
       <Find open={finding} setOpen={setFinding} />
-      <Toaster position={wide ? "bottom-center" : "top-center"} />
+      <Toaster position="bottom-center" mobileOffset={{ bottom: 84 }} />
     </TooltipProvider>
   )
 }

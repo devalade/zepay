@@ -72,6 +72,7 @@ import type {
   PayoutPage,
   PriceCreateRequest,
   ProductCreateRequest,
+  ProductView,
   ProductUpdateRequest,
   PriceUpdateRequest,
   ReconciliationMismatchCountQuery,
@@ -223,6 +224,9 @@ interface PaymentSpec {
   readonly account: 1 | 2 | 3 | 4
   readonly method: PaymentMethod
   readonly description: string
+  readonly order?: string
+  /** The price of a product, when the shopper paid on its page. */
+  readonly priceId?: PriceId
   readonly shopper?: { readonly email: string; readonly name?: string }
   readonly hour: number
   readonly decline: DeclineCode | undefined
@@ -251,7 +255,9 @@ const specs: ReadonlyArray<PaymentSpec> = [
     amount: 2_450_000n,
     account: 2,
     method: card(1),
-    description: "Order 1042",
+    description: "Ankara print tote bag",
+    order: "1042",
+    priceId: priceIdOf(3),
     shopper: { email: "adaeze.okafor@example.com", name: "Adaeze Okafor" },
     hour: 1,
     decline: undefined,
@@ -263,7 +269,9 @@ const specs: ReadonlyArray<PaymentSpec> = [
     amount: 890_000n,
     account: 1,
     method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348012345678" },
-    description: "Order 1043",
+    description: "Raw shea butter, 500 g",
+    order: "1043",
+    priceId: priceIdOf(4),
     shopper: { email: "tunde.balogun@example.com", name: "Tunde Balogun" },
     hour: 2,
     decline: undefined
@@ -285,7 +293,9 @@ const specs: ReadonlyArray<PaymentSpec> = [
     amount: 4_200_000n,
     account: 4,
     method: { _tag: "wallet_redirect", provider: "wave" },
-    description: "Order 1045",
+    description: "Wedding catering for 120 guests, with two tasting sessions",
+    order: "1045",
+    priceId: priceIdOf(5),
     shopper: { email: "fatou.ndiaye@example.sn", name: "Fatou Ndiaye" },
     hour: 4,
     decline: undefined
@@ -373,7 +383,9 @@ const specs: ReadonlyArray<PaymentSpec> = [
     amount: 340_000n,
     account: 3,
     method: card(7),
-    description: "Order 1053",
+    description: "Hand-woven raffia basket",
+    order: "1053",
+    priceId: priceIdOf(6),
     hour: 12,
     decline: undefined,
     networkToken: true
@@ -381,10 +393,12 @@ const specs: ReadonlyArray<PaymentSpec> = [
   {
     state: "succeeded",
     currency: "NGN",
-    amount: 4_500_000n,
+    amount: 2_450_000n,
     account: 2,
     method: card(8),
-    description: "Order 0987",
+    description: "Ankara print tote bag",
+    order: "0987",
+    priceId: priceIdOf(3),
     shopper: { email: "ngozi.nwosu@example.com", name: "Ngozi Nwosu" },
     hour: 840,
     decline: undefined
@@ -657,7 +671,11 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     paymentMethod: spec.method,
     attempts,
     description: spec.description,
-    metadata: { order: spec.description.replace("Order ", ""), ...spec.shopper },
+    metadata: {
+      order: spec.order ?? spec.description.replace("Order ", ""),
+      ...(spec.priceId === undefined ? undefined : { price_id: spec.priceId }),
+      ...spec.shopper
+    },
     createdAt,
     updatedAt,
     ...(spec.recovery === undefined
@@ -1302,7 +1320,21 @@ const seedProducts = (): Array<Product> => [
     active: false,
     createdAt: momentAt(400),
     updatedAt: momentAt(90)
-  }
+  },
+  ...[
+    { n: 3, name: "Ankara print tote bag", description: "Lined, with an inside pocket. Made in Abeokuta." },
+    { n: 4, name: "Raw shea butter, 500 g", description: "Unrefined, from a women's cooperative in Saki." },
+    { n: 5, name: "Wedding catering for 120 guests, with two tasting sessions" },
+    { n: 6, name: "Hand-woven raffia basket", description: "Each one is different. Ships in 3 days." }
+  ].map(({ n, name, description }) => ({
+    id: productIdOf(n),
+    merchantId,
+    name,
+    ...(description === undefined ? undefined : { description }),
+    active: true,
+    createdAt: momentAt(900 - n * 100),
+    updatedAt: momentAt(900 - n * 100)
+  }))
 ]
 
 const seedPrices = (): Array<Price> => [
@@ -1331,7 +1363,23 @@ const seedPrices = (): Array<Price> => [
     currencyPrices: [{ priceId: priceIdOf(2), amount: money("NGN", 2_500_000n) }],
     createdAt: momentAt(200),
     updatedAt: momentAt(31)
-  }
+  },
+  ...[
+    { n: 3, amounts: [money("NGN", 2_450_000n), money("XOF", 18_000n), money("GHS", 25_000n)] },
+    { n: 4, amounts: [money("NGN", 890_000n)] },
+    { n: 5, amounts: [money("XOF", 4_200_000n)] },
+    { n: 6, amounts: [money("NGN", 340_000n)] }
+  ].map(({ n, amounts }) => ({
+    id: priceIdOf(n),
+    productId: productIdOf(n),
+    type: "one_time" as const,
+    mainCurrency: amounts[0]?.currency ?? "NGN",
+    convertOtherCurrencies: n !== 5,
+    active: true,
+    currencyPrices: amounts.map((amount) => ({ priceId: priceIdOf(n), amount })),
+    createdAt: momentAt(900 - n * 100),
+    updatedAt: momentAt(900 - n * 100)
+  }))
 ]
 
 const compareDescending = (left: string, right: string): number => (left < right ? 1 : left > right ? -1 : 0)
@@ -1389,6 +1437,30 @@ const change = (
     }
   ]
   return Effect.succeed(changed)
+}
+
+const productViewOf = (store: Store, product: Product): ProductView => {
+  const prices = store.prices.filter((price) => price.productId === product.id)
+  const ids = new Set<string>(prices.map((price) => price.id))
+  const volume = new Map<Money["currency"], { readonly payments: number; readonly amount: bigint }>()
+  for (const payment of store.payments) {
+    const taken = ids.has(payment.metadata["price_id"] ?? "") ? takenOf(store, payment) : undefined
+    if (taken !== undefined && taken.amount > 0n) {
+      const sofar = volume.get(taken.currency)
+      volume.set(taken.currency, { payments: (sofar?.payments ?? 0) + 1, amount: (sofar?.amount ?? 0n) + taken.amount })
+    }
+  }
+  const rows = [...volume].toSorted((left, right) => right[1].payments - left[1].payments)
+  const cover = store.images[product.id]?.[0]
+  return {
+    ...product,
+    ...(cover === undefined ? undefined : { imageUrl: cover }),
+    prices: prices.filter((price) => price.active).toSorted((left, right) => compareDescending(right.id, left.id)),
+    sales: {
+      payments: rows.reduce((sum, [, row]) => sum + row.payments, 0),
+      volume: rows.map(([currency, row]) => money(currency, row.amount))
+    }
+  }
 }
 
 const viewOf = (payment: PaymentIntent, refunds: ReadonlyArray<Refund>): PaymentView => {
@@ -2445,14 +2517,16 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           store.products = [product, ...store.products]
           return Effect.succeed(product)
         },
-        list: (): Effect.Effect<{ readonly data: ReadonlyArray<Product>; readonly hasMore: boolean }> =>
+        list: () =>
           Effect.succeed({
-            data: store.products.slice().sort((left, right) => compareDescending(left.id, right.id)),
+            data: store.products
+              .toSorted((left, right) => compareDescending(left.id, right.id))
+              .map((product) => productViewOf(store, product)),
             hasMore: false
           }),
-        get: (id): Effect.Effect<Product, ApiError> => {
+        get: (id): Effect.Effect<ProductView, ApiError> => {
           const product = store.products.find((candidate) => candidate.id === id)
-          return product === undefined ? Effect.fail(notFound(id)) : Effect.succeed(product)
+          return product === undefined ? Effect.fail(notFound(id)) : Effect.succeed(productViewOf(store, product))
         },
         update: (id: ProductId, request: ProductUpdateRequest) => {
           const current = store.products.find((candidate) => candidate.id === id)

@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import type { QueryClient } from "@tanstack/react-query"
 import {
   createRootRouteWithContext,
@@ -18,6 +19,7 @@ import type { Session } from "#data/session.ts"
 import { Home } from "#pages/home/Home.tsx"
 import type { PaymentsSearch } from "#pages/payments/filters.ts"
 import { Payments } from "#pages/payments/Payments.tsx"
+import { Products } from "#pages/products/Products.tsx"
 import { day, known, parseSearch, printSearch, text } from "./search.ts"
 import type { Address } from "./search.ts"
 import { Shell } from "./Shell.tsx"
@@ -31,7 +33,7 @@ const title = (name: string) => () => ({ meta: [{ title: `${name} · Zepay` }] }
 
 const NotFound = () => (
   <Headline lead="Page not found." rest="The address may be old or mistyped.">
-    <Link to="/" className={buttonVariants({ variant: "outline" })}>
+    <Link to="/" className={cn(buttonVariants({ variant: "outline" }))}>
       Go to Home
     </Link>
   </Headline>
@@ -87,7 +89,7 @@ const later = (name: string) => {
   return Later
 }
 
-const products = createRoute({ getParentRoute: () => root, path: "/products", head: title("Products"), component: later("Products") })
+const products = createRoute({ getParentRoute: () => root, path: "/products", head: title("Products"), component: Products })
 const newProduct = createRoute({ getParentRoute: () => products, path: "new" })
 const product = createRoute({ getParentRoute: () => products, path: "$id" })
 const subscriptions = createRoute({ getParentRoute: () => root, path: "/subscriptions", head: title("Subscriptions"), component: later("Subscriptions") })
