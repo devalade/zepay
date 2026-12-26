@@ -5,6 +5,7 @@ import {
   ConnectorAccountId,
   CurrencyCode,
   Money,
+  mobileMoneyProviders,
   PaymentId,
   PaymentIntent,
   PaymentMethod,
@@ -61,6 +62,16 @@ export const PaymentStatusGroup = Schema.Literals(paymentStatusGroups)
 
 export type PaymentStatusGroup = typeof PaymentStatusGroup.Type
 
+// How the shopper paid: the network for mobile money, else the method's kind.
+export const PaymentMethodFilter = Schema.Literals([
+  ...mobileMoneyProviders,
+  "card",
+  "bank_transfer",
+  "wallet_redirect"
+])
+
+export type PaymentMethodFilter = typeof PaymentMethodFilter.Type
+
 export const PaymentListQuery = Schema.Struct({
   ...cursorFields,
   q: Schema.optionalKey(Schema.String),
@@ -68,6 +79,7 @@ export const PaymentListQuery = Schema.Struct({
   group: Schema.optionalKey(PaymentStatusGroup),
   currency: Schema.optionalKey(CurrencyCode),
   connectorAccountId: Schema.optionalKey(ConnectorAccountId),
+  method: Schema.optionalKey(PaymentMethodFilter),
   createdAfter: Schema.optionalKey(Timestamp),
   createdBefore: Schema.optionalKey(Timestamp)
 })
@@ -77,6 +89,7 @@ export type PaymentListQuery = typeof PaymentListQuery.Type
 export const PaymentCountsQuery = Schema.Struct({
   currency: Schema.optionalKey(CurrencyCode),
   connectorAccountId: Schema.optionalKey(ConnectorAccountId),
+  method: Schema.optionalKey(PaymentMethodFilter),
   createdAfter: Schema.optionalKey(Timestamp),
   createdBefore: Schema.optionalKey(Timestamp)
 })

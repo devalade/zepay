@@ -411,6 +411,41 @@ describe("payments", () => {
     expect([theirs.needsYou, theirs.waiting]).toEqual([0, 0])
   })
 
+  it("filters payments and counts by how the shopper paid", async () => {
+    await addSimulator()
+    const card = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("5000"))).json())
+    const methods = [
+      { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348012345678" },
+      { _tag: "mobile_money", provider: "wave", phoneNumber: "+2348012345678" },
+      { _tag: "wallet_redirect", provider: "wave" },
+      { _tag: "bank_transfer" }
+    ] as const
+    for (const [index, paymentMethod] of methods.entries()) {
+      const id = Schema.decodeUnknownSync(PaymentId)(`pay_01ARZ3NDEKTSV4RRFFQ69G5F${String(index).padStart(2, "0")}`)
+      await Effect.runPromise(projectPayment(env.DB, { ...card, id, paymentMethod }))
+    }
+
+    const paidBy = async (query: string, key: string = apiKey) => {
+      const page = decode(Page, await (await get(`/v1/payments?${query}`, key)).json())
+      return page.data.map((payment) => payment.paymentMethod?._tag)
+    }
+    expect(await paidBy("method=card")).toEqual(["card"])
+    expect(await paidBy("method=mtn")).toEqual(["mobile_money"])
+    expect(await paidBy("method=wave")).toEqual(["mobile_money"])
+    expect(await paidBy("method=wallet_redirect")).toEqual(["wallet_redirect"])
+    expect(await paidBy("method=bank_transfer")).toEqual(["bank_transfer"])
+    expect(await paidBy("method=mtn&currency=NGN&group=succeeded")).toEqual(["mobile_money"])
+    expect(await paidBy("method=mtn&currency=GHS")).toEqual([])
+    expect(await paidBy("method=moov")).toEqual([])
+    const counts = decode(PaymentCounts, await (await get("/v1/payments/counts?method=mtn")).json())
+    expect([counts.all, counts.succeeded]).toEqual([1, 1])
+    expect((await get("/v1/payments?method=cash")).status).not.toBe(200)
+
+    const otherKey = `sk_test_${"b".repeat(48)}`
+    await seedMerchant(otherMerchantId, otherKey)
+    expect(await paidBy("method=card", otherKey)).toEqual([])
+  })
+
   it("shows what was refunded on each payment and lists refunded payments", async () => {
     await addSimulator()
     const Views = Schema.Struct({ data: Schema.Array(PaymentView) })

@@ -145,3 +145,16 @@ it.effect("finds a demo payment by the shopper's email in any letter case", () =
 
     assert.deepStrictEqual(found.data.map((payment) => payment.id), [mockIds.payment])
   }).pipe(Effect.provide(layerMock)))
+
+it.effect("filters demo payments and counts by how the shopper paid", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const listed = yield* zepay.payments.list({ method: "mtn", limit: 100 })
+    const counts = yield* zepay.payments.counts({ method: "mtn" })
+
+    assert.isAbove(listed.data.length, 0)
+    assert.strictEqual(counts.all, listed.data.length)
+    for (const payment of listed.data) {
+      assert.strictEqual(payment.paymentMethod?._tag, "mobile_money")
+    }
+  }).pipe(Effect.provide(layerMock)))

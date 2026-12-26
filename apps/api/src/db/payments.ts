@@ -69,6 +69,7 @@ export interface PaymentListFilter {
   readonly group?: string | undefined
   readonly currency?: string | undefined
   readonly connectorAccountId?: string | undefined
+  readonly method?: string | undefined
   readonly createdAfter?: string | undefined
   readonly createdBefore?: string | undefined
 }
@@ -76,6 +77,7 @@ export interface PaymentListFilter {
 export interface PaymentCountsFilter {
   readonly currency?: string | undefined
   readonly connectorAccountId?: string | undefined
+  readonly method?: string | undefined
   readonly createdAfter?: string | undefined
   readonly createdBefore?: string | undefined
 }
@@ -112,6 +114,13 @@ const likeTerms = (query: string): ReadonlyArray<string> => {
 // Not LIKE: D1 refuses a LIKE pattern over 50 bytes, which an email or an id
 // with its prefix can pass. Both ignore the case of ASCII letters only.
 const contains = (column: string): string => `instr(lower(${column}), lower(?)) > 0`
+
+// The value `PaymentMethodFilter` names. Null while the shopper has not picked.
+export const methodColumn = (alias: string): string =>
+  `CASE json_extract(${alias}.intent_json, '$.paymentMethod._tag')
+    WHEN 'mobile_money' THEN json_extract(${alias}.intent_json, '$.paymentMethod.provider')
+    ELSE json_extract(${alias}.intent_json, '$.paymentMethod._tag')
+  END`
 
 // A failed payment is a decline when its last attempt carries the provider's
 // refusal. Any other error on that attempt is a provider failure.
@@ -237,6 +246,10 @@ export const listPayments = (
     where.push("connector_account_id = ?")
     params.push(filter.connectorAccountId)
   }
+  if (filter.method !== undefined) {
+    where.push(`${methodColumn("payments")} = ?`)
+    params.push(filter.method)
+  }
   if (filter.createdAfter !== undefined) {
     where.push("created_at >= ?")
     params.push(filter.createdAfter)
@@ -269,6 +282,10 @@ export const countPayments = (
   if (filter.connectorAccountId !== undefined) {
     where.push("connector_account_id = ?")
     params.push(filter.connectorAccountId)
+  }
+  if (filter.method !== undefined) {
+    where.push(`${methodColumn("payments")} = ?`)
+    params.push(filter.method)
   }
   if (filter.createdAfter !== undefined) {
     where.push("created_at >= ?")

@@ -62,6 +62,7 @@ import type {
   PaymentCountsQuery,
   PaymentEventPage,
   PaymentListQuery,
+  PaymentMethodFilter,
   PaymentPage,
   PaymentStatusGroup,
   PaymentView,
@@ -1436,11 +1437,19 @@ const inGroup = (payment: PaymentView, group: PaymentStatusGroup): boolean => {
   }
 }
 
+const methodOf = (method: PaymentMethod): PaymentMethodFilter =>
+  method._tag === "mobile_money" ? method.provider : method._tag
+
+const paidBy = (payment: PaymentIntent, method: PaymentMethodFilter | undefined): boolean =>
+  method === undefined ||
+  (payment.paymentMethod !== undefined && methodOf(payment.paymentMethod) === method)
+
 const isInCountsRange = (
   payment: PaymentIntent,
   query: PaymentCountsQuery
 ): boolean =>
   (query.currency === undefined || payment.amount.currency === query.currency) &&
+  paidBy(payment, query.method) &&
   (query.connectorAccountId === undefined ||
     payment.attempts.at(-1)?.connectorAccountId === query.connectorAccountId) &&
   (query.createdAfter === undefined ||
@@ -1645,6 +1654,9 @@ const pageOfPayments = (
       return false
     }
     if (query.currency !== undefined && payment.amount.currency !== query.currency) {
+      return false
+    }
+    if (!paidBy(payment, query.method)) {
       return false
     }
     if (

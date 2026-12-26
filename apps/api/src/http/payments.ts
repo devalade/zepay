@@ -168,6 +168,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             group: query.group,
             currency: query.currency,
             connectorAccountId: query.connectorAccountId,
+            method: query.method,
             createdAfter:
               query.createdAfter === undefined ? undefined : encodeTimestamp(query.createdAfter),
             createdBefore:
@@ -185,6 +186,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const counts = yield* countPayments(env.DB, merchantId, {
             currency: query.currency,
             connectorAccountId: query.connectorAccountId,
+            method: query.method,
             createdAfter:
               query.createdAfter === undefined ? undefined : encodeTimestamp(query.createdAfter),
             createdBefore:
