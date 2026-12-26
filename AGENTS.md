@@ -46,6 +46,14 @@ v3 APIs and docs are wrong here.
 - UI work also needs screenshots at 390 and 1440 wide, reviewed before you call it done.
 - Deploy: `pnpm deploy:dev` / `pnpm deploy` (Alchemy). See `docs/DEPLOY.md`.
 
+## The redesign
+
+Owner's decision, 26 December 2026: "redesign everything. Every pages."
+
+- Check a section's flow before drawing it: walk it as a real merchant and as a shopper, write what is wrong in `docs/FLOWS.md`, fix the flow, then design the page. A page is not redesigned while its flow is wrong.
+- Look at references before each section: Polar, Lemon Squeezy, Creem, Dodo Payments, and any better one outside that list. Take what works, never copy a screen.
+- The SDK is part of the product and gets the same care. The bar: "smooth, the best one that any developer has ever seen. Better than Polar."
+
 ## UI copy
 
 Write for the merchant or the shopper, never about the implementation. No subtitles that explain URLs, paging, schemas, the API/SDK, sessions or storage. Most section headers need no subtitle. Errors say what happened and what to do next, plus a trace ID for support. Empty states are one line and one action.
