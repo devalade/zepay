@@ -1,9 +1,10 @@
 import { hydrateRoot } from "react-dom/client"
-import { Rehearsal } from "./Rehearsal.tsx"
+import { parts } from "./parts.tsx"
 import "../styles.css"
 
-const place = document.getElementById("rehearsal")
-
-if (place !== null) {
-  hydrateRoot(place, <Rehearsal />)
+for (const [id, Part] of Object.entries(parts)) {
+  const place = document.getElementById(id)
+  if (place !== null) {
+    hydrateRoot(place, <Part />)
+  }
 }

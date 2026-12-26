@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 import { Code } from "#parts/code.tsx"
 import type { CodeLanguage } from "#domain/highlight.ts"
 import { Mark } from "#parts/mark.tsx"
+import type { PartId } from "./parts.tsx"
 import checkout from "./pictures/checkout.webp"
 import payment from "./pictures/payment.webp"
 import paymentPhone from "./pictures/payment-phone.webp"
@@ -13,8 +14,12 @@ import phone from "./pictures/phone.webp"
 import sell from "./shown/sell.ts?raw"
 import file from "./shown/zepay.config.ts?raw"
 
-/** Where the page's one living part goes: the build draws it here, and the browser brings it to life. */
-export const rehearsalId = "rehearsal"
+/** Where a living part of the page goes: the build draws it here, and the browser brings it to life. */
+const Living = ({ part, className }: { readonly part: PartId; readonly className?: string }) => (
+  <div id={part} className={className}>
+    {part}
+  </div>
+)
 
 const providers = definitions.filter(({ kind }) => kind !== "simulator")
 
@@ -64,11 +69,23 @@ const Hero = () => (
       </div>
     </div>
     <section aria-label="Try it: a payment of XOF 5,000" className="rounded-t-2xl bg-background px-5 pt-9 pb-10 shadow-sheet md:flex md:flex-col md:justify-center md:rounded-2xl md:px-7 lg:px-12">
-      <div id={rehearsalId} className="w-full md:mx-auto md:max-w-[520px]">
-        {rehearsalId}
-      </div>
+      <Living part="rehearsal" className="w-full md:mx-auto md:max-w-[520px]" />
     </section>
   </div>
+)
+
+const Routes = () => (
+  <section className="px-2 pt-16 md:pt-28">
+    <div className="overflow-hidden rounded-2xl bg-background px-3 pt-10 shadow-sheet md:px-12 md:pt-20 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+      <div className="px-2 md:px-0">
+        <Say lead="One way in." rest="Zepay picks who takes it." />
+        <p className="mt-5 max-w-[42ch] text-[16px] leading-relaxed text-pretty text-muted-foreground">
+          Not every provider can take every payment. Zepay leaves out the ones that can’t, then picks one that has been approving payments like it for you. There are no rules to write.
+        </p>
+      </div>
+      <Living part="routing" className="contents" />
+    </div>
+  </section>
 )
 
 const Accounts = () => (
@@ -244,6 +261,7 @@ export const Landing = () => (
   <>
     <main className="mx-auto max-w-[1680px]">
       <Hero />
+      <Routes />
       <Accounts />
       <PaymentPage />
       <Developers />
