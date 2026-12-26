@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { decodeBase64, envelopeKey } from "./envelope.ts"
+import { decodeBase64, encodeBase64, envelopeKey } from "./envelope.ts"
 
 /**
  * The vault's KEK version. One version is live today; the field is written on
@@ -14,9 +14,9 @@ export class VaultKeyMisconfigured extends Schema.TaggedError<VaultKeyMisconfigu
 
 const kekBytes = 32
 
-export const kekOf = Effect.fn("vault.kekOf")(function* (
+const rawKeyOf = Effect.fn("vault.rawKeyOf")(function* (
   secret: string | undefined
-): Effect.fn.Return<CryptoKey, VaultKeyMisconfigured> {
+): Effect.fn.Return<Uint8Array, VaultKeyMisconfigured> {
   if (secret === undefined || secret.length === 0) {
     return yield* new VaultKeyMisconfigured({ message: "VAULT_KEK is not set" })
   }
@@ -29,7 +29,39 @@ export const kekOf = Effect.fn("vault.kekOf")(function* (
       message: `VAULT_KEK must decode to ${kekBytes} bytes`
     })
   }
-  return yield* envelopeKey(raw)
+  return raw
+})
+
+export const kekOf = Effect.fn("vault.kekOf")(function* (
+  secret: string | undefined
+): Effect.fn.Return<CryptoKey, VaultKeyMisconfigured> {
+  return yield* envelopeKey(yield* rawKeyOf(secret))
+})
+
+/**
+ * The same code each time the same card is typed at the same merchant. It is
+ * keyed, because a plain hash of a card number can be undone by trying them
+ * all, and by merchant, so a card cannot be followed from one to another.
+ */
+export const cardFingerprintOf = Effect.fn("vault.cardFingerprintOf")(function* (
+  secret: string | undefined,
+  merchantId: string,
+  number: string
+): Effect.fn.Return<string, VaultKeyMisconfigured> {
+  const raw = yield* rawKeyOf(secret)
+  const text = new TextEncoder()
+  const signed = yield* Effect.promise(async () => {
+    const base = await crypto.subtle.importKey("raw", raw, "HKDF", false, ["deriveKey"])
+    const key = await crypto.subtle.deriveKey(
+      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: text.encode("zepay card fingerprint v1") },
+      base,
+      { name: "HMAC", hash: "SHA-256", length: 256 },
+      false,
+      ["sign"]
+    )
+    return crypto.subtle.sign("HMAC", key, text.encode(`${merchantId}:${number}`))
+  })
+  return encodeBase64(new Uint8Array(signed))
 })
 
 /**

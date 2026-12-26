@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Struct } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, ZepayApi } from "@zepay/api-spec"
@@ -35,6 +35,7 @@ import { parseCard } from "../vault/card.ts"
 import { tokenizeCard } from "../vault/client.ts"
 import { failWire } from "./auth.ts"
 import { originOf } from "./origin.ts"
+import { addressOf, countryOf } from "./visitor.ts"
 import { settleSubscriptionPayment } from "../subscriptions/service.ts"
 import { periodEndOf } from "@zepay/core"
 import { signSubscriberToken, subscriberLinkLifetimeMs } from "../subscriptions/links.ts"
@@ -101,6 +102,9 @@ const openPublicSession = (
     yield* limited(env.DB, id, at)
     return { row, at }
   })
+
+/** The page never learns why the fraud check decided what it did: a thief would read it too. */
+const forShopper = (payment: PaymentIntent): PaymentIntent => Struct.omit(payment, ["fraud"])
 
 const publicPaymentOf = (
   env: Env,
@@ -273,7 +277,7 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
             if (payment.merchantId !== row.merchant_id) {
               return yield* Effect.fail(new CheckoutSessionNotFound({ sessionId: params.id }))
             }
-            return yield* viewOf(env, row, payment, originOf(request))
+            return yield* viewOf(env, row, forShopper(payment), originOf(request))
           })
         )
       )
@@ -295,7 +299,10 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
         run(
           Effect.gen(function* () {
             const env = yield* Bindings
-            const origin = originOf(yield* HttpServerRequest.HttpServerRequest)
+            const request = yield* HttpServerRequest.HttpServerRequest
+            const origin = originOf(request)
+            const address = addressOf(request)
+            const country = countryOf(request)
             const { row, at } = yield* openPublicSession(env, params.id)
             const paymentId = decodePaymentId(row.payment_id)
             const current = yield* publicPaymentOf(env, params.id, paymentId)
@@ -323,6 +330,10 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
               paymentId,
               keyMode: row.key_mode === "live" ? "live" : "test",
               ...(origin === undefined ? undefined : { returnUrl: returnedUrlOf(origin, row.id) }),
+              shopper: {
+                ...(address === undefined ? undefined : { address }),
+                ...(country === undefined ? undefined : { country })
+              },
               idempotencyKey: headers["Idempotency-Key"],
               requestHash: yield* requestHash(`checkout_confirm:${paymentId}:${method}`),
               now: at
@@ -337,7 +348,7 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
               ),
               Effect.asVoid
             )
-            return intent
+            return forShopper(intent)
           })
         )
       )

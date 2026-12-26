@@ -277,6 +277,14 @@ _Avoid_: risk engine
 A fraud check outcome: the payment is authorized but not captured until the merchant approves it.
 _Avoid_: manual review queue (in prose), hold
 
+**Card testing**:
+Someone trying many stolen cards on a **payment page** to find the ones that work. The seller pays for it in fees and disputes.
+_Avoid_: carding, card attack
+
+**Card fingerprint**:
+A keyed code that is the same each time the same card is typed at the same seller, and says nothing about the number. It lets Zepay count tries of one card. It differs between sellers, so nobody can follow a card from one to another.
+_Avoid_: card hash, card token (that is Zepay's vault token)
+
 **Network token**:
 A card stand-in issued by the card network (Visa, Mastercard) through a **tokenization provider**. It keeps working when the shopper's card is reissued and often gets higher approval.
 _Avoid_: card token (that is Zepay's vault token)
@@ -328,6 +336,7 @@ _Avoid_: token service provider, TSP (in prose)
 27. A **fraud check** runs before the first attempt. Block ends the payment as `payment_blocked`. Review authorizes but holds capture until the merchant approves or cancels.
 28. A **network token** is used only with a provider that accepts it, and the card number stays in the vault for every other provider.
 29. Routing is automatic. Zepay ranks the **eligible accounts** by recent approvals for similar payments (and by cost when the merchant chose Balanced) and fails over down that list. Merchants do not write routing rules or fixed splits; turning a provider account on or off is the only manual control.
+30. **Card testing** is stopped on every seller's live card payments, with no setting. In a rolling hour, a card is refused after 5 tries without a payment, and an internet address after 10, unless it paid as often as it failed: many honest shoppers share one mobile network address. When a seller has 20 declined card payments in the hour and more declined than paid, both limits drop to 2. A new card from a new address always gets its try, so an attacker can never close a seller's page. Other payment methods are never refused by this rule. It is off in test, where developers repeat declined cards on purpose, and for payments without the shopper.
 
 ## Example dialogue
 

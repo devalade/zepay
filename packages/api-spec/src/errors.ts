@@ -76,7 +76,7 @@ const messageFor = (error: DomainError): string => {
     case "AllConnectorsFailed":
       return `All ${error.attempts.length} connector attempts failed.`
     case "PaymentBlocked":
-      return `The fraud check blocked this payment (score ${error.score}).`
+      return "The fraud check blocked this payment."
     case "VaultTokenInvalid":
       return "The card token is invalid or expired."
     case "MerchantNotFound":

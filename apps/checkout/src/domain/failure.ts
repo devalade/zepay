@@ -23,6 +23,9 @@ export interface Guidance {
   readonly advice: string
 }
 
+/** Stopped by Zepay's own fraud check, so trying the same thing again cannot help. */
+export const isBlocked = (failure: CheckoutFailure | undefined): boolean => failure?._tag === "ApiError" && failure.type === "PaymentBlocked"
+
 export const unchargedAdvice = "You were not charged. Try again, or pay another way."
 
 export type Stage = "load" | "confirm" | "refresh"
@@ -146,8 +149,8 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
   },
   PaymentBlocked: {
     title: "This payment could not be completed",
-    body: "The payment was stopped by a security check before it reached your bank.",
-    advice: "Ask the seller for a new payment link.",
+    body: "A security check stopped it before it reached your bank.",
+    advice: "You were not charged. Pay another way, or contact the seller.",
     next: "new_link"
   },
   ConnectorDeclined: {

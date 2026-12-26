@@ -5,6 +5,7 @@ import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
 import { TraceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
+import { sweepFraudCounts } from "./fraud/sweep.ts"
 import { validateVaultKey } from "./vault/keys.ts"
 import { startScheduledFlows } from "./workflows/start.ts"
 import { startDailyReconciliation } from "./reconciliation/daily.ts"
@@ -109,6 +110,11 @@ export default {
           settled === 0 ? Effect.void : Effect.logInfo(`payouts: ${settled} processing payouts asked about`)
         ),
         Effect.catchCause((cause) => Effect.logError(`payout sweep failed: ${String(cause)}`))
+      )
+    )
+    await Effect.runPromise(
+      sweepFraudCounts(env, controller.scheduledTime).pipe(
+        Effect.catchCause((cause) => Effect.logError(`fraud count sweep failed: ${String(cause)}`))
       )
     )
   },

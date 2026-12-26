@@ -200,7 +200,7 @@ const stepOf = (event: PaymentEvent, providerOf: (accountId: string) => string):
         case "review":
           return { title: "Held for you", note: event.check.reasons.join(" "), tone: "you" }
         case "block":
-          return { title: "Stopped by your fraud rules", note: event.check.reasons.join(" "), tone: "bad" }
+          return { title: "Stopped by the fraud check", note: event.check.reasons.join(" "), tone: "bad" }
       }
       break
     case "action_required":

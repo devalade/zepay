@@ -128,6 +128,17 @@ export const decline = new ApiError({
   docUrl: "https://zepay.dev/docs/errors#payment_declined"
 })
 
+export const block = new ApiError({
+  type: "PaymentBlocked",
+  code: "payment_blocked",
+  message: "The fraud check blocked this payment.",
+  retryable: false,
+  declineCode: Option.none(),
+  attemptId: Option.none(),
+  traceId: "trc_01J8Z3K4M5N6P7Q8R9S0T1V2W",
+  docUrl: "https://zepay.dev/docs/errors#payment_blocked"
+})
+
 export const tokenizedCard = tok("tok_0S07ENW3AHRZ6DMV29GQY5CKT1")
 
 const sessionId = Schema.decodeSync(CheckoutSessionIdSchema)("cs_0BJS07ENW3AHRZ6DMV29GQY5CK")

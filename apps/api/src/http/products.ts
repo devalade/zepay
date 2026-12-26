@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Predicate, Result, Schema } from "effect"
+import { DateTime, Effect, Option, Result, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
@@ -40,6 +40,7 @@ import type { CheckoutRow } from "../db/checkouts.ts"
 import { claimIdempotency, run } from "./payments.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
 import { originOf } from "./origin.ts"
+import { countryOf } from "./visitor.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import { payableMethods } from "../payments/authorize.ts"
 import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
@@ -164,20 +165,6 @@ const priceView = (db: D1Database, row: PriceRow): Effect.Effect<Price> =>
   Effect.map(currencyPriceRowsOf(db, decodePriceId(row.id)), (rows) =>
     priceOf(row, currencyPricesOf(rows))
   )
-
-/** `request.cf` is Cloudflare's edge metadata; a local run simply carries none. */
-const countryOf = (request: HttpServerRequest.HttpServerRequest): string | undefined => {
-  const source: unknown = request.source
-  if (!Predicate.isObject(source)) {
-    return undefined
-  }
-  const cf = source["cf"]
-  if (!Predicate.isObject(cf)) {
-    return undefined
-  }
-  const country = cf["country"]
-  return typeof country === "string" && country.length > 0 ? country : undefined
-}
 
 /** What the page may know of the record; the user ID stays on the server. */
 const quotedCheckout = (row: CheckoutRow): NonNullable<PublicQuote["checkout"]> => ({

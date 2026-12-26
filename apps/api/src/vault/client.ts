@@ -3,6 +3,7 @@ import type { DomainError, MerchantId, NetworkToken, NetworkTokenStatus, TokenId
 import { VaultTokenInvalid } from "@zepay/domain"
 import type { Card } from "./card.ts"
 import {
+  CardFingerprintResult,
   DetokenizeCommand,
   DetokenizeResult,
   NetworkTokenCommand,
@@ -65,6 +66,27 @@ export const detokenizeCard = Effect.fn("vault.detokenizeCard")(function* (
   }
   return result.card
 })
+
+/** None when the vault cannot tell: a card nobody can recognize is still allowed to pay. */
+export const cardFingerprintOf = (
+  env: Env,
+  merchantId: MerchantId,
+  token: TokenId
+): Effect.Effect<Option.Option<string>> =>
+  Effect.gen(function* () {
+    const command = Schema.encodeSync(DetokenizeCommand)({ merchantId, token })
+    const response = yield* call(env, merchantId, (stub) =>
+      stub.cardFingerprint(JSON.stringify(command))
+    )
+    const result = yield* Schema.decodeUnknownEffect(CardFingerprintResult)(JSON.parse(response)).pipe(
+      Effect.orDie
+    )
+    return result.ok ? Option.some(result.fingerprint) : Option.none()
+  }).pipe(
+    Effect.catchCause(() =>
+      Effect.as(Effect.logWarning(`the vault did not recognize the card of ${token}`), Option.none())
+    )
+  )
 
 export const networkTokenOf = (
   env: Env,

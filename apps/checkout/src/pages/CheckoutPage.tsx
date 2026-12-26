@@ -40,7 +40,7 @@ const Paying = ({ gateway, today, session, view }: PageProps & { readonly sessio
       case "waiting":
         return <Waiting stage={stage} check={check} />
       case "closed":
-        return <Closed payment={stage.payment} again={pageOf(stage.payment)} check={check} />
+        return <Closed stage={stage} again={pageOf(stage.payment)} check={check} />
       case "form":
       case "sending":
         return (

@@ -1,7 +1,7 @@
 import type { ZepayFailure } from "@zepay/sdk/effect"
 import type { PaymentIntent } from "@zepay/domain"
 import type { ReactNode } from "react"
-import { attemptGuidance, failureGuidance, unchargedAdvice } from "#domain/failure.ts"
+import { attemptGuidance, failureGuidance, isBlocked, unchargedAdvice } from "#domain/failure.ts"
 import type { CheckoutFailure, Guidance, Stage } from "#domain/failure.ts"
 import { errorOf } from "#domain/payment.ts"
 
@@ -26,7 +26,8 @@ export interface NoticeProps {
 }
 
 /** What went wrong and what to do next, above the form it concerns. */
-export const Notice = ({ failure, refused, stage }: NoticeProps) => {
+export const Notice = ({ failure, refused: ending, stage }: NoticeProps) => {
+  const refused = isBlocked(failure) ? undefined : ending
   const ended = refused === undefined ? undefined : endOf(refused)
   const guidance = ended ?? (failure === undefined ? undefined : failureGuidance(failure, stage, undefined))
   if (guidance === undefined) {

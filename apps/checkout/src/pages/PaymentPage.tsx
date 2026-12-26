@@ -188,7 +188,7 @@ const Paying = ({ gateway, checkout, today, quote, loading, change, notice }: Pa
       case "closed":
         return (
           <Closed
-            payment={stage.payment}
+            stage={stage}
             check={check}
             again={() => {
               setOpened(undefined)

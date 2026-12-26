@@ -85,6 +85,13 @@ export const DetokenizeResult = Schema.Union([
 
 export type DetokenizeResult = typeof DetokenizeResult.Type
 
+export const CardFingerprintResult = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), fingerprint: Schema.String }),
+  Schema.Struct(refused)
+])
+
+export type CardFingerprintResult = typeof CardFingerprintResult.Type
+
 export const ProvisionResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true) }),
   Schema.Struct(refused)
@@ -116,6 +123,7 @@ export type NetworkTokenRefreshResult = typeof NetworkTokenRefreshResult.Type
 export interface VaultStub {
   tokenize(requestJson: string): Promise<string>
   detokenize(requestJson: string): Promise<string>
+  cardFingerprint(requestJson: string): Promise<string>
   provisionNetworkToken(requestJson: string): Promise<string>
   networkToken(requestJson: string): Promise<string>
   networkTokenCryptogram(requestJson: string): Promise<string>

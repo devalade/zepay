@@ -25,7 +25,7 @@ export type Stage =
   | { readonly at: "sending" }
   | { readonly at: "waiting"; readonly payment: PaymentIntent; readonly checks: number; readonly failure?: ZepayFailure }
   | { readonly at: "paid"; readonly payment: PaymentIntent; readonly summary?: CheckoutSummary }
-  | { readonly at: "closed"; readonly payment: PaymentIntent }
+  | { readonly at: "closed"; readonly payment: PaymentIntent; readonly failure?: ZepayFailure }
 
 export const freshForm: Stage = { at: "form" }
 
@@ -96,6 +96,10 @@ export const usePay = ({ gateway, start, session, currency, restart }: PayOption
     if (endedUncharged(payment) && restart !== undefined) {
       restart()
       setStage({ at: "form", failure, refused: payment })
+      return
+    }
+    if (progressOf(payment) === "closed") {
+      setStage({ at: "closed", payment, failure })
       return
     }
     setStage(progressOf(payment) === "unpaid" ? { at: "form", failure } : stageOf(payment, 0, summary))

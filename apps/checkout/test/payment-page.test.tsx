@@ -6,7 +6,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import type { Answer, Gateway } from "#data/gateway.ts"
-import { decline, fixtureGateway, fixturePayments, summaryWith, tokenizedCard, viewOf } from "./fixture.ts"
+import { block, decline, fixtureGateway, fixturePayments, summaryWith, tokenizedCard, viewOf } from "./fixture.ts"
 import { fillCard, openPage, payButton } from "./open.tsx"
 import type { User } from "./open.tsx"
 
@@ -121,6 +121,17 @@ describe("paying on a product's page", () => {
     expect(await screen.findByRole("heading", { name: /paid/u })).toBeTruthy()
     expect(requests).toHaveLength(2)
     expect(requests[0]?.requestKey).not.toBe(requests[1]?.requestKey)
+  })
+
+  it("offers another way to pay, not another try, when a security check stopped the card", async () => {
+    const user = openPage({
+      confirm: () => Promise.resolve(Result.fail(block)),
+      session: () => yes(viewOf({ ...fixturePayments.card, state: "failed" }, summaryWith()))
+    })
+    await subscribe(user)
+    expect(await screen.findByText(/You were not charged\. Pay another way, or contact the seller\./u)).toBeTruthy()
+    expect(screen.queryByText(/Try again/u)).toBeNull()
+    expect(screen.getByRole("radio", { name: "Bank" })).toBeTruthy()
   })
 
   it("offers no second try when the first may have charged, only another look", async () => {

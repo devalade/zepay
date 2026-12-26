@@ -14,7 +14,7 @@ export const FraudSource = Schema.Literals(fraudSources)
 
 export type FraudSource = typeof FraudSource.Type
 
-export const fraudDimensions = ["card_token", "phone", "email", "ip"] as const
+export const fraudDimensions = ["card_token", "phone", "email"] as const
 
 export const FraudDimension = Schema.Literals(fraudDimensions)
 

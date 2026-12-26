@@ -16,10 +16,11 @@ import { vaultKeyOf } from "./sealing.ts"
 import { connectorForRow } from "./connectors/cache.ts"
 import { fraudProviderOf } from "./fraud/registry.ts"
 import { Card } from "./vault/card.ts"
-import { cryptogramOf, networkTokenOf, provisionNetworkTokenOf } from "./vault/client.ts"
+import { cardFingerprintOf, cryptogramOf, networkTokenOf, provisionNetworkTokenOf } from "./vault/client.ts"
 import { decodeSealed, encodeSealed, envelopeKey, open, seal } from "./vault/envelope.ts"
-import { kekOf, vaultKeyVersion } from "./vault/keys.ts"
+import { cardFingerprintOf as fingerprintOf, kekOf, vaultKeyVersion } from "./vault/keys.ts"
 import {
+  CardFingerprintResult,
   DetokenizeCommand,
   DetokenizeResult,
   NetworkTokenCommand,
@@ -80,6 +81,8 @@ export class PaymentDO extends DurableObject<Env> {
               cryptogramOf(env, decodeMerchantId(merchantId), decodeTokenId(token), amount),
             provisionNetworkToken: (merchantId, token) =>
               provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
+            cardFingerprint: (merchantId, token) =>
+              cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProvider,
             webhooksOut: env.WEBHOOKS_OUT
           },
@@ -139,6 +142,8 @@ export class PaymentDO extends DurableObject<Env> {
               cryptogramOf(env, decodeMerchantId(merchantId), decodeTokenId(token), amount),
             provisionNetworkToken: (merchantId, token) =>
               provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
+            cardFingerprint: (merchantId, token) =>
+              cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProvider,
             metrics: env.METRICS,
             webhooksOut: env.WEBHOOKS_OUT
@@ -369,6 +374,24 @@ export class VaultDO extends DurableObject<Env> {
     const command = Schema.decodeUnknownSync(DetokenizeCommand)(JSON.parse(requestJson))
     const result = await Effect.runPromise(this.#detokenize(command))
     return JSON.stringify(Schema.encodeSync(DetokenizeResult)(result))
+  }
+
+  async cardFingerprint(requestJson: string): Promise<string> {
+    const command = Schema.decodeUnknownSync(DetokenizeCommand)(JSON.parse(requestJson))
+    const env = this.env
+    const result = await Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const opened = yield* this.#detokenize(command)
+        const answer: CardFingerprintResult = opened.ok
+          ? {
+              ok: true,
+              fingerprint: yield* fingerprintOf(env.VAULT_KEK, command.merchantId, opened.card.number)
+            }
+          : opened
+        return answer
+      }).pipe(Effect.orDie)
+    )
+    return JSON.stringify(Schema.encodeSync(CardFingerprintResult)(result))
   }
 
   async provisionNetworkToken(requestJson: string): Promise<string> {

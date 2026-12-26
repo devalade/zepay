@@ -11,7 +11,7 @@ import { DateTime } from "effect"
 import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import type { Stage } from "#data/pay.ts"
-import { failureGuidance, unchargedAdvice } from "#domain/failure.ts"
+import { failureGuidance, isBlocked, unchargedAdvice } from "#domain/failure.ts"
 import { networkName } from "#domain/method.ts"
 import { actionOf, checksInARow, endedUncharged, isWebAddress } from "#domain/payment.ts"
 import { endOf } from "./notice.tsx"
@@ -190,22 +190,23 @@ export const Waiting = ({ stage, check }: WaitingProps) => {
 }
 
 export interface ClosedProps {
-  readonly payment: PaymentIntent
+  readonly stage: Extract<Stage, { readonly at: "closed" }>
   /** Pays again: a link to the product's page, or the form on this one. */
   readonly again?: string | (() => void) | undefined
   /** Reads the payment once more, when nobody knows yet if money moved. */
   readonly check: () => void
 }
 
-export const Closed = ({ payment, again, check }: ClosedProps) => {
-  const { title, body, advice, next } = endOf(payment)
+export const Closed = ({ stage: { payment, failure }, again, check }: ClosedProps) => {
+  const blocked = failure !== undefined && isBlocked(failure)
+  const { title, body, advice, next } = blocked ? failureGuidance(failure, "confirm", undefined) : endOf(payment)
   const safe = endedUncharged(payment) && again !== undefined
   return (
     <section role="alert">
       <Badge icon={Cancel01Icon} tone="bad" />
       <Title inside lead={`${title.replace(/\.$/u, "")}.`} />
       <p className="mt-4 text-pretty text-muted-foreground">
-        {body} {safe ? unchargedAdvice : advice}
+        {body} {safe && !blocked ? unchargedAdvice : advice}
       </p>
       {safe && typeof again === "string" ? (
         <a href={again} className={cn(buttonVariants(), "mt-6 w-full")}>

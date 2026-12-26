@@ -20,6 +20,13 @@ const postJson = (path: string, body: unknown, cookie?: string): Promise<Respons
   return SELF.fetch(`${origin}${path}`, { method: "POST", headers, body: JSON.stringify(body) })
 }
 
+const requestLinkFrom = (address: string, email: string): Promise<Response> =>
+  SELF.fetch(`${origin}/v1/auth/email-link`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID(), "cf-connecting-ip": address },
+    body: JSON.stringify({ email })
+  })
+
 const requestLink = (email: string): Promise<Response> => postJson("/v1/auth/email-link", { email })
 
 const linkIn = (text: string): string => {
@@ -271,6 +278,14 @@ describe("seller sign-in", () => {
       expect((await requestLink(`seller${attempt}@example.com`)).status).toBe(200)
     }
     expect((await requestLink("one-too-many@example.com")).status).toBe(429)
+  })
+
+  it("counts each address on its own, so one visitor cannot stop everybody's sign-in", async () => {
+    for (let sent = 0; sent < 20; sent += 1) {
+      await requestLinkFrom("41.85.160.7", `many-${sent}@example.com`)
+    }
+    expect((await requestLinkFrom("41.85.160.7", "one-too-many@example.com")).status).toBe(429)
+    expect((await requestLinkFrom("41.85.160.8", "ada@example.com")).status).toBe(200)
   })
 
   it("slides the session window forward on every use", async () => {

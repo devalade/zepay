@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentMerchant, sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
@@ -22,6 +22,7 @@ import { Mailer, deliverMail } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
+import { addressOf, countryOf } from "./visitor.ts"
 
 const windowMs = 15 * 60 * 1000
 const emailLinkLimit = 5
@@ -32,18 +33,6 @@ const windowStartOf = (at: string): string =>
   new Date(Math.floor(Date.parse(at) / windowMs) * windowMs).toISOString()
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase()
-
-const RequestMeta = Schema.Struct({
-  cf: Schema.optionalKey(Schema.Struct({ country: Schema.optionalKey(Schema.String) }))
-})
-
-const countryOf = (request: HttpServerRequest.HttpServerRequest): string => {
-  const decoded = Schema.decodeUnknownOption(RequestMeta)(request.source)
-  return sellerCountryFrom(Option.isSome(decoded) ? decoded.value.cf?.country : undefined)
-}
-
-const addressOf = (request: HttpServerRequest.HttpServerRequest): string =>
-  Option.getOrElse(request.remoteAddress, () => "unknown")
 
 const signInMail = (link: string) => ({
   subject: "Your Zepay sign-in link",
@@ -79,7 +68,7 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
           const at = yield* nowIso
           const windowStart = windowStartOf(at)
           const byEmail = yield* bumpAuthAttempt(env.DB, `email:${email}`, windowStart)
-          const byAddress = yield* bumpAuthAttempt(env.DB, `address:${addressOf(request)}`, windowStart)
+          const byAddress = yield* bumpAuthAttempt(env.DB, `address:${addressOf(request) ?? "unknown"}`, windowStart)
           if (byEmail > emailLinkLimit || byAddress > addressLinkLimit) {
             return yield* Effect.fail(new RateLimited())
           }
@@ -144,7 +133,7 @@ export const AuthCallbackLive = HttpApiBuilder.group(ZepayApi, "authCallback", (
       if (claimed === 0) {
         return yield* redirect(invalidLinkPath)
       }
-      const seller = yield* signUpSeller(env.DB, link.email, countryOf(request), at, vaultKeyOf(env))
+      const seller = yield* signUpSeller(env.DB, link.email, sellerCountryFrom(countryOf(request)), at, vaultKeyOf(env))
       const session = yield* createSession(env.DB, seller.merchantId, "test", at)
       return yield* redirect("/", session.token)
     })

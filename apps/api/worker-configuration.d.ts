@@ -25,6 +25,7 @@ interface VaultNamespace {
 	get(id: DurableObjectId): {
 		tokenize(requestJson: string): Promise<string>;
 		detokenize(requestJson: string): Promise<string>;
+		cardFingerprint(requestJson: string): Promise<string>;
 		provisionNetworkToken(requestJson: string): Promise<string>;
 		networkToken(requestJson: string): Promise<string>;
 		networkTokenCryptogram(requestJson: string): Promise<string>;

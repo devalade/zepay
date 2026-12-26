@@ -65,7 +65,7 @@ describe("fraud check", () => {
       status: 402,
       type: "PaymentBlocked",
       code: "payment_blocked",
-      message: "The fraud check blocked this payment (score 95).",
+      message: "The fraud check blocked this payment.",
       retryable: false
     })
 
@@ -190,7 +190,7 @@ describe("fraud check", () => {
       status: 402,
       type: "PaymentBlocked",
       code: "payment_blocked",
-      message: "The fraud check blocked this payment (score 100).",
+      message: "The fraud check blocked this payment.",
       retryable: false
     })
   })
@@ -214,7 +214,7 @@ describe("fraud check", () => {
       status: 402,
       type: "PaymentBlocked",
       code: "payment_blocked",
-      message: "The fraud check blocked this payment (score 95).",
+      message: "The fraud check blocked this payment.",
       retryable: false
     })
 

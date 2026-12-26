@@ -65,8 +65,10 @@ import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
 import { fraudHistoryOf, fraudRulesOf, recordFraudVelocity } from "../db/fraud.ts"
 import { findMerchant } from "../db/merchants.ts"
 import { routingConfigOf } from "../db/routing.ts"
-import { fraudInputOf } from "../fraud/input.ts"
-import { scoreFraud } from "../fraud/score.ts"
+import { cardTestingOf } from "../fraud/card-testing.ts"
+import { fraudInputOf, shopperOf } from "../fraud/input.ts"
+import type { Shopper } from "../fraud/input.ts"
+import { blockedBy, scoreFraud } from "../fraud/score.ts"
 import { commit } from "./persist.ts"
 import type { PaymentDeps } from "./deps.ts"
 import { networkTokenUseOf } from "./network-token.ts"
@@ -211,6 +213,7 @@ export interface AuthorizeOptions {
   readonly recovery?: boolean
   /** Where a provider sends the shopper back after its own page. */
   readonly returnUrl?: string
+  readonly shopper?: Shopper
 }
 
 /** The account that produced the decline a retry is moving away from. */
@@ -348,10 +351,13 @@ export const authorize = (
       payment.intent.attempts.length === 0 &&
       options?.recovery !== true
     if (unchecked) {
-      const fraudInput = fraudInputOf(payment.intent)
+      const shopper = shopperOf(payment.intent, options?.shopper)
+      const fraudInput = fraudInputOf(payment.intent, shopper)
       const rules = yield* fraudRulesOf(deps.db, merchantId)
       const history = yield* fraudHistoryOf(deps.db, merchantId, fraudInput, at)
-      const check = yield* scoreFraud(fraudInput, rules, history, deps.fraudProvider, at)
+      const scored = yield* scoreFraud(fraudInput, rules, history, deps.fraudProvider, at)
+      const testing = yield* cardTestingOf(deps, payment.intent, shopper, keyMode, at)
+      const check = testing === undefined ? scored : blockedBy(scored, testing)
       current = yield* apply(deps, current, at, (envelope) => ({
         _tag: "record_fraud_check",
         ...envelope,

@@ -38,6 +38,10 @@ export const DoCommandSchema = Schema.Union([
     keyMode: Schema.optionalKey(ApiKeyMode),
     /** Where a provider sends the shopper back after its own page. */
     returnUrl: Schema.optionalKey(Schema.String),
+    /** Where the shopper is, when they confirm from their own browser. */
+    shopper: Schema.optionalKey(
+      Schema.Struct({ address: Schema.optionalKey(Schema.String), country: Schema.optionalKey(Schema.String) })
+    ),
     ...stamp
   }),
   Schema.TaggedStruct("capture", {

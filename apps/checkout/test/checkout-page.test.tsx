@@ -6,8 +6,8 @@ import { afterEach, expect, it } from "vitest"
 import type { Gateway } from "#data/gateway.ts"
 import { CheckoutPage } from "#pages/CheckoutPage.tsx"
 import { SubscriberPage } from "#pages/SubscriberPage.tsx"
-import { fixtureGateway, fixturePayments, fixtureSessionId, summaryWith, viewOf } from "./fixture.ts"
-import { today } from "./open.tsx"
+import { block, fixtureGateway, fixturePayments, fixtureSessionId, summaryWith, viewOf } from "./fixture.ts"
+import { fillCard, payButton, today } from "./open.tsx"
 
 afterEach(cleanup)
 
@@ -58,6 +58,21 @@ it("sends a shopper refused at the bank back to the product to try again", async
   )
   const again = await screen.findByRole("link", { name: "Try again" })
   expect(again.getAttribute("href")).toBe("/p/prod_01J00000000000000000000001?currency=NGN&checkout=co_1")
+})
+
+it("says a security check stopped the card, and that nothing was charged", async () => {
+  let refused = false
+  const user = openCheckout("card", {
+    confirm: () => {
+      refused = true
+      return Promise.resolve(Result.fail(block))
+    },
+    session: () => Promise.resolve(Result.succeed(viewOf({ ...fixturePayments.card, state: refused ? "failed" : "requires_payment_method" }, summaryWith({ oneTime: true }))))
+  })
+  await fillCard(user)
+  await user.click(payButton())
+  expect(await screen.findByRole("heading", { name: "This payment could not be completed." })).toBeTruthy()
+  expect(screen.getByText(/You were not charged\. Pay another way, or contact the seller\./u)).toBeTruthy()
 })
 
 it("says a link without a payment is not valid", () => {

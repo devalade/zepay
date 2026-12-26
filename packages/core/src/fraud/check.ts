@@ -4,6 +4,7 @@ import type {
   FraudBlocklist,
   FraudCheckInput,
   FraudDecision,
+  FraudDimension,
   FraudHistory,
   FraudRules
 } from "@zepay/domain"
@@ -79,7 +80,7 @@ const amountReason = (input: FraudCheckInput, rules: FraudRules): string | undef
 }
 
 interface DimensionValue {
-  readonly dimension: "card_token" | "phone" | "email" | "ip"
+  readonly dimension: FraudDimension
   readonly value: string
   readonly label: string
 }
@@ -94,9 +95,6 @@ const dimensionsOf = (input: FraudCheckInput): ReadonlyArray<DimensionValue> => 
   }
   if (input.email !== undefined) {
     values.push({ dimension: "email", value: normalEmail(input.email), label: "Email" })
-  }
-  if (input.ip !== undefined) {
-    values.push({ dimension: "ip", value: normalText(input.ip), label: "IP address" })
   }
   return values
 }

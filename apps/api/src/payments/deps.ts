@@ -29,6 +29,8 @@ export interface PaymentDeps {
     token: string,
     amount: Money
   ) => Effect.Effect<Option.Option<NetworkCryptogram>>
+  /** The same code for the same card, however often it is typed. */
+  readonly cardFingerprint: (merchantId: string, token: string) => Effect.Effect<Option.Option<string>>
   readonly provisionNetworkToken: (merchantId: string, token: string) => Effect.Effect<void>
   readonly fraudProvider: FraudProviderShape
   readonly webhooksOut: Queue

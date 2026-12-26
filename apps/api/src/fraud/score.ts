@@ -12,6 +12,15 @@ import type {
 
 export const fraudProviderTimeoutMs = 2000
 
+/** Blocks whatever the score was, with the reason first. */
+export const blockedBy = (check: FraudCheck, reason: string): FraudCheck => ({
+  ...check,
+  score: 100,
+  decision: "block",
+  source: "builtin",
+  reasons: [reason, ...check.reasons]
+})
+
 /**
  * Runs the built-in rules and asks the provider once. A provider that fails or
  * times out changes nothing except the recorded source: its outage must never
