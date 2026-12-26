@@ -1,4 +1,3 @@
-import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from "@zepay/kit/ui/timeline"
 import { cn } from "cn"
 import type { Step, Tone } from "#domain/payment.ts"
 import { whenOf } from "#domain/when.ts"
@@ -13,17 +12,15 @@ const dots = {
 
 /** What happened, oldest first. */
 export const Story = ({ steps }: { readonly steps: ReadonlyArray<Step> }) => (
-  <Timeline defaultValue={steps.length} className="mt-7">
-    {steps.map((step, index) => (
-      <TimelineItem key={step.id} step={index + 1} className="group-data-[orientation=vertical]/timeline:not-last:pb-5">
-        <TimelineHeader>
-          <TimelineSeparator className="bg-border!" />
-          <TimelineIndicator className={cn("top-1.5! -left-5! size-[9px]! border-none", dots[step.tone])} />
-          <TimelineTitle className="text-[14px]">{step.title}</TimelineTitle>
-        </TimelineHeader>
-        {step.note === undefined ? null : <TimelineContent className="text-[13px] text-pretty break-words">{step.note}</TimelineContent>}
-        <TimelineDate className="mt-0.5 mb-0 text-[12px] text-small">{whenOf(step.at)}</TimelineDate>
-      </TimelineItem>
+  <ol className="mt-7">
+    {steps.map((step) => (
+      <li key={step.id} className="group relative pb-5 pl-6 last:pb-0">
+        <span aria-hidden="true" className="absolute top-2.5 left-1 h-full w-px bg-input group-last:hidden" />
+        <span aria-hidden="true" className={cn("absolute top-[5.5px] left-0 size-[9px] rounded-full ring-4 ring-background", dots[step.tone])} />
+        <h3 className="text-[14px] leading-5 font-medium">{step.title}</h3>
+        {step.note === undefined ? null : <p className="mt-0.5 text-[13px] text-pretty break-words text-muted-foreground">{step.note}</p>}
+        <time className="mt-0.5 block text-[12px] text-small">{whenOf(step.at)}</time>
+      </li>
     ))}
-  </Timeline>
+  </ol>
 )
