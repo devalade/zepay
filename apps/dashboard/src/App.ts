@@ -378,12 +378,12 @@ export const AppNoDeps = Html.component({
             Products: (route) =>
               ProductsPage(h, {
                 key: "Products",
-                props: { route, sheet: Option.none(), creating: false }
+                props: { route, sheet: Option.none(), creating: false, country: h.props.country }
               }),
             NewProduct: () =>
               ProductsPage(h, {
                 key: "NewProduct",
-                props: { route: productsRoute, sheet: Option.none(), creating: true }
+                props: { route: productsRoute, sheet: Option.none(), creating: true, country: h.props.country }
               }),
             Product: (route) =>
               ProductsPage(h, {
@@ -393,7 +393,8 @@ export const AppNoDeps = Html.component({
                     search: route.search.tab === undefined ? {} : { tab: route.search.tab }
                   }),
                   sheet: Option.some(route.params.id),
-                  creating: false
+                  creating: false,
+                  country: h.props.country
                 }
               }),
             Payments: (route) => PaymentsPage(h, { key: "Payments", props: { route } }),

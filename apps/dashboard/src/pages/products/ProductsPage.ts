@@ -32,7 +32,8 @@ export const ProductsPageNoDeps = Html.component({
   props: Schema.Struct({
     route: ProductsRoute,
     sheet: Schema.Option(ProductId),
-    creating: Schema.Boolean
+    creating: Schema.Boolean,
+    country: Schema.String
   }),
   model: Schema.Struct({}),
   message: ProductsPageMessage,
@@ -138,7 +139,8 @@ export const ProductsPageNoDeps = Html.component({
                   props: {
                     productId: h.props.sheet,
                     creating: h.props.creating,
-                    tab: Option.fromUndefinedOr(h.props.route.search.tab)
+                    tab: Option.fromUndefinedOr(h.props.route.search.tab),
+                    country: h.props.country
                   }
                 })
               : undefined

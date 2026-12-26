@@ -15,6 +15,7 @@ import {
   toMinor
 } from "@zepay/domain"
 import type { Money as MoneyType } from "@zepay/domain"
+import { countryCurrencies } from "@zepay/core"
 import { Command, Component, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Layer, Option, Schema } from "effect"
@@ -24,6 +25,7 @@ import {
   ConfirmDialog,
   Drawer,
   FileDrop,
+  Icon,
   IconButton,
   MoneyField,
   Segmented,
@@ -54,6 +56,28 @@ const moneyOf = (row: SheetDraftRow): Option.Option<MoneyType> =>
     onSome: (currency) =>
       Option.map(toMinor(row.amount, currency), (amount) => ({ currency, amount }))
   })
+
+const startCurrency = (country: string, prices: ReadonlyArray<Price>): string => {
+  const latest = prices.reduce<Price | undefined>(
+    (found, price) => (found === undefined || price.id > found.id ? price : found),
+    undefined
+  )
+  return countryCurrencies.get(country) ?? latest?.mainCurrency ?? "NGN"
+}
+
+const amountProblem = (row: SheetDraftRow): string | undefined => {
+  if (row.amount.trim() === "") {
+    return "Enter an amount."
+  }
+  const money = moneyOf(row)
+  if (Option.isNone(money)) {
+    return `Enter a valid ${row.currency} amount.`
+  }
+  return money.value.amount > 0n ? undefined : "Enter an amount above zero."
+}
+
+const rowsAreValid = (rows: ReadonlyArray<SheetDraftRow>): boolean =>
+  rows.every((row) => amountProblem(row) === undefined)
 
 const currencyPricesOf = (rows: ReadonlyArray<SheetDraftRow>): ReadonlyArray<MoneyType> =>
   rows.flatMap((row) => {
@@ -103,6 +127,30 @@ export const pictureProblems = (files: ReadonlyArray<File>, room: number): strin
 const paymentPageUrl = (id: ProductId): string =>
   typeof window === "undefined" ? `/p/${id}` : `${window.location.origin}/p/${id}`
 
+const priceRequestOf = (model: {
+  readonly kind: string
+  readonly draftRows: ReadonlyArray<SheetDraftRow>
+  readonly draftConvert: boolean
+}): Option.Option<PriceCreateRequestBody> => {
+  const [first, ...others] = currencyPricesOf(model.draftRows)
+  if (first === undefined || !rowsAreValid(model.draftRows)) {
+    return Option.none()
+  }
+  const kind = kindOf(model.kind)
+  return Option.some({
+    type: kind.type,
+    ...(kind.interval === undefined ? undefined : { interval: kind.interval }),
+    convertOtherCurrencies: model.draftConvert,
+    currencyPrices: [first, ...others]
+  })
+}
+
+const hasUnsavedWork = (model: {
+  readonly dirty: boolean
+  readonly addingPrice: boolean
+  readonly draftRows: ReadonlyArray<SheetDraftRow>
+}): boolean => model.dirty || (model.addingPrice && model.draftRows.some((row) => row.amount.trim() !== ""))
+
 const moved = (
   urls: ReadonlyArray<string>,
   from: number,
@@ -127,6 +175,12 @@ export const ProductSheetMessage = UiSchema.TaggedEnum({
   ClickedArchive: {},
   ArchivedProduct: { product: Product },
   ClickedCopyLink: {},
+  CopiedLink: {},
+  FailedCopyLink: {},
+  StartedAddPrice: {},
+  CancelledAddPrice: {},
+  CreatedWithoutPrice: { product: Product, failure: ZepayFailure },
+  FailedPrice: { failure: ZepayFailure },
   PickedImages: { files: Schema.Array(Schema.instanceOf(File)) },
   UploadedImages: { urls: Schema.Array(Schema.String) },
   FailedImages: { problem: Schema.String },
@@ -183,11 +237,14 @@ export const ProductSheetModel = Schema.Struct({
   kind: Schema.String,
   draftRows: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.String })),
   draftConvert: Schema.Boolean,
-  draftProblem: Schema.Option(Schema.String),
+  draftChecked: Schema.Boolean,
+  addingPrice: Schema.Boolean,
+  priceFailure: Schema.Option(ZepayFailure),
+  copy: Schema.Literals(["idle", "copied", "failed"]),
   editing: Schema.Option(PriceId),
   editRows: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.String })),
   editConvert: Schema.Boolean,
-  editProblem: Schema.Option(Schema.String)
+  editChecked: Schema.Boolean
 })
 
 export class LoadSheet extends Command.Service<LoadSheet>()("dashboard/LoadSheet", {
@@ -215,23 +272,33 @@ export class LoadSheet extends Command.Service<LoadSheet>()("dashboard/LoadSheet
 }
 
 export class CreateProduct extends Command.Service<CreateProduct>()("dashboard/CreateProduct", {
-  args: { name: Schema.String, description: Schema.OptionFromUndefinedOr(Schema.String) },
+  args: {
+    name: Schema.String,
+    description: Schema.OptionFromUndefinedOr(Schema.String),
+    price: PriceCreateRequest
+  },
   success: ProductSheetMessage,
   invalidates: () => [ProductsTag]
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const zepay = yield* Zepay
-      return ({ name, description }) =>
+      return ({ name, description, price }) =>
         zepay.products
           .create({
             name,
             ...(Option.isSome(description) ? { description: description.value } : undefined)
           })
           .pipe(
-            Effect.match({
-              onSuccess: (product) => ProductSheetMessage.CreatedProduct({ id: product.id }),
-              onFailure: (failure) => ProductSheetMessage.FailedAction({ failure })
+            Effect.matchEffect({
+              onSuccess: (product) =>
+                zepay.products.createPrice(product.id, price).pipe(
+                  Effect.match({
+                    onSuccess: () => ProductSheetMessage.CreatedProduct({ id: product.id }),
+                    onFailure: (failure) => ProductSheetMessage.CreatedWithoutPrice({ product, failure })
+                  })
+                ),
+              onFailure: (failure) => Effect.succeed(ProductSheetMessage.FailedAction({ failure }))
             })
           )
     })
@@ -324,6 +391,25 @@ export class SaveImages extends Command.Service<SaveImages>()("dashboard/SaveIma
   )
 }
 
+export class CopyLink extends Command.Service<CopyLink>()("dashboard/CopyProductLink", {
+  args: { text: Schema.String },
+  success: ProductSheetMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.sync(() => ({ text }: { readonly text: string }) =>
+      Effect.tryPromise({
+        try: () => navigator.clipboard.writeText(text),
+        catch: () => "clipboard_unavailable" as const
+      }).pipe(
+        Effect.match({
+          onSuccess: () => ProductSheetMessage.CopiedLink(),
+          onFailure: () => ProductSheetMessage.FailedCopyLink()
+        })
+      )
+    )
+  )
+}
+
 export class CreatePrice extends Command.Service<CreatePrice>()("dashboard/CreatePrice", {
   args: { id: ProductId, request: PriceCreateRequest },
   success: ProductSheetMessage,
@@ -336,7 +422,7 @@ export class CreatePrice extends Command.Service<CreatePrice>()("dashboard/Creat
         zepay.products.createPrice(id, request).pipe(
           Effect.match({
             onSuccess: (price) => ProductSheetMessage.AddedPrice({ price }),
-            onFailure: (failure) => ProductSheetMessage.FailedAction({ failure })
+            onFailure: (failure) => ProductSheetMessage.FailedPrice({ failure })
           })
         )
     })
@@ -373,6 +459,7 @@ interface SheetProps {
   readonly productId: Option.Option<ProductId>
   readonly creating: boolean
   readonly tab: Option.Option<"active" | "archived">
+  readonly country: string
 }
 
 const productOf = (model: SheetProps & { readonly product: Option.Option<Product> }): Product | undefined =>
@@ -390,13 +477,14 @@ const ProductSheetDef = Html.component({
   props: Schema.Struct({
     productId: Schema.Option(ProductId),
     creating: Schema.Boolean,
-    tab: Schema.Option(Schema.Literals(["active", "archived"]))
+    tab: Schema.Option(Schema.Literals(["active", "archived"])),
+    country: Schema.String
   }),
   model: ProductSheetModel,
   message: ProductSheetMessage
 })
 
-export const emptySheet = (): typeof ProductSheetModel.Type => ({
+export const emptySheet = (currency: string): typeof ProductSheetModel.Type => ({
   product: Option.none(),
   prices: [],
   images: [],
@@ -413,21 +501,26 @@ export const emptySheet = (): typeof ProductSheetModel.Type => ({
   linkMode: false,
   link: "",
   kind: "one_time",
-  draftRows: [draftRow("NGN")],
+  draftRows: [draftRow(currency)],
   draftConvert: true,
-  draftProblem: Option.none(),
+  draftChecked: false,
+  addingPrice: false,
+  priceFailure: Option.none(),
+  copy: "idle",
   editing: Option.none(),
   editRows: [],
   editConvert: true,
-  editProblem: Option.none()
+  editChecked: false
 })
 
 export const ProductSheetNoDeps = ProductSheetDef.make({
-  init: ($) =>
-    Option.match($.props.productId, {
-      onNone: () => emptySheet(),
-      onSome: (id) => $.set(emptySheet()).run(LoadSheet.make({ id }))
-    }),
+  init: ($) => {
+    const empty = emptySheet(startCurrency($.props.country, []))
+    return Option.match($.props.productId, {
+      onNone: () => ({ ...empty, addingPrice: true }),
+      onSome: (id) => $.set(empty).run(LoadSheet.make({ id }))
+    })
+  },
   update: {
     LoadedSheet: ($, { product, prices, images }) =>
       $.set({
@@ -435,6 +528,8 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
         product: Option.some(product),
         prices,
         images,
+        addingPrice: prices.length === 0,
+        draftRows: [draftRow(startCurrency($.props.country, prices))],
         name: product.name,
         description: product.description ?? "",
         dirty: false,
@@ -486,12 +581,12 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
       }),
     ClickedCopyLink: ($) => {
       const product = productOf({ ...$.props, product: $.model.product })
-      if (product !== undefined && typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-        // The clipboard write is fire-and-forget; the notice is the feedback.
-        void navigator.clipboard.writeText(paymentPageUrl(product.id)).catch(() => undefined)
-      }
-      return $.set({ ...$.model, notice: Option.some("Payment page link copied.") })
+      return product === undefined
+        ? $.model
+        : $.set({ ...$.model, copy: "idle" }).run(CopyLink.make({ text: paymentPageUrl(product.id) }))
     },
+    CopiedLink: ($) => $.set({ ...$.model, copy: "copied" }),
+    FailedCopyLink: ($) => $.set({ ...$.model, copy: "failed" }),
     PickedImages: ($, { files }) => {
       const product = productOf({ ...$.props, product: $.model.product })
       if (product === undefined || $.model.uploading) {
@@ -556,18 +651,28 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
         SaveImages.make({ id: product.id, urls })
       )
     },
+    StartedAddPrice: ($) =>
+      $.set({ ...$.model, addingPrice: true, editing: Option.none(), notice: Option.none() }),
+    CancelledAddPrice: ($) =>
+      $.set({
+        ...$.model,
+        addingPrice: false,
+        draftRows: [draftRow(startCurrency($.props.country, $.model.prices))],
+        draftConvert: true,
+        draftChecked: false,
+        priceFailure: Option.none(),
+        kind: "one_time"
+      }),
     PickedKind: ($, { value }) => $.set({ ...$.model, kind: value }),
     UpdatedDraftAmount: ($, { index, value }) =>
       $.set({
         ...$.model,
-        draftRows: $.model.draftRows.map((row, at) => (at === index ? { ...row, amount: value } : row)),
-        draftProblem: Option.none()
+        draftRows: $.model.draftRows.map((row, at) => (at === index ? { ...row, amount: value } : row))
       }),
     PickedDraftCurrency: ($, { index, value }) =>
       $.set({
         ...$.model,
-        draftRows: $.model.draftRows.map((row, at) => (at === index ? { ...row, currency: value } : row)),
-        draftProblem: Option.none()
+        draftRows: $.model.draftRows.map((row, at) => (at === index ? { ...row, currency: value } : row))
       }),
     AddedDraftRow: ($) =>
       $.set({ ...$.model, draftRows: [...$.model.draftRows, draftRow(nextCurrency($.model.draftRows))] }),
@@ -582,35 +687,40 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
     ToggledDraftConvert: ($, { checked }) => $.set({ ...$.model, draftConvert: checked }),
     SubmittedPrice: ($) => {
       const product = productOf({ ...$.props, product: $.model.product })
-      if (product === undefined) {
+      if (product === undefined || $.model.saving) {
         return $.model
       }
-      const currencyPrices = currencyPricesOf($.model.draftRows)
-      const [firstMoney, ...otherMoneys] = currencyPrices
-      if (firstMoney === undefined || currencyPrices.length !== $.model.draftRows.length) {
-        return $.set({ ...$.model, draftProblem: Option.some("Enter an amount for each currency.") })
-      }
-      const kind = kindOf($.model.kind)
-      const request: PriceCreateRequestBody = {
-        type: kind.type,
-        ...(kind.interval === undefined ? undefined : { interval: kind.interval }),
-        convertOtherCurrencies: $.model.draftConvert,
-        currencyPrices: [firstMoney, ...otherMoneys]
-      }
-      return $.set({ ...$.model, saving: true, failure: Option.none(), draftProblem: Option.none() }).run(
-        CreatePrice.make({ id: product.id, request })
-      )
+      return Option.match(priceRequestOf($.model), {
+        onNone: () => $.set({ ...$.model, draftChecked: true }),
+        onSome: (request) =>
+          $.set({ ...$.model, saving: true, draftChecked: false, priceFailure: Option.none() }).run(
+            CreatePrice.make({ id: product.id, request })
+          )
+      })
     },
-    AddedPrice: ($, { price }) =>
-      $.set({
+    AddedPrice: ($, { price }) => {
+      const prices = [...$.model.prices, price]
+      const next = {
         ...$.model,
-        prices: [...$.model.prices, price],
+        prices,
         saving: false,
+        addingPrice: false,
+        priceFailure: Option.none(),
         notice: Option.some("Price added."),
-        draftRows: [draftRow("NGN")],
+        draftRows: [draftRow(startCurrency($.props.country, prices))],
         draftConvert: true,
         kind: "one_time"
-      }),
+      }
+      return $.props.creating
+        ? $.set(next).run(
+            Router.push(AppRoute, productRoute(price.productId, Option.getOrUndefined($.props.tab))).pipe(
+              Command.asNoop
+            )
+          )
+        : $.set(next)
+    },
+    FailedPrice: ($, { failure }) =>
+      $.set({ ...$.model, saving: false, priceFailure: Option.some(failure) }),
     StartedEditPrice: ($, { id }) => {
       const price = $.model.prices.find((entry) => entry.id === id)
       return price === undefined
@@ -618,23 +728,22 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
         : $.set({
             ...$.model,
             editing: Option.some(id),
+            addingPrice: $.model.prices.length === 0,
             editRows: draftRowsOf(price),
             editConvert: price.convertOtherCurrencies,
-            editProblem: Option.none()
+            editChecked: false
           })
     },
-    CancelledEditPrice: ($) => $.set({ ...$.model, editing: Option.none(), editProblem: Option.none() }),
+    CancelledEditPrice: ($) => $.set({ ...$.model, editing: Option.none(), editChecked: false }),
     UpdatedEditAmount: ($, { index, value }) =>
       $.set({
         ...$.model,
-        editRows: $.model.editRows.map((row, at) => (at === index ? { ...row, amount: value } : row)),
-        editProblem: Option.none()
+        editRows: $.model.editRows.map((row, at) => (at === index ? { ...row, amount: value } : row))
       }),
     PickedEditCurrency: ($, { index, value }) =>
       $.set({
         ...$.model,
-        editRows: $.model.editRows.map((row, at) => (at === index ? { ...row, currency: value } : row)),
-        editProblem: Option.none()
+        editRows: $.model.editRows.map((row, at) => (at === index ? { ...row, currency: value } : row))
       }),
     AddedEditRow: ($) =>
       $.set({ ...$.model, editRows: [...$.model.editRows, draftRow(nextCurrency($.model.editRows))] }),
@@ -654,10 +763,10 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
       }
       const currencyPrices = currencyPricesOf($.model.editRows)
       const [firstMoney, ...otherMoneys] = currencyPrices
-      if (firstMoney === undefined || currencyPrices.length !== $.model.editRows.length) {
-        return $.set({ ...$.model, editProblem: Option.some("Enter an amount for each currency.") })
+      if (firstMoney === undefined || !rowsAreValid($.model.editRows)) {
+        return $.set({ ...$.model, editChecked: true })
       }
-      return $.set({ ...$.model, saving: true, editProblem: Option.none() }).run(
+      return $.set({ ...$.model, saving: true, editChecked: false }).run(
         SavePrice.make({
           id,
           convertOtherCurrencies: $.model.editConvert,
@@ -672,28 +781,47 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
         editing: Option.none(),
         saving: false,
         notice: Option.some("Price saved."),
-        editProblem: Option.none()
+        editChecked: false
       }),
     RequestedClose: ($) =>
-      $.model.dirty
+      hasUnsavedWork($.model)
         ? $.set({ ...$.model, confirmClose: true })
         : $.run(leave($)),
     CancelledClose: ($) => $.set({ ...$.model, confirmClose: false }),
     ConfirmedClose: ($) => $.set({ ...$.model, confirmClose: false }).run(leave($)),
     SettledSheet: ($) => $.model,
     SubmittedCreate: ($) => {
+      if ($.model.saving) {
+        return $.model
+      }
       const name = $.model.name.trim()
-      if (name.length === 0) {
-        return $.set({ ...$.model, nameProblem: Option.some("Give the product a name.") })
+      const price = priceRequestOf($.model)
+      if (name.length === 0 || Option.isNone(price)) {
+        return $.set({
+          ...$.model,
+          nameProblem: name.length === 0 ? Option.some("Give the product a name.") : Option.none(),
+          draftChecked: true
+        })
       }
       const description = $.model.description.trim()
-      return $.set({ ...$.model, saving: true, failure: Option.none() }).run(
+      return $.set({ ...$.model, saving: true, draftChecked: false, failure: Option.none() }).run(
         CreateProduct.make({
           name,
-          description: description === "" ? Option.none() : Option.some(description)
+          description: description === "" ? Option.none() : Option.some(description),
+          price: price.value
         })
       )
     },
+    CreatedWithoutPrice: ($, { product, failure }) =>
+      $.set({
+        ...$.model,
+        product: Option.some(product),
+        name: product.name,
+        description: product.description ?? "",
+        dirty: false,
+        saving: false,
+        priceFailure: Option.some(failure)
+      }),
     CreatedProduct: ($, { id }) =>
       $.set({ ...$.model, saving: false }).run(
         Router.push(AppRoute, productRoute(id, Option.getOrUndefined($.props.tab))).pipe(
@@ -706,88 +834,84 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
   view: (h, model) => {
     const product = Option.getOrUndefined(model.product)
     const editing = Option.getOrUndefined(model.editing)
+    const creating = h.props.creating
+    const priceNotSaved = creating && product !== undefined
+    const failure = Option.match(model.failure, {
+      onNone: () => undefined,
+      onSome: (found) => FailureBlock(h, found)
+    })
     return h.div.children(
       Drawer(h, {
         key: "product-sheet",
         open: true,
-        title: h.props.creating ? "New product" : (product?.name ?? "Product"),
-        subtitle: h.props.creating ? "Name it now; pictures and prices come next." : undefined,
+        title: product?.name ?? (creating ? "New product" : "Product"),
         onOpen: () => ProductSheetMessage.SettledSheet(),
         onClose: () => ProductSheetMessage.RequestedClose({ reason: "close" }),
         onSettled: () => ProductSheetMessage.SettledSheet(),
         body: h.div.class("sheet-stack").children(
-          Option.match(model.failure, {
-            onNone: () => undefined,
-            onSome: (failure) => FailureBlock(h, failure)
-          }),
+          product === undefined ? undefined : PaymentPageLink(h, model, product),
+          creating ? undefined : failure,
           Option.match(model.notice, {
             onNone: () => undefined,
             onSome: (notice) => h.p.class("ds-notice").attr("role", "status").children(notice)
           }),
-          h.section.class("sheet-section").children(
-            h.p.class("sheet-section-title").children("Details"),
-            h.div.class("ds-form").children(
-              TextField(h, {
-                name: "product-name",
-                label: "Name",
-                value: model.name,
-                required: true,
-                placeholder: "Ledger",
-                ...(Option.isSome(model.nameProblem) ? { invalid: model.nameProblem.value } : undefined),
-                onInput: (value) => ProductSheetMessage.UpdatedName({ value })
-              }),
-              TextField(h, {
-                name: "product-description",
-                label: "Description",
-                value: model.description,
-                optional: true,
-                maxLength: 2000,
-                placeholder: "What the shopper gets",
-                onInput: (value) => ProductSheetMessage.UpdatedDescription({ value })
-              })
-            )
-          ),
-          h.props.creating
+          priceNotSaved
             ? undefined
-            : PicturesSection(h, model),
-          h.props.creating || product === undefined
-            ? undefined
-            : PricesSection(h, model, editing)
+            : h.section.class("sheet-section").children(
+                h.p.class("sheet-section-title").children("Details"),
+                h.div.class("ds-form").children(
+                  TextField(h, {
+                    name: "product-name",
+                    label: "Name",
+                    value: model.name,
+                    required: true,
+                    placeholder: "Ledger",
+                    ...(Option.isSome(model.nameProblem) ? { invalid: model.nameProblem.value } : undefined),
+                    onInput: (value) => ProductSheetMessage.UpdatedName({ value })
+                  }),
+                  TextField(h, {
+                    name: "product-description",
+                    label: "Description",
+                    value: model.description,
+                    optional: true,
+                    maxLength: 2000,
+                    placeholder: "What the shopper gets",
+                    onInput: (value) => ProductSheetMessage.UpdatedDescription({ value })
+                  })
+                )
+              ),
+          creating ? undefined : PicturesSection(h, model),
+          creating
+            ? h.section.class("sheet-section").children(
+                h.p.class("sheet-section-title").children("Price"),
+                PriceForm(h, model, creating),
+                failure
+              )
+            : product === undefined
+              ? undefined
+              : PricesSection(h, model, editing)
         ),
         footer: h.div.class("sheet-foot-row").children(
-          product === undefined || h.props.creating
+          creating || product === undefined || !product.active
             ? undefined
             : h.div.class("sheet-foot-actions").children(
                 IconButton(h, {
-                  icon: "link",
-                  label: "Copy payment page link",
-                  tooltip: "Copy the payment page link",
+                  icon: "trash",
+                  label: "Archive",
+                  tooltip: "Archive this product",
                   variant: "ghost"
-                }).on("click", ProductSheetMessage.ClickedCopyLink()),
-                ...(product.active
-                  ? [
-                      IconButton(h, {
-                        icon: "trash",
-                        label: "Archive",
-                        tooltip: "Archive this product",
-                        variant: "ghost"
-                      }).on("click", ProductSheetMessage.ClickedArchive())
-                    ]
-                  : [])
+                }).on("click", ProductSheetMessage.ClickedArchive())
               ),
           h.div.class("sheet-foot-actions").children(
-            IconButton(h, {
-              icon: "close",
-              label: "Cancel",
-              tooltip: "Close without saving",
-              variant: "ghost"
-            }).on("click", ProductSheetMessage.RequestedClose({ reason: "cancel" })),
-            h.props.creating
+            creating
               ? Button(h, {
-                  label: "Create product",
+                  label: priceNotSaved ? "Save price" : "Create product",
                   variant: "primary",
                   loading: model.saving
-                }).on("click", ProductSheetMessage.SubmittedCreate())
+                }).on(
+                  "click",
+                  priceNotSaved ? ProductSheetMessage.SubmittedPrice() : ProductSheetMessage.SubmittedCreate()
+                )
               : Button(h, {
                   label: "Save changes",
                   variant: "primary",
@@ -801,6 +925,40 @@ export const ProductSheetNoDeps = ProductSheetDef.make({
     )
   }
 })
+
+const PaymentPageLink = (
+  h: Html.H<ProductSheetMessage>,
+  model: typeof ProductSheetModel.Type,
+  product: Product
+) => {
+  if (!product.active) {
+    return undefined
+  }
+  if (!model.prices.some((price) => price.active)) {
+    return h.p.class("share-empty").children("Add a price before you can share this product.")
+  }
+  const url = paymentPageUrl(product.id)
+  return h.section.class("share-box").attr("aria-label", "Payment page").children(
+    h.p.class("sheet-section-title").children("Payment page"),
+    h.p.class("share-url").children(url.replace(/^https?:\/\//u, "")),
+    h.div.class("share-actions").children(
+      Button(h, {
+        label: model.copy === "copied" ? "Copied" : "Copy link",
+        icon: model.copy === "copied" ? "check" : "copy",
+        variant: "primary"
+      }).on("click", ProductSheetMessage.ClickedCopyLink()),
+      h.a
+        .class("ds-btn", "ds-btn-secondary")
+        .attr("href", url)
+        .attr("target", "_blank")
+        .attr("rel", "noopener")
+        .children(Icon(h, { name: "external", size: 16 }), "Open")
+    ),
+    model.copy === "failed"
+      ? h.p.class("ds-error").attr("role", "alert").children("Copy did not work. Select the address and copy it.")
+      : undefined
+  )
+}
 
 const ConfirmClose = (h: Html.H<ProductSheetMessage>, model: typeof ProductSheetModel.Type) =>
   model.confirmClose
@@ -927,6 +1085,7 @@ const CurrencyRows = (
   h: Html.H<ProductSheetMessage>,
   options: {
     readonly rows: ReadonlyArray<SheetDraftRow>
+    readonly checked: boolean
     readonly onCurrency: (index: number, value: string) => ProductSheetMessage
     readonly onAmount: (index: number, value: string) => ProductSheetMessage
     readonly onAdd: () => ProductSheetMessage
@@ -934,39 +1093,46 @@ const CurrencyRows = (
   }
 ) =>
   h.div.class("price-currency-rows").children(
-    options.rows.map((row, index) =>
-      h.div.key(`${index}-${row.currency}`).class("price-currency-row").children(
-        SelectField(h, {
-          key: `currency-${index}`,
-          props: {
-            name: `currency-${index}`,
-            label: "Currency",
-            value: row.currency,
-            placeholder: "Currency",
-            hint: "",
-            invalid: "",
-            compact: false,
-            disabled: false,
-            hideLabel: true,
-            items: currencyItems
-          },
-          onEmit: ({ value }) => options.onCurrency(index, value)
-        }),
-        MoneyField(h, {
-          name: `amount-${index}`,
-          label: "Amount",
-          currency: row.currency,
-          value: row.amount,
-          onInput: (value) => options.onAmount(index, value)
-        }),
-        IconButton(h, {
-          icon: "close",
-          label: `Remove ${row.currency}`,
-          tooltip: "Remove this currency",
-          variant: "ghost"
-        }).on("click", options.onRemove(index))
-      )
-    ),
+    options.rows.map((row, index) => {
+      const problem = options.checked ? amountProblem(row) : undefined
+      return h.div
+        .key(`${index}-${row.currency}`)
+        .class("price-currency-row", options.rows.length === 1 && "is-single")
+        .children(
+          SelectField(h, {
+            key: `currency-${index}`,
+            props: {
+              name: `currency-${index}`,
+              label: "Currency",
+              value: row.currency,
+              placeholder: "Currency",
+              hint: "",
+              invalid: "",
+              compact: false,
+              disabled: false,
+              hideLabel: false,
+              items: currencyItems
+            },
+            onEmit: ({ value }) => options.onCurrency(index, value)
+          }),
+          MoneyField(h, {
+            name: `amount-${index}`,
+            label: "Amount",
+            currency: row.currency,
+            value: row.amount,
+            ...(problem === undefined ? undefined : { invalid: problem }),
+            onInput: (value) => options.onAmount(index, value)
+          }),
+          options.rows.length === 1
+            ? undefined
+            : IconButton(h, {
+                icon: "close",
+                label: `Remove ${row.currency}`,
+                tooltip: "Remove this currency",
+                variant: "ghost"
+              }).on("click", options.onRemove(index))
+        )
+    }),
     h.div.class("ds-form-actions").children(
       IconButton(h, {
         icon: "plus",
@@ -982,6 +1148,56 @@ const CurrencyRows = (
 
 const convertHint = "The first currency is the main currency. Shoppers in another currency pay its converted amount unless you set one."
 
+const PriceForm = (
+  h: Html.H<ProductSheetMessage>,
+  model: typeof ProductSheetModel.Type,
+  creating: boolean
+) =>
+  h.div.class("price-editor").children(
+    Segmented(h, {
+      label: "Billing",
+      value: model.kind,
+      segments: [
+        { value: "one_time", label: "One-time" },
+        { value: "month", label: "Monthly" },
+        { value: "year", label: "Yearly" }
+      ],
+      onPick: (value) => ProductSheetMessage.PickedKind({ value })
+    }),
+    CurrencyRows(h, {
+      rows: model.draftRows,
+      checked: model.draftChecked,
+      onCurrency: (index, value) => ProductSheetMessage.PickedDraftCurrency({ index, value }),
+      onAmount: (index, value) => ProductSheetMessage.UpdatedDraftAmount({ index, value }),
+      onAdd: () => ProductSheetMessage.AddedDraftRow(),
+      onRemove: (index) => ProductSheetMessage.RemovedDraftRow({ index })
+    }),
+    Switch(h, {
+      key: "draft-convert",
+      props: {
+        label: "Convert for other currencies",
+        checked: model.draftConvert,
+        name: "draft-convert"
+      },
+      onEmit: {
+        Toggled: ({ checked }) => ProductSheetMessage.ToggledDraftConvert({ checked })
+      }
+    }),
+    h.p.class("ds-hint").children(convertHint),
+    Option.match(model.priceFailure, {
+      onNone: () => undefined,
+      onSome: (failure) =>
+        h.div.class("price-failure").children(
+          h.p.class("price-failure-title").attr("role", "alert").children(
+            creating
+              ? "Your product was created, but the price was not saved."
+              : "The price was not saved."
+          ),
+          FailureBlock(h, failure)
+        )
+    })
+  )
+
 const PricesSection = (
   h: Html.H<ProductSheetMessage>,
   model: typeof ProductSheetModel.Type,
@@ -990,54 +1206,33 @@ const PricesSection = (
   h.section.class("sheet-section").children(
     h.p.class("sheet-section-title").children("Prices"),
     model.prices.length === 0
-      ? h.p.class("ds-hint").children("No prices yet. Add the first one below.")
+      ? undefined
       : h.div.class("sheet-prices").children(
           model.prices.map((price) =>
             PriceCard(h, model, price, editing === price.id)
           )
         ),
-    h.div.class("price-editor").children(
-      h.p.class("ds-label").children("Add a price"),
-      Segmented(h, {
-        label: "Billing",
-        value: model.kind,
-        segments: [
-          { value: "one_time", label: "One-time" },
-          { value: "month", label: "Monthly" },
-          { value: "year", label: "Yearly" }
-        ],
-        onPick: (value) => ProductSheetMessage.PickedKind({ value })
-      }),
-      CurrencyRows(h, {
-        rows: model.draftRows,
-        onCurrency: (index, value) => ProductSheetMessage.PickedDraftCurrency({ index, value }),
-        onAmount: (index, value) => ProductSheetMessage.UpdatedDraftAmount({ index, value }),
-        onAdd: () => ProductSheetMessage.AddedDraftRow(),
-        onRemove: (index) => ProductSheetMessage.RemovedDraftRow({ index })
-      }),
-      Switch(h, {
-        key: "draft-convert",
-        props: {
-          label: "Convert for other currencies",
-          checked: model.draftConvert,
-          name: "draft-convert"
-        },
-        onEmit: {
-          Toggled: ({ checked }) => ProductSheetMessage.ToggledDraftConvert({ checked })
-        }
-      }),
-      h.p.class("ds-hint").children(convertHint),
-      Option.match(model.draftProblem, {
-        onNone: () => undefined,
-        onSome: (problem) => h.p.class("ds-error").children(problem)
-      }),
-      h.div.class("ds-form-actions").children(
-        Button(h, { label: "Add price", variant: "primary", icon: "plus" }).on(
-          "click",
-          ProductSheetMessage.SubmittedPrice()
+    model.addingPrice
+      ? h.div.class("price-add").children(
+          PriceForm(h, model, false),
+          h.div.class("ds-form-actions").children(
+            Button(h, { label: "Add price", variant: "primary", icon: "plus", loading: model.saving }).on(
+              "click",
+              ProductSheetMessage.SubmittedPrice()
+            ),
+            model.prices.length === 0
+              ? undefined
+              : IconButton(h, {
+                  icon: "close",
+                  label: "Cancel new price",
+                  tooltip: "Cancel this new price",
+                  variant: "ghost"
+                }).on("click", ProductSheetMessage.CancelledAddPrice())
+          )
         )
-      )
-    )
+      : h.div.class("price-add").children(
+          Button(h, { label: "Add a price", icon: "plus" }).on("click", ProductSheetMessage.StartedAddPrice())
+        )
   )
 
 const PriceCard = (
@@ -1075,6 +1270,7 @@ const PriceCard = (
       ? h.div.class("price-editor").children(
           CurrencyRows(h, {
             rows: model.editRows,
+            checked: model.editChecked,
             onCurrency: (index, value) => ProductSheetMessage.PickedEditCurrency({ index, value }),
             onAmount: (index, value) => ProductSheetMessage.UpdatedEditAmount({ index, value }),
             onAdd: () => ProductSheetMessage.AddedEditRow(),
@@ -1090,10 +1286,6 @@ const PriceCard = (
             onEmit: {
               Toggled: ({ checked }) => ProductSheetMessage.ToggledEditConvert({ checked })
             }
-          }),
-          Option.match(model.editProblem, {
-            onNone: () => undefined,
-            onSome: (problem) => h.p.class("ds-error").children(problem)
           }),
           h.div.class("ds-form-actions").children(
             Button(h, { label: "Save price", variant: "primary", loading: model.saving }).on(
@@ -1122,7 +1314,8 @@ const commandLayers = Layer.mergeAll(
   UploadImages.layer,
   SaveImages.layer,
   CreatePrice.layer,
-  SavePrice.layer
+  SavePrice.layer,
+  CopyLink.layer
 )
 
 export const ProductSheet = ProductSheetNoDeps.pipe(Component.provide(commandLayers))

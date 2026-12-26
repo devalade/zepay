@@ -28,10 +28,10 @@ Today: name the product, create it, then find the price form lower in the same s
 
 | # | Wrong | Status |
 |---|---|---|
-| 2.1 | A product can be created without a price, and its link can be copied. The shopper reads "Switch the currency on this page" with no currency to switch. | open; the shopper now reads "not for sale right now" |
-| 2.2 | "Create payment link" on the Overview opens the payments list. No screen creates a link. | open |
-| 2.3 | The link is one small icon among the sheet's buttons, though it is the reason the product exists. | open |
-| 2.4 | A new price starts in NGN whatever the seller's country. | open |
+| 2.1 | A product can be created without a price, and its link can be copied. The shopper reads "Switch the currency on this page" with no currency to switch. | fixed |
+| 2.2 | "Create payment link" on the Overview opens the payments list. No screen creates a link. | fixed |
+| 2.3 | The link is one small icon among the sheet's buttons, though it is the reason the product exists. | fixed |
+| 2.4 | A new price starts in NGN whatever the seller's country. | fixed |
 
 Must be: name, price and picture in one form → "Create product" → the link, large, with Copy and Open.
 

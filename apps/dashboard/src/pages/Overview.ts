@@ -24,7 +24,7 @@ import { GetOverview } from "#queries/analytics"
 import { GetSubscriptionCounts } from "#queries/subscriptions"
 import { ListPayments } from "#queries/payments"
 import { ListWebhookEndpoints } from "#queries/webhooks"
-import { AppRoute, paymentsRoute } from "../routes.ts"
+import { AppRoute, newProductRoute } from "../routes.ts"
 
 interface CurrencyRow {
   readonly currency: CurrencyCode
@@ -292,14 +292,14 @@ export const OverviewNoDeps = Html.component({
                         )
                 }),
                 h.div.class("quick-grid").children(
-                  h.a.class("quick-tile").attr("href", AppRoute.print(paymentsRoute)).children(
-                    h.span.class("quick-icon").children(Icon(h, { name: "link", size: 18 })),
+                  h.a.class("quick-tile").attr("href", AppRoute.print(newProductRoute())).children(
+                    h.span.class("quick-icon").children(Icon(h, { name: "money", size: 18 })),
                     h.span.class("quick-copy").children(
                       h.span.class("quick-title").children(
-                        h.span.class("quick-label-full").children("Create payment link"),
-                        h.span.class("quick-label-short").children("Payment link")
+                        h.span.class("quick-label-full").children("Create product"),
+                        h.span.class("quick-label-short").children("Create product")
                       ),
-                      h.span.class("quick-hint").children("Start a payment and share its checkout link.")
+                      h.span.class("quick-hint").children("Set a price and share its payment page.")
                     )
                   ),
                   h.a

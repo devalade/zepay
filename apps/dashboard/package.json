@@ -24,6 +24,7 @@
     "@hugeicons/core-free-icons": "4.4.0",
     "@zepay/api-spec": "workspace:*",
     "@zepay/connectors": "workspace:*",
+    "@zepay/core": "workspace:*",
     "@zepay/domain": "workspace:*",
     "@zepay/sdk": "workspace:*",
     "@zepay/ui": "workspace:*",
