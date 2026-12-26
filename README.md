@@ -105,7 +105,7 @@ checkout (pk_ key) ─┘        │
                              ├─ MEDIA         R2: product pictures, served at /media/*
                              └─ EMAIL         Cloudflare Email Sending: sign-in and renewal links
 
-apps/dashboard   Effect UI console (email or key sign-in, or ?mock=1)
+apps/console     React console (email or key sign-in, or ?mock=1)
 apps/checkout    Effect UI two-panel checkout and payment pages at /p/:product
 ```
 
@@ -123,7 +123,8 @@ account?" is answered from the payment itself, not from logs.
 | `packages/api-spec` | The `HttpApi` definition both the server and the clients decode |
 | `packages/sdk` | Typed client derived from the spec |
 | `apps/api` | The Worker: handlers, Durable Objects, queues, workflows, migrations |
-| `apps/dashboard` | Merchant console (Effect UI) |
+| `apps/console` | Merchant console (React, ReUI) |
+| `packages/kit` | The interface kit: tokens, components, logos and flags |
 | `apps/checkout` | Hosted checkout (Effect UI) |
 | `scripts/seed` | The deterministic seed and its generator tests |
 | `docs` | Spec, phases, ADRs, generated error reference, deploy checklist |
@@ -166,7 +167,7 @@ pnpm seed --help
 Then the console:
 
 ```sh
-VITE_ZEPAY_BASE_URL=http://127.0.0.1:8787 pnpm dev:dashboard
+VITE_ZEPAY_BASE_URL=http://127.0.0.1:8787 pnpm dev:console
 ```
 
 Open the console and either ask for an email sign-in link or paste the secret

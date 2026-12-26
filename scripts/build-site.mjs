@@ -5,7 +5,7 @@ import { findSecretsInTree, viteSecretsInEnv, viteSecretsInFile } from "./site-g
 
 const root = path.resolve(import.meta.dirname, "..")
 const site = path.join(root, "dist", "site")
-const dashboard = path.join(root, "apps", "dashboard", "dist")
+const consoleApp = path.join(root, "apps", "console", "dist")
 const checkout = path.join(root, "apps", "checkout", "dist")
 
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
@@ -41,10 +41,10 @@ if (configured.length > 0) {
   process.exit(1)
 }
 
-run(["--filter", "@zepay/dashboard", "build"])
+run(["--filter", "@zepay/console", "build"])
 run(["--filter", "@zepay/checkout", "build"])
 
-for (const directory of [dashboard, checkout]) {
+for (const directory of [consoleApp, checkout]) {
   if (!existsSync(directory)) {
     process.stderr.write(`missing build output: ${directory}\n`)
     process.exit(1)
@@ -53,7 +53,7 @@ for (const directory of [dashboard, checkout]) {
 
 rmSync(site, { recursive: true, force: true })
 mkdirSync(path.join(site, "checkout"), { recursive: true })
-cpSync(dashboard, site, { recursive: true })
+cpSync(consoleApp, site, { recursive: true })
 cpSync(checkout, path.join(site, "checkout"), { recursive: true })
 
 // A payment page lives at /p/:productId. The checkout bundle already draws it
@@ -79,5 +79,5 @@ if (leaked.length > 0) {
 }
 
 process.stdout.write(
-  `assembled ${path.relative(root, site)} (dashboard at /, checkout at /checkout/, payment pages at /p/)\n`
+  `assembled ${path.relative(root, site)} (console at /, checkout at /checkout/, payment pages at /p/)\n`
 )

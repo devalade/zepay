@@ -32,9 +32,6 @@
       "path": "apps/api"
     },
     {
-      "path": "apps/dashboard"
-    },
-    {
       "path": "apps/console"
     },
     {

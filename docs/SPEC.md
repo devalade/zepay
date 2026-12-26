@@ -49,7 +49,7 @@
 | Long-running flows | Workflows (via `CloudflareWorkflowEngine` where possible) | delayed capture, auto-void of stale authorizations, refund sync, payout reconciliation |
 | Ledger | D1 double-entry tables | Every state change posts balanced entries; invariants tested |
 | Audit archive | R2 `zepay-events` | Daily NDJSON of all payment events |
-| Dashboard | `apps/dashboard` Effect UI SPA served by Workers static assets | Merchant console |
+| Console | `apps/console` React SPA served by Workers static assets | Merchant console |
 | Hosted checkout | `apps/checkout` Effect UI, served by Workers static assets | Card form posts to vault, never to the merchant |
 | Observability | `CloudflareTracer`, Effect spans, structured logs | Trace id on every error response |
 
@@ -62,7 +62,7 @@ packages/core         Payment state machine (pure), routing engine (pure), retry
 packages/api-spec     HttpApi definition (groups, endpoints, error schemas) — shared by server and client
 packages/sdk          Typed client derived from api-spec (HttpApiClient)
 apps/api              Worker: HttpApi handlers, DOs, Queues consumers, Workflows, D1 repos, migrations
-apps/dashboard        Effect UI merchant console
+apps/console          React merchant console
 apps/checkout         Effect UI hosted checkout
 ```
 

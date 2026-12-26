@@ -58,7 +58,7 @@ the page offers no second try, because the first may have charged.
 | 4.1 | A payment cannot be refunded from the console. The Refunds page can only stay empty. | fixed |
 | 4.2 | A payment shows raw metadata, with Zepay's own fields in it (`subscription_intent`, `rate_as_of`). | fixed |
 | 4.3 | The shopper is missing: no email on the list or the payment. | fixed |
-| 4.4 | Reasons read like logs: "Only connector account eligible for bank_transfer in XOF from BJ". | open |
+| 4.4 | Reasons read like logs: "Only connector account eligible for bank_transfer in XOF from BJ". | fixed |
 
 Must be: find by shopper, order or reference → see who paid, what happened and where the money is →
 Refund, Capture or Cancel right there, each asking first.
@@ -77,8 +77,8 @@ Must be: who, which product, how much, paid until when, every payment so far, ca
 | # | Wrong | Status |
 |---|---|---|
 | 6.1 | Routing says "No accounts can take a payment" while the simulator is taking them. | fixed |
-| 6.2 | A provider asks for its webhook secret without showing the address to register there first. | open |
-| 6.3 | A new account says "Never tested". The keys are not checked when they are saved. | open |
+| 6.2 | A provider asks for its webhook secret without showing the address to register there first. | fixed |
+| 6.3 | A new account says "Never tested". The keys are not checked when they are saved. | fixed |
 
 Must be: pick the provider → copy our address into its dashboard → paste the keys → we test them at once
 → it is in routing.

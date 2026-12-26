@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { mkdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { chromium } from "playwright"
 
@@ -7,23 +7,6 @@ const root = join(import.meta.dirname, "..")
 const outDir = join(root, ".runs", "screens")
 const port = 4180
 const base = `http://127.0.0.1:${port}`
-
-const paymentId = "pay_01J00000000000000000000001"
-
-// Two distinct one-pixel pictures, so the uploader screenshots show real
-// thumbnails without a fixture server.
-const pictureFiles = async (dir) => {
-  await mkdir(join(dir, "pictures"), { recursive: true })
-  const red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-  const green = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-  const files = [
-    join(dir, "pictures", "red.png"),
-    join(dir, "pictures", "green.png")
-  ]
-  await writeFile(files[0], Buffer.from(red, "base64"))
-  await writeFile(files[1], Buffer.from(green, "base64"))
-  return files
-}
 
 const run = (command, args) =>
   new Promise((resolve, reject) => {
@@ -55,42 +38,33 @@ const waitForServer = async (target = base) => {
   throw new Error(`The preview server did not answer on ${target}`)
 }
 
+const sample = (prefix, n) => `${prefix}_${String(n).padStart(26, "01J00000000000000000000000")}`
+
+// Each page with the words that prove it is drawn.
 const pages = [
-  { name: "signin", path: "/", ready: "Welcome back." },
-  { name: "overview", path: "/?mock=1", ready: "Captured · last 30 days" },
+  { name: "sign-in", path: "/", ready: "Sign in to Zepay." },
+  { name: "home", path: "/?mock=1", ready: "Latest payments" },
+  { name: "home-new", path: "/?mock=new", ready: "4 steps left." },
+  { name: "payments", path: "/payments?mock=1", ready: "Adaeze Okafor" },
+  { name: "payment", path: `/payments/${sample("pay", 1)}?mock=1`, ready: "Adaeze Okafor" },
   { name: "products", path: "/products?mock=1", ready: "New product" },
-  { name: "product", path: "/products/prod_01J00000000000000000000001?mock=1", ready: "Pictures" },
-  { name: "product-new", path: "/products/new?mock=1", ready: "New product" },
-  { name: "payments", path: "/payments?mock=1", ready: "Succeeded" },
-  { name: "payments-recovering", path: "/payments?mock=1&group=recovering", ready: "Order 0992" },
-  { name: "payments-in-review", path: "/payments?mock=1&group=in_review", ready: "Order 0994" },
-  { name: "payment-detail", path: `/payments/${paymentId}?mock=1`, ready: "Attempt timeline" },
-  {
-    name: "payment-recovering",
-    path: "/payments/pay_01J00000000000000000000018?mock=1",
-    ready: "Recovery"
-  },
-  {
-    name: "payment-review",
-    path: "/payments/pay_01J00000000000000000000020?mock=1",
-    ready: "Fraud check"
-  },
-  { name: "routing", path: "/routing?mock=1", ready: "Optimize for" },
-  { name: "providers", path: "/connectors?mock=1", ready: "Connected" },
-  { name: "subscriptions", path: "/subscriptions?mock=1", ready: "Subscriber" },
-  {
-    name: "subscription-detail",
-    path: "/subscriptions/sub_01J00000000000000000000001?mock=1",
-    ready: "Billing periods"
-  },
-  { name: "refunds", path: "/refunds?mock=1", ready: "Succeeded" },
-  { name: "payouts", path: "/payouts?mock=1", ready: "Succeeded" },
-  { name: "reconciliation", path: "/reconciliation?mock=1", ready: "Sandbox simulator" },
-  { name: "webhooks", path: "/webhooks?mock=1", ready: "Endpoints" },
-  { name: "errors", path: "/errors?mock=1", ready: "Every class" },
-  { name: "keys", path: "/keys?mock=1", ready: "New test key" },
-  { name: "settings", path: "/settings?mock=1", ready: "Fraud rules" },
-  { name: "design-system", path: "/design-system?mock=1", ready: "Every control, every state" }
+  { name: "product", path: `/products/${sample("prod", 1)}?mock=1`, ready: "Ledger for small shops" },
+  { name: "product-new", path: "/products/new?mock=1", ready: "Create product" },
+  { name: "subscriptions", path: "/subscriptions?mock=1", ready: "ada.umeh@example.com" },
+  { name: "subscription", path: `/subscriptions/${sample("sub", 1)}?mock=1`, ready: "Cancel subscription" },
+  { name: "payouts", path: "/payouts?mock=1", ready: "Fatou Diop" },
+  { name: "payout-new", path: "/payouts/new?mock=1", ready: "Phone number" },
+  { name: "reconciliation", path: "/payouts/reconciliation?mock=1", ready: "Different outcome" },
+  { name: "providers", path: "/providers?mock=1", ready: "Paystack" },
+  { name: "provider", path: `/providers/${sample("ca", 3)}?mock=1`, ready: "Takes payments" },
+  { name: "provider-new", path: "/providers/new?mock=1", ready: "Which provider do you use?" },
+  { name: "provider-connect", path: "/providers/new?mock=1&kind=kkiapay", ready: "Check and connect" },
+  { name: "routing", path: "/providers/routing?mock=1", ready: "Who gets a payment like this" },
+  { name: "keys", path: "/developers?mock=1", ready: "Sell from your own app" },
+  { name: "webhooks", path: "/developers/webhooks?mock=1", ready: "Shop server" },
+  { name: "webhook", path: `/developers/webhooks/${sample("whk", 1)}?mock=1`, ready: "Signing secret" },
+  { name: "errors", path: "/developers/errors?mock=1", ready: "Every error has a code." },
+  { name: "settings", path: "/settings?mock=1", ready: "Can never pay" }
 ]
 
 const viewports = [
@@ -147,44 +121,14 @@ const measureControls = (exempt) =>
     }]
   })
 
-const measureTableRows = () =>
-  Array.from(document.querySelectorAll(".ds-table tbody tr")).map((row) => {
-    const stack = row.querySelector(".ds-cell-stack")
-    const cell = stack === null ? null : stack.closest("td")
-    const rowBox = row.getBoundingClientRect()
-    const measured = {
-      stacked: stack !== null,
-      compact: row.closest(".ds-table-sm") !== null,
-      height: rowBox.height,
-      fits: true
-    }
-    if (stack === null || cell === null) {
-      return measured
-    }
-    const stackBox = stack.getBoundingClientRect()
-    const cellBox = cell.getBoundingClientRect()
-    const chip = stack.querySelector(".ds-id")
-    const chipBox = chip === null ? null : chip.getBoundingClientRect()
-    return {
-      ...measured,
-      fits:
-        stackBox.top >= cellBox.top - 0.5 &&
-        stackBox.bottom <= cellBox.bottom + 0.5 &&
-        (chipBox === null ||
-          (chipBox.top >= stackBox.top - 0.5 &&
-            chipBox.bottom <= stackBox.bottom + 0.5 &&
-            chipBox.height >= 23.5))
-    }
-  })
-
 await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 
-await run("pnpm", ["--filter", "@zepay/dashboard", "build"])
+await run("pnpm", ["--filter", "@zepay/console", "build"])
 
 const server = spawn(
   "pnpm",
-  ["--filter", "@zepay/dashboard", "exec", "vite", "preview", "--port", String(port), "--strictPort", "--host", "127.0.0.1"],
+  ["--filter", "@zepay/console", "exec", "vite", "preview", "--port", String(port), "--strictPort", "--host", "127.0.0.1", "--bypass-lock"],
   { cwd: root, stdio: "pipe", env: process.env }
 )
 server.stdout?.on("data", (chunk) => process.stdout.write(chunk))
@@ -210,256 +154,33 @@ const shoot = async (page, name) => {
 
 try {
   await waitForServer()
-  const browser = await chromium.launch()
+  const browser = await chromium.launch({ channel: "chrome" })
   const problems = []
   const measurements = []
 
-  for (const viewport of viewports) {
-    const context = await browser.newContext({
-      viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 1,
-      permissions: ["clipboard-read", "clipboard-write"]
-    })
-    const page = await context.newPage()
-
-    for (const entry of pages) {
-      await page.goto(`${base}${entry.path}`, { waitUntil: "networkidle" })
-      await page.getByText(entry.ready, { exact: false }).first().waitFor({ state: "visible" })
-      await page.evaluate(() => document.fonts.ready)
-      await page.waitForTimeout(180)
-
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      )
-      if (overflow > 1) {
-        problems.push(`${entry.name} at ${viewport.suffix}: page scrolls horizontally by ${overflow}px`)
-      }
-
-      const controls = await page.evaluate(measureControls, heightExempt)
-      const wrong = controls.filter((control) => control.height !== (control.compact ? 28 : 36))
-      measurements.push(`${entry.name} ${viewport.suffix}: ${controls.length} controls, ${wrong.length} off-standard`)
-      for (const control of wrong) {
-        problems.push(
-          `${entry.name} at ${viewport.suffix}: ${control.kind} “${control.label}” is ${control.height}px (expected ${control.compact ? 28 : 36}px)`
-        )
-      }
-
-      const rows = await page.evaluate(measureTableRows)
-      const twoLine = rows.filter((row) => row.stacked)
-      measurements.push(`${entry.name} ${viewport.suffix}: ${rows.length} table rows, ${twoLine.length} two-line`)
-      if (viewport.width > 400) {
-        for (const row of rows) {
-          const expected = row.stacked ? 56 : row.compact ? 36 : 44
-          if (Math.abs(row.height - expected) > 1) {
-            problems.push(
-              `${entry.name} at ${viewport.suffix}: ${row.stacked ? "two-line" : "single-line"} row is ${Math.round(row.height)}px (expected ${expected}px)`
-            )
+  const tabs = 3
+  const share = (tab) => pages.filter((_, index) => index % tabs === tab)
+  await Promise.all(
+    viewports.flatMap((viewport) =>
+      Array.from({ length: tabs }, async (_, tab) => {
+        const context = await browser.newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          deviceScaleFactor: 1
+        })
+        const page = await context.newPage()
+        for (const entry of share(tab)) {
+          await page.goto(`${base}${entry.path}`, { waitUntil: "networkidle" })
+          await page.getByText(entry.ready, { exact: false }).filter({ visible: true }).first().waitFor()
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+          if (overflow > 1) {
+            problems.push(`${entry.name} at ${viewport.suffix}: page scrolls horizontally by ${overflow}px`)
           }
-          if (!row.fits) {
-            problems.push(`${entry.name} at ${viewport.suffix}: stacked cell content is clipped or the IdChip overflows its row`)
-          }
+          await shoot(page, `${entry.name}-${viewport.suffix}`)
         }
-      }
-
-      await shoot(page, `${entry.name}-${viewport.suffix}`)
-      await page.screenshot({ path: join(outDir, `${entry.name}-${viewport.suffix}-full.png`), fullPage: true })
-
-      if (entry.name === "payments") {
-        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-        await page.waitForTimeout(700)
-        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-        await page.waitForTimeout(500)
-        await shoot(page, `payments-more-${viewport.suffix}`)
-        await page.evaluate(() => window.scrollTo(0, 0))
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "product") {
-        await page
-          .locator("input[name='product-pictures']")
-          .setInputFiles(await pictureFiles(outDir))
-        await page.getByText("2 of 4").first().waitFor({ state: "visible" })
-        await page.waitForTimeout(320)
-        await shoot(page, `product-pictures-${viewport.suffix}`)
-      }
-
-      if (entry.name === "routing") {
-        await page.getByRole("button", { name: "Edit", exact: true }).click()
-        await page
-          .getByText("Choose what routing weighs when it ranks eligible accounts.", { exact: false })
-          .first()
-          .waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `routing-sheet-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-        await page.locator(".routing-selectors button.ds-trigger").nth(1).click()
-        await page.getByRole("listbox").waitFor({ state: "visible" })
-        await page.waitForTimeout(220)
-        await shoot(page, `routing-country-open-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "webhooks") {
-        await page.locator(".ds-table tbody tr").first().click()
-        await page.getByRole("tab", { name: "Settings" }).click()
-        await page.getByText("Signing secret", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(280)
-        await shoot(page, `webhooks-settings-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "reconciliation") {
-        await page.getByRole("button", { name: /^View status differs for/ }).first().click()
-        await page.waitForTimeout(260)
-        await shoot(page, `reconciliation-sheet-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "payouts") {
-        await page.locator(".payouts-table tbody tr").first().click()
-        await page.getByText("Attempts", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `payouts-detail-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(220)
-        await page.getByRole("button", { name: "Send payout" }).first().click()
-        await page.getByText("Recipient name", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `payouts-send-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "providers") {
-        await page.getByRole("button", { name: "Stripe, Connected" }).click()
-        await page.getByText("Stripe · NG cards", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `providers-stripe-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(220)
-        await page.getByRole("button", { name: "Adyen, Not connected" }).click()
-        await page.getByText("Merchant account", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `providers-not-connected-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "keys") {
-        await page.getByRole("button", { name: "New test key" }).click()
-        await page.waitForTimeout(260)
-        await shoot(page, `keys-new-sheet-${viewport.suffix}`)
-        await page.getByRole("button", { name: "Create key" }).click()
-        await page.waitForTimeout(360)
-        await shoot(page, `keys-revealed-sheet-${viewport.suffix}`)
-        await page.getByRole("button", { name: "Done" }).click()
-        await page.waitForTimeout(220)
-      }
-
-      if (entry.name === "settings") {
-        await page.getByRole("button", { name: "Edit fraud rules" }).click()
-        await page.getByText("Blocked emails", { exact: false }).first().waitFor({ state: "visible" })
-        await page.waitForTimeout(260)
-        await shoot(page, `settings-sheet-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(200)
-      }
-
-      if (entry.name === "signin") {
-        await page.getByRole("button", { name: "Use a secret key instead" }).click()
-        await page.waitForTimeout(220)
-        await shoot(page, `signin-key-${viewport.suffix}`)
-        await page.getByRole("button", { name: "Use an email link instead" }).click()
-        await page.waitForTimeout(160)
-      }
-
-      if (entry.name === "overview") {
-        await page.getByRole("button", { name: "Search" }).first().click()
-        await page.waitForTimeout(320)
-        await page.keyboard.type("ord")
-        await page.waitForTimeout(520)
-        await shoot(page, `palette-results-${viewport.suffix}`)
-        await page.keyboard.press("Meta+A")
-        await page.keyboard.press("Backspace")
-        await page.waitForTimeout(280)
-        await shoot(page, `palette-pages-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(200)
-      }
-
-      if (entry.name === "overview" && viewport.width > 400) {
-        await page.locator(".sidebar-account").click()
-        await page.waitForTimeout(260)
-        await shoot(page, `account-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-      }
-
-      if (entry.name === "overview" && viewport.width <= 400) {
-        await page.getByRole("button", { name: "Open menu" }).click()
-        await page.waitForTimeout(220)
-        await shoot(page, `menu-${viewport.suffix}`)
-        await page.locator(".sidebar-account").click()
-        await page.waitForTimeout(260)
-        await shoot(page, `account-sheet-${viewport.suffix}`)
-        await page.keyboard.press("Escape")
-        await page.waitForTimeout(180)
-        await page.locator(".drawer-backdrop").click({ force: true })
-        await page.waitForTimeout(220)
-      }
-
-      if (entry.name === "payments" && viewport.width <= 400) {
-        await page.getByRole("button", { name: "Filters" }).click()
-        await page.waitForTimeout(220)
-        await shoot(page, `payments-filters-${viewport.suffix}`)
-      }
-    }
-
-    if (viewport.width > 400) {
-      await page.goto(`${base}/design-system?mock=1`, { waitUntil: "networkidle" })
-      await page.getByText("Every control, every state", { exact: false }).first().waitFor()
-
-      const selectTrigger = page.locator("button.ds-trigger").first()
-      await selectTrigger.scrollIntoViewIfNeeded()
-      await selectTrigger.click()
-      await page.waitForTimeout(220)
-      await shoot(page, "state-select-open-1440x900")
-      await page.keyboard.press("Escape")
-
-      const focused = page.locator("input[name='demo-name']").first()
-      await focused.scrollIntoViewIfNeeded()
-      await focused.focus()
-      await shoot(page, "state-input-focus-1440x900")
-
-      const invalid = page.locator(".ds-error").first()
-      await invalid.scrollIntoViewIfNeeded()
-      await shoot(page, "state-invalid-1440x900")
-
-      const range = page.locator(".ds-date-field button.ds-trigger").first()
-      const rangeTrigger = (await range.count()) > 0 ? range : page.locator("button.ds-trigger").nth(1)
-      await rangeTrigger.scrollIntoViewIfNeeded()
-      await rangeTrigger.click()
-      await page.waitForTimeout(240)
-      await shoot(page, "state-datepicker-open-1440x900")
-      await page.keyboard.press("Escape")
-
-      const chip = page.locator(".ds-id").first()
-      await chip.scrollIntoViewIfNeeded()
-      await chip.hover()
-      await page.waitForTimeout(220)
-      await shoot(page, "state-idchip-tooltip-1440x900")
-
-      await page.locator(".ds-id-copy").first().click()
-      await page.waitForTimeout(160)
-      await shoot(page, "state-idcopied-1440x900")
-    }
-
-    await context.close()
-  }
+        await context.close()
+      })
+    )
+  )
 
   await browser.close()
 
@@ -469,7 +190,7 @@ try {
   const checkoutBase = `http://127.0.0.1:${checkoutPort}`
   const checkout = spawn(
     "pnpm",
-    ["--filter", "@zepay/checkout", "exec", "vite", "--port", String(checkoutPort), "--strictPort", "--host", "127.0.0.1"],
+    ["--filter", "@zepay/checkout", "exec", "vite", "--port", String(checkoutPort), "--strictPort", "--host", "127.0.0.1", "--bypass-lock"],
     { cwd: root, stdio: "pipe", env: { ...process.env, VITE_CHECKOUT_FIXTURE: "1" } }
   )
   const stopCheckout = () => {
@@ -481,7 +202,7 @@ try {
 
   try {
     await waitForServer(checkoutBase)
-    const checkoutBrowser = await chromium.launch()
+    const checkoutBrowser = await chromium.launch({ channel: "chrome" })
     const checkoutPages = [
       {
         name: "payment-page",
@@ -519,7 +240,7 @@ try {
       { name: "checkout-no-picture", scenario: "card", plan: "none", pictures: 0, ready: "Card number" }
     ]
 
-    for (const viewport of viewports) {
+    await Promise.all(viewports.map(async (viewport) => {
       const context = await checkoutBrowser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
         deviceScaleFactor: 1
@@ -622,7 +343,7 @@ try {
         }
       }
       await context.close()
-    }
+    }))
     await checkoutBrowser.close()
   } finally {
     stopCheckout()

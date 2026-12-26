@@ -106,7 +106,7 @@ pnpm exec wrangler d1 execute zepay --local \
   --command "SELECT recipient, body FROM mail_outbox ORDER BY id DESC LIMIT 1"
 ```
 
-## 3. Build the dashboard and checkout
+## 3. Build the console and checkout
 
 The deploy script does this for you (`predeploy`), but the assembly is worth
 knowing:
@@ -115,18 +115,18 @@ knowing:
 pnpm build:site
 ```
 
-This builds `apps/dashboard` with Vite base `/`, builds `apps/checkout` with
+This builds `apps/console` with Vite base `/`, builds `apps/checkout` with
 Vite base `/checkout/`, then assembles both into `dist/site`:
 
-- dashboard at `/`
+- console at `/`
 - checkout at `/checkout/`
 
 Alchemy hashes `dist/site` and uploads it as the Worker's static assets. The
 Worker runs first for API paths (`/v1/*`, `/admin/v1/*`, `/auth/*`, `/webhooks/*`,
-`/openapi.json`, `/health`, `/docs/*`); everything else is served from the asset layer, with a
-`single-page-application` fallback for dashboard deep links.
+`/openapi.json`, `/health`); everything else is served from the asset layer, with a
+`single-page-application` fallback for console deep links.
 
-The dashboard and the hosted checkout are served from the API host, so both
+The console and the hosted checkout are served from the API host, so both
 default their API base URL to the page's own origin. `VITE_ZEPAY_BASE_URL` is
 only for a dev server on another port (for example `http://127.0.0.1:8787`).
 
@@ -196,7 +196,7 @@ curl -sS "$API/admin/v1/merchants" -i | head -1
 # HTTP/2 401: the operator surface refuses every call without OPERATOR_TOKEN
 
 curl -sS "$API/" | head -5
-# the dashboard HTML
+# the console HTML
 
 curl -sS "$API/checkout/" | head -5
 # the checkout HTML

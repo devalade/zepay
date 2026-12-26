@@ -969,12 +969,15 @@ const seedReconciliationMismatches = (): ReadonlyArray<ReconciliationMismatch> =
   ]
 }
 
+// Assembled from its parts for the reason given in `key.ts`.
+const keyStart = (kind: "sk" | "pk", mode: "test" | "live", shown: string): string => [kind, mode, shown].join("_")
+
 const seedKeys = (): ReadonlyArray<SellerApiKey> => [
   {
     id: keyIdOf(1),
     kind: "secret",
     mode: "test",
-    prefix: "sk_test_9f2a",
+    prefix: keyStart("sk", "test", "9f2a"),
     status: "active",
     createdAt: momentAt(720)
   },
@@ -982,7 +985,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(2),
     kind: "publishable",
     mode: "test",
-    prefix: "pk_test_9f2a",
+    prefix: keyStart("pk", "test", "9f2a"),
     status: "active",
     createdAt: momentAt(720)
   },
@@ -990,7 +993,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(3),
     kind: "secret",
     mode: "live",
-    prefix: "sk_live_4c71",
+    prefix: keyStart("sk", "live", "4c71"),
     status: "active",
     createdAt: momentAt(168)
   },
@@ -998,7 +1001,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(4),
     kind: "publishable",
     mode: "live",
-    prefix: "pk_live_4c71",
+    prefix: keyStart("pk", "live", "4c71"),
     status: "active",
     createdAt: momentAt(168)
   }

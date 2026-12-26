@@ -125,6 +125,18 @@ interface TagCopy {
 }
 
 const tagTable: Record<ApiErrorTag, TagCopy> = {
+  CheckoutLinkInvalid: {
+    title: "This link does not work",
+    body: "It may have been copied in part, or replaced by a newer one.",
+    advice: "Go back to the shop and start again.",
+    next: "new_link"
+  },
+  ConnectorAccountInUse: {
+    title: "The payment could not be started",
+    body: "This is a setup problem on the merchant's side, not a problem with your card.",
+    advice: "Contact the merchant and give them the reference below.",
+    next: "none"
+  },
   PaymentBlocked: {
     title: "This payment could not be completed",
     body: "The payment was stopped by a security check before it reached your bank.",
