@@ -169,15 +169,15 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
         })
       )
     )
-    .handle("counts", () =>
+    .handle("counts", ({ query }) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const rows = yield* subscriptionCountRows(env.DB, merchantId)
+          const rows = yield* subscriptionCountRows(env.DB, merchantId, query)
           const countOf = (state: string): number =>
             rows.find((row) => row.state === state)?.count ?? 0
-          const mrr = yield* mrrRows(env.DB, merchantId)
+          const mrr = yield* mrrRows(env.DB, merchantId, query)
           const first = mrr[0]
           const money =
             first === undefined

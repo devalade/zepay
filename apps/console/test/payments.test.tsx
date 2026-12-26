@@ -48,6 +48,15 @@ describe("payments", () => {
     expect(router.state.location.search).not.toHaveProperty("method")
   })
 
+  it("counts only what the search found, in the title and in every tab", async () => {
+    const { user } = await openAt("/payments")
+    await screen.findByRole("tab", { name: /^Declined/ })
+    await user.type(screen.getByRole("searchbox", { name: "Find a payment" }), "adaeze")
+
+    expect(await screen.findByRole("heading", { name: /^1 payment found\./ })).toBeTruthy()
+    expect(screen.queryByRole("tab", { name: /^Declined/ })).toBeNull()
+  })
+
   it("sends an old refunds address to the refunded payments", async () => {
     const { router } = await openAt("/refunds")
     await screen.findByRole("link", { name: /Adaeze Okafor/ })

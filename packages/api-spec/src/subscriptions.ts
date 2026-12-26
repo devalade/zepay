@@ -80,15 +80,23 @@ export const SubscriptionCounts = Schema.Struct({
 
 export type SubscriptionCounts = typeof SubscriptionCounts.Type
 
-export const SubscriptionListQuery = Schema.Struct({
-  ...cursorFields,
-  state: Schema.optionalKey(SubscriptionState),
+const searchFields = {
   // Part of the subscriber's email or of the product's name.
   q: Schema.optionalKey(Schema.String),
   productId: Schema.optionalKey(ProductId)
+}
+
+export const SubscriptionListQuery = Schema.Struct({
+  ...cursorFields,
+  ...searchFields,
+  state: Schema.optionalKey(SubscriptionState)
 })
 
 export type SubscriptionListQuery = typeof SubscriptionListQuery.Type
+
+export const SubscriptionCountsQuery = Schema.Struct(searchFields)
+
+export type SubscriptionCountsQuery = typeof SubscriptionCountsQuery.Type
 
 export const SubscriptionParams = Schema.Struct({ id: SubscriptionId })
 
@@ -114,6 +122,7 @@ export const SubscriptionsGroup = HttpApiGroup.make("subscriptions")
       error: subscriptionReadErrors
     }),
     HttpApiEndpoint.get("counts", "/subscription_counts", {
+      query: SubscriptionCountsQuery,
       success: SubscriptionCounts,
       error: subscriptionReadErrors
     }),

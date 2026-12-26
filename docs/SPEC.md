@@ -190,6 +190,7 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
 - `GET /v1/products`, `GET /v1/products/:id` (each with its active prices, cover
   picture and money taken)
+- `GET /v1/subscription_counts` (per state, and monthly revenue; same search and product filter as the list)
 - `GET /v1/subscriptions`, `GET /v1/subscriptions/:id` (each with its product; the
   list searches subscriber email and product name, filters by product and, with
   no state, leaves out only subscriptions never paid; the detail lists every

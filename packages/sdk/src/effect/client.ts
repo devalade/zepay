@@ -74,6 +74,7 @@ import type {
   PublicRenewalRequest,
   SubscriberView,
   SubscriptionCounts,
+  SubscriptionCountsQuery,
   SubscriptionDetail,
   SubscriptionListQuery,
   SubscriptionPage,
@@ -399,7 +400,7 @@ export interface ZepayClient {
   }
   readonly subscriptions: {
     readonly list: (query?: SubscriptionListQuery) => Effect.Effect<SubscriptionPageBody, ZepayFailure>
-    readonly counts: () => Effect.Effect<SubscriptionCounts, ZepayFailure>
+    readonly counts: (query?: SubscriptionCountsQuery) => Effect.Effect<SubscriptionCounts, ZepayFailure>
     readonly get: (id: SubscriptionId) => Effect.Effect<SubscriptionDetail, ZepayFailure>
     readonly cancel: (id: SubscriptionId, idempotencyKey?: string) => Effect.Effect<Subscription, ZepayFailure>
   }
@@ -695,7 +696,7 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     subscriptions: {
       list: (query) => call(client.subscriptions.list({ query: query ?? {} })),
-      counts: () => call(client.subscriptions.counts()),
+      counts: (query) => call(client.subscriptions.counts({ query: query ?? {} })),
       get: (id) => call(client.subscriptions.get({ params: { id } })),
       cancel: (id, idempotencyKey) =>
         call(client.subscriptions.cancel({ params: { id }, headers: keyOf(idempotencyKey) }))

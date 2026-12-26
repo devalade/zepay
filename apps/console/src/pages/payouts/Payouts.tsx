@@ -138,7 +138,7 @@ export const Payouts = () => {
     [navigate, openId]
   )
   const wallets = useWallets()
-  const counts = useRead(["payouts", "counts"], (zepay) => zepay.payouts.counts(), { every: (found) => (found.pending + found.processing > 0 ? 10_000 : undefined) })
+  const counts = useRead(["payouts", "counts", q], (zepay) => zepay.payouts.counts(q === undefined ? {} : { q }), { every: (found) => (found.pending + found.processing > 0 ? 10_000 : undefined) })
   const pages = usePages(["payouts", "list", show, q], (zepay, cursor) =>
     zepay.payouts.list({ limit: 40, ...(show === undefined ? undefined : queries[show]), ...(q === undefined ? undefined : { q }), ...cursor })
   )
@@ -149,7 +149,7 @@ export const Payouts = () => {
     void fetchNextPage()
   }, [fetchNextPage])
   const total = counts.data
-  const none = total?.all === 0
+  const none = q === undefined && !counts.isPlaceholderData && total?.all === 0
   const canSend = wallets !== undefined && wallets.length > 0
   const shownTabs = tabs.filter((tab) => tab.show === undefined || tab.show === show || (total !== undefined && tab.count(total) > 0))
   return (
@@ -157,7 +157,7 @@ export const Payouts = () => {
       <Beside label="Payout" openId={openId} ids={ids} go={go} detail={(id, close) => <PayoutDetail key={id} id={id} close={close} />}>
         <PayoutTabs />
         <Headline
-          lead={total === undefined ? "\u00a0" : none ? "No money sent yet." : `${count(total.succeeded, "payout")} arrived.`}
+          lead={total === undefined ? "\u00a0" : none ? "No money sent yet." : q === undefined ? `${count(total.succeeded, "payout")} arrived.` : `${count(total.all, "payout")} found.`}
           rest={total === undefined ? "\u00a0" : none ? "Pay a supplier or your team from here." : restOf(total)}
         >
           {canSend ? (

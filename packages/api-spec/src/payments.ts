@@ -87,6 +87,7 @@ export const PaymentListQuery = Schema.Struct({
 export type PaymentListQuery = typeof PaymentListQuery.Type
 
 export const PaymentCountsQuery = Schema.Struct({
+  q: Schema.optionalKey(Schema.String),
   currency: Schema.optionalKey(CurrencyCode),
   connectorAccountId: Schema.optionalKey(ConnectorAccountId),
   method: Schema.optionalKey(PaymentMethodFilter),

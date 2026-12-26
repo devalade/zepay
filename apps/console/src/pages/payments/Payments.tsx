@@ -83,9 +83,9 @@ export const Payments = () => {
     [navigate, openId]
   )
 
-  const filters = [method, currency, account, from, to]
+  const filters = [search.q, method, currency, account, from, to]
   const counts = useRead(["payments", "counts", ...filters], (zepay) => zepay.payments.counts(countsQueryOf(search)))
-  const pages = usePages(["payments", "list", group, search.q, ...filters], (zepay, cursor) => zepay.payments.list({ ...listQueryOf(search), ...cursor }))
+  const pages = usePages(["payments", "list", group, ...filters], (zepay, cursor) => zepay.payments.list({ ...listQueryOf(search), ...cursor }))
   const accounts = useRead(["connectors"], (zepay) => zepay.connectorAccounts.list(), { enabled: account !== undefined })
   const rows = useMemo(() => pages.data?.pages.flatMap((page) => page.data) ?? [], [pages.data])
   const ids = useMemo(() => rows.map((payment) => payment.id), [rows])

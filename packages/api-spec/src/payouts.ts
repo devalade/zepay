@@ -36,6 +36,7 @@ export const PayoutListQuery = Schema.Struct({
 export type PayoutListQuery = typeof PayoutListQuery.Type
 
 export const PayoutCountsQuery = Schema.Struct({
+  q: Schema.optionalKey(Schema.String),
   currency: Schema.optionalKey(CurrencyCode),
   network: Schema.optionalKey(MobileMoneyProvider),
   createdAfter: Schema.optionalKey(Timestamp),

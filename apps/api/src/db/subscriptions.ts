@@ -228,26 +228,15 @@ export const findSubscriptionViewRow = (
     statement(db, `${viewSelect} WHERE s.id = ? AND s.merchant_id = ?`, id, merchantId).all<SubscriptionViewRow>()
   )
 
-export const listSubscriptionRows = (
-  db: D1Database,
-  merchantId: MerchantId,
-  filter: {
-    /** Without one, every subscription whose first payment succeeded. */
-    readonly state?: SubscriptionState | undefined
-    readonly q?: string | undefined
-    readonly productId?: string | undefined
-    readonly cursor?: string | undefined
-  },
-  limit: number
-): Effect.Effect<ReadonlyArray<SubscriptionViewRow>> => {
-  const where = ["s.merchant_id = ?"]
+export interface SubscriptionSearch {
+  readonly q?: string | undefined
+  readonly productId?: string | undefined
+}
+
+/** The filters the list and its counts share. Reads `subscriptions s` joined to `products pr`. */
+const whereOf = (merchantId: MerchantId, filter: SubscriptionSearch) => {
+  const where: Array<string> = ["s.merchant_id = ?"]
   const params: Array<unknown> = [merchantId]
-  if (filter.state === undefined) {
-    where.push("s.state <> 'incomplete'")
-  } else {
-    where.push("s.state = ?")
-    params.push(filter.state)
-  }
   const term = filter.q?.trim() ?? ""
   if (term !== "") {
     where.push(`(${contains("s.subscriber_email")} OR ${contains("pr.name")})`)
@@ -256,6 +245,26 @@ export const listSubscriptionRows = (
   if (filter.productId !== undefined) {
     where.push("s.product_id = ?")
     params.push(filter.productId)
+  }
+  return { where, params }
+}
+
+export const listSubscriptionRows = (
+  db: D1Database,
+  merchantId: MerchantId,
+  filter: SubscriptionSearch & {
+    /** Without one, every subscription whose first payment succeeded. */
+    readonly state?: SubscriptionState | undefined
+    readonly cursor?: string | undefined
+  },
+  limit: number
+): Effect.Effect<ReadonlyArray<SubscriptionViewRow>> => {
+  const { where, params } = whereOf(merchantId, filter)
+  if (filter.state === undefined) {
+    where.push("s.state <> 'incomplete'")
+  } else {
+    where.push("s.state = ?")
+    params.push(filter.state)
   }
   if (filter.cursor !== undefined) {
     where.push("s.id < ?")
@@ -333,15 +342,21 @@ interface CountRow {
 
 export const subscriptionCountRows = (
   db: D1Database,
-  merchantId: MerchantId
-): Effect.Effect<ReadonlyArray<CountRow>> =>
-  all<CountRow>("subscriptions.counts", () =>
+  merchantId: MerchantId,
+  filter: SubscriptionSearch
+): Effect.Effect<ReadonlyArray<CountRow>> => {
+  const { where, params } = whereOf(merchantId, filter)
+  return all<CountRow>("subscriptions.counts", () =>
     statement(
       db,
-      "SELECT state, COUNT(*) AS count FROM subscriptions WHERE merchant_id = ? GROUP BY state",
-      merchantId
+      `SELECT s.state, COUNT(*) AS count
+       FROM subscriptions s JOIN products pr ON pr.id = s.product_id
+       WHERE ${where.join(" AND ")}
+       GROUP BY s.state`,
+      ...params
     ).all<CountRow>()
   )
+}
 
 interface MrrRow {
   readonly currency: string
@@ -356,19 +371,22 @@ interface MrrRow {
  */
 export const mrrRows = (
   db: D1Database,
-  merchantId: MerchantId
-): Effect.Effect<ReadonlyArray<MrrRow>> =>
-  all<MrrRow>("subscriptions.mrr", () =>
+  merchantId: MerchantId,
+  filter: SubscriptionSearch
+): Effect.Effect<ReadonlyArray<MrrRow>> => {
+  const { where, params } = whereOf(merchantId, filter)
+  return all<MrrRow>("subscriptions.mrr", () =>
     statement(
       db,
-      `SELECT currency, SUM(CAST(amount_minor AS INTEGER)) AS amount_minor, COUNT(*) AS subscriptions
-       FROM subscriptions
-       WHERE merchant_id = ? AND state IN ('active', 'canceling')
-       GROUP BY currency
+      `SELECT s.currency, SUM(CAST(s.amount_minor AS INTEGER)) AS amount_minor, COUNT(*) AS subscriptions
+       FROM subscriptions s JOIN products pr ON pr.id = s.product_id
+       WHERE ${where.join(" AND ")} AND s.state IN ('active', 'canceling')
+       GROUP BY s.currency
        ORDER BY subscriptions DESC, amount_minor DESC`,
-      merchantId
+      ...params
     ).all<MrrRow>()
   )
+}
 
 export const subscriptionPeriodsOf = (
   db: D1Database,

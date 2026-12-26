@@ -497,7 +497,10 @@ describe("payments", () => {
     const found = async (q: string, key: string = apiKey): Promise<ReadonlyArray<string>> => {
       const response = await get(`/v1/payments?q=${encodeURIComponent(q)}`, key)
       expect(response.status).toBe(200)
-      return decode(Page, await response.json()).data.map((payment) => payment.id)
+      const ids = decode(Page, await response.json()).data.map((payment) => payment.id)
+      const counted = await get(`/v1/payments/counts?q=${encodeURIComponent(q)}`, key)
+      expect(decode(PaymentCounts, await counted.json())).toMatchObject({ all: ids.length, succeeded: ids.length })
+      return ids
     }
 
     expect(await found(email.toUpperCase())).toEqual([byEmail.id])

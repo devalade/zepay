@@ -197,6 +197,15 @@ describe("subscriptions", () => {
     const counts = decodeCounts(await (await get("/v1/subscription_counts")).json())
     expect(counts.active).toBe(1)
     expect(counts.mrr).toEqual({ currency: "NGN", amount: 8_000_000n })
+    for (const [filter, all, amount] of [
+      [`productId=${product.id}`, 1, 8_000_000n],
+      [`q=${encodeURIComponent(product.name)}`, 1, 8_000_000n],
+      ["q=nobody", 0, 0n]
+    ] as const) {
+      const found = decodeCounts(await (await get(`/v1/subscription_counts?${filter}`)).json())
+      expect(found).toMatchObject({ all, active: all, mrr: { amount } })
+      expect(decodePage(await (await get(`/v1/subscriptions?${filter}`)).json()).data).toHaveLength(all)
+    }
 
     const page = decodePage(await (await get("/v1/subscriptions?state=active")).json())
     expect(page.data).toHaveLength(1)

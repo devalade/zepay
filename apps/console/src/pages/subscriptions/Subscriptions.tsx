@@ -78,6 +78,13 @@ const restOf = (counts: SubscriptionCounts): string => {
   return counts.pastDue > 0 ? `${count(counts.pastDue, "subscriber")} missed a payment.` : `From ${count(paying, "subscriber")}.`
 }
 
+const restOfFound = (counts: SubscriptionCounts): string => {
+  if (counts.all === 0) {
+    return "Try part of the email or of the product's name."
+  }
+  return counts.pastDue === 0 && counts.mrr.amount > 0n ? `${formatMoney(counts.mrr)} every month.` : restOf(counts)
+}
+
 export const Subscriptions = () => {
   const { state, q } = useSearch({ from: "/subscriptions" })
   const params = useParams({ strict: false })
@@ -100,7 +107,7 @@ export const Subscriptions = () => {
     },
     [navigate, openId]
   )
-  const counts = useRead(["subscriptions", "counts"], (zepay) => zepay.subscriptions.counts())
+  const counts = useRead(["subscriptions", "counts", q], (zepay) => zepay.subscriptions.counts(q === undefined ? {} : { q }))
   const pages = usePages(["subscriptions", "list", state, q], (zepay, cursor) =>
     zepay.subscriptions.list({ limit: 40, ...(state === undefined ? undefined : { state }), ...(q === undefined ? undefined : { q }), ...cursor })
   )
@@ -114,8 +121,11 @@ export const Subscriptions = () => {
   const shownTabs = tabs.filter((tab) => tab.state === undefined || tab.state === state || (total !== undefined && tab.count(total) > 0))
   return (
     <Beside label="Subscription" openId={openId} ids={ids} go={go} detail={(id, close) => <SubscriptionDetail key={id} id={id} close={close} />}>
-      <Headline lead={total === undefined ? "\u00a0" : leadOf(total)} rest={total === undefined ? "\u00a0" : restOf(total)} />
-      {total?.all === 0 ? null : (
+      <Headline
+        lead={total === undefined ? "\u00a0" : q === undefined ? leadOf(total) : `${count(total.all, "subscription")} found.`}
+        rest={total === undefined ? "\u00a0" : q === undefined ? restOf(total) : restOfFound(total)}
+      />
+      {q === undefined && !counts.isPlaceholderData && total?.all === 0 ? null : (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background px-5 py-2 md:px-8">
           <Tabs value={state ?? "all"} onValueChange={(value: string) => filter({ state: tabs.find((tab) => tab.state === value)?.state })} className="max-w-full min-w-0 overflow-x-auto [scrollbar-width:none]">
             <TabsList aria-label="Subscription state">

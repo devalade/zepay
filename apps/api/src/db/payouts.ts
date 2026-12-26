@@ -45,6 +45,7 @@ export interface PayoutListFilter {
 }
 
 export interface PayoutCountsFilter {
+  readonly q?: string | undefined
   readonly currency?: string | undefined
   readonly network?: string | undefined
   readonly createdAfter?: string | undefined
@@ -155,6 +156,13 @@ const whereOf = (
 ) => {
   const clauses: Array<string> = ["merchant_id = ?"]
   const params: Array<unknown> = [merchantId]
+  const search = likeTerms(filter.q ?? "").flatMap((term) => {
+    params.push(term, term, term)
+    return [contains("id"), contains("phone_number"), contains("payout_json")]
+  })
+  if (search.length > 0) {
+    clauses.push(`(${search.join(" OR ")})`)
+  }
   if (filter.currency !== undefined) {
     clauses.push("currency = ?")
     params.push(filter.currency)
@@ -192,13 +200,6 @@ export const listPayouts = (
   }
   if (filter.status !== undefined) {
     clauses.push(groupClause(filter.status))
-  }
-  const search = likeTerms(filter.q ?? "").flatMap((term) => {
-    params.push(term, term, term)
-    return [contains("id"), contains("phone_number"), contains("payout_json")]
-  })
-  if (search.length > 0) {
-    clauses.push(`(${search.join(" OR ")})`)
   }
   params.push(filter.limit + 1)
   return all<PayoutRow>("payouts.list", () =>

@@ -107,6 +107,7 @@ import type {
   PublicQuoteQuery,
   SubscriberView,
   SubscriptionCounts,
+  SubscriptionCountsQuery,
   SubscriptionDetail,
   SubscriptionListQuery,
   SubscriptionPage
@@ -1377,6 +1378,14 @@ const subscriptionViewOf = (store: Store, subscription: Subscription): Subscript
   }
 }
 
+const foundSubscriptions = (store: Store, query: SubscriptionCountsQuery): ReadonlyArray<SubscriptionView> => {
+  const words = query.q?.trim().toLowerCase() ?? ""
+  return store.subscriptions
+    .map((entry) => subscriptionViewOf(store, entry))
+    .filter((entry) => query.productId === undefined || entry.productId === query.productId)
+    .filter((entry) => `${entry.subscriberEmail} ${entry.product.name}`.toLowerCase().includes(words))
+}
+
 const productViewOf = (store: Store, product: Product): ProductView => {
   const prices = store.prices.filter((price) => price.productId === product.id)
   const ids = new Set<string>(prices.map((price) => price.id))
@@ -1454,6 +1463,7 @@ const isInCountsRange = (
   payment: PaymentIntent,
   query: PaymentCountsQuery
 ): boolean =>
+  matchesPaymentQuery(payment, query.q) &&
   (query.currency === undefined || payment.amount.currency === query.currency) &&
   paidBy(payment, query.method) &&
   (query.connectorAccountId === undefined ||
@@ -1494,6 +1504,10 @@ const countsOfRefunds = (refunds: ReadonlyArray<Refund>): RefundCounts => ({
 })
 
 const payoutMatches = (payout: Payout, query: PayoutListQuery | PayoutCountsQuery): boolean => {
+  const needle = (query.q ?? "").trim().toLowerCase()
+  if (![payout.id, payout.recipient.phoneNumber, payout.recipient.name ?? ""].some((text) => text.toLowerCase().includes(needle))) {
+    return false
+  }
   const open = payout.state === "pending" || payout.state === "processing"
   if ("status" in query && query.status !== undefined && (query.status === "open" ? !open : open)) {
     return false
@@ -1523,16 +1537,8 @@ const payoutMatches = (payout: Payout, query: PayoutListQuery | PayoutCountsQuer
 }
 
 const pageOfPayouts = (payouts: ReadonlyArray<Payout>, query: PayoutListQuery): PayoutPage => {
-  const needle = (query.q ?? "").trim().toLowerCase()
   const filtered = payouts
     .filter((payout) => payoutMatches(payout, query))
-    .filter(
-      (payout) =>
-        needle === "" ||
-        payout.id.toLowerCase().includes(needle) ||
-        payout.recipient.phoneNumber.includes(needle) ||
-        (payout.recipient.name ?? "").toLowerCase().includes(needle)
-    )
     .filter((payout) => query.cursor === undefined || payout.id < query.cursor)
     .toSorted((left, right) => (left.id < right.id ? 1 : left.id > right.id ? -1 : 0))
   const limit = query.limit ?? 20
@@ -1649,42 +1655,12 @@ const pageOfPayments = (
     const byDate = DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt)
     return byDate === 0 ? compareDescending(left.id, right.id) : byDate
   })
-  const filtered = sorted.filter((payment) => {
-    if (!matchesPaymentQuery(payment, query.q)) {
-      return false
-    }
-    if (query.state !== undefined && payment.state !== query.state) {
-      return false
-    }
-    if (query.group !== undefined && !inGroup(payment, query.group)) {
-      return false
-    }
-    if (query.currency !== undefined && payment.amount.currency !== query.currency) {
-      return false
-    }
-    if (!paidBy(payment, query.method)) {
-      return false
-    }
-    if (
-      query.connectorAccountId !== undefined &&
-      payment.attempts.at(-1)?.connectorAccountId !== query.connectorAccountId
-    ) {
-      return false
-    }
-    if (
-      query.createdAfter !== undefined &&
-      DateTime.toEpochMillis(payment.createdAt) < DateTime.toEpochMillis(query.createdAfter)
-    ) {
-      return false
-    }
-    if (
-      query.createdBefore !== undefined &&
-      DateTime.toEpochMillis(payment.createdAt) > DateTime.toEpochMillis(query.createdBefore)
-    ) {
-      return false
-    }
-    return true
-  })
+  const filtered = sorted.filter(
+    (payment) =>
+      isInCountsRange(payment, query) &&
+      (query.state === undefined || payment.state === query.state) &&
+      (query.group === undefined || inGroup(payment, query.group))
+  )
   const limit = query.limit ?? 8
   const cursorIndex =
     query.cursor === undefined ? -1 : filtered.findIndex((payment) => payment.id === query.cursor)
@@ -2640,24 +2616,21 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       subscriptions: {
         list: (query?: SubscriptionListQuery): Effect.Effect<SubscriptionPage, RequestFailed> => {
-          const words = query?.q?.trim().toLowerCase() ?? ""
-          const rows = store.subscriptions
-            .map((entry) => subscriptionViewOf(store, entry))
+          const rows = foundSubscriptions(store, query ?? {})
             .filter((entry) => query?.state === undefined || entry.state === query.state)
-            .filter((entry) => query?.productId === undefined || entry.productId === query.productId)
-            .filter((entry) => `${entry.subscriberEmail} ${entry.product.name}`.toLowerCase().includes(words))
             .slice(0, query?.limit ?? 100)
           return Effect.succeed({ data: rows, hasMore: false })
         },
-        counts: (): Effect.Effect<SubscriptionCounts, RequestFailed> => {
+        counts: (query?: SubscriptionCountsQuery): Effect.Effect<SubscriptionCounts, RequestFailed> => {
+          const found = foundSubscriptions(store, query ?? {})
           const countOf = (state: Subscription["state"]): number =>
-            store.subscriptions.filter((entry) => entry.state === state).length
-          const paying = store.subscriptions.filter(
+            found.filter((entry) => entry.state === state).length
+          const paying = found.filter(
             (entry) => entry.state === "active" || entry.state === "canceling"
           )
           const amount = paying.reduce((total, entry) => total + entry.amount.amount, 0n)
           return Effect.succeed({
-            all: store.subscriptions.length,
+            all: found.length,
             active: countOf("active"),
             pastDue: countOf("past_due"),
             canceling: countOf("canceling"),

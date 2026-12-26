@@ -62,12 +62,8 @@ const encodeTimestamp = Schema.encodeSync(TimestampSchema)
 const encodeIntent = Schema.encodeSync(PaymentIntentSchema)
 const encodeEvent = Schema.encodeSync(PaymentEventSchema)
 
-export interface PaymentListFilter {
-  readonly limit: number
-  readonly cursor?: string | undefined
+export interface PaymentCountsFilter {
   readonly q?: string | undefined
-  readonly state?: PaymentState | undefined
-  readonly group?: string | undefined
   readonly currency?: string | undefined
   readonly connectorAccountId?: string | undefined
   readonly method?: string | undefined
@@ -75,12 +71,11 @@ export interface PaymentListFilter {
   readonly createdBefore?: string | undefined
 }
 
-export interface PaymentCountsFilter {
-  readonly currency?: string | undefined
-  readonly connectorAccountId?: string | undefined
-  readonly method?: string | undefined
-  readonly createdAfter?: string | undefined
-  readonly createdBefore?: string | undefined
+export interface PaymentListFilter extends PaymentCountsFilter {
+  readonly limit: number
+  readonly cursor?: string | undefined
+  readonly state?: PaymentState | undefined
+  readonly group?: string | undefined
 }
 
 export interface PaymentCountRow {
@@ -227,33 +222,16 @@ export const projectPayment = (
   )
 }
 
-export const listPayments = (
-  db: D1Database,
-  merchantId: MerchantId,
-  filter: PaymentListFilter
-): Effect.Effect<ReadonlyArray<ListedPaymentRow>> => {
+/** The filters the list and its counts share, so a tab opens as many payments as it says. */
+const whereOf = (merchantId: MerchantId, filter: PaymentCountsFilter) => {
   const where: Array<string> = ["merchant_id = ?"]
   const params: Array<unknown> = [merchantId]
-  if (filter.cursor !== undefined) {
-    where.push("id < ?")
-    params.push(filter.cursor)
-  }
   const searchClauses = likeTerms(filter.q ?? "").flatMap((term) => {
     params.push(term, term)
     return [contains("id"), contains("intent_json")]
   })
   if (searchClauses.length > 0) {
     where.push(`(${searchClauses.join(" OR ")})`)
-  }
-  if (filter.state !== undefined) {
-    where.push("state = ?")
-    params.push(filter.state)
-  }
-  if (filter.group !== undefined) {
-    const clause = groupClause(filter.group, "payments")
-    if (clause !== undefined) {
-      where.push(clause)
-    }
   }
   if (filter.currency !== undefined) {
     where.push("currency = ?")
@@ -274,6 +252,29 @@ export const listPayments = (
   if (filter.createdBefore !== undefined) {
     where.push("created_at <= ?")
     params.push(filter.createdBefore)
+  }
+  return { where, params }
+}
+
+export const listPayments = (
+  db: D1Database,
+  merchantId: MerchantId,
+  filter: PaymentListFilter
+): Effect.Effect<ReadonlyArray<ListedPaymentRow>> => {
+  const { where, params } = whereOf(merchantId, filter)
+  if (filter.cursor !== undefined) {
+    where.push("id < ?")
+    params.push(filter.cursor)
+  }
+  if (filter.state !== undefined) {
+    where.push("state = ?")
+    params.push(filter.state)
+  }
+  if (filter.group !== undefined) {
+    const clause = groupClause(filter.group, "payments")
+    if (clause !== undefined) {
+      where.push(clause)
+    }
   }
   params.push(filter.limit + 1)
   return all<ListedPaymentRow>("payments.list", () =>
@@ -290,28 +291,7 @@ export const countPayments = (
   merchantId: MerchantId,
   filter: PaymentCountsFilter
 ): Effect.Effect<PaymentCountRow | undefined> => {
-  const where: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
-  if (filter.currency !== undefined) {
-    where.push("currency = ?")
-    params.push(filter.currency)
-  }
-  if (filter.connectorAccountId !== undefined) {
-    where.push("connector_account_id = ?")
-    params.push(filter.connectorAccountId)
-  }
-  if (filter.method !== undefined) {
-    where.push(`${methodColumn("payments")} = ?`)
-    params.push(filter.method)
-  }
-  if (filter.createdAfter !== undefined) {
-    where.push("created_at >= ?")
-    params.push(filter.createdAfter)
-  }
-  if (filter.createdBefore !== undefined) {
-    where.push("created_at <= ?")
-    params.push(filter.createdBefore)
-  }
+  const { where, params } = whereOf(merchantId, filter)
   return first<PaymentCountRow>("payments.counts", () =>
     statement(
       db,

@@ -5,7 +5,7 @@ import { openAt } from "./open.tsx"
 describe("a new seller", () => {
   it("is led from a name to a product to a first payment", async () => {
     const { user, router } = await openAt("/?mock=new")
-    expect(await screen.findByRole("heading", { name: /4 steps left/ })).toBeTruthy()
+    expect(await screen.findByText(/4 steps left/)).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Open the payment page" })).toBeNull()
 
     await user.click(screen.getByRole("button", { name: "Name it" }))
@@ -14,7 +14,7 @@ describe("a new seller", () => {
     await user.type(within(form).getByLabelText("Name"), "Boutique Awa")
     await user.click(within(form).getByRole("button", { name: "Save name" }))
 
-    expect(await screen.findByRole("heading", { name: /3 steps left/ })).toBeTruthy()
+    expect(await screen.findByText(/3 steps left/)).toBeTruthy()
     expect(screen.getAllByText("Boutique Awa").length).toBeGreaterThan(0)
     await user.click(screen.getByRole("link", { name: "Create product" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/products/new"))

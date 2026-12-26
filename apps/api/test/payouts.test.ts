@@ -74,8 +74,12 @@ const syncPayout = async (id: string): Promise<void> => {
   )
 }
 
-const found = async (q: string): Promise<number> =>
-  decode(Page, await (await get(`/v1/payouts?q=${encodeURIComponent(q)}`)).json()).data.length
+const found = async (q: string): Promise<number> => {
+  const { data } = decode(Page, await (await get(`/v1/payouts?q=${encodeURIComponent(q)}`)).json())
+  const counted = await get(`/v1/payouts/counts?q=${encodeURIComponent(q)}`)
+  expect(decode(Counts, await counted.json()).all).toBe(data.length)
+  return data.length
+}
 
 describe("payouts", () => {
   beforeEach(async () => {

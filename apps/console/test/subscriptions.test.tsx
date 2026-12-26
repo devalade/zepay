@@ -13,6 +13,15 @@ describe("subscriptions", () => {
     expect(within(record).getByText(/The next payment is taken from their card/)).toBeTruthy()
   })
 
+  it("counts what the search found, and keeps the search when that is nothing", async () => {
+    const { user } = await openAt("/subscriptions?q=ada.umeh")
+    expect(await screen.findByRole("heading", { name: /^1 subscription found\./ })).toBeTruthy()
+
+    await user.type(screen.getByRole("searchbox", { name: "Find a subscription" }), "nobody")
+    expect(await screen.findByRole("heading", { name: /^0 subscriptions found\./ })).toBeTruthy()
+    expect(screen.getByRole("searchbox", { name: "Find a subscription" })).toBeTruthy()
+  })
+
   it("cancels at the end of what was paid", async () => {
     const { user } = await openAt("/subscriptions")
     await user.click(await screen.findByRole("link", { name: /yusuf\.garba/ }))

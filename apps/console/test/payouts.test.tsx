@@ -38,6 +38,17 @@ describe("payouts", () => {
   })
 })
 
+describe("searching payouts", () => {
+  it("counts what it found, and keeps the search when that is nothing", async () => {
+    const { user } = await openAt("/payouts?q=fatou")
+    expect(await screen.findByRole("heading", { name: /^1 payout found\./ })).toBeTruthy()
+
+    await user.type(screen.getByRole("searchbox", { name: "Find a payout" }), " nobody")
+    expect(await screen.findByRole("heading", { name: /^0 payouts found\./ })).toBeTruthy()
+    expect(screen.getByRole("searchbox", { name: "Find a payout" })).toHaveProperty("value", "fatou nobody")
+  })
+})
+
 describe("reconciliation", () => {
   it("says what each side has, and settles a difference with a note", async () => {
     const { user } = await openAt("/payouts/reconciliation")

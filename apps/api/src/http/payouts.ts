@@ -169,6 +169,7 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const counts = yield* countPayouts(env.DB, merchantId, {
+            q: query.q,
             currency: query.currency,
             network: query.network,
             createdAfter:

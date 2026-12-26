@@ -16,7 +16,8 @@ const startOf = (day: string): Date => new Date(`${day}T00:00:00`)
 const endOf = (day: string): Date => new Date(`${day}T23:59:59.999`)
 
 /** The filters both the list and the tab counts obey. Days are the merchant's own. */
-export const countsQueryOf = ({ method, currency, account, from, to }: PaymentsSearch): PaymentCountsQuery => ({
+export const countsQueryOf = ({ q, method, currency, account, from, to }: PaymentsSearch): PaymentCountsQuery => ({
+  ...(q === undefined ? undefined : { q: q.trim() }),
   ...(method === undefined ? undefined : { method }),
   ...(currency === undefined ? undefined : { currency }),
   ...(account === undefined ? undefined : { connectorAccountId: account }),
@@ -27,6 +28,5 @@ export const countsQueryOf = ({ method, currency, account, from, to }: PaymentsS
 export const listQueryOf = (search: PaymentsSearch): PaymentListQuery => ({
   ...countsQueryOf(search),
   ...(search.group === undefined ? undefined : { group: search.group }),
-  ...(search.q === undefined ? undefined : { q: search.q.trim() }),
   limit: 40
 })
