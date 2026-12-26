@@ -5,6 +5,7 @@ import type { Money, NetworkToken, ValidationFailed } from "@zepay/domain"
 import type { IdGeneratorShape } from "@zepay/domain"
 import type { ConnectorShape, FraudProviderShape } from "@zepay/connectors"
 import type { ConnectorAccountRow } from "../db/connector-accounts.ts"
+import type { Report } from "../telemetry/send.ts"
 import type { PaymentStore } from "./store.ts"
 import type { RouterStatsStub } from "./protocol.ts"
 
@@ -35,4 +36,5 @@ export interface PaymentDeps {
   readonly provisionNetworkToken: (merchantId: string, token: string) => Effect.Effect<void>
   readonly fraudProviderOf: (mode: ApiKeyMode) => FraudProviderShape | undefined
   readonly webhooksOut: Queue
+  readonly report: Report
 }

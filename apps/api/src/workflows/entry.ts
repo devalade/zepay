@@ -17,6 +17,8 @@ import { endAfterGrace, runRenewal } from "../subscriptions/renewal.ts"
 import type { RenewalOutcome } from "../subscriptions/renewal.ts"
 import { readRecoveryPlan, recoverPayment } from "../payments/recovery.ts"
 import type { RecoveryOutcome, RecoveryPlan } from "../payments/recovery.ts"
+import { reportThrown } from "../telemetry/errors.ts"
+import { reporterOf } from "../telemetry/send.ts"
 import { reconcileNextBatch } from "../reconciliation/engine.ts"
 import type { BatchOutcome } from "../reconciliation/engine.ts"
 
@@ -43,10 +45,16 @@ export type FlowResult =
  * to converge, so a retry of a half-finished sweep repeats no money movement.
  */
 export class ZepayWorkflow extends WorkflowEntrypoint<Env, FlowParams> {
-  override async run(
-    event: Readonly<WorkflowEvent<FlowParams>>,
-    step: WorkflowStep
-  ): Promise<FlowResult> {
+  override run(event: Readonly<WorkflowEvent<FlowParams>>, step: WorkflowStep): Promise<FlowResult> {
+    const running = this.#flow(event, step)
+    // Watched on the side: the runtime still gets the failure and retries.
+    void running.catch((error: unknown) => {
+      reportThrown(reporterOf(this.env), "workflow", error)
+    })
+    return running
+  }
+
+  async #flow(event: Readonly<WorkflowEvent<FlowParams>>, step: WorkflowStep): Promise<FlowResult> {
     const decoded = Schema.decodeUnknownOption(FlowParams)(event.payload)
     if (Option.isNone(decoded)) {
       await step.do("reject an unknown flow", async () => "payload did not decode")

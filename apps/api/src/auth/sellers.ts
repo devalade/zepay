@@ -71,6 +71,7 @@ const addTestSimulator = (
 
 export interface SellerSignUp {
   readonly merchantId: MerchantId
+  readonly created: boolean
 }
 
 /**
@@ -89,7 +90,7 @@ export const signUpSeller = (
   Effect.gen(function* () {
     const existing = yield* findMerchantByEmail(db, email)
     if (existing !== undefined) {
-      return { merchantId: decodeMerchantId(existing.id) }
+      return { merchantId: decodeMerchantId(existing.id), created: false }
     }
     const ids = yield* IdGenerator
     const merchantId = yield* ids.merchantId()
@@ -97,5 +98,5 @@ export const signUpSeller = (
     yield* mintTestKey(db, merchantId, "secret", at)
     yield* mintTestKey(db, merchantId, "publishable", at)
     yield* addTestSimulator(db, vaultKey, merchantId, at)
-    return { merchantId }
+    return { merchantId, created: true }
   })

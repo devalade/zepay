@@ -22,6 +22,8 @@ import { Mailer, deliverMail } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
+import { sellerRecord } from "../telemetry/sellers.ts"
+import { reporterOf } from "../telemetry/send.ts"
 import { addressOf, countryOf } from "./visitor.ts"
 
 const windowMs = 15 * 60 * 1000
@@ -134,6 +136,9 @@ export const AuthCallbackLive = HttpApiBuilder.group(ZepayApi, "authCallback", (
         return yield* redirect(invalidLinkPath)
       }
       const seller = yield* signUpSeller(env.DB, link.email, sellerCountryFrom(countryOf(request)), at, vaultKeyOf(env))
+      if (seller.created) {
+        reporterOf(env)(async () => [sellerRecord("signed_up", "A seller signed up", seller.merchantId)])
+      }
       const session = yield* createSession(env.DB, seller.merchantId, "test", at)
       return yield* redirect("/", session.token)
     })

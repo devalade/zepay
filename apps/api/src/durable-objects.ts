@@ -42,6 +42,8 @@ import {
   TokenizeCommand,
   TokenizeResult
 } from "./vault/protocol.ts"
+import { reportCause } from "./telemetry/errors.ts"
+import { reporterOf } from "./telemetry/send.ts"
 import { applyPspEvent } from "./webhooks/apply.ts"
 import { decodePspEventJson } from "./webhooks/messages.ts"
 import { settleSubscriptionPayment } from "./subscriptions/service.ts"
@@ -71,6 +73,7 @@ export class PaymentDO extends DurableObject<Env> {
       if (command._tag === "create" && command.keyMode !== undefined) {
         store.rememberKeyMode(command.keyMode)
       }
+      const report = reporterOf(env)
       const program = Effect.gen(function* () {
         const ids = yield* IdGenerator
         return yield* execute(
@@ -91,11 +94,13 @@ export class PaymentDO extends DurableObject<Env> {
             cardFingerprint: (merchantId, token) =>
               cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProviderOf,
-            webhooksOut: env.WEBHOOKS_OUT
+            webhooksOut: env.WEBHOOKS_OUT,
+            report
           },
           command
         )
       }).pipe(
+        Effect.tapCause((cause) => Effect.sync(() => reportCause(report, "payment", cause))),
         Effect.tapDefect((defect) =>
           Effect.logError(
             `payment do defect: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
@@ -132,6 +137,7 @@ export class PaymentDO extends DurableObject<Env> {
     const store = this.#store
     const sql = this.ctx.storage.sql
     const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
+    const report = reporterOf(env)
     const program = Effect.gen(function* () {
       const ids = yield* IdGenerator
       return yield* applyPspEvent(
@@ -153,7 +159,8 @@ export class PaymentDO extends DurableObject<Env> {
               cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             fraudProviderOf,
             metrics: env.METRICS,
-            webhooksOut: env.WEBHOOKS_OUT
+            webhooksOut: env.WEBHOOKS_OUT,
+            report
           },
           sql,
           onSettled: (intent) =>
@@ -170,6 +177,7 @@ export class PaymentDO extends DurableObject<Env> {
         yield* nowIso
       )
     }).pipe(
+      Effect.tapCause((cause) => Effect.sync(() => reportCause(report, "payment", cause))),
       Effect.tapDefect((defect) =>
         Effect.logError(
           `payment do defect applying a webhook: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`
@@ -211,6 +219,7 @@ export class PayoutDO extends DurableObject<Env> {
           command
         )
       }).pipe(
+        Effect.tapCause((cause) => Effect.sync(() => reportCause(reporterOf(env), "payout", cause))),
         Effect.tapDefect((defect) =>
           Effect.logError(
             `payout do defect: ${String(defect)} ${defect instanceof Error ? (defect.stack ?? "") : ""}`

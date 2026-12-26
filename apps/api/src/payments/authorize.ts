@@ -362,6 +362,7 @@ export const authorize = (
 
     const sellerCountry = sellerCountryOf(merchant.country)
     const countries = paymentCountries(method, shopper?.country, sellerCountry)
+    deps.store.rememberCountry(countries.origin)
     const routingPayment = {
       paymentId: payment.intent.id,
       amount: payment.intent.amount,

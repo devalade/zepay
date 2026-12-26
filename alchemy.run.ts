@@ -13,8 +13,8 @@ import {
   state
 } from "@alchemy.run/cloudflare"
 import type { WorkerProps } from "@alchemy.run/cloudflare"
-import { Redacted } from "effect/Config"
-import { die, gen } from "effect/Effect"
+import { Redacted, String as Text, withDefault } from "effect/Config"
+import { die, gen, orDie } from "effect/Effect"
 import path from "node:path"
 import { isDeploymentStage, stackSpecFor } from "./infra/stack-spec.ts"
 
@@ -69,6 +69,10 @@ export default Stack(
       name: spec.queues.names.webhooksDlq
     })
 
+    // Optional: the log service that gets payment events and errors.
+    const logService = yield* orDie(withDefault(Text("OTEL_EXPORTER_OTLP_ENDPOINT"), ""))
+    const logKey = yield* orDie(withDefault(Text("OTEL_EXPORTER_OTLP_HEADERS"), ""))
+
     const workerProps: WorkerProps = {
       name: spec.workerName,
       workersDev: spec.stage === "dev",
@@ -119,6 +123,10 @@ export default Stack(
           workflowName: spec.workflow.name,
           className: spec.workflow.className
         }),
+        ...(logService === "" ? undefined : { OTEL_EXPORTER_OTLP_ENDPOINT: logService }),
+        ...(logService === "" || logKey === ""
+          ? undefined
+          : { OTEL_EXPORTER_OTLP_HEADERS: Redacted("OTEL_EXPORTER_OTLP_HEADERS") }),
         ...Object.fromEntries(spec.secrets.map((name) => [name, Redacted(name)]))
       }
     }

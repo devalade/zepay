@@ -40,6 +40,8 @@ import {
   planRoute
 } from "@zepay/core"
 import type { RoutingAccount, RoutingConfig } from "@zepay/core"
+import { firstProviderRecords } from "../telemetry/sellers.ts"
+import { reporterOf } from "../telemetry/send.ts"
 import { definitionOf, missingFieldsOf, modeProblemOf, placedIn } from "@zepay/connectors"
 import type { ConnectorCapabilities } from "@zepay/connectors"
 import { Bindings } from "../env.ts"
@@ -197,6 +199,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
               new ValidationFailed({ issues: [{ path: ["id"], message: "this id cannot be used" }] })
             )
           }
+          reporterOf(env)(() => Effect.runPromise(firstProviderRecords(env.DB, row)))
           return toWireAccount(row)
         })
       )

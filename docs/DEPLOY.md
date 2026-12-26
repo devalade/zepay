@@ -66,6 +66,9 @@ anything is uploaded. There is no webhook signing key or PSP key in the
 environment: outbound webhook secrets are per endpoint in D1, and PSP
 credentials are stored per connector account, sealed with `VAULT_KEY`.
 
+Optional: `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` send
+payment events and errors to Loglane, Owlee or PostHog. See [LOGS.md](LOGS.md).
+
 ## 2b. Onboard the email sending domain
 
 Seller sign-in links are sent through Cloudflare Email Service from
@@ -298,7 +301,8 @@ These are product calls, not deploy steps:
 3. API key hashes have no pepper.
 4. A checkout session lives for one hour and names one payment. There is no way
    to revoke one early and no route to list a merchant's sessions.
-5. Payment country comes from the merchant row.
+5. A payment is routed by the shopper's country. The seller's is used when the
+   shopper's is unknown, and to decide which providers can take a card.
 6. The card vault is sandbox-only until the CVC retention decision is made.
 7. Outbound webhook delivery has no request timeout.
 8. A seller's test keys are minted at sign-up, but the console does not display

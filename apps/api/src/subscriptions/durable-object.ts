@@ -11,6 +11,8 @@ import {
 import type { RenewalAttempt, Subscription, SubscriptionRecord, Timestamp } from "@zepay/domain"
 import { transitionSubscription } from "@zepay/core"
 import { projectSubscription } from "../db/subscriptions.ts"
+import { subscriptionRecords } from "../telemetry/sellers.ts"
+import { reporterOf } from "../telemetry/send.ts"
 import { enqueueSubscriptionEvent } from "./webhooks.ts"
 import {
   decodeRecord,
@@ -120,6 +122,7 @@ export class SubscriptionDO extends DurableObject<Env> {
               DateTime.formatIso(at)
             )
           }
+          reporterOf(env)(async () => subscriptionRecords(record, names))
           return { ok: true as const, record }
         })
 

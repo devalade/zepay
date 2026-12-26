@@ -292,6 +292,7 @@ redesign, a Claude Code session leads the work, reviews and deploys it.
 - [`docs/adr`](docs/adr): the few decisions that are hard to reverse.
 - [`docs/errors.md`](docs/errors.md): the generated taxonomy (`pnpm errors:docs`).
 - [`apps/api/NOTES.md`](apps/api/NOTES.md): per-unit decisions, deviations and open product calls.
+- [`docs/LOGS.md`](docs/LOGS.md): send payment events and errors to Loglane, Owlee or PostHog.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): the human-gated Alchemy deploy, smoke test, rollback and destroy.
 
 ## License

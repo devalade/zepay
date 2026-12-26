@@ -1,4 +1,5 @@
 import { CheckoutSessionId, CurrencyCode, ProductId } from "@zepay/domain"
+import { watchErrors } from "@zepay/kit/parts/watch-errors"
 import { Option, Schema } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
@@ -10,6 +11,8 @@ import { PaymentPage } from "#pages/PaymentPage.tsx"
 import { SubscriberPage } from "#pages/SubscriberPage.tsx"
 import { DeadEnd } from "#parts/loading.tsx"
 import "./styles.css"
+
+watchErrors("checkout")
 
 const query = new URLSearchParams(window.location.search)
 const now = new Date()

@@ -27,6 +27,9 @@ export interface PaymentStore {
   readonly awaitOutcome: (attemptId: string, key: RoutingKeyType) => void
   /** Hands it over once, so a repeated provider event is not counted twice. */
   readonly takeAwaited: (attemptId: string) => RoutingKeyType | undefined
+  /** The country routing used for this payment. */
+  readonly rememberCountry: (country: string) => void
+  readonly country: () => string | undefined
   /** The mode of the key that last asked for money, which a later webhook has no key to say. */
   readonly rememberKeyMode: (mode: ApiKeyMode) => void
   /** Null once the receipt is claimed. */
@@ -62,6 +65,10 @@ type ReferenceRow = Record<string, SqlStorageValue> & {
   readonly attempt_id: string
   readonly connector_account_id: string
   readonly reference: string
+}
+
+type CountryRow = Record<string, SqlStorageValue> & {
+  readonly country: string
 }
 
 type AwaitedRow = Record<string, SqlStorageValue> & {
@@ -106,7 +113,13 @@ export const makeStore = (storage: DurableObjectStorage): PaymentStore => {
 
   sql.exec("CREATE TABLE IF NOT EXISTS awaited_outcomes (attempt_id TEXT PRIMARY KEY, key_json TEXT NOT NULL)")
 
+  sql.exec("CREATE TABLE IF NOT EXISTS origin (id INTEGER PRIMARY KEY CHECK (id = 1), country TEXT NOT NULL)")
+
   return {
+    rememberCountry: (country) => {
+      sql.exec("INSERT OR REPLACE INTO origin (id, country) VALUES (1, ?)", country)
+    },
+    country: () => sql.exec<CountryRow>("SELECT country FROM origin WHERE id = 1").toArray().at(0)?.country,
     awaitOutcome: (attemptId, key) => {
       sql.exec(
         "INSERT OR REPLACE INTO awaited_outcomes (attempt_id, key_json) VALUES (?, ?)",

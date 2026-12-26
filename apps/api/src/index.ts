@@ -1,9 +1,10 @@
 import { Context, DateTime, Effect, Layer, Scheduler } from "effect"
+import type { Cause } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
 import { IdGenerator } from "@zepay/domain"
 import { validateEnv } from "./env.ts"
 import { ApiLayer } from "./http/api.ts"
-import { TraceLayer } from "./http/trace.ts"
+import { traceLayer } from "./http/trace.ts"
 import { archiveScheduledDay } from "./analytics/archive.ts"
 import { sweepFraudCounts } from "./fraud/sweep.ts"
 import { validateVaultKey } from "./vault/keys.ts"
@@ -14,6 +15,9 @@ import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 import { deliverPageShell } from "./page-shell.ts"
+import { reportCause } from "./telemetry/errors.ts"
+import { handlePageError } from "./telemetry/page-errors.ts"
+import { reporterOf } from "./telemetry/send.ts"
 import { handleMediaRead, handleProductImageUpload } from "./http/media.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
@@ -33,7 +37,7 @@ const appFor = (env: Env): App => {
     Layer.provide(HttpServer.layerServices),
     Layer.provideMerge(SyncScheduler)
   )
-  const layer = Layer.mergeAll(base, TraceLayer)
+  const layer = Layer.mergeAll(base, traceLayer(reporterOf(env)))
   const built = HttpRouter.toWebHandler(layer)
   // The global middleware's own requirements are satisfied by the router at
   // run time, so the handler is called with an empty context.
@@ -44,6 +48,12 @@ const appFor = (env: Env): App => {
   return app
 }
 
+const jobFailed = (env: Env, what: string) => (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
+  Effect.andThen(
+    Effect.logError(`${what}: ${String(cause)}`),
+    Effect.sync(() => reportCause(reporterOf(env), "job", cause))
+  )
+
 export { PaymentDO, PayoutDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"
 export { SubscriptionDO } from "./subscriptions/durable-object.ts"
 export { ZepayWorkflow } from "./workflows/entry.ts"
@@ -52,6 +62,10 @@ export default {
   fetch: async (request: Request, env: Env): Promise<Response> => {
     await Effect.runPromise(validateEnv(env))
     await Effect.runPromise(validateVaultKey(env))
+    const pageError = await handlePageError(request, env)
+    if (pageError !== undefined) {
+      return pageError
+    }
     const uploaded = await handleProductImageUpload(request, env)
     if (uploaded !== undefined) {
       return uploaded
@@ -71,7 +85,7 @@ export default {
     await Effect.runPromise(
       archiveScheduledDay(env, controller.scheduledTime).pipe(
         Effect.tap((day) => Effect.logInfo(`archived ${day.events} events to ${day.key}`)),
-        Effect.catchCause((cause) => Effect.logError(`event archive failed: ${String(cause)}`))
+        Effect.catchCause(jobFailed(env, "event archive failed"))
       )
     )
     if (isRateRefreshRun(controller.scheduledTime)) {
@@ -91,7 +105,7 @@ export default {
         Effect.tap((started) =>
           started === 0 ? Effect.void : Effect.logInfo(`reconciliation: ${started} runs started`)
         ),
-        Effect.catchCause((cause) => Effect.logError(`reconciliation start failed: ${String(cause)}`))
+        Effect.catchCause(jobFailed(env, "reconciliation start failed"))
       )
     )
     await Effect.runPromise(
@@ -101,7 +115,7 @@ export default {
             `subscriptions: ${outcome.renewalsStarted} renewals started, ${outcome.remindersSent} reminders, ${outcome.ended} ended`
           )
         ),
-        Effect.catchCause((cause) => Effect.logError(`subscription sweep failed: ${String(cause)}`))
+        Effect.catchCause(jobFailed(env, "subscription sweep failed"))
       )
     )
     await Effect.runPromise(
@@ -109,12 +123,12 @@ export default {
         Effect.tap((settled) =>
           settled === 0 ? Effect.void : Effect.logInfo(`payouts: ${settled} processing payouts asked about`)
         ),
-        Effect.catchCause((cause) => Effect.logError(`payout sweep failed: ${String(cause)}`))
+        Effect.catchCause(jobFailed(env, "payout sweep failed"))
       )
     )
     await Effect.runPromise(
       sweepFraudCounts(env, controller.scheduledTime).pipe(
-        Effect.catchCause((cause) => Effect.logError(`fraud count sweep failed: ${String(cause)}`))
+        Effect.catchCause(jobFailed(env, "fraud count sweep failed"))
       )
     )
   },

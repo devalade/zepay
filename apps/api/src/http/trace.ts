@@ -5,6 +5,8 @@ import { HttpApiError } from "effect/http-api"
 import { toWireError } from "@zepay/api-spec"
 import { ValidationFailed } from "@zepay/domain"
 import { toInternalError } from "@zepay/api-spec"
+import { reportCause } from "../telemetry/errors.ts"
+import type { Report } from "../telemetry/send.ts"
 
 const requestIdHeader = "x-request-id"
 
@@ -33,6 +35,7 @@ const decodeFailure = (traceId: string, error: HttpApiError.HttpApiSchemaError):
 }
 
 const fail500 = (
+  report: Report,
   traceId: string,
   cause: Cause.Cause<unknown>
 ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
@@ -45,6 +48,7 @@ const fail500 = (
   if (HttpServerError.isHttpServerError(squashed) && squashed.reason._tag === "RouteNotFound") {
     return Effect.succeed(HttpServerResponse.empty({ status: 404 }))
   }
+  reportCause(report, "api", cause, traceId)
   return Effect.as(
     Effect.logError(
       `request failed: ${Cause.prettyErrors(cause)
@@ -69,7 +73,7 @@ const canonicalHeaders = (headers: Readonly<Record<string, string>>, traceId: st
   return canonical
 }
 
-const handle = (
+const handle = (report: Report) => (
   httpEffect: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
     Types.unhandled,
@@ -88,7 +92,7 @@ const handle = (
       httpEffect.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, stamped))
     ).pipe(
       Effect.flatMap((exit) =>
-        Exit.isSuccess(exit) ? Effect.succeed(exit.value) : fail500(id, exit.cause)
+        Exit.isSuccess(exit) ? Effect.succeed(exit.value) : fail500(report, id, exit.cause)
       )
     )
   })
@@ -99,4 +103,4 @@ const handle = (
  * body. A defect is logged with its cause and answered as the fixed
  * `internal_error` body carrying the request's trace id.
  */
-export const TraceLayer = HttpRouter.middleware(handle, { global: true })
+export const traceLayer = (report: Report) => HttpRouter.middleware(handle(report), { global: true })

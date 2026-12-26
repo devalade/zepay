@@ -4,4 +4,4 @@ Owner's decision, 26 December 2026: "We don't need two services. My goal is to l
 
 Zepay sends its payment events and errors as OpenTelemetry logs over HTTP, to one address with one key, both set at deploy. We chose this over PostHog's and Sentry's own formats because it is the one format that Loglane, Owlee and PostHog all document, so nobody needs a second service. We do not build a collector: Loglane and Owlee are open source already. Without an address nothing is sent. Card numbers, phone numbers, emails, names and provider keys are never sent, and sending never slows down or fails a payment.
 
-Not built yet.
+How to connect one is in `docs/LOGS.md`.
