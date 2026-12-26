@@ -53,14 +53,21 @@ export type ReadKey = readonly [Subject, ...ReadonlyArray<string | number | unde
 
 type Call<A> = (zepay: ZepayClient) => Effect.Effect<A, ZepayFailure>
 
+interface ReadOptions<A> {
+  readonly enabled?: boolean
+  /** How soon to read again, in milliseconds, while the answer is still moving. */
+  readonly every?: (data: A) => number | undefined
+}
+
 /** Reads something, and keeps what was on screen while a changed filter loads. */
-export const useRead = <A>(key: ReadKey, call: Call<A>, options: { readonly enabled?: boolean } = {}) => {
+export const useRead = <A>(key: ReadKey, call: Call<A>, { enabled = true, every }: ReadOptions<A> = {}) => {
   const { client } = useSession()
   return useQuery({
     queryKey: key,
     queryFn: ({ signal }) => run(call(client), signal),
     placeholderData: keepPreviousData,
-    ...options
+    enabled,
+    refetchInterval: (query) => (every === undefined || query.state.data === undefined ? false : (every(query.state.data) ?? false))
   })
 }
 
@@ -83,15 +90,18 @@ export const usePages = <A>(key: ReadKey, call: (zepay: ZepayClient, cursor: { r
   })
 }
 
-/** Changes something, then refreshes every read about the given subjects. */
+/** Changes something, then refreshes every read about the given subjects. A refusal can leave a record behind, so it refreshes too. */
 export const useWrite = <A, Input = void>(
   call: (zepay: ZepayClient, input: Input) => Effect.Effect<A, ZepayFailure>,
-  changes: ReadonlyArray<Subject>
+  changes: ReadonlyArray<Subject>,
+  /** Runs before anything refreshes, for a record that leaves its list once it is changed. */
+  done?: (data: A) => void
 ) => {
   const { client } = useSession()
   const queries = useQueryClient()
   return useMutation({
     mutationFn: (input: Input) => run(call(client, input)),
-    onSuccess: () => Promise.all(changes.map((subject) => queries.invalidateQueries({ queryKey: [subject] })))
+    onSuccess: (data) => done?.(data),
+    onSettled: () => Promise.all(changes.map((subject) => queries.invalidateQueries({ queryKey: [subject] })))
   })
 }

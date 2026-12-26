@@ -87,8 +87,8 @@ Must be: pick the provider → copy our address into its dashboard → paste the
 
 | # | Wrong | Status |
 |---|---|---|
-| 7.1 | The payout form opens with no provider able to pay out, and fails only on Send. | open |
-| 7.2 | "Every record matches its provider" shows when nothing was ever compared. | open |
+| 7.1 | The payout form opens with no provider able to pay out, and fails only on Send. | fixed |
+| 7.2 | "Every record matches its provider" shows when nothing was ever compared. | fixed |
 
 ## 8. Developers
 

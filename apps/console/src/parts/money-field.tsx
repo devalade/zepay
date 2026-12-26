@@ -6,6 +6,10 @@ import { Option } from "effect"
 import type { ReactNode } from "react"
 import { Field, noteOf } from "./field.tsx"
 
+/** The number as typed, kept when only its currency changes: 25,000 stays 25,000. */
+export const sameNumber = (value: bigint | undefined, from: CurrencyCode, to: CurrencyCode): bigint | undefined =>
+  value === undefined ? undefined : Option.getOrUndefined(toMinor(Number(fromMinor(value, from)).toFixed(exponentOf(to)), to))
+
 export interface MoneyInputProps {
   readonly id: string
   readonly currency: CurrencyCode

@@ -41,7 +41,7 @@ import { declineCodeOf, failureOf, payoutFailureOf, refundFailureOf } from "./co
 import type { PawapayFailure } from "./codes.ts"
 import { PawapayConfig, pawapaySandboxBaseUrl } from "./config.ts"
 import { digitsOf, majorAmountOf, moneyFrom } from "./money.ts"
-import { countryFor, providerCodeOf } from "./providers.ts"
+import { countryFor, pawapayProviderRows, providerCodeOf } from "./providers.ts"
 import { verifyPawapayWebhook } from "./signature.ts"
 import { uuidFromKey } from "./uuid.ts"
 import {
@@ -810,6 +810,7 @@ export const pawapayDefinition = {
   credentialFields: pawapayCredentialFields,
   sandboxBaseUrl: pawapaySandboxBaseUrl,
   capabilities,
+  payoutWallets: pawapayProviderRows,
   make: (credentials) =>
     Effect.map(decodeConfig(PawapayConfig, credentials), (config) => makePawapayConnector(config))
 } satisfies ConnectorDefinition

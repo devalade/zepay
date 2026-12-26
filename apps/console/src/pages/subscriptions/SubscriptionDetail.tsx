@@ -9,7 +9,7 @@ import { Button } from "@zepay/kit/ui/button"
 import { toast } from "@zepay/kit/ui/sonner"
 import { useState } from "react"
 import { useRead, useWrite } from "#data/client.ts"
-import { dayOf, whenOf } from "#domain/when.ts"
+import { dayOf, dayWithin, whenOf } from "#domain/when.ts"
 import { shortId } from "#domain/words.ts"
 import { Confirm } from "#parts/confirm.tsx"
 import { CopyIcon } from "#parts/copy.tsx"
@@ -65,7 +65,7 @@ const Record = ({ detail, close }: { readonly detail: Detail; readonly close: ()
   const [asking, setAsking] = useState(false)
   const cancel = useWrite((zepay) => zepay.subscriptions.cancel(subscription.id), ["subscriptions"])
   const state = stateOf(subscription)
-  const end = dayOf(subscription.currentPeriodEnd)
+  const end = dayWithin(subscription.currentPeriodEnd)
   return (
     <article aria-label={`Subscription of ${subscription.subscriberEmail}`} className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-6 pb-8">

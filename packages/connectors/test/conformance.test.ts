@@ -183,6 +183,19 @@ describe("connector conformance", () => {
     }
   })
 
+  it("names the wallets it can pay only when it can pay out, all in countries it covers", () => {
+    const list: ReadonlyArray<ConnectorDefinition> = definitions
+    for (const definition of list) {
+      const { payouts } = definition.capabilities
+      const wallets = definition.payoutWallets ?? []
+      expect(wallets.length > 0, definition.kind).toBe(payouts !== undefined)
+      expect(
+        wallets.filter((wallet) => payouts?.countries.some((country) => country === wallet.country) !== true),
+        definition.kind
+      ).toEqual([])
+    }
+  })
+
   it("shows a Sandbox switch only when the definition names a sandbox host", () => {
     const all: ReadonlyArray<ConnectorDefinition> = definitions
     for (const definition of all) {

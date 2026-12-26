@@ -15,7 +15,7 @@ import type { ConnectorError, Money, NextAction } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
 import { credentialSchemaOf } from "../definition.ts"
-import type { ConnectorDefinition } from "../definition.ts"
+import type { ConnectorDefinition, Wallet } from "../definition.ts"
 import { connectorReference, countryCode } from "../primitives.ts"
 import { WebhookEvent } from "../protocol.ts"
 import type {
@@ -50,6 +50,24 @@ import type { PendingAction, SimulatedPayment, SimulatedPayout, SimulatedRefund 
 import { verifySimulatorWebhook } from "./webhook.ts"
 
 const simulatorCountries = ["NG", "GH", "KE", "ZA", "BJ", "SN", "CI", "FR", "GB", "US"].map(countryCode)
+
+const simulatorWallets: ReadonlyArray<Wallet> = [
+  { country: "BJ", network: "mtn" },
+  { country: "BJ", network: "moov" },
+  { country: "BJ", network: "celtiis" },
+  { country: "CI", network: "orange" },
+  { country: "CI", network: "mtn" },
+  { country: "CI", network: "moov" },
+  { country: "CI", network: "wave" },
+  { country: "SN", network: "orange" },
+  { country: "SN", network: "wave" },
+  { country: "SN", network: "free" },
+  { country: "GH", network: "mtn" },
+  { country: "GH", network: "airtel" },
+  { country: "KE", network: "mpesa" },
+  { country: "KE", network: "airtel" },
+  { country: "NG", network: "mtn" }
+]
 
 const capabilities: ConnectorCapabilities = {
   connector: "simulator",
@@ -645,6 +663,7 @@ export const simulatorDefinition = {
   credentials: credentialSchemaOf([]),
   credentialFields: [],
   capabilities,
+  payoutWallets: simulatorWallets,
   make: (credentials) => makeSimulatorConnector(simulatorConfigOf(credentials))
 } satisfies ConnectorDefinition
 

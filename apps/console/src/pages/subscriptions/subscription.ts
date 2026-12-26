@@ -1,7 +1,7 @@
 import type { SubscriptionView } from "@zepay/api-spec"
 import type { SubscriptionMethodKind, SubscriptionState } from "@zepay/domain"
 import type { Tone } from "#domain/payment.ts"
-import { dayOf } from "#domain/when.ts"
+import { dayWithin } from "#domain/when.ts"
 
 const states = {
   incomplete: { label: "Not paid yet", tone: "wait" },
@@ -15,14 +15,14 @@ export const stateOf = (subscription: Pick<SubscriptionView, "state">) => states
 
 /** What happens next, and when, in a few words. */
 export const nextOf = (subscription: SubscriptionView): string => {
-  const end = dayOf(subscription.currentPeriodEnd)
+  const end = dayWithin(subscription.currentPeriodEnd)
   switch (subscription.state) {
     case "incomplete":
       return "Waiting for the first payment"
     case "active":
       return subscription.cancelAtPeriodEnd ? `Ends ${end}` : `Renews ${end}`
     case "past_due":
-      return subscription.graceEndsAt === undefined ? `Was due ${end}` : `Ends ${dayOf(subscription.graceEndsAt)} unless paid`
+      return subscription.graceEndsAt === undefined ? `Was due ${end}` : `Ends ${dayWithin(subscription.graceEndsAt)} unless paid`
     case "canceling":
       return `Ends ${end}`
     case "ended":
@@ -32,7 +32,7 @@ export const nextOf = (subscription: SubscriptionView): string => {
 
 /** The same, said in full on the subscription itself. */
 export const storyOf = (subscription: SubscriptionView): string => {
-  const end = dayOf(subscription.currentPeriodEnd)
+  const end = dayWithin(subscription.currentPeriodEnd)
   const linked = subscription.methodKind !== "card"
   switch (subscription.state) {
     case "incomplete":
@@ -41,7 +41,7 @@ export const storyOf = (subscription: SubscriptionView): string => {
       return linked ? `Paid until ${end}. We email a link to pay the next one.` : `Paid until ${end}. The next payment is taken from their card that day.`
     case "past_due":
       return `The payment due ${end} did not go through. ${linked ? "We emailed them a link to pay." : "We keep trying their card."}${
-        subscription.graceEndsAt === undefined ? "" : ` The subscription ends ${dayOf(subscription.graceEndsAt)} if it stays unpaid.`
+        subscription.graceEndsAt === undefined ? "" : ` The subscription ends ${dayWithin(subscription.graceEndsAt)} if it stays unpaid.`
       }`
     case "canceling":
       return `Paid until ${end}. Then it ends, and nothing more is charged.`

@@ -172,10 +172,10 @@ const money = (currency: Money["currency"], amount: bigint): Money => ({ amount,
 const providerLabel = (kind: ConnectorName): string => definitionOf(kind)?.label ?? kind
 
 const accountPlan = [
-  { connector: "simulator", label: "Sandbox simulator", status: "enabled" },
+  { connector: "simulator", label: "Simulator", status: "enabled" },
   {
     connector: "stripe",
-    label: `${providerLabel("stripe")} · NG cards`,
+    label: providerLabel("stripe"),
     status: "enabled",
     feeBasisPoints: 290,
     feeFixedMinor: 30n,
@@ -183,7 +183,7 @@ const accountPlan = [
   },
   {
     connector: "paystack",
-    label: `${providerLabel("paystack")} · NGN`,
+    label: providerLabel("paystack"),
     status: "enabled",
     feeBasisPoints: 150,
     feeFixedMinor: 100n,
@@ -191,24 +191,24 @@ const accountPlan = [
   },
   {
     connector: "flutterwave",
-    label: `${providerLabel("flutterwave")} · XOF/XAF`,
+    label: providerLabel("flutterwave"),
     status: "disabled",
     feeBasisPoints: 140,
     feeFixedMinor: 0n,
     feeCurrency: "XOF"
   },
-  { connector: "pawapay", label: `${providerLabel("pawapay")} · XOF`, status: "enabled" },
+  { connector: "pawapay", label: providerLabel("pawapay"), status: "enabled" },
   {
     connector: "fedapay",
-    label: `${providerLabel("fedapay")} · Benin`,
+    label: providerLabel("fedapay"),
     status: "enabled",
     feeBasisPoints: 100,
     feeFixedMinor: 25n,
     feeCurrency: "XOF"
   },
-  { connector: "feexpay", label: `${providerLabel("feexpay")} · XOF`, status: "enabled" },
-  { connector: "payplus", label: `${providerLabel("payplus")} · XOF`, status: "disabled" },
-  { connector: "kkiapay", label: `${providerLabel("kkiapay")} · XOF`, status: "disabled" }
+  { connector: "feexpay", label: providerLabel("feexpay"), status: "enabled" },
+  { connector: "payplus", label: providerLabel("payplus"), status: "disabled" },
+  { connector: "kkiapay", label: providerLabel("kkiapay"), status: "disabled" }
 ] as const satisfies ReadonlyArray<{
   readonly connector: ConnectorName
   readonly label: string
@@ -922,151 +922,52 @@ const seedDeliveries = (): ReadonlyArray<WebhookDelivery> => [
   }
 ]
 
-const seedReconciliationRuns = (): ReadonlyArray<ReconciliationRun> => [
-  {
-    id: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    state: "completed",
-    checked: 9,
-    matched: 4,
-    mismatches: 5,
-    startedAt: momentAt(12),
-    finishedAt: momentAt(11.8)
-  },
-  {
-    id: runIdOf(3),
-    connectorAccountId: accountIdOf(2),
-    day: demoDay(1),
-    state: "completed",
-    checked: 12,
-    matched: 12,
-    mismatches: 0,
-    startedAt: momentAt(12.2),
-    finishedAt: momentAt(12)
-  },
-  {
-    id: runIdOf(2),
-    connectorAccountId: accountIdOf(6),
-    day: demoDay(1),
-    state: "failed",
-    checked: 0,
-    matched: 0,
-    mismatches: 0,
-    startedAt: momentAt(12.4)
-  },
-  {
-    id: runIdOf(1),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(2),
-    state: "completed",
-    checked: 8,
-    matched: 7,
-    mismatches: 1,
-    startedAt: momentAt(36),
-    finishedAt: momentAt(35.7)
-  }
-]
+const runOf = (n: number, account: number, day: number, checked: number, mismatches: number, state: ReconciliationRun["state"] = "completed"): ReconciliationRun => ({
+  id: runIdOf(n),
+  connectorAccountId: accountIdOf(account),
+  day: demoDay(day),
+  state,
+  checked,
+  matched: checked - mismatches,
+  mismatches,
+  startedAt: momentAt(day * 24 - 12),
+  ...(state === "completed" ? { finishedAt: momentAt(day * 24 - 12.2) } : undefined)
+})
 
-const seedReconciliationMismatches = (): ReadonlyArray<ReconciliationMismatch> => [
-  {
-    id: mismatchIdOf(6),
-    runId: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    kind: "status_differs",
-    subject: "payin",
-    reference: "sim_pay_01J00000000000000000000001",
-    paymentId: paymentIdOf(1),
-    zepay: { status: "succeeded", amountMinor: 2_450_000n, currency: "NGN" },
-    provider: { status: "failed", amountMinor: 2_450_000n, currency: "NGN" },
-    state: "open",
-    createdAt: momentAt(11.8)
-  },
-  {
-    id: mismatchIdOf(5),
-    runId: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    kind: "amount_differs",
-    subject: "payin",
-    reference: "sim_pay_01J00000000000000000000002",
-    paymentId: paymentIdOf(2),
-    zepay: { status: "succeeded", amountMinor: 890_000n, currency: "NGN" },
-    provider: { status: "succeeded", amountMinor: 870_000n, currency: "NGN" },
-    state: "open",
-    createdAt: momentAt(11.8)
-  },
-  {
-    id: mismatchIdOf(4),
-    runId: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    kind: "fee_differs",
-    subject: "payin",
-    reference: "sim_pay_01J00000000000000000000003",
-    paymentId: paymentIdOf(3),
-    zepay: {
-      status: "succeeded",
-      amountMinor: 340_000n,
-      currency: "NGN",
-      feeMinor: 1225n
-    },
-    provider: {
-      status: "succeeded",
-      amountMinor: 340_000n,
-      currency: "NGN",
-      feeMinor: 1000n
-    },
-    state: "open",
-    createdAt: momentAt(11.8)
-  },
-  {
-    id: mismatchIdOf(3),
-    runId: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    kind: "missing_at_provider",
-    subject: "payin",
-    reference: "sim_pay_01J00000000000000000000004",
-    paymentId: paymentIdOf(4),
-    zepay: { status: "succeeded", amountMinor: 4_200_000n, currency: "XOF" },
-    provider: {},
-    state: "open",
-    createdAt: momentAt(11.8)
-  },
-  {
-    id: mismatchIdOf(2),
-    runId: runIdOf(4),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(1),
-    kind: "missing_in_zepay",
-    subject: "payout",
-    reference: "sim_po_01J00000000000000000000009",
-    zepay: {},
-    provider: { status: "succeeded", amountMinor: 750_000n, currency: "XOF" },
-    state: "open",
-    createdAt: momentAt(11.8)
-  },
-  {
-    id: mismatchIdOf(1),
-    runId: runIdOf(1),
-    connectorAccountId: accountIdOf(1),
-    day: demoDay(2),
-    kind: "status_differs",
-    subject: "refund",
-    reference: "sim_ref_01J00000000000000000000002",
-    refundId: refundIdOf(2),
-    paymentId: paymentIdOf(1),
-    zepay: { status: "pending", amountMinor: 100_000n, currency: "NGN" },
-    provider: { status: "succeeded", amountMinor: 100_000n, currency: "NGN" },
-    state: "resolved",
-    note: "The provider settled the refund a day late. No money is missing.",
-    resolvedBy: merchantId,
-    resolvedAt: momentAt(30),
-    createdAt: momentAt(35.7)
-  }
-]
+const seedReconciliationRuns = (): ReadonlyArray<ReconciliationRun> => [runOf(7, 2, 1, 31, 3), runOf(6, 3, 1, 12, 0), runOf(5, 5, 1, 9, 2), runOf(4, 6, 1, 0, 0, "failed"), runOf(3, 2, 2, 28, 1), runOf(2, 3, 2, 17, 0), runOf(1, 5, 2, 0, 0)]
+
+const seedReconciliationMismatches = (): ReadonlyArray<ReconciliationMismatch> => {
+  const base = (n: number, run: number, account: number, day: number) => ({
+    id: mismatchIdOf(n),
+    runId: runIdOf(run),
+    connectorAccountId: accountIdOf(account),
+    day: demoDay(day),
+    createdAt: momentAt(day * 24 - 12.2)
+  })
+  const [tote] = specs
+  const paid = { status: "succeeded", amountMinor: tote?.amount ?? 0n, currency: "NGN" } as const
+  return [
+    { ...base(6, 7, 2, 1), kind: "status_differs", subject: "payin", reference: "pi_3QYx7dLkdIwHu7ix0a9pTn2B", paymentId: paymentIdOf(1), zepay: paid, provider: { ...paid, status: "failed" }, state: "open" },
+    { ...base(5, 7, 2, 1), kind: "amount_differs", subject: "payin", reference: "pi_3QYwK2LkdIwHu7ix1cVb8sQe", zepay: { status: "succeeded", amountMinor: 800_000n, currency: "NGN" }, provider: { status: "succeeded", amountMinor: 780_000n, currency: "NGN" }, state: "open" },
+    { ...base(4, 7, 2, 1), kind: "fee_differs", subject: "payin", reference: "pi_3QYvR9LkdIwHu7ix0ZtMn4Wd", zepay: { status: "succeeded", amountMinor: 890_000n, currency: "NGN", feeMinor: 25_840n }, provider: { status: "succeeded", amountMinor: 890_000n, currency: "NGN", feeMinor: 34_710n }, state: "open" },
+    { ...base(3, 5, 5, 1), kind: "missing_at_provider", subject: "payin", reference: "f4401bd2-299a-4650-8755-6f1a2b9c0d11", paymentId: paymentIdOf(4), zepay: { status: "succeeded", amountMinor: 4_200_000n, currency: "XOF" }, provider: {}, state: "open" },
+    { ...base(2, 5, 5, 1), kind: "missing_in_zepay", subject: "payout", reference: "8a7f52c0-11de-4b53-9c3f-0de1b7a4e920", zepay: {}, provider: { status: "succeeded", amountMinor: 750_000n, currency: "XOF" }, state: "open" },
+    {
+      ...base(1, 3, 2, 2),
+      kind: "status_differs",
+      subject: "refund",
+      reference: "re_3QYx7dLkdIwHu7ix0fPq1LmZ",
+      refundId: refundIdOf(2),
+      paymentId: paymentIdOf(1),
+      zepay: { status: "pending", amountMinor: 100_000n, currency: "NGN" },
+      provider: { status: "succeeded", amountMinor: 100_000n, currency: "NGN" },
+      state: "resolved",
+      note: "They settled the refund a day late. No money is missing.",
+      resolvedBy: merchantId,
+      resolvedAt: momentAt(30)
+    }
+  ]
+}
 
 const seedKeys = (): ReadonlyArray<SellerApiKey> => [
   {
@@ -1129,79 +1030,73 @@ const notFound = (id: string): ApiError =>
 const unsupported = (message: string): RequestFailed =>
   new RequestFailed({ reason: "status", message })
 
-const seedPayouts = (): Array<Payout> => {
-  const route = (connectorAccountId: typeof mockAccountIds.pawapay, reason: string): RoutingDecision => ({
-    strategy: "only_eligible",
-    reason,
-    candidates: [
-      {
-        connectorAccountId,
-        score: 0.5,
-        reason: "Only eligible account for this payout"
-      }
-    ]
-  })
-  const attempt = (
-    n: number,
-    payoutId: PayoutId,
-    connectorAccountId: typeof mockAccountIds.pawapay,
-    result: "accepted" | "succeeded" | "failed" | "rejected",
-    at: Timestamp,
-    reason?: string
-  ) => ({
-    id: attemptIdOf(700 + n),
-    payoutId,
-    connectorAccountId,
-    result,
-    routingDecision: route(connectorAccountId, `Only connector account eligible for payout in XOF`),
-    createdAt: at,
-    updatedAt: at,
-    ...(result === "accepted" || result === "succeeded" ? { reference: `sim_po_${payoutId}` } : undefined),
-    ...(reason === undefined ? undefined : { reason })
-  })
-  const succeededAt = momentAt(3)
-  const processingAt = momentAt(1)
-  const failedAt = momentAt(7)
-  return [
-    {
-      id: payoutIdOf(1),
-      merchantId,
-      amount: money("XOF", 15_000n),
-      recipient: { name: "Awa Kone", phoneNumber: "+229 97 00 00 00", network: "mtn", country: "BJ" },
-      state: "succeeded",
-      attempts: [attempt(1, payoutIdOf(1), mockAccountIds.pawapay, "succeeded", succeededAt)],
-      reason: "Supplier settlement",
-      fee: { amount: money("XOF", 75n), source: "estimated" },
-      createdAt: succeededAt,
-      updatedAt: succeededAt
-    },
-    {
-      id: payoutIdOf(2),
-      merchantId,
-      amount: money("XOF", 25_000n),
-      recipient: { name: "Kofi Mensah", phoneNumber: "+225 07 00 00 00 00", network: "moov", country: "CI" },
-      state: "processing",
-      attempts: [attempt(2, payoutIdOf(2), mockAccountIds.feexpay, "accepted", processingAt)],
-      reason: "Refund to a customer",
-      createdAt: processingAt,
-      updatedAt: processingAt
-    },
-    {
-      id: payoutIdOf(3),
-      merchantId,
-      amount: money("XOF", 8000n),
-      recipient: { name: "Fatou Diop", phoneNumber: "+221 77 000 00 00", network: "wave", country: "SN" },
-      state: "failed",
-      attempts: [
-        attempt(3, payoutIdOf(3), mockAccountIds.simulator, "rejected", failedAt, "recipient_not_found")
-      ],
-      reason: "Staff advance",
-      failureReason: "recipient_not_found",
-      createdAt: failedAt,
-      updatedAt: failedAt
-    }
-  ]
+interface PayoutStory {
+  readonly to: Payout["recipient"]
+  readonly amount: Money
+  readonly reason?: string
+  readonly hoursAgo: number
+  /** The accounts asked, in order. Only the last one can have taken it. */
+  readonly asked: readonly [AccountNumber, ...ReadonlyArray<AccountNumber>]
+  readonly refusal?: string
+  readonly state: Payout["state"]
 }
+
+type AccountNumber = 1 | 5 | 7
+
+const payoutStories: ReadonlyArray<PayoutStory> = [
+  { to: { name: "Kofi Mensah", phoneNumber: "+2250707123456", network: "moov", country: "CI" }, amount: money("XOF", 25_000n), reason: "Fabric delivery, second half", hoursAgo: 1, asked: [7], state: "processing" },
+  { to: { name: "Awa Koné", phoneNumber: "+2290197123456", network: "mtn", country: "BJ" }, amount: money("XOF", 15_000n), reason: "Tailoring, week 51", hoursAgo: 3, asked: [5], state: "succeeded" },
+  { to: { name: "Fatou Diop", phoneNumber: "+221771234567", network: "wave", country: "SN" }, amount: money("XOF", 8000n), reason: "Staff advance", hoursAgo: 7, asked: [5], refusal: "recipient_not_found", state: "failed" },
+  { to: { phoneNumber: "+2290195443322", network: "moov", country: "BJ" }, amount: money("XOF", 142_500n), hoursAgo: 26, asked: [5, 7], refusal: "insufficient_provider_balance", state: "succeeded" },
+  { to: { name: "Société Générale de Transport et de Logistique du Littoral", phoneNumber: "+2290166778899", network: "celtiis", country: "BJ" }, amount: money("XOF", 1_250_000n), reason: "Container clearance and three deliveries to Parakou", hoursAgo: 49, asked: [7], state: "succeeded" },
+  { to: { name: "Ibrahim Sow", phoneNumber: "+221778901234", network: "orange", country: "SN" }, amount: money("XOF", 60_000n), reason: "Photography", hoursAgo: 75, asked: [7], state: "succeeded" },
+  { to: { name: "Wanjiru Kamau", phoneNumber: "+254712345678", network: "mpesa", country: "KE" }, amount: money("KES", 1_850_000n), reason: "December rent", hoursAgo: 170, asked: [5], state: "succeeded" }
+]
+
+const candidateOf = (account: AccountNumber, rank: number) => ({
+  connectorAccountId: accountIdOf(account),
+  score: rank === 0 ? 0.94 : 0.88,
+  reason: `${rank === 0 ? 94 : 88}% of recent payouts arrived`
+})
+
+const payoutOf = (story: PayoutStory, n: number): Payout => {
+  const id = payoutIdOf(n)
+  const createdAt = momentAt(story.hoursAgo)
+  const updatedAt = momentAt(story.hoursAgo - 0.05)
+  const [first, ...others] = story.asked
+  return {
+    id,
+    merchantId,
+    amount: story.amount,
+    recipient: story.to,
+    state: story.state,
+    attempts: story.asked.map((account, at) => {
+      const taken = at === others.length && story.state !== "failed"
+      return {
+        id: attemptIdOf(700 + n * 10 + at),
+        payoutId: id,
+        connectorAccountId: accountIdOf(account),
+        result: taken ? (story.state === "succeeded" ? ("succeeded" as const) : ("accepted" as const)) : ("rejected" as const),
+        routingDecision: {
+          strategy: others.length > 0 ? ("bandit" as const) : ("only_eligible" as const),
+          reason: at > 0 ? "The first provider refused it, so it moved to the next one." : "It approves most payouts to this network.",
+          candidates: [candidateOf(first, 0), ...others.map((other, rank) => candidateOf(other, rank + 1))]
+        },
+        createdAt,
+        updatedAt,
+        ...(taken ? { reference: `po_${n}42` } : undefined),
+        ...(taken || story.refusal === undefined ? undefined : { reason: story.refusal })
+      }
+    }),
+    ...(story.reason === undefined ? undefined : { reason: story.reason }),
+    ...(story.state === "failed" && story.refusal !== undefined ? { failureReason: story.refusal } : undefined),
+    ...(story.state === "succeeded" ? { fee: { amount: money(story.amount.currency, story.amount.amount / 100n), source: "estimated" as const } } : undefined),
+    createdAt,
+    updatedAt
+  }
+}
+
+const seedPayouts = (): Array<Payout> => payoutStories.map((story, at) => payoutOf(story, payoutStories.length - at))
 
 interface Store {
   products: Array<Product>
@@ -2223,7 +2118,24 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         counts: () => Effect.succeed(countsOfRefunds(store.refunds))
       },
       payouts: {
-        create: () => Effect.fail(unsupported("The demo cannot send payouts. Sign in to send one.")),
+        create: (request) => {
+          // As in test mode: a number that ends in 0000 belongs to no wallet.
+          const wrong = request.recipient.phoneNumber.endsWith("0000")
+          const sent = payoutOf(
+            {
+              to: request.recipient,
+              amount: request.amount,
+              hoursAgo: 0,
+              asked: [1],
+              state: wrong ? "failed" : "processing",
+              ...(wrong ? { refusal: "recipient_not_found" } : undefined),
+              ...(request.reason === undefined ? undefined : { reason: request.reason })
+            },
+            store.payouts.length + 1
+          )
+          store.payouts.unshift(sent)
+          return wrong ? Effect.fail(apiError("RecipientNotFound", "recipient_not_found", "No wallet has this number.")) : Effect.succeed(sent)
+        },
         get: (id): Effect.Effect<Payout, ApiError> => {
           const payout = store.payouts.find((candidate) => candidate.id === id)
           return payout === undefined

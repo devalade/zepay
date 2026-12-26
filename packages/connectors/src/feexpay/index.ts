@@ -37,7 +37,7 @@ import type { FeexpayFailure } from "./codes.ts"
 import { FeexpayConfig, feexpaySandboxBaseUrl } from "./config.ts"
 import { listFeexpayTransactions } from "./history.ts"
 import { digitsOf, moneyFrom, wholeAmountOf } from "./money.ts"
-import { networkCodeOf, payoutRowOf, redirectsWithUrl } from "./networks.ts"
+import { feexpayPayoutRows, networkCodeOf, payoutRowOf, redirectsWithUrl } from "./networks.ts"
 import type { FeexpayPayoutRow } from "./networks.ts"
 import { feexpayDeliveryHeader, verifyFeexpayWebhook } from "./signature.ts"
 import { uuidFromKey } from "./uuid.ts"
@@ -582,6 +582,7 @@ export const feexpayDefinition = {
   credentialFields: feexpayCredentialFields,
   sandboxBaseUrl: feexpaySandboxBaseUrl,
   capabilities,
+  payoutWallets: feexpayPayoutRows,
   make: (credentials) =>
     Effect.map(decodeConfig(FeexpayConfig, credentials), (config) => makeFeexpayConnector(config))
 } satisfies ConnectorDefinition

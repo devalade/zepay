@@ -1,6 +1,6 @@
 import { Effect, Schema, SchemaIssue } from "effect"
 import { ValidationFailed } from "@zepay/domain"
-import type { ValidationIssue } from "@zepay/domain"
+import type { MobileMoneyProvider, ValidationIssue } from "@zepay/domain"
 import type { ConnectorShape } from "./Connector.ts"
 import type { ConnectorCapabilities } from "./definitions.ts"
 
@@ -15,6 +15,12 @@ export interface ConnectorCredentialField {
   readonly optional: boolean
   /** Stable DOM id for the console field. Defaults to `name`. */
   readonly key?: string
+}
+
+/** A mobile money network in one country: what a payout can be sent to. */
+export interface Wallet {
+  readonly network: MobileMoneyProvider
+  readonly country: string
 }
 
 type CredentialFieldSchema = Schema.String | Schema.optionalKey<Schema.String>
@@ -36,6 +42,8 @@ export interface ConnectorDefinition {
   /** Present only when the provider has a host the console may switch to. */
   readonly sandboxBaseUrl?: string
   readonly capabilities: ConnectorCapabilities
+  /** Every wallet this provider can send money to. Present only when it can pay out. */
+  readonly payoutWallets?: ReadonlyArray<Wallet>
   readonly make: (
     credentials: Readonly<Record<string, string>>
   ) => Effect.Effect<ConnectorShape, ValidationFailed>

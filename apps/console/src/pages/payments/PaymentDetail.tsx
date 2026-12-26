@@ -2,20 +2,16 @@ import { Cancel01Icon, CheckmarkCircle02Icon, Undo03Icon } from "@hugeicons/core
 import type { PaymentView } from "@zepay/api-spec"
 import { Link } from "@tanstack/react-router"
 import { formatMoney, makeMoney, SubscriptionId } from "@zepay/domain"
-import type { PaymentAttempt, PaymentId } from "@zepay/domain"
+import type { PaymentId } from "@zepay/domain"
 import { Amount } from "@zepay/kit/parts/amount"
 import { Icon } from "@zepay/kit/parts/icon"
 import { Button } from "@zepay/kit/ui/button"
 import { toast } from "@zepay/kit/ui/sonner"
 import { Spinner } from "@zepay/kit/ui/spinner"
-import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from "@zepay/kit/ui/timeline"
-import { cn } from "cn"
 import { useState } from "react"
 import { known } from "#app/search.ts"
 import { useRead, useWrite } from "#data/client.ts"
 import { givenBackOf, ownDetailsOf, shopperOf, statusOf, storyOf, takenOf, titleOf } from "#domain/payment.ts"
-import type { Step, Tone } from "#domain/payment.ts"
-import { whenOf } from "#domain/when.ts"
 import { shortId } from "#domain/words.ts"
 import { Confirm } from "#parts/confirm.tsx"
 import { CopyIcon } from "#parts/copy.tsx"
@@ -24,55 +20,10 @@ import { Failure } from "#parts/failure.tsx"
 import { LoadingRows } from "#parts/loading.tsx"
 import { MethodName } from "#parts/payment-row.tsx"
 import { ProviderName, useProviders } from "#parts/provider.tsx"
-import type { ProviderAccount } from "#parts/provider.tsx"
 import { Status } from "#parts/status.tsx"
+import { Story } from "#parts/story.tsx"
+import { WhyProvider } from "#parts/why-provider.tsx"
 import { Refund } from "./Refund.tsx"
-
-const dots = {
-  good: "bg-primary",
-  bad: "bg-destructive",
-  you: "bg-warning",
-  wait: "bg-warning",
-  quiet: "bg-faint"
-} as const satisfies Record<Tone, string>
-
-const Story = ({ steps }: { readonly steps: ReadonlyArray<Step> }) => (
-  <Timeline defaultValue={steps.length} className="mt-7">
-    {steps.map((step, index) => (
-      <TimelineItem key={step.id} step={index + 1} className="group-data-[orientation=vertical]/timeline:not-last:pb-5">
-        <TimelineHeader>
-          <TimelineSeparator className="bg-border!" />
-          <TimelineIndicator className={cn("top-1.5! -left-5! size-[9px]! border-none", dots[step.tone])} />
-          <TimelineTitle className="text-[14px]">{step.title}</TimelineTitle>
-        </TimelineHeader>
-        {step.note === undefined ? null : <TimelineContent className="text-[13px] text-pretty break-words">{step.note}</TimelineContent>}
-        <TimelineDate className="mt-0.5 mb-0 text-[12px] text-small">{whenOf(step.at)}</TimelineDate>
-      </TimelineItem>
-    ))}
-  </Timeline>
-)
-
-/** Why the payment went to this provider, and who else was ranked. */
-const WhyProvider = ({ attempt, providerOf }: { readonly attempt: PaymentAttempt; readonly providerOf: (id: string) => ProviderAccount }) =>
-  attempt.routingDecision === undefined ? null : (
-    <details className="group border-b py-2.5 text-[13px]">
-      <summary className="cursor-pointer rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-        Why {providerOf(attempt.connectorAccountId).name}?
-      </summary>
-      <p className="mt-2 text-pretty">{attempt.routingDecision.reason}</p>
-      <ol className="mt-3 space-y-2">
-        {attempt.routingDecision.candidates.map((candidate) => (
-          <li key={candidate.connectorAccountId} className="flex items-start justify-between gap-3">
-            <span className="min-w-0">
-              <ProviderName {...providerOf(candidate.connectorAccountId)} />
-              <span className="block pl-7 text-[12px] text-pretty text-small">{candidate.reason}</span>
-            </span>
-            <span className="tnum shrink-0">{Math.round(candidate.score * 100)}%</span>
-          </li>
-        ))}
-      </ol>
-    </details>
-  )
 
 const subscriptionIdOf = known(SubscriptionId)
 

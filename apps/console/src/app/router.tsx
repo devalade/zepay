@@ -11,7 +11,8 @@ import {
 } from "@tanstack/react-router"
 import type { RouterHistory } from "@tanstack/react-router"
 import { PaymentMethodFilter, PaymentStatusGroup } from "@zepay/api-spec"
-import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId, SubscriptionState } from "@zepay/domain"
+import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId, SubscriptionState, PayoutId } from "@zepay/domain"
+import { Schema } from "effect"
 import { Headline } from "@zepay/kit/parts/headline"
 import { buttonVariants } from "@zepay/kit/ui/button"
 import { run } from "#data/client.ts"
@@ -20,6 +21,10 @@ import { Home } from "#pages/home/Home.tsx"
 import type { PaymentsSearch } from "#pages/payments/filters.ts"
 import { Payments } from "#pages/payments/Payments.tsx"
 import { Products } from "#pages/products/Products.tsx"
+import { Payouts } from "#pages/payouts/Payouts.tsx"
+import type { PayoutsSearch } from "#pages/payouts/Payouts.tsx"
+import { Reconciliation } from "#pages/reconciliation/Reconciliation.tsx"
+import type { ReconciliationSearch } from "#pages/reconciliation/Reconciliation.tsx"
 import { Subscriptions } from "#pages/subscriptions/Subscriptions.tsx"
 import type { SubscriptionsSearch } from "#pages/subscriptions/Subscriptions.tsx"
 import { day, known, parseSearch, printSearch, text } from "./search.ts"
@@ -106,8 +111,32 @@ const subscriptions = createRoute({
 
 const subscription = createRoute({ getParentRoute: () => subscriptions, path: "$id" })
 
-const payouts = createRoute({ getParentRoute: () => root, path: "/payouts", head: title("Payouts"), component: later("Payouts") })
-const reconciliation = createRoute({ getParentRoute: () => root, path: "/payouts/reconciliation", head: title("Reconciliation"), component: later("Reconciliation") })
+const payoutIdOf = known(PayoutId)
+const payoutShowOf = known(Schema.Literals(["moving", "arrived", "failed"]))
+
+const payouts = createRoute({
+  getParentRoute: () => root,
+  path: "/payouts",
+  head: title("Payouts"),
+  validateSearch: (search: Address): PayoutsSearch => ({ show: payoutShowOf(search.show), q: text(search.q), again: payoutIdOf(search.again) }),
+  component: Payouts
+})
+
+const newPayout = createRoute({ getParentRoute: () => payouts, path: "new" })
+const payout = createRoute({ getParentRoute: () => payouts, path: "$id" })
+
+const reconciliationViewOf = known(Schema.Literals(["settled", "days"]))
+
+const reconciliation = createRoute({
+  getParentRoute: () => root,
+  path: "/payouts/reconciliation",
+  head: title("Reconciliation"),
+  validateSearch: (search: Address): ReconciliationSearch => ({ view: reconciliationViewOf(search.view) }),
+  component: Reconciliation
+})
+
+const difference = createRoute({ getParentRoute: () => reconciliation, path: "$id" })
+
 const providers = createRoute({ getParentRoute: () => root, path: "/providers", head: title("Providers"), component: later("Providers") })
 const routing = createRoute({ getParentRoute: () => root, path: "/providers/routing", head: title("Routing"), component: later("Routing") })
 const developers = createRoute({ getParentRoute: () => root, path: "/developers", head: title("Developers"), component: later("Developers") })
@@ -142,8 +171,8 @@ const tree = root.addChildren([
   payments.addChildren([payment]),
   products.addChildren([newProduct, product]),
   subscriptions.addChildren([subscription]),
-  payouts,
-  reconciliation,
+  payouts.addChildren([newPayout, payout]),
+  reconciliation.addChildren([difference]),
   providers,
   routing,
   developers,

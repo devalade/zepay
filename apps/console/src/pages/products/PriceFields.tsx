@@ -8,7 +8,7 @@ import { Switch } from "@zepay/kit/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@zepay/kit/ui/tabs"
 import { CurrencySelect } from "#parts/currency-select.tsx"
 import { noteOf } from "#parts/field.tsx"
-import { MoneyInput } from "#parts/money-field.tsx"
+import { MoneyInput, sameNumber } from "#parts/money-field.tsx"
 import { everyLabel, everyOf, mainAmountOf } from "./product.ts"
 import type { Every } from "./product.ts"
 
@@ -71,7 +71,7 @@ export const PriceFields = ({ draft, change, checked, fixed = false, autoFocus =
       <div className="space-y-2">
         <Label htmlFor="price">Price</Label>
         <div className="flex gap-2">
-          <CurrencySelect value={main.currency} taken={taken} change={(currency) => change({ ...draft, rows: [{ ...main, currency }, ...others] })} />
+          <CurrencySelect value={main.currency} taken={taken} change={(currency) => change({ ...draft, rows: [{ currency, amount: sameNumber(main.amount, main.currency, currency) }, ...others] })} />
           <MoneyInput
             id="price"
             autoFocus={autoFocus}
@@ -108,7 +108,7 @@ export const PriceFields = ({ draft, change, checked, fixed = false, autoFocus =
                   label={`Currency ${index + 2}`}
                   value={row.currency}
                   taken={taken}
-                  change={(currency) => setOther(index, { ...row, currency })}
+                  change={(currency) => setOther(index, { currency, amount: sameNumber(row.amount, row.currency, currency) })}
                 />
                 <MoneyInput
                   id={`price-${row.currency}`}
