@@ -116,7 +116,7 @@ import { definitionOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { formatAmount, formatMoney } from "@zepay/domain"
 import { Zepay } from "./Zepay.ts"
-import { accountsFor, rankedRows, routingAccountsOf } from "#domain/routing.ts"
+import { accountsFor, routingAccountsOf } from "#domain/routing.ts"
 
 // A deterministic stand-in for the API, for `?mock=1` and for the page tests.
 // One seed serves both, so a screenshot and a test look at the same numbers.
@@ -178,7 +178,7 @@ const accountPlan = [
     label: providerLabel("stripe"),
     status: "enabled",
     feeBasisPoints: 290,
-    feeFixedMinor: 30n,
+    feeFixedMinor: 5000n,
     feeCurrency: "NGN"
   },
   {
@@ -186,7 +186,7 @@ const accountPlan = [
     label: providerLabel("paystack"),
     status: "enabled",
     feeBasisPoints: 150,
-    feeFixedMinor: 100n,
+    feeFixedMinor: 10_000n,
     feeCurrency: "NGN"
   },
   {
@@ -1900,18 +1900,14 @@ const noise = (seed: number): number => {
 const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSimulation => {
   store.simulations += 1
   const seed = store.simulations
-  // The routing page's own rule, so the run and the ranked list agree. The API
-  // assumes Nigeria when a request names no country, and so does the demo.
-  const ranked = rankedRows(
-    accountsFor(
-      routingAccountsOf(store.accounts, overviewOf(store).byConnector),
-      { currency: request.amount.currency, method: request.method, country: request.country ?? "NG" },
-      "test"
-    ),
-    store.routing.optimize ?? "approval"
-  )
-  const eligibleIds = new Set(ranked.filter((row) => row.rank !== undefined).map((row) => row.account.id))
-  const eligible = store.accounts.map((account) => account.id).filter((id) => eligibleIds.has(id))
+  // The API assumes Nigeria when a request names no country, and so does the demo.
+  const eligible = accountsFor(routingAccountsOf(store.accounts, overviewOf(store).byConnector), {
+    currency: request.amount.currency,
+    method: request.method,
+    country: request.country ?? "NG"
+  }).flatMap((account) => (account.enabled ? store.accounts.filter((candidate) => candidate.id === account.id) : []))
+  const rates = new Map(overviewOf(store).byConnector.map((row) => [row.connectorAccountId, row.authorizationRate]))
+  const rateOf = (id: ConnectorAccountId): number => rates.get(id) ?? 0.5
   const expectedFee = (id: ConnectorAccountId): bigint => {
     const account = store.accounts.find((candidate) => candidate.id === id)
     const schedule = account?.feeSchedule
@@ -1921,14 +1917,14 @@ const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSi
     const fixed = schedule.fixed.find((entry) => entry.currency === request.amount.currency)?.amount ?? 0n
     return (request.amount.amount * BigInt(schedule.basisPoints)) / 10_000n + fixed
   }
-  const cheapest = eligible.toSorted((left, right) => {
+  const cheapest = eligible.map((account) => account.id).toSorted((left, right) => {
     const difference = expectedFee(left) - expectedFee(right)
     return difference === 0n ? (left < right ? -1 : 1) : difference < 0n ? -1 : 1
   })[0]
   const weights: ReadonlyArray<{ readonly id: ConnectorAccountId; readonly weight: number }> =
     store.routing.optimize === "balanced" && cheapest !== undefined
       ? [{ id: cheapest, weight: 1 }]
-      : eligible.map((id) => ({ id, weight: 1 }))
+      : eligible.map(({ id }) => ({ id, weight: rateOf(id) ** 4 }))
 
   if (weights.length === 0) {
     return { sampleSize: request.sampleSize, results: [] }
@@ -2148,6 +2144,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       tokens: {
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
       },
+      checkouts: {
+        create: () => Effect.fail(unsupported("The demo cannot make checkout links. Sign in to make one."))
+      },
+      access: {
+        get: (userId) => Effect.succeed({ userId, products: [] })
+      },
       checkoutSessions: {
         create: () => Effect.fail(unsupported("The demo cannot open payment pages for shoppers. Sign in to open one."))
       },
@@ -2159,15 +2161,19 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       connectorAccounts: {
         list: () => Effect.succeed<ConnectorAccountPageBody>({ data: store.accounts, hasMore: false }),
         create: (account: ConnectorAccountCreateRequest) => {
+          // Keys with "wrong" in them stand for keys the provider refuses.
+          if (Object.values(account.credentials).some((value) => value.includes("wrong"))) {
+            return Effect.fail(apiError("ConnectorAuthFailed", "connector_auth_failed", "The provider refused these keys."))
+          }
           const created: ConnectorAccount = {
-            id: accountIdOf(store.accounts.length + 1),
+            id: account.id ?? accountIdOf(store.accounts.length + 1),
             connector: account.connector,
             ...(account.label === undefined ? undefined : { label: account.label }),
             status: account.enabled === false ? "disabled" : "enabled",
             createdAt: momentAt(50),
             updatedAt: momentAt(50)
           }
-          store.accounts.push(created)
+          store.accounts = [...store.accounts, created]
           return Effect.succeed(created)
         },
         update: (id, account: ConnectorAccountUpdateRequest) => {
@@ -2191,13 +2197,10 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             return Effect.fail(apiError("ValidationFailed", "connector_not_found", `No connector account ${id}.`))
           }
           const result: ConnectorAccountTestResult = {
-            ok: current.status === "enabled",
+            ok: true,
+            checked: true,
             connector: current.connector,
-            latencyMs: current.connector === "simulator" ? 12 : 240,
-            message:
-              current.status === "enabled"
-                ? "The provider accepted the keys."
-                : "The account is off, so the test did not reach the provider."
+            latencyMs: current.connector === "simulator" ? 12 : 240
           }
           return Effect.succeed(result)
         }

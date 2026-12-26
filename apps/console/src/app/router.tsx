@@ -10,7 +10,7 @@ import {
   retainSearchParams
 } from "@tanstack/react-router"
 import type { RouterHistory } from "@tanstack/react-router"
-import { PaymentMethodFilter, PaymentStatusGroup } from "@zepay/api-spec"
+import { PaymentMethodFilter, PaymentMethodKind, PaymentStatusGroup } from "@zepay/api-spec"
 import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId, SubscriptionState, PayoutId } from "@zepay/domain"
 import { Schema } from "effect"
 import { Headline } from "@zepay/kit/parts/headline"
@@ -23,8 +23,12 @@ import { Payments } from "#pages/payments/Payments.tsx"
 import { Products } from "#pages/products/Products.tsx"
 import { Payouts } from "#pages/payouts/Payouts.tsx"
 import type { PayoutsSearch } from "#pages/payouts/Payouts.tsx"
+import { Providers } from "#pages/providers/Providers.tsx"
+import type { ProvidersSearch } from "#pages/providers/Providers.tsx"
 import { Reconciliation } from "#pages/reconciliation/Reconciliation.tsx"
 import type { ReconciliationSearch } from "#pages/reconciliation/Reconciliation.tsx"
+import { Routing } from "#pages/routing/Routing.tsx"
+import type { RoutingSearch } from "#pages/routing/Routing.tsx"
 import { Subscriptions } from "#pages/subscriptions/Subscriptions.tsx"
 import type { SubscriptionsSearch } from "#pages/subscriptions/Subscriptions.tsx"
 import { day, known, parseSearch, printSearch, text } from "./search.ts"
@@ -137,8 +141,27 @@ const reconciliation = createRoute({
 
 const difference = createRoute({ getParentRoute: () => reconciliation, path: "$id" })
 
-const providers = createRoute({ getParentRoute: () => root, path: "/providers", head: title("Providers"), component: later("Providers") })
-const routing = createRoute({ getParentRoute: () => root, path: "/providers/routing", head: title("Routing"), component: later("Routing") })
+const providers = createRoute({
+  getParentRoute: () => root,
+  path: "/providers",
+  head: title("Providers"),
+  validateSearch: (search: Address): ProvidersSearch => ({ kind: text(search.kind) }),
+  component: Providers
+})
+
+const newProvider = createRoute({ getParentRoute: () => providers, path: "new" })
+const provider = createRoute({ getParentRoute: () => providers, path: "$id" })
+
+const paidWithOf = known(PaymentMethodKind)
+
+const routing = createRoute({
+  getParentRoute: () => root,
+  path: "/providers/routing",
+  head: title("Routing"),
+  validateSearch: (search: Address): RoutingSearch => ({ paidWith: paidWithOf(search.paidWith), currency: currencyOf(search.currency), country: text(search.country) }),
+  component: Routing
+})
+
 const developers = createRoute({ getParentRoute: () => root, path: "/developers", head: title("Developers"), component: later("Developers") })
 const webhooks = createRoute({ getParentRoute: () => root, path: "/developers/webhooks", head: title("Webhooks"), component: later("Webhooks") })
 const errors = createRoute({ getParentRoute: () => root, path: "/developers/errors", head: title("Errors"), component: later("Errors") })
@@ -173,7 +196,7 @@ const tree = root.addChildren([
   subscriptions.addChildren([subscription]),
   payouts.addChildren([newPayout, payout]),
   reconciliation.addChildren([difference]),
-  providers,
+  providers.addChildren([newProvider, provider]),
   routing,
   developers,
   webhooks,

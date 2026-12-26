@@ -1,0 +1,47 @@
+import { screen, within } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { openAt } from "./open.tsx"
+
+describe("providers", () => {
+  it("connects one: address first, then keys that are checked", async () => {
+    const { user } = await openAt("/providers")
+    await user.click(await screen.findByRole("link", { name: "Add provider" }))
+    await user.click(await screen.findByRole("link", { name: /^Checkout\.com/ }))
+    const form = await screen.findByRole("dialog", { name: "Connect Checkout.com" })
+    expect(within(form).getByText(/\/webhooks\/checkout\/ca_/)).toBeTruthy()
+
+    await user.click(within(form).getByRole("button", { name: "Check and connect" }))
+    expect(within(form).getByText("Paste the Secret key.")).toBeTruthy()
+
+    await user.type(within(form).getByLabelText("Webhook secret"), "good")
+    await user.type(within(form).getByLabelText("Secret key"), "wrong")
+    await user.click(within(form).getByRole("button", { name: "Check and connect" }))
+    expect(await within(form).findByRole("alert")).toBeTruthy()
+
+    await user.clear(within(form).getByLabelText("Secret key"))
+    await user.type(within(form).getByLabelText("Secret key"), "good")
+    await user.click(within(form).getByRole("button", { name: "Check and connect" }))
+    expect(await screen.findByRole("article", { name: "Checkout.com" })).toBeTruthy()
+  })
+
+  it("asks before one is turned off", async () => {
+    const { user } = await openAt("/providers")
+    await user.click(await screen.findByRole("link", { name: /^Stripe/ }))
+    await user.click(await screen.findByRole("switch", { name: "Takes payments" }))
+    await user.click(await screen.findByRole("button", { name: "Turn it off" }))
+
+    expect(await screen.findByText("Stripe is off")).toBeTruthy()
+    expect((await screen.findByRole("switch", { name: "Takes payments" })).getAttribute("aria-checked")).toBe("false")
+  })
+})
+
+describe("routing", () => {
+  it("shows who gets a payment and keeps the goal that was picked", async () => {
+    const { user } = await openAt("/providers/routing?currency=NGN&paidWith=card")
+    expect(await screen.findAllByRole("link", { name: /^1.*Approved \d+%.*%$/ })).toHaveLength(1)
+
+    await user.click(screen.getByRole("radio", { name: /^Lowest cost/ }))
+    expect(await screen.findByText(/^Saved/)).toBeTruthy()
+    expect(screen.getByRole("radio", { name: /^Lowest cost/ })).toHaveProperty("checked", true)
+  })
+})
