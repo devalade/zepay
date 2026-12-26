@@ -64,7 +64,7 @@ const Paying = ({ gateway, today, session, view }: PageProps & { readonly sessio
             >
               {summary.receiptEmail === undefined ? null : (
                 <p className="text-muted-foreground">
-                  Your receipt goes to <span className="font-medium break-all text-foreground">{summary.receiptEmail}</span>.
+                  Your receipt goes to <span className="font-medium wrap-anywhere text-foreground">{summary.receiptEmail}</span>.
                 </p>
               )}
             </PayForm>

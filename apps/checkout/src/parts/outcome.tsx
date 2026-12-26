@@ -76,7 +76,7 @@ export const Paid = ({ stage: { payment, summary }, seller, go }: PaidProps) => 
       <div className="mt-5 space-y-1.5 text-pretty text-muted-foreground">
         {summary?.receiptEmail === undefined ? null : (
           <p>
-            Your receipt is on its way to <span className="font-medium break-all text-foreground">{summary.receiptEmail}</span>.
+            Your receipt is on its way to <span className="font-medium wrap-anywhere text-foreground">{summary.receiptEmail}</span>.
           </p>
         )}
         {summary?.interval === undefined || summary.renewsAt === undefined ? null : <p>Your next payment is on {dayOf(summary.renewsAt)}.</p>}

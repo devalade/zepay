@@ -241,7 +241,7 @@ const Paying = ({ gateway, checkout, today, quote, loading, change, notice }: Pa
                 />
               ) : (
                 <p className="text-muted-foreground">
-                  Your receipt goes to <span className="font-medium break-all text-foreground">{known}</span>.
+                  Your receipt goes to <span className="font-medium wrap-anywhere text-foreground">{known}</span>.
                 </p>
               )}
             </PayForm>
