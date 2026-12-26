@@ -255,10 +255,10 @@ describe("balanced cost routing", () => {
       })
       expect(decision.candidates[0]?.reason).toBe("88% of recent payments approved")
       expect(decision.reason).toBe("Costs less, and approves about as many.")
-    })
+    }).pipe(Random.withSeed("balanced-cheaper"))
   )
 
-  it.effect("never picks a much worse approval for a lower fee", () =>
+  it.effect("does not pick a much worse approval for a lower fee", () =>
     Effect.gen(function* () {
       const accounts = [
         account({ connectorAccountId: firstId, feeSchedule: fixedFeeSchedule(500n) }),
@@ -273,7 +273,32 @@ describe("balanced cost routing", () => {
       })
 
       expect(decision.candidates[0]?.connectorAccountId).toBe(firstId)
-    })
+    }).pipe(Random.withSeed("balanced-approval"))
+  )
+
+  it.effect("still gives the other provider a small share, to notice when it gets better", () =>
+    Effect.gen(function* () {
+      const accounts = [account({ connectorAccountId: firstId }), account({ connectorAccountId: secondId })]
+      const stats = statsAt(accounts, [0.9, 0.5])
+      let tested = 0
+      for (let index = 0; index < 1000; index += 1) {
+        const decision = yield* planRoute({
+          config: config({ optimize: "balanced" }),
+          payment: routedPayment,
+          accounts,
+          stats,
+          at: at(1000)
+        })
+        if (decision.candidates[0].connectorAccountId === secondId) {
+          tested += 1
+          expect(decision.reason).toBe(
+            "Zepay is checking whether it now does better than the one with the best record."
+          )
+        }
+      }
+      expect(tested).toBeGreaterThan(5)
+      expect(tested).toBeLessThan(60)
+    }).pipe(Random.withSeed("balanced-testing-share"))
   )
 })
 

@@ -1,17 +1,19 @@
 import { describe, expect, it } from "@effect/vitest"
+import { ConnectorDeclined, ConnectorTimeout } from "@zepay/domain"
 import { Effect, Random, Schema } from "effect"
 import {
   decayStats,
   observeOutcome,
+  outcomeOfError,
   priorStats,
+  recordFor,
   sampleBeta,
-  sampleStandardNormal,
-  statsFor
+  sampleStandardNormal
 } from "../../src/routing/bandit.ts"
 import type { BetaStats, RoutingStat } from "../../src/routing/bandit.ts"
-import { BanditSettings } from "../../src/routing/config.ts"
+import { BanditSettings, banditSettings } from "../../src/routing/config.ts"
 import { routingKeyId, routingKeyOf } from "../../src/routing/model.ts"
-import { connectorAccountIdAt, payment } from "./fixtures.ts"
+import { connectorAccountIdAt, country, payment } from "./fixtures.ts"
 
 const settings = Schema.decodeUnknownSync(BanditSettings)({
   prior: { alpha: 1, beta: 1 },
@@ -41,8 +43,8 @@ describe("bandit counters", () => {
     const unseen = routingKeyOf(payment(), connectorAccountIdAt(1))
 
     expect(routingKeyId(seen)).not.toBe(routingKeyId(unseen))
-    expect(statsFor([], seen, settings)).toEqual(priorStats(settings))
-    expect(statsFor([{ key: seen, stats: { alpha: 4, beta: 2 } }], seen, settings)).toEqual({
+    expect(recordFor([], seen, settings)).toEqual(priorStats(settings))
+    expect(recordFor([{ key: seen, stats: { alpha: 4, beta: 2 } }], seen, settings)).toEqual({
       alpha: 4,
       beta: 2
     })
@@ -116,5 +118,69 @@ describe("routing key identity", () => {
     expect(routingKeyId(first)).toBe(routingKeyId(otherBand))
     expect(large.amountBand).toBe("over_1e6")
     expect(first.amountBand).toBe("1e4_to_1e5")
+  })
+})
+
+const share = (stats: BetaStats) => stats.alpha / (stats.alpha + stats.beta)
+
+const declined = (declineCode: "insufficient_funds" | "generic_decline") =>
+  new ConnectorDeclined({ declineCode, rawCode: "", rawMessage: "" })
+
+describe("the record behind a choice", () => {
+  const provider = connectorAccountIdAt(0)
+  const benin = (network: "mtn" | "moov", amount: bigint) =>
+    routingKeyOf(
+      payment({
+        amount: { currency: "XOF", amount },
+        method: { _tag: "mobile_money", provider: network, phoneNumber: "+2290197123456" },
+        country: country("BJ")
+      }),
+      provider
+    )
+  const wanted = benin("mtn", 5000n)
+
+  it("keeps networks apart", () => {
+    expect(routingKeyId(benin("mtn", 5000n))).not.toBe(routingKeyId(benin("moov", 5000n)))
+  })
+
+  it("starts even with nothing to go on", () => {
+    expect(recordFor([], wanted, banditSettings)).toEqual({ alpha: 1, beta: 1 })
+  })
+
+  it("leans on other sizes when this one has no payments, but only a little", () => {
+    const record = recordFor(
+      [{ key: benin("mtn", 50_000n), stats: { alpha: 901, beta: 101 } }],
+      wanted,
+      banditSettings
+    )
+    expect(share(record)).toBeGreaterThan(0.75)
+    expect(record.alpha + record.beta).toBeCloseTo(12)
+  })
+
+  it("lets its own payments outweigh what it borrowed", () => {
+    const record = recordFor(
+      [
+        { key: benin("mtn", 50_000n), stats: { alpha: 1001, beta: 1 } },
+        { key: benin("moov", 5000n), stats: { alpha: 1001, beta: 1 } },
+        { key: wanted, stats: { alpha: 1, beta: 101 } }
+      ],
+      wanted,
+      banditSettings
+    )
+    expect(share(record)).toBeLessThan(0.15)
+  })
+
+  it("ignores rows from when asking the shopper counted as paid", () => {
+    const { network: _network, ...before } = wanted
+    expect(recordFor([{ key: before, stats: { alpha: 500, beta: 1 } }], wanted, banditSettings)).toEqual({
+      alpha: 1,
+      beta: 1
+    })
+  })
+
+  it("does not blame the provider for a shopper without money", () => {
+    expect(outcomeOfError(declined("insufficient_funds"))).toBeUndefined()
+    expect(outcomeOfError(declined("generic_decline"))).toBe("failure")
+    expect(outcomeOfError(new ConnectorTimeout())).toBe("failure")
   })
 })

@@ -3,6 +3,7 @@ import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   CurrencyCode as CurrencyCodeSchema,
   FeeSchedule as FeeScheduleSchema,
+  MobileMoneyProvider as MobileMoneyProviderSchema,
   Money as MoneySchema,
   PaymentMethod as PaymentMethodSchema
 } from "@zepay/domain"
@@ -91,7 +92,9 @@ export const RoutingKey = Schema.Struct({
   country: CountryCode,
   amountBand: AmountBand,
   /** Absent on payment keys and on rows written before payouts existed. */
-  direction: Schema.optionalKey(RoutingMode)
+  direction: Schema.optionalKey(RoutingMode),
+  /** Mobile money only. Absent on rows written before networks were learned apart. */
+  network: Schema.optionalKey(MobileMoneyProviderSchema)
 })
 
 export type RoutingKey = typeof RoutingKey.Type
@@ -127,8 +130,9 @@ export const routingKeyOf = (
   currency: payment.amount.currency,
   country: payment.country,
   amountBand: amountBandOf(payment.amount.amount),
-  direction: mode
+  direction: mode,
+  ...(payment.method._tag === "mobile_money" ? { network: payment.method.provider } : undefined)
 })
 
 export const routingKeyId = (key: RoutingKey): string =>
-  `${key.connectorAccountId}|${key.method}|${key.currency}|${key.country}|${key.amountBand}|${key.direction ?? "payment"}`
+  `${key.connectorAccountId}|${key.method}|${key.currency}|${key.country}|${key.amountBand}|${key.direction ?? "payment"}${key.network === undefined ? "" : `|${key.network}`}`

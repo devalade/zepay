@@ -30,18 +30,14 @@ import {
   RoutingCapabilities as RoutingCapabilitiesSchema,
   admitBreakerProbe,
   closedBreaker,
-  banditSettings,
   feeFor,
   foldPayout,
-  observeOutcome,
   planRoute,
   earlierTryOf,
   retryReason,
   postPayout,
   recordBreakerOutcome,
-  routingKeyId,
   routingKeyOf,
-  statsFor,
   transitionPayout
 } from "@zepay/core"
 import type {
@@ -49,8 +45,7 @@ import type {
   EarlierTry,
   PayoutRecord,
   RoutingAccount,
-  RoutingKey,
-  RoutingStat
+  RoutingObservation
 } from "@zepay/core"
 import { CountryCode as ConnectorCountryCode, connectorReference } from "@zepay/connectors"
 import type { ConnectorShape, PayoutFailureCode, PayoutRequest, PayoutResult, PayoutSyncRequest } from "@zepay/connectors"
@@ -65,9 +60,10 @@ import { insertNamedEvent } from "../db/webhooks.ts"
 import { enqueueNamedDeliveries } from "../webhooks/outbound.ts"
 import { toValidationFailed } from "../validation.ts"
 import type { Mutable } from "../optional.ts"
+import { callStats, commitLearned } from "../payments/learn.ts"
 import { encodeError } from "../payments/protocol.ts"
 import type { DoResult } from "../payments/protocol.ts"
-import { decodeSnapshot, encodeAccountIds, encodePatch } from "../payments/protocol.ts"
+import { decodeSnapshot, encodeAccountIds } from "../payments/protocol.ts"
 import type { RouterStatsStub } from "../payments/protocol.ts"
 import type { PayoutDeps } from "./deps.ts"
 import type { PayoutDoCommand } from "./store.ts"
@@ -98,41 +94,11 @@ const decodeJson = <S extends Schema.Top & { readonly DecodingServices: never }>
 
 const encodeTimestamp = Schema.encodeSync(Schema.DateTimeUtcFromString)
 
-const callStats = <A>(label: string, run: () => Promise<A>): Effect.Effect<A> =>
-  Effect.tryPromise({ try: run, catch: (cause) => new Error(`${label}: ${String(cause)}`) }).pipe(Effect.orDie)
-
 const readSnapshot = (stats: RouterStatsStub, accountIds: ReadonlyArray<string>) =>
   Effect.flatMap(
     callStats("router_stats.snapshot", () => stats.snapshot(encodeAccountIds(accountIds))),
     (json) => Effect.sync(() => decodeSnapshot(json))
   )
-
-const commitStats = (
-  routerStats: RouterStatsStub,
-  stats: ReadonlyMap<string, RoutingStat>,
-  breakers: ReadonlyMap<string, BreakerState>
-): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    if (stats.size === 0 && breakers.size === 0) {
-      return
-    }
-    const breakerRecord: Record<string, BreakerState> = {}
-    for (const [key, value] of breakers) {
-      breakerRecord[key] = value
-    }
-    yield* callStats("router_stats.commit", () =>
-      routerStats.commit(encodePatch({ stats: [...stats.values()], breakers: breakerRecord }))
-    )
-  })
-
-const observe = (
-  stats: Map<string, RoutingStat>,
-  key: RoutingKey,
-  outcome: "success" | "failure"
-): void => {
-  const before = statsFor([...stats.values()], key, banditSettings)
-  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, banditSettings))
-}
 
 const routingAccountOf = (row: ConnectorAccountRow): Effect.Effect<RoutingAccount> =>
   Schema.decodeUnknownEffect(Schema.fromJsonString(RoutingCapabilitiesSchema))(row.capabilities_json).pipe(
@@ -424,7 +390,7 @@ const create = (
     })
 
     const breakers = new Map<string, BreakerState>()
-    const stats = new Map<string, RoutingStat>(snapshot.stats.map((stat) => [routingKeyId(stat.key), stat]))
+    const learned: Array<RoutingObservation> = []
     const attempted: Array<ConnectorAccountId> = []
     const startedAt = yield* Clock.currentTimeMillis
     let current = created
@@ -494,7 +460,7 @@ const create = (
               { ...attemptBase, result: "rejected", reason: value.code },
               at
             )
-            observe(stats, key, "failure")
+            learned.push({ key, outcome: "failure" })
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -513,7 +479,7 @@ const create = (
               { ...attemptBase, result: "failed", reason: value.code, reference: value.rawCode },
               at
             )
-            observe(stats, key, "failure")
+            learned.push({ key, outcome: "failure" })
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -544,7 +510,7 @@ const create = (
               },
               at
             )
-            observe(stats, key, "success")
+            learned.push({ key, outcome: "success" })
             breakers.set(
               row.id,
               recordBreakerOutcome(
@@ -577,7 +543,7 @@ const create = (
             { ...attemptBase, result: "rejected", error },
             at
           )
-          observe(stats, key, "failure")
+          learned.push({ key, outcome: "failure" })
           breakers.set(
             row.id,
             recordBreakerOutcome(
@@ -597,7 +563,7 @@ const create = (
           { ...attemptBase, result: "accepted", error },
           at
         )
-        observe(stats, key, "failure")
+        learned.push({ key, outcome: "failure" })
         breakers.set(
           row.id,
           recordBreakerOutcome(
@@ -615,7 +581,7 @@ const create = (
       }
     }
 
-    yield* commitStats(routerStats, stats, breakers)
+    yield* commitLearned(routerStats, learned, breakers)
 
     if (!stopped) {
       terminalError = payoutFailureOf(lastRejection)

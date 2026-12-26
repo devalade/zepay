@@ -4,13 +4,21 @@ import { FetchHttpClient } from "effect/http"
 import { IdGenerator, MerchantId, NetworkToken, TokenId } from "@zepay/domain"
 import type { ConnectorError, NetworkToken as NetworkTokenType } from "@zepay/domain"
 import { makeSimulatorTokenizationProvider } from "@zepay/connectors"
-import { BreakerState, RoutingKey, routingKeyId } from "@zepay/core"
-import type { BreakerState as BreakerStateType } from "@zepay/core"
+import {
+  BreakerState,
+  RoutingKey,
+  banditSettings,
+  observeAnswer,
+  observeOutcome,
+  priorStats,
+  routingKeyId
+} from "@zepay/core"
+import type { BreakerState as BreakerStateType, RoutingStat } from "@zepay/core"
 import { execute } from "./payments/engine.ts"
 import { makeStore } from "./payments/store.ts"
 import { executePayout } from "./payouts/engine.ts"
 import { makePayoutStore, PayoutDoCommandSchema } from "./payouts/store.ts"
-import { DoCommandSchema, decodeAccountIds, decodePatch, encodeSnapshot } from './payments/protocol.ts';
+import { DoCommandSchema, decodeAccountIds, decodeObservations, decodePatch, encodeSnapshot } from './payments/protocol.ts';
 import type { DoCommand } from './payments/protocol.ts';
 import { vaultKeyOf } from "./sealing.ts"
 import { connectorForRow } from "./connectors/cache.ts"
@@ -223,7 +231,14 @@ type StatsRow = Record<string, SqlStorageValue> & {
   readonly key_json: string
   readonly alpha: number
   readonly beta: number
+  readonly answer_ms: number | null
 }
+
+const statOf = (row: StatsRow): RoutingStat => ({
+  key: Schema.decodeUnknownSync(codecKey)(JSON.parse(row.key_json)),
+  stats: { alpha: row.alpha, beta: row.beta },
+  ...(row.answer_ms === null ? undefined : { answerMs: row.answer_ms })
+})
 
 type BreakerRow = Record<string, SqlStorageValue> & {
   readonly state_json: string
@@ -280,6 +295,10 @@ export class RouterStatsDO extends DurableObject<Env> {
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS breakers (account_id TEXT PRIMARY KEY, state_json TEXT NOT NULL)"
     )
+    const columns = ctx.storage.sql.exec<TokenColumn>("PRAGMA table_info(stats)").toArray()
+    if (!columns.some((column) => column.name === "answer_ms")) {
+      ctx.storage.sql.exec("ALTER TABLE stats ADD COLUMN answer_ms REAL")
+    }
   }
 
   snapshot(accountIdsJson: string): Promise<string> {
@@ -291,16 +310,26 @@ export class RouterStatsDO extends DurableObject<Env> {
     return Promise.resolve()
   }
 
+  learn(observationsJson: string): Promise<void> {
+    for (const { key, outcome, answerMs } of decodeObservations(observationsJson)) {
+      const row = this.ctx.storage.sql
+        .exec<StatsRow>("SELECT * FROM stats WHERE key_id = ?", routingKeyId(key))
+        .toArray()
+        .at(0)
+      const before = row === undefined ? { key, stats: priorStats(banditSettings) } : statOf(row)
+      const counted = outcome === undefined ? before : observeOutcome(before, outcome, banditSettings)
+      this.#save(answerMs === undefined ? counted : observeAnswer(counted, answerMs))
+    }
+    return Promise.resolve()
+  }
+
   #snapshot(accountIdsJson: string): string {
     const sql = this.ctx.storage.sql
     const wanted = decodeAccountIds(accountIdsJson)
     const rows = sql.exec<StatsRow>("SELECT * FROM stats").toArray()
     const stats = rows
       .filter((row) => wanted.some((accountId) => row.key_id.startsWith(`${accountId}|`)))
-      .map((row) => ({
-        key: Schema.decodeUnknownSync(codecKey)(JSON.parse(row.key_json)),
-        stats: { alpha: row.alpha, beta: row.beta }
-      }))
+      .map(statOf)
     const breakers: Record<string, BreakerStateType> = {}
     for (const accountId of wanted) {
       const row = sql
@@ -314,18 +343,23 @@ export class RouterStatsDO extends DurableObject<Env> {
     return encodeSnapshot({ stats, breakers })
   }
 
+  #save(stat: RoutingStat): void {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO stats (key_id, key_json, alpha, beta, answer_ms) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (key_id) DO UPDATE SET alpha = excluded.alpha, beta = excluded.beta, answer_ms = excluded.answer_ms`,
+      routingKeyId(stat.key),
+      JSON.stringify(Schema.encodeSync(codecKey)(stat.key)),
+      stat.stats.alpha,
+      stat.stats.beta,
+      stat.answerMs ?? null
+    )
+  }
+
   #commit(patchJson: string): void {
     const sql = this.ctx.storage.sql
     const patch = decodePatch(patchJson)
     for (const stat of patch.stats) {
-      sql.exec(
-        `INSERT INTO stats (key_id, key_json, alpha, beta) VALUES (?, ?, ?, ?)
-         ON CONFLICT (key_id) DO UPDATE SET alpha = excluded.alpha, beta = excluded.beta`,
-        routingKeyId(stat.key),
-        JSON.stringify(Schema.encodeSync(codecKey)(stat.key)),
-        stat.stats.alpha,
-        stat.stats.beta
-      )
+      this.#save(stat)
     }
     for (const [accountId, breaker] of Object.entries(patch.breakers)) {
       sql.exec(

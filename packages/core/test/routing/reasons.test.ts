@@ -52,3 +52,58 @@ describe("routing reasons", () => {
     expect(retryReason("failed", 2)).toBe("Tried after the provider before it could not take the payment.")
   })
 })
+
+describe("the reason for the leader", () => {
+  const facts = payment({
+    amount: { currency: "XOF", amount: 5000n },
+    method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2290197123456" },
+    country: country("BJ")
+  })
+  const accounts = [firstId, secondId].map((connectorAccountId) =>
+    account({
+      connectorAccountId,
+      methods: ["mobile_money"],
+      currencies: ["XOF"],
+      countries: [country("BJ")]
+    })
+  )
+  const planned = (
+    first: { readonly alpha: number; readonly beta: number; readonly answerMs: number },
+    second: { readonly alpha: number; readonly beta: number; readonly answerMs: number }
+  ) =>
+    planRoute({
+      config: config({}),
+      payment: facts,
+      accounts,
+      stats: [
+        { key: routingKeyOf(facts, firstId), stats: { alpha: first.alpha, beta: first.beta }, answerMs: first.answerMs },
+        {
+          key: routingKeyOf(facts, secondId),
+          stats: { alpha: second.alpha, beta: second.beta },
+          answerMs: second.answerMs
+        }
+      ],
+      at: at(1000)
+    })
+
+  it.effect("names the network and the country", () =>
+    Effect.gen(function* () {
+      const decision = yield* planned(
+        { alpha: 9000, beta: 1000, answerMs: 900 },
+        { alpha: 1000, beta: 9000, answerMs: 900 }
+      )
+      expect(decision.reason).toBe("It approved the most MTN payments from Benin lately.")
+    }).pipe(Random.withSeed("network-reason"))
+  )
+
+  it.effect("prefers the faster of two that approve about as many", () =>
+    Effect.gen(function* () {
+      const decision = yield* planned(
+        { alpha: 90_000, beta: 10_000, answerMs: 9000 },
+        { alpha: 89_900, beta: 10_100, answerMs: 500 }
+      )
+      expect(decision.candidates[0].connectorAccountId).toBe(secondId)
+      expect(decision.reason).toBe("It answers faster, and approves about as many.")
+    }).pipe(Random.withSeed("speed-reason"))
+  )
+})

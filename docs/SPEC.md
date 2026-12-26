@@ -24,7 +24,7 @@
    The API never returns an unclassified error. The dashboard shows errors by
    class, and routing reacts to them.
 2. **Self-driving routing.** A success-rate bandit (Thompson
-   sampling per connector × method × currency × country × amount band) with
+   sampling per connector × method and network × currency × country × amount band) with
    automatic circuit breaking and cascade retries on retryable failures only.
 3. **Edge-native consistency.** One Durable Object per payment = a single-writer
    state machine. Idempotency is exact, not best-effort.

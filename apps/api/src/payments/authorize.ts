@@ -31,10 +31,9 @@ import {
   admitBreakerProbe,
   feeFor,
   closedBreaker,
-  banditSettings,
   nextAttempt,
   nextRecovery,
-  observeOutcome,
+  outcomeOfError,
   knownCountry,
   paymentCountries,
   planRoute,
@@ -42,9 +41,7 @@ import {
   retryReason,
   prefersDifferentAccount,
   recordBreakerOutcome,
-  routingKeyId,
   routingKeyOf,
-  statsFor,
   supportsPayment,
   transition,
   walletCountries
@@ -56,8 +53,7 @@ import type {
   PaymentCommand,
   RecoveryDecision,
   RoutingAccount,
-  RoutingKey,
-  RoutingStat
+  RoutingObservation
 } from "@zepay/core"
 import { connectorReference, countryCode as connectorCountry } from "@zepay/connectors"
 import { paymentMethodKinds } from "@zepay/api-spec"
@@ -78,7 +74,8 @@ import type { PaymentDeps } from "./deps.ts"
 import { networkTokenUseOf } from "./network-token.ts"
 import { datapointOf } from "../analytics/datapoint.ts"
 import { recordOutcome } from "../analytics/record.ts"
-import { decodeSnapshot, encodeAccountIds, encodePatch } from "./protocol.ts"
+import { callStats, commitLearned } from "./learn.ts"
+import { decodeSnapshot, encodeAccountIds } from "./protocol.ts"
 import type { RouterStatsStub } from "./protocol.ts"
 
 interface Envelope {
@@ -86,9 +83,6 @@ interface Envelope {
   readonly eventId: EventId
   readonly occurredAt: Timestamp
 }
-
-const callStats = <A>(label: string, run: () => Promise<A>): Effect.Effect<A> =>
-  Effect.tryPromise({ try: run, catch: (cause) => new Error(`${label}: ${String(cause)}`) }).pipe(Effect.orDie)
 
 const readSnapshot = (stats: RouterStatsStub, accountIds: ReadonlyArray<string>) =>
   Effect.flatMap(
@@ -157,24 +151,6 @@ const resultOf = (value: AuthorizeResult): PaymentAttempt["result"] => {
 
 const resultForError = (error: ConnectorError): PaymentAttempt["result"] =>
   error._tag === "ConnectorDeclined" ? "declined" : "failed"
-
-const commitStats = (
-  routerStats: RouterStatsStub,
-  stats: ReadonlyMap<string, RoutingStat>,
-  breakers: ReadonlyMap<string, BreakerState>
-): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    if (stats.size === 0 && breakers.size === 0) {
-      return
-    }
-    const breakerRecord: Record<string, BreakerState> = {}
-    for (const [key, value] of breakers) {
-      breakerRecord[key] = value
-    }
-    yield* callStats("router_stats.commit", () =>
-      routerStats.commit(encodePatch({ stats: [...stats.values()], breakers: breakerRecord }))
-    )
-  })
 
 const defaultCountry = Schema.decodeUnknownSync(RoutingCountryCode)("NG")
 
@@ -302,15 +278,6 @@ const scheduleRecovery = (
     return Option.some(next)
   })
 
-const observe = (
-  stats: Map<string, RoutingStat>,
-  key: RoutingKey,
-  outcome: "success" | "failure"
-): void => {
-  const before = statsFor([...stats.values()], key, banditSettings)
-  stats.set(routingKeyId(key), observeOutcome({ key, stats: before }, outcome, banditSettings))
-}
-
 /**
  * Plans a route and walks its candidates until one answers, a non-retryable
  * error stops the cascade, or the attempt and time budgets run out. Every
@@ -418,7 +385,7 @@ export const authorize = (
     const decision = without(planned.success, avoidedAccount(payment, options))
 
     const breakers = new Map<string, BreakerState>()
-    const stats = new Map<string, RoutingStat>(snapshot.stats.map((stat) => [routingKeyId(stat.key), stat]))
+    const learned: Array<RoutingObservation> = []
     const failures: Array<AttemptFailure> = []
     const attempted: Array<ConnectorAccountId> = []
     const startedAt = yield* Clock.currentTimeMillis
@@ -450,7 +417,7 @@ export const authorize = (
 
       const built = yield* Effect.result(deps.connectorFor(row))
       if (built._tag === "Failure") {
-        yield* commitStats(routerStats, stats, breakers)
+        yield* commitLearned(routerStats, learned, breakers)
         return yield* abandon(deps, current, at, built.failure)
       }
       const connector: ConnectorShape = built.success
@@ -514,8 +481,14 @@ export const authorize = (
       if (Option.isSome(networkTokenUse)) {
         authorizeRequest.networkToken = networkTokenUse.value
       }
+      const asked = yield* Clock.currentTimeMillis
       const outcome = yield* Effect.result(connector.authorize(authorizeRequest))
+      const answerMs = (yield* Clock.currentTimeMillis) - asked
       const key = routingKeyOf(routingPayment, row.id)
+      const learnFrom = (error: ConnectorError): void => {
+        const taught = outcomeOfError(error)
+        learned.push({ key, answerMs, ...(taught === undefined ? undefined : { outcome: taught }) })
+      }
 
       if (outcome._tag === "Success") {
         const value = outcome.success
@@ -553,7 +526,7 @@ export const authorize = (
             at
           )
           yield* recordAttemptOutcome(resultForError(capture.failure), capture.failure)
-          observe(stats, key, "failure")
+          learnFrom(capture.failure)
           breakers.set(
             row.id,
             recordBreakerOutcome(
@@ -563,7 +536,7 @@ export const authorize = (
               config.breaker
             )
           )
-          yield* commitStats(routerStats, stats, breakers)
+          yield* commitLearned(routerStats, learned, breakers)
           yield* apply(deps, current, at, (envelope) => ({
             _tag: "fail_payment",
             ...envelope,
@@ -601,7 +574,14 @@ export const authorize = (
           connectorAccountId: row.id,
           reference: connectorReference(value.reference)
         })
-        observe(stats, key, "success")
+        // Taking the request is not a payment yet: the shopper may still have to
+        // approve it, and the provider's event says how that ended.
+        if (finalResult === "pending") {
+          deps.store.awaitOutcome(attemptId, key)
+          learned.push({ key, answerMs })
+        } else {
+          learned.push({ key, answerMs, outcome: "success" })
+        }
         breakers.set(
           row.id,
           recordBreakerOutcome(breakers.get(row.id) ?? closedBreaker, { _tag: "succeeded" }, at, config.breaker)
@@ -650,7 +630,7 @@ export const authorize = (
         },
         at
       )
-      observe(stats, key, "failure")
+      learnFrom(error)
       breakers.set(
         row.id,
         recordBreakerOutcome(
@@ -681,7 +661,7 @@ export const authorize = (
         if (payment.intent.offSession === true && captureMode === "automatic") {
           const scheduled = yield* scheduleRecovery(deps, current, at, error, row.id, countries.origin)
           if (Option.isSome(scheduled)) {
-            yield* commitStats(routerStats, stats, breakers)
+            yield* commitLearned(routerStats, learned, breakers)
             return scheduled.value
           }
         }
@@ -690,7 +670,7 @@ export const authorize = (
           ...envelope,
           error
         }))
-        yield* commitStats(routerStats, stats, breakers)
+        yield* commitLearned(routerStats, learned, breakers)
         return yield* error
       }
       if (step._tag === "stop") {
@@ -698,7 +678,7 @@ export const authorize = (
       }
     }
 
-    yield* commitStats(routerStats, stats, breakers)
+    yield* commitLearned(routerStats, learned, breakers)
 
     if (settled) {
       return current

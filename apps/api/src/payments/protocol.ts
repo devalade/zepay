@@ -2,8 +2,12 @@ import { Schema } from "effect"
 import { ApiKeyMode } from "@zepay/api-spec"
 import { DomainError } from "@zepay/domain"
 import type { DomainError as DomainErrorType } from "@zepay/domain"
-import { BreakerState, RoutingStat } from "@zepay/core"
-import type { BreakerState as BreakerStateType, RoutingStat as RoutingStatType } from "@zepay/core"
+import { BreakerState, RoutingObservation, RoutingStat } from "@zepay/core"
+import type {
+  BreakerState as BreakerStateType,
+  RoutingObservation as RoutingObservationType,
+  RoutingStat as RoutingStatType
+} from "@zepay/core"
 
 const codecError = Schema.toCodecJson(DomainError)
 
@@ -91,6 +95,8 @@ export interface PaymentStub {
 export interface RouterStatsStub {
   snapshot(accountIdsJson: string): Promise<string>
   commit(patchJson: string): Promise<void>
+  /** Adds to the record in one step, so payments that end together all count. */
+  learn(observationsJson: string): Promise<void>
 }
 
 export interface StatsSnapshot {
@@ -116,6 +122,14 @@ export type StatsPatch = StatsSnapshot
 export const encodePatch = encodeSnapshot
 
 export const decodePatch = decodeSnapshot
+
+const codecObservations = Schema.toCodecJson(Schema.Array(RoutingObservation))
+
+export const encodeObservations = (observations: ReadonlyArray<RoutingObservationType>): string =>
+  JSON.stringify(Schema.encodeSync(codecObservations)([...observations]))
+
+export const decodeObservations = (json: string): ReadonlyArray<RoutingObservationType> =>
+  Schema.decodeUnknownSync(codecObservations)(JSON.parse(json))
 
 const codecAccountIds = Schema.toCodecJson(Schema.Array(Schema.String))
 

@@ -21,6 +21,7 @@ interface RouterStatsNamespace {
 \tget(id: DurableObjectId): {
 \t\tsnapshot(accountIdsJson: string): Promise<string>;
 \t\tcommit(patchJson: string): Promise<void>;
+\t\tlearn(observationsJson: string): Promise<void>;
 \t};
 }
 interface SubscriptionNamespace {

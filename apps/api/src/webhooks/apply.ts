@@ -10,10 +10,11 @@ import type {
   Timestamp
 } from "@zepay/domain"
 import { ConnectorDeclined, PaymentId as PaymentIdSchema } from "@zepay/domain"
-import { fold, transition } from "@zepay/core"
-import type { Payment, PaymentCommand } from "@zepay/core"
+import { fold, outcomeOfError, transition } from "@zepay/core"
+import type { Payment, PaymentCommand, RoutingOutcome } from "@zepay/core"
 import type { ConnectorSyncStatus, WebhookEvent } from "@zepay/connectors"
 import type { PaymentDeps } from "../payments/deps.ts"
+import { commitLearned } from "../payments/learn.ts"
 import { commit } from "../payments/persist.ts"
 import { paymentLinkOfEvent, projectReferences } from "./references.ts"
 import type { PspEventMessage } from "./messages.ts"
@@ -80,7 +81,7 @@ const openFor = (payment: Payment): boolean => {
   }
 }
 
-const declineOf = (status: Extract<ConnectorSyncStatus, { readonly _tag: "declined" }>): DomainError =>
+const declineOf = (status: Extract<ConnectorSyncStatus, { readonly _tag: "declined" }>): ConnectorDeclined =>
   new ConnectorDeclined({
     declineCode: status.declineCode,
     rawCode: status.rawCode,
@@ -222,6 +223,36 @@ const commandOf = (step: Step, envelope: Envelope): PaymentCommand => {
   }
 }
 
+/** How the shopper's answer ended, or undefined while it is still open or was called off. */
+const taughtBy = (status: ConnectorSyncStatus): { readonly outcome?: RoutingOutcome } | undefined => {
+  switch (status._tag) {
+    case "authorized":
+    case "captured":
+    case "partially_captured":
+      return { outcome: "success" }
+    case "declined": {
+      const outcome = outcomeOfError(declineOf(status))
+      return outcome === undefined ? {} : { outcome }
+    }
+    case "pending":
+    case "requires_action":
+    case "canceled":
+      return undefined
+  }
+}
+
+const learnFrom = (deps: PaymentDeps, payment: Payment, event: WebhookEvent): Effect.Effect<void> => {
+  const attempt = payment.intent.attempts.at(-1)
+  const taught = event._tag === "payment" ? taughtBy(event.status) : undefined
+  if (attempt === undefined || taught === undefined) {
+    return Effect.void
+  }
+  const key = deps.store.takeAwaited(attempt.id)
+  return key === undefined || taught.outcome === undefined
+    ? Effect.void
+    : commitLearned(deps.routerStats(payment.intent.merchantId), [{ key, outcome: taught.outcome }], new Map())
+}
+
 /**
  * Applies one verified provider event to the payment's DO through the same
  * command path the API uses. The provider event id is recorded once the steps
@@ -308,6 +339,7 @@ export const applyPspEvent = Effect.fn("applyPspEvent")(function* (
     }
     payment = outcome.success
   }
+  yield* learnFrom(deps, payment, event)
   if (payment.intent.state === "succeeded" && context.onSettled !== undefined) {
     yield* context.onSettled(payment.intent)
   }

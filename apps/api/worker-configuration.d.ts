@@ -10,6 +10,7 @@ interface RouterStatsNamespace {
 	get(id: DurableObjectId): {
 		snapshot(accountIdsJson: string): Promise<string>;
 		commit(patchJson: string): Promise<void>;
+		learn(observationsJson: string): Promise<void>;
 	};
 }
 interface SubscriptionNamespace {

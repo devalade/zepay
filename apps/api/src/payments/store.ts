@@ -1,7 +1,11 @@
 import { Schema } from "effect"
 import type { ApiKeyMode } from "@zepay/api-spec"
+import { RoutingKey } from "@zepay/core"
+import type { RoutingKey as RoutingKeyType } from "@zepay/core"
 import { PaymentEvent } from "@zepay/domain"
 import type { PaymentEvent as PaymentEventType } from "@zepay/domain"
+
+const codecKey = Schema.toCodecJson(RoutingKey)
 
 const codecEvent = Schema.toCodecJson(PaymentEvent)
 
@@ -19,6 +23,10 @@ export interface PaymentStore {
   readonly saveIdempotency: (key: string, record: IdempotencyRecord) => void
   readonly references: () => ReadonlyArray<AttemptReference>
   readonly putReference: (reference: AttemptReference) => void
+  /** Keeps what an attempt will teach routing until the shopper has answered. */
+  readonly awaitOutcome: (attemptId: string, key: RoutingKeyType) => void
+  /** Hands it over once, so a repeated provider event is not counted twice. */
+  readonly takeAwaited: (attemptId: string) => RoutingKeyType | undefined
   /** The mode of the key that last asked for money, which a later webhook has no key to say. */
   readonly rememberKeyMode: (mode: ApiKeyMode) => void
   /** Null once the receipt is claimed. */
@@ -54,6 +62,10 @@ type ReferenceRow = Record<string, SqlStorageValue> & {
   readonly attempt_id: string
   readonly connector_account_id: string
   readonly reference: string
+}
+
+type AwaitedRow = Record<string, SqlStorageValue> & {
+  readonly key_json: string
 }
 
 const decodeEvent = (row: EventRow): PaymentEventType =>
@@ -92,7 +104,23 @@ export const makeStore = (storage: DurableObjectStorage): PaymentStore => {
      )`
   )
 
+  sql.exec("CREATE TABLE IF NOT EXISTS awaited_outcomes (attempt_id TEXT PRIMARY KEY, key_json TEXT NOT NULL)")
+
   return {
+    awaitOutcome: (attemptId, key) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO awaited_outcomes (attempt_id, key_json) VALUES (?, ?)",
+        attemptId,
+        JSON.stringify(Schema.encodeSync(codecKey)(key))
+      )
+    },
+    takeAwaited: (attemptId) => {
+      const row = sql
+        .exec<AwaitedRow>("DELETE FROM awaited_outcomes WHERE attempt_id = ? RETURNING key_json", attemptId)
+        .toArray()
+        .at(0)
+      return row === undefined ? undefined : Schema.decodeUnknownSync(codecKey)(JSON.parse(row.key_json))
+    },
     rememberKeyMode: (mode) => {
       sql.exec(
         "INSERT INTO receipt (id, key_mode) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET key_mode = excluded.key_mode",

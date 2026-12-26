@@ -10,13 +10,13 @@ import type {
 } from "@zepay/domain"
 import { Effect, Random } from "effect"
 import { feeFor } from "../fees.ts"
-import { sampleBeta, statsFor } from "./bandit.ts"
+import { knowsNetwork, recordFor, sampleBeta } from "./bandit.ts"
 import type { BetaStats, RoutingStat } from "./bandit.ts"
 import { breakerAllowsAttempt } from "./breaker.ts"
 import { banditSettings } from "./config.ts"
 import type { RoutingConfig } from "./config.ts"
-import { describeKind, recentShare, recordReason } from "./reasons.ts"
-import { methodKindOf, routingKeyOf } from "./model.ts"
+import { describeKind, describeSource, recentShare, recordReason } from "./reasons.ts"
+import { methodKindOf, routingKeyId, routingKeyOf } from "./model.ts"
 import type { CountryCode, RoutingAccount, RoutingMethod, RoutingMode, RoutingPayment } from "./model.ts"
 
 export interface RoutingInput {
@@ -49,6 +49,8 @@ interface ScoredAccount {
   readonly account: RoutingAccount
   readonly stats: BetaStats
   readonly score: number
+  readonly answerMs: number | undefined
+  readonly knowsNetwork: boolean
   readonly approvalEstimate: number
   readonly expectedFee: ReturnType<typeof feeFor>["amount"]
   readonly expectedNet: number
@@ -109,6 +111,13 @@ const eligibleAccounts = (
       breakerAllowsAttempt(account.breaker, input.at, input.config.breaker)
   )
 
+const slowAnswerMs = 10_000
+const slowCost = 0.03
+
+/** Speed decides only between providers that approve about as many. */
+const patience = (answerMs: number | undefined): number =>
+  answerMs === undefined ? 1 : 1 - slowCost * Math.min(answerMs / slowAnswerMs, 1)
+
 const scoreAccounts = Effect.fnUntraced(function* (
   eligible: ReadonlyArray<RoutingAccount>,
   payment: RoutingPayment,
@@ -119,14 +128,17 @@ const scoreAccounts = Effect.fnUntraced(function* (
   const scored: Array<ScoredAccount> = []
   for (const account of eligible) {
     const key = routingKeyOf(payment, account.connectorAccountId, mode)
-    const accountStats = statsFor(stats, key, settings)
-    const score = yield* sampleBeta(accountStats)
+    const accountStats = recordFor(stats, key, settings)
+    const answerMs = stats.find((entry) => routingKeyId(entry.key) === routingKeyId(key))?.answerMs
+    const score = (yield* sampleBeta(accountStats)) * patience(answerMs)
     const approvalEstimate = accountStats.alpha / (accountStats.alpha + accountStats.beta)
     const expectedFee = feeFor({ amount: payment.amount }, account.feeSchedule, undefined).amount
     scored.push({
       account,
       stats: accountStats,
       score,
+      answerMs,
+      knowsNetwork: knowsNetwork(stats, key),
       approvalEstimate,
       expectedFee,
       expectedNet:
@@ -161,8 +173,12 @@ const byExpectedNet = (scored: ReadonlyArray<ScoredAccount>): ReadonlyArray<Scor
 
 const orderCandidates = Effect.fnUntraced(function* (
   stage: RouteStage,
-  scored: ReadonlyArray<ScoredAccount>
+  scored: ReadonlyArray<ScoredAccount>,
+  explore: boolean
 ): Effect.fn.Return<ReadonlyArray<ScoredAccount>, never> {
+  if (explore) {
+    return yield* Random.shuffle(scored)
+  }
   switch (stage._tag) {
     case "only_eligible":
       return scored
@@ -173,13 +189,8 @@ const orderCandidates = Effect.fnUntraced(function* (
       )
       return [...byExpectedNet(inside), ...outside]
     }
-    case "bandit": {
-      const explore = (yield* Random.next) < banditSettings.explorationFloor
-      if (explore) {
-        return yield* Random.shuffle(scored)
-      }
+    case "bandit":
       return byScore(scored)
-    }
   }
 })
 
@@ -188,6 +199,8 @@ interface Ranking {
   readonly ordered: ReadonlyArray<ScoredAccount>
   readonly payment: RoutingPayment
   readonly mode: RoutingMode
+  /** This payment is one of the few that test every provider. */
+  readonly explore: boolean
   /** How many providers that could take this are being left out because they are failing. */
   readonly failing: number
 }
@@ -202,7 +215,11 @@ const balancedReason = (band: number, ordered: ReadonlyArray<ScoredAccount>, mod
     : "Leaves you the most after fees, counting how often it approves."
 }
 
-const learningReason = (ordered: ReadonlyArray<ScoredAccount>, mode: RoutingMode): string => {
+const learningReason = (
+  ordered: ReadonlyArray<ScoredAccount>,
+  payment: RoutingPayment,
+  mode: RoutingMode
+): string => {
   const many = mode === "payout" ? "payouts" : "payments"
   const shares = ordered.map((entry) => recentShare(entry.stats))
   const [first] = shares
@@ -215,13 +232,23 @@ const learningReason = (ordered: ReadonlyArray<ScoredAccount>, mode: RoutingMode
   if (shares.every((share) => share === undefined || share <= first)) {
     return mode === "payout"
       ? "It got the most payouts like this one through lately."
-      : "It approved the most payments like this one lately."
+      : `It approved the most ${describeSource(payment, ordered[0]?.knowsNetwork === true)} lately.`
+  }
+  const best = Math.max(...shares.map((share) => share ?? 0))
+  const [leader, ...others] = ordered.map((entry) => entry.answerMs)
+  const fastest =
+    leader !== undefined && others.length > 0 && others.every((other) => other !== undefined && leader < other)
+  if (fastest && best - first <= slowCost) {
+    return "It answers faster, and approves about as many."
   }
   return "Zepay is checking whether it now does better than the one with the best record."
 }
 
 const decisionReason = (ranking: Ranking): string => {
-  const { stage, ordered, payment, mode, failing } = ranking
+  const { stage, ordered, payment, mode, explore, failing } = ranking
+  if (explore) {
+    return learningReason(ordered, payment, mode)
+  }
   switch (stage._tag) {
     case "only_eligible":
       return failing > 0
@@ -230,7 +257,7 @@ const decisionReason = (ranking: Ranking): string => {
     case "balanced":
       return balancedReason(stage.band, ordered, mode)
     case "bandit":
-      return learningReason(ordered, mode)
+      return learningReason(ordered, payment, mode)
   }
 }
 
@@ -276,13 +303,16 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
             band: Math.max(...scored.map((entry) => entry.approvalEstimate)) - 0.05
           }
         : { _tag: "bandit" }
-  const ordered = yield* orderCandidates(stage, scored)
+  const explore =
+    stage._tag !== "only_eligible" && (yield* Random.next) < banditSettings.explorationFloor
+  const ordered = yield* orderCandidates(stage, scored, explore)
   const able = input.accounts.filter((account) => account.enabled && supports(account, input))
   const decision = buildDecision({
     stage,
     ordered,
     payment: input.payment,
     mode,
+    explore,
     failing: able.length - eligible.length
   })
   if (decision === undefined) {

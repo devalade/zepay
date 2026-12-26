@@ -103,7 +103,7 @@ A provider account that can take this payment: enabled, circuit breaker closed, 
 _Avoid_: rule, split, route (merchants do not write routes)
 
 **Success-rate learning**:
-Preferring the provider account that has recently approved the most similar payments.
+Preferring the provider account that has recently approved the most similar payments. Similar means the same method, currency, country, size and, for mobile money, the same network. A payment counts when it is paid or declined, never when the shopper was only asked, and a decline that comes from the shopper (no money, limit reached, wrong or expired card) says nothing about the provider.
 _Avoid_: AI routing, bandit (in prose)
 
 **Failover**:
@@ -335,7 +335,7 @@ _Avoid_: token service provider, TSP (in prose)
 26. **Recovery** retries only **soft declines**, only for payments marked off-session, at most 4 times in 14 days, and stops at the first **hard decline**.
 27. A **fraud check** runs before the first attempt. Block ends the payment as `payment_blocked`. Review authorizes but holds capture until the merchant approves or cancels.
 28. A **network token** is used only with a provider that accepts it, and the card number stays in the vault for every other provider.
-29. Routing is automatic. Zepay ranks the **eligible accounts** by recent approvals for similar payments from the shopper's country, or the seller's when the shopper's is unknown (and by cost when the merchant chose Balanced) and fails over down that list. Merchants do not write routing rules or fixed splits; turning a provider account on or off is the only manual control.
+29. Routing is automatic. Zepay ranks the **eligible accounts** by recent approvals for similar payments from the shopper's country, or the seller's when the shopper's is unknown (and by cost when the merchant chose Balanced) and fails over down that list. Merchants do not write routing rules or fixed splits; turning a provider account on or off is the only manual control. One payment in twenty goes to a provider at random, so Zepay notices when one gets better.
 30. **Card testing** is stopped on every seller's live card payments, with no setting. In a rolling hour, a card is refused after 5 tries without a payment, and an internet address after 10, unless it paid as often as it failed: many honest shoppers share one mobile network address. When a seller has 20 declined card payments in the hour and more declined than paid, both limits drop to 2. A new card from a new address always gets its try, so an attacker can never close a seller's page. Other payment methods are never refused by this rule. It is off in test, where developers repeat declined cards on purpose, and for payments without the shopper.
 
 ## Example dialogue

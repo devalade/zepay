@@ -1,8 +1,8 @@
-import type { ConnectorError } from "@zepay/domain"
+import type { ConnectorError, MobileMoneyProvider } from "@zepay/domain"
 import type { BetaStats } from "./bandit.ts"
 import { banditSettings } from "./config.ts"
 import { methodKindOf } from "./model.ts"
-import type { RoutingMethod, RoutingMode, RoutingPayment } from "./model.ts"
+import type { CountryCode, RoutingMethod, RoutingMode, RoutingPayment } from "./model.ts"
 
 // What a merchant reads under "why this provider". No account ids, no
 // statistics terms.
@@ -16,13 +16,34 @@ const methodWords = {
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" })
 
+const networkWords = {
+  mtn: "MTN",
+  orange: "Orange Money",
+  mpesa: "M-Pesa",
+  moov: "Moov Money",
+  wave: "Wave",
+  celtiis: "Celtiis",
+  togocom: "Togocom",
+  free: "Free Money",
+  airtel: "Airtel Money"
+} satisfies Readonly<Record<MobileMoneyProvider, string>>
+
+const countryName = (country: CountryCode): string => regionNames.of(country) ?? country
+
+/** "MTN payments from Benin", or "mobile money payments from Benin" when the network is not known apart. */
+export const describeSource = ({ method, country }: RoutingPayment, byNetwork: boolean): string => {
+  const what =
+    byNetwork && method._tag === "mobile_money" ? `${networkWords[method.provider]} payments` : methodWords[methodKindOf(method)]
+  return `${what} from ${countryName(country)}`
+}
+
 const nounOf = (mode: RoutingMode): string => (mode === "payout" ? "payout" : "payment")
 
 export const describeKind = (payment: RoutingPayment, mode: RoutingMode): string => {
   const what = mode === "payout" ? "payouts" : methodWords[methodKindOf(payment.method)]
   const later = mode === "payment" && payment.captureMode === "manual" ? " that you capture later" : ""
   const direction = mode === "payout" ? "to" : "from"
-  return `${what}${later} in ${payment.amount.currency} ${direction} ${regionNames.of(payment.country) ?? payment.country}`
+  return `${what}${later} in ${payment.amount.currency} ${direction} ${countryName(payment.country)}`
 }
 
 /** The share of recent tries that worked, or undefined before the first one. */
