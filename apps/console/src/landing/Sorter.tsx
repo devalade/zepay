@@ -168,8 +168,20 @@ const Parcel = ({ pose, sale, from, to }: Shown & { readonly from: number; reado
   )
 }
 
+type Standing = "ready" | "chosen" | "down"
+
+const strokeOf = { ready: undefined, chosen: "stroke-primary", down: "stroke-destructive" } as const satisfies Record<Standing, string | undefined>
+const nameTone = { ready: undefined, chosen: "fill-primary", down: "fill-destructive" } as const satisfies Record<Standing, string | undefined>
+
+const standingOf = (kind: string, run: Run, pose: Pose): Standing => {
+  if (pose.fell && kind === run.fallen) {
+    return "down"
+  }
+  return pose.arrived && kind === run.taker ? "chosen" : "ready"
+}
+
 /** One bay: what is inside it, the payment if it is there, and the shutter in front. */
-const Bay = ({ index, open, chosen, children }: { readonly index: number; readonly open: number; readonly chosen: boolean; readonly children: ReactNode }) => {
+const Bay = ({ index, open, standing, children }: { readonly index: number; readonly open: number; readonly standing: Standing; readonly children: ReactNode }) => {
   const bay = bays[index]
   if (bay === undefined) {
     return null
@@ -180,6 +192,7 @@ const Bay = ({ index, open, chosen, children }: { readonly index: number; readon
   const lowered = (1 - open) * lip
   const logo = logoOf(brand)
   const able = open > 0.5
+  const marked = standing !== "ready"
   return (
     <>
       <clipPath id={`bay-${index}`}>
@@ -198,7 +211,7 @@ const Bay = ({ index, open, chosen, children }: { readonly index: number; readon
           </g>
         </Front>
       </g>
-      <path d={holeOf(along, up)} className={cn("fill-none transition-[stroke] duration-300", chosen ? "stroke-primary" : "stroke-small")} strokeWidth={chosen ? 2 : 1} />
+      <path d={holeOf(along, up)} className={cn("fill-none transition-[stroke] duration-300", strokeOf[standing] ?? "stroke-small")} strokeWidth={marked ? 2 : 1} />
       <Box along={[along - 34, along + 34]} out={[0, 5]} up={[up + hole.height, up + hole.height + 7]} />
       <Box tone="metal" along={[along - 34, along + 34]} out={[0, 4]} up={[up - 4, up]} />
       <Front out={0}>
@@ -206,14 +219,14 @@ const Bay = ({ index, open, chosen, children }: { readonly index: number; readon
           <text
             y="-51"
             textAnchor="middle"
-            className={cn("hidden stroke-none text-[10.5px] font-medium transition-[fill] duration-300 sm:block", chosen ? "fill-primary" : able ? "fill-foreground" : "fill-faint")}
+            className={cn("hidden stroke-none text-[10.5px] font-medium transition-[fill] duration-300 sm:block", nameTone[standing] ?? (able ? "fill-foreground" : "fill-faint"))}
           >
             {name}
           </text>
           <g className="origin-[0px_-64px] max-sm:translate-y-[12px] max-sm:scale-[1.22]">
             <rect x="-22.5" y="-104.5" width="42" height="42" rx="9" className="fill-metal-side stroke-none" />
-            <rect x="-21" y="-106" width="42" height="42" rx="9" strokeWidth={chosen ? 2 : 1} className={cn("fill-shell-top transition-[stroke] duration-300", chosen ? "stroke-primary" : "stroke-solid-line")} />
-            <image href={logo} x="-15" y="-100" width="30" height="30" className={cn("transition-opacity duration-300", able ? "opacity-100" : "opacity-25")} />
+            <rect x="-21" y="-106" width="42" height="42" rx="9" strokeWidth={marked ? 2 : 1} className={cn("fill-shell-top transition-[stroke] duration-300", strokeOf[standing] ?? "stroke-solid-line")} />
+            <image href={logo} x="-15" y="-100" width="30" height="30" className={cn("transition-opacity duration-300", able ? "opacity-100" : standing === "down" ? "opacity-50" : "opacity-25")} />
           </g>
         </g>
       </Front>
@@ -274,7 +287,7 @@ export const Sorter = ({ run, ms }: { readonly run: Run; readonly ms: number }) 
     <svg viewBox="-86 -616 596 678" aria-hidden="true" className="block h-auto w-full **:[vector-effect:non-scaling-stroke]" strokeLinejoin="round">
       <Wall />
       {bays.map(({ kind, index, along, up }) => (
-        <Bay key={kind} index={index} open={pose.open[index] ?? 1} chosen={pose.arrived && kind === run.taker}>
+        <Bay key={kind} index={index} open={pose.open[index] ?? 1} standing={standingOf(kind, run, pose)}>
           {cargos.map(({ id, opacity, ...held }) =>
             held.pose.parcel.along === along && held.pose.parcel.up === up ? (
               <g key={id} opacity={opacity}>

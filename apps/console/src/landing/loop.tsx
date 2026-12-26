@@ -3,8 +3,11 @@ import { Icon } from "@zepay/kit/parts/icon"
 import { Button } from "@zepay/kit/ui/button"
 import { useEffect, useRef, useState } from "react"
 
+/** How much faster than their own timings the drawings play. */
+export const pace = 1.15
+
 const enoughInView = 0.4
-const restMs = 2600
+const restMs = 2600 / pace
 /** Longer after a choice of the visitor's own, so they can read what it did. */
 const visitorRestMs = 8000
 

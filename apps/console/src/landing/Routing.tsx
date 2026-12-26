@@ -1,12 +1,12 @@
 import { CountryFlag, PayMark } from "@zepay/kit/parts/marks"
 import { cn } from "cn"
 import { useEffect, useEffectEvent, useState } from "react"
-import { PauseButton, still, useLoop } from "./loop.tsx"
-import { firstSale, lengthOf, poseAt, saleAfter, sales, takerOf, verdictOf } from "./route.ts"
-import type { Run, Sale } from "./route.ts"
+import { pace, PauseButton, still, useLoop } from "./loop.tsx"
+import { firstSale, lengthOf, poseAt, runOf, saleAfter, sales, verdictOf } from "./route.ts"
+import type { Sale } from "./route.ts"
 import { Sorter } from "./Sorter.tsx"
 
-const firstRun: Run = { sale: firstSale, taker: takerOf(firstSale, 0), before: undefined }
+const firstRun = runOf(firstSale, 0)
 const longestFrameMs = 50
 
 /** The visitor sends a payment and watches it reach a provider that can take it. */
@@ -29,7 +29,7 @@ export const Routing = () => {
     const step = (now: number) => {
       const passed = last === undefined ? 0 : Math.min(now - last, longestFrameMs)
       last = now
-      setMs((at) => at + passed)
+      setMs((at) => at + passed * pace)
       frame = requestAnimationFrame(step)
     }
     let frame = requestAnimationFrame(step)
@@ -37,7 +37,7 @@ export const Routing = () => {
   }, [loop.moves, moving])
 
   const send = (sale: Sale, turn: number) => {
-    const next: Run = { sale, taker: takerOf(sale, turn), before: { sale: run.sale, pose: poseAt(run, ms) } }
+    const next = runOf(sale, turn, { sale: run.sale, pose: poseAt(run, ms) })
     setPlayed(true)
     setTurns(new Map(turns).set(sale, turn))
     setRun(next)

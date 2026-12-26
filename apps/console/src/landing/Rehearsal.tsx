@@ -5,7 +5,7 @@ import { Button } from "@zepay/kit/ui/button"
 import { Switch } from "@zepay/kit/ui/switch"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
-import { PauseButton, still, useLoop } from "./loop.tsx"
+import { pace, PauseButton, still, useLoop } from "./loop.tsx"
 import { play, players, scenarioAt, standingOf, verdictOf } from "./play.ts"
 import type { Answer, Moment, Standing } from "./play.ts"
 
@@ -33,7 +33,7 @@ const Chip = ({ now }: { readonly now: Moment | undefined }) => (
   <span
     aria-hidden="true"
     className={cn(
-      "tnum pointer-events-none absolute top-[calc(var(--row)/2-14px)] right-[60px] flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium shadow-selected transition-[translate,opacity,color,border-color] duration-500 ease-[cubic-bezier(0.77,0,0.175,1)]",
+      "tnum pointer-events-none absolute top-[calc(var(--row)/2-14px)] right-[60px] flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium shadow-selected transition-[translate,opacity,color,border-color] duration-[435ms] ease-[cubic-bezier(0.77,0,0.175,1)]",
       now === undefined ? "border-border bg-background opacity-0" : chipTone[now.answer]
     )}
     style={{ translate: `0 calc(var(--row) * ${now?.player ?? -0.7})` }}
@@ -57,7 +57,7 @@ export const Rehearsal = () => {
   const now = moments[Math.min(reached, moments.length) - 1]
   const verdict = verdictOf(moments, now)
   const over = reached >= moments.length
-  const hold = now === undefined ? leavingMs : holdMs[now.answer]
+  const hold = (now === undefined ? leavingMs : holdMs[now.answer]) / pace
   const pause = round === 0 && !loop.byVisitor ? firstPlayMs : loop.rest
 
   useEffect(() => {

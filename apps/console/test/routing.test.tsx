@@ -6,13 +6,12 @@ import { ConnectorAccountId } from "@zepay/domain"
 import { Schema } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render as renderPage } from "../src/landing/render.tsx"
-import { bayOf, dock, firstSale, lengthOf, poseAt, providers, sales, takerOf, verdictOf } from "../src/landing/route.ts"
+import { bayOf, dock, firstSale, lengthOf, poseAt, providers, runOf, sales, takerOf, verdictOf } from "../src/landing/route.ts"
 import type { Run } from "../src/landing/route.ts"
 import { Routing } from "../src/landing/Routing.tsx"
 
 const real = definitions.filter(({ kind }) => kind !== "simulator")
 const connectorAccountId = Schema.decodeSync(ConnectorAccountId)("ca_01ARZ3NDEKTSV4RRFFQ69G5FAV")
-const runOf = (sale: Run["sale"], turn = 0): Run => ({ sale, taker: takerOf(sale, turn), before: undefined })
 
 describe("who can take a payment", () => {
   it("shows the providers Zepay has, by their own names", () => {
@@ -37,22 +36,22 @@ describe("who can take a payment", () => {
 
 describe("a payment on its way", () => {
   it.each(sales)("ends at an open shutter, for $name in $currency", (sale) => {
-    const run = runOf(sale)
+    const run = runOf(sale, 0)
     const index = providers.findIndex(({ kind }) => kind === run.taker)
     const end = poseAt(run, lengthOf(run))
     expect(end.arrived).toBe(true)
     expect(end.lift).toEqual(bayOf(index))
     expect(end.parcel).toMatchObject(bayOf(index))
     expect(end.parcel.out).toBeLessThan(0)
-    expect(end.open).toEqual(providers.map(({ kind }) => (sale.takers.includes(kind) ? 1 : 0)))
+    expect(end.open).toEqual(providers.map(({ kind }) => (sale.takers.includes(kind) && kind !== run.fallen ? 1 : 0)))
   })
 
   it("never jumps, even when another payment cuts in", () => {
-    const first = runOf(firstSale)
+    const first = runOf(firstSale, 0)
     for (const cut of [0, 700, 1500, 2300, lengthOf(first)]) {
       const before = { sale: first.sale, pose: poseAt(first, cut) }
       for (const sale of sales) {
-        const next: Run = { ...runOf(sale), before }
+        const next = runOf(sale, 0, before)
         expect(poseAt(next, 0).lift).toEqual(before.pose.lift)
         expect(poseAt(next, 0).open).toEqual(before.pose.open)
         for (let ms = 0; ms < lengthOf(next); ms += 16) {
@@ -66,7 +65,7 @@ describe("a payment on its way", () => {
   })
 
   it("waits for the lift to be back before it leaves the belt", () => {
-    const far: Run = { ...runOf(firstSale), before: { sale: firstSale, pose: { ...poseAt(runOf(firstSale), 0), lift: bayOf(0) } } }
+    const far: Run = runOf(firstSale, 0, { sale: firstSale, pose: { ...poseAt(runOf(firstSale, 0), 0), lift: bayOf(0) } })
     for (let ms = 0; ms < lengthOf(far); ms += 16) {
       const pose = poseAt(far, ms)
       if (!pose.loaded && pose.parcel.out < 64) {
@@ -75,8 +74,23 @@ describe("a payment on its way", () => {
     }
   })
 
+  it.each(sales.filter(({ stumbles }) => stumbles))("moves from a provider that is down to one that can take it, for $currency", (sale) => {
+    for (const turn of sale.takers.keys()) {
+      const run = runOf(sale, turn)
+      const fallen = providers.findIndex(({ kind }) => kind === run.fallen)
+      expect(sale.takers).toContain(run.fallen)
+      expect(run.fallen).not.toBe(run.taker)
+      const poses = Array.from({ length: Math.ceil(lengthOf(run) / 16) }, (_, frame) => poseAt(run, frame * 16))
+      const atFall = poses.find(({ fell }) => fell)
+      expect(atFall?.lift).toEqual(bayOf(fallen))
+      expect(atFall?.open[fallen]).toBeGreaterThan(0.9)
+      expect(atFall?.arrived).toBe(false)
+      expect(poseAt(run, lengthOf(run)).open[fallen]).toBe(0)
+    }
+  })
+
   it("says where it went", () => {
-    const run = runOf(firstSale)
+    const run = runOf(firstSale, 0)
     expect(verdictOf(run, 0)).toEqual({ lead: "Card, EUR 48.", rest: "Who can take it?" })
     expect(verdictOf(run, 2000)).toEqual({ lead: "4 of 10 can take it.", rest: "Zepay picks one." })
     expect(verdictOf(run, lengthOf(run))).toEqual({ lead: "Sent to Adyen.", rest: "3 others could take it too." })
