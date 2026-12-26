@@ -40,6 +40,7 @@ const patch = (path: string, body: unknown): Promise<Response> =>
 const EventPage = Schema.Struct({ data: Schema.Array(PaymentEvent), hasMore: Schema.Boolean })
 const ConnectorTestResult = Schema.Struct({
   ok: Schema.Boolean,
+  checked: Schema.Boolean,
   connector: Schema.String,
   latencyMs: Schema.Int
 })
@@ -90,7 +91,7 @@ describe("routes", () => {
     expect(payment.attempts).toHaveLength(1)
   })
 
-  it("updates a connector account and reports that its credentials build", async () => {
+  it("updates a connector account and says its keys pass when tested", async () => {
     const account = await addSimulator()
     const updated = await patch(`/v1/connector_accounts/${account.id}`, { label: "primary", status: "disabled" })
     expect(updated.status).toBe(200)
@@ -101,8 +102,8 @@ describe("routes", () => {
     expect(tested.status).toBe(200)
     expect(decode(ConnectorTestResult, await tested.json())).toMatchObject({
       ok: true,
-      connector: "simulator",
-      latencyMs: 0
+      checked: true,
+      connector: "simulator"
     })
   })
 
