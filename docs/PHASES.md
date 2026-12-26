@@ -96,7 +96,7 @@ work from a later phase.
   mixed currencies NGN/GHS/KES/XOF/EUR/USD, declines, refunds, outages).
 - README with local dev, deploy steps (`wrangler d1 create`, queues, secrets).
 
-## Unit DAG (for pstack Orchestrate)
+## Unit DAG
 
 Phases above are the content; these are the parallel work units. A unit may
 start when every unit in `needs` has landed on `main`.

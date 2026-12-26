@@ -20,7 +20,7 @@ unless a path is given.
 | Structure and refactors | `improve-codebase-architecture` |
 | Lint setup or upgrades | `agentic-alade` (lint section) |
 | Before commit | `deslop`, `no-comments` |
-| Orchestrated multi-unit runs | `poteto-mode` |
+| Delegating a coding task | `factory` (roles: `setup-factory`) |
 
 Library docs ship in `node_modules`. Read them before using the library, and verify every import exists:
 `effect/AGENTS.md`, `@effect/platform-cloudflare/AGENTS.md`, `@effect/ui/AGENTS.md`,
@@ -38,8 +38,9 @@ v3 APIs and docs are wrong here.
 
 ## How work gets done
 
-- Code is written by OpenCode (`opencode2 run -m opencode-go/deepseek-v4.1-flash`), one brief per unit.
-  The supervising Claude Code session writes briefs and docs, reviews every diff, and deploys.
+- Tasks run through Factory. The Claude Code session leads: it sets the scope and the check, reviews
+  every diff, verifies and deploys. Code is written by one worker at a time, one bounded slice each:
+  `factory worker "goal, owned paths, constraints, check"` from the repo root. `factory show` prints the roles.
 - Done means `pnpm check` is green (lint, typecheck, tests) and the work is in atomic commits on `main`.
   Paste the tail of `pnpm check` in your report.
 - UI work also needs screenshots at 390 and 1440 wide, reviewed before you call it done.
