@@ -27,6 +27,22 @@ const hostOf = (baseUrl: string): string => (URL.canParse(baseUrl) ? new URL(bas
 export const demoRequested = (search: URLSearchParams, configured: string | undefined): boolean =>
   search.has("mock") || configured === "1"
 
+// The router writes addresses without the parameters it does not declare, so a
+// demo asked for by the address puts `mock=1` back on each one. `url` is a
+// path with an optional search and hash.
+export const withMock = (url: string): string => {
+  const hashAt = url.indexOf("#")
+  const end = hashAt === -1 ? url.length : hashAt
+  const address = url.slice(0, end)
+  const queryAt = address.indexOf("?")
+  const query = queryAt === -1 ? "" : address.slice(queryAt + 1)
+  if (new URLSearchParams(query).has("mock")) {
+    return url
+  }
+  const separator = queryAt === -1 ? "?" : query === "" ? "" : "&"
+  return `${address}${separator}mock=1${url.slice(end)}`
+}
+
 export const demoSource = (): DataSource => ({
   label: "Demo data · no API key",
   merchant: "Ogunlesi & Sons Trading Company",

@@ -9,13 +9,26 @@ import { AppRoute } from "./routes.ts"
 import { SignIn } from "./auth/SignIn.ts"
 import { authSessionLayer } from "./auth/Session.ts"
 import { readStoredKey, keyHint } from "./auth/key.ts"
-import { baseUrlOf, demoRequested, demoSource, liveSource } from "./sdk/source.ts"
+import { baseUrlOf, demoRequested, demoSource, liveSource, withMock } from "./sdk/source.ts"
 import type { DataSource } from "./sdk/source.ts"
 import "@zepay/ui/tokens.css"
 import "./styles.css"
 
 const launch = (screen: Layer.Layer<never>): void => {
   Layer.launch(screen).pipe(Effect.runFork)
+}
+
+const demoUrl = (url: string | URL | null | undefined) =>
+  typeof url === "string" ? withMock(url) : url
+
+// The router reads `pushState` and `replaceState` from this object on every
+// write, so wrapping them covers links, the palette and filter changes. Back and
+// forward return to entries that were written this way.
+const keepDemoInAddress = (history: History): void => {
+  const push = history.pushState.bind(history)
+  const replace = history.replaceState.bind(history)
+  history.pushState = (state, unused, url) => push(state, unused, demoUrl(url))
+  history.replaceState = (state, unused, url) => replace(state, unused, demoUrl(url))
 }
 
 const root = document.getElementById("app")
@@ -25,13 +38,19 @@ if (root !== null) {
   const baseUrl = baseUrlOf(import.meta.env.VITE_ZEPAY_BASE_URL)
   const wantsDemo = demoRequested(search, import.meta.env.VITE_ZEPAY_MOCK)
 
+  const demoInAddress = search.has("mock")
+  if (demoInAddress) {
+    keepDemoInAddress(window.history)
+  }
+
   // One session service for the screen being mounted. Signing in or out
   // reloads the page, so the key a client was built for never changes under a
   // running console.
   const session = authSessionLayer({
     baseUrl,
     storage: window.sessionStorage,
-    leave: () => window.location.reload()
+    // A reload would keep `mock=1`, so signing out of that demo goes to "/".
+    leave: () => (demoInAddress ? window.location.assign("/") : window.location.reload())
   })
 
   const consoleFor = (source: DataSource): Layer.Layer<never> =>
