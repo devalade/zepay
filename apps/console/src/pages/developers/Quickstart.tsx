@@ -3,11 +3,13 @@ import { useState } from "react"
 import type { ReactNode } from "react"
 import { place } from "#app/place.ts"
 import { useRead } from "#data/client.ts"
+import type { CodeLanguage } from "#domain/highlight.ts"
 import { Snippet } from "#parts/snippet.tsx"
 import { Tabs, TabsList, TabsTrigger } from "@zepay/kit/ui/tabs"
 
 interface Language {
   readonly name: string
+  readonly code: CodeLanguage
   readonly startTitle: string
   readonly start: string
   readonly startText: string
@@ -18,6 +20,7 @@ interface Language {
 
 const javascript: Language = {
   name: "JavaScript",
+  code: "javascript",
   startTitle: "Install it and give it the key",
   start: `npm install ${place.baseUrl}/sdk.tgz
 
@@ -46,6 +49,7 @@ if (access.has("${productId}")) {
 
 const anyLanguage: Language = {
   name: "Any language",
+  code: "shell",
   startTitle: "Give your server the key",
   start: "export ZEPAY_SECRET_KEY=sk_test_…",
   startText: "Never put it in a page or an app a shopper can open.",
@@ -101,7 +105,7 @@ export const Quickstart = () => {
       </div>
       <ol className="mt-5 space-y-8">
         <Step number={1} title={language.startTitle} text={language.startText}>
-          <Snippet label="the setup" code={language.start} />
+          <Snippet label="the setup" language="shell" code={language.start} />
         </Step>
         <Step
           number={2}
@@ -123,10 +127,10 @@ export const Quickstart = () => {
             )
           }
         >
-          <Snippet label="the checkout call" code={language.checkout(productId)} />
+          <Snippet label="the checkout call" language={language.code} code={language.checkout(productId)} />
         </Step>
         <Step number={3} title="Ask what they can use" text="Use your own ID for the user. You get every product they paid for.">
-          <Snippet label="the access call" code={language.access(productId)} />
+          <Snippet label="the access call" language={language.code} code={language.access(productId)} />
         </Step>
         {language.hear === undefined ? null : (
           <Step
@@ -142,7 +146,7 @@ export const Quickstart = () => {
               </>
             }
           >
-            <Snippet label="the webhook handler" code={language.hear} />
+            <Snippet label="the webhook handler" language={language.code} code={language.hear} />
           </Step>
         )}
       </ol>
