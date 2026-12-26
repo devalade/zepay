@@ -92,6 +92,7 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
   "CheckoutLinkInvalid",
+  "ConnectorAccountInUse",
   "ReconciliationMismatchNotFound",
   "PayoutNotFound",
   "RecipientNotFound",
@@ -123,5 +124,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(42)
+  expect(coveredTags).toHaveLength(43)
 })

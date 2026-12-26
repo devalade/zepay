@@ -1,7 +1,11 @@
+import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ConnectorAccount, ConnectorAccountPage, ConnectorAccountTestResult } from "@zepay/api-spec"
 import {
+  addSimulator,
+  authHeaders,
+  cardPayment,
   expectErrorCode,
   get,
   otherMerchantId,
@@ -26,6 +30,9 @@ const connect = (secretKey: string) =>
   post("/v1/connector_accounts", { connector: "paystack", credentials: { secretKey } })
 
 const accounts = async () => decodePage(await (await get("/v1/connector_accounts")).json()).data
+
+const remove = (id: string, key?: string) =>
+  SELF.fetch(`https://api.zepay.test/v1/connector_accounts/${id}`, { method: "DELETE", headers: authHeaders(key) })
 
 const check = async (id: string) => {
   const response = await post(`/v1/connector_accounts/${id}/test`, {})
@@ -149,6 +156,22 @@ describe("connector keys", () => {
       422,
       "validation_failed"
     )
+  })
+
+  it("removes an account nothing went through, and keeps one that took a payment", async () => {
+    await seedMerchant(otherMerchantId, otherKey)
+    const unused = await addSimulator()
+    await expectErrorCode(await remove(unused.id, otherKey), 422, "validation_failed")
+    const removed = await remove(unused.id)
+    expect(removed.status).toBe(200)
+    expect(decodeAccount(await removed.json()).id).toBe(unused.id)
+    expect(await accounts()).toEqual([])
+
+    const used = await addSimulator()
+    const paid = await post("/v1/payments", cardPayment("2000"))
+    expect(paid.status).toBe(201)
+    await expectErrorCode(await remove(used.id), 409, "connector_account_in_use")
+    expect(await accounts()).toHaveLength(1)
   })
 
   it("saves unchecked when the provider offers no way to check", async () => {

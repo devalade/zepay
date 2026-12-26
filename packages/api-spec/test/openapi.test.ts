@@ -119,6 +119,7 @@ it("requires the idempotency header on every non-POST write", () => {
     { path: "/v1/merchant", method: "PATCH" },
     { path: "/v1/routing", method: "PUT" },
     { path: "/v1/connector_accounts/:id", method: "PATCH" },
+    { path: "/v1/connector_accounts/:id", method: "DELETE" },
     { path: "/v1/products/:id", method: "PATCH" },
     { path: "/v1/products/:id", method: "DELETE" },
     { path: "/v1/prices/:id", method: "PATCH" },

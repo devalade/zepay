@@ -137,3 +137,43 @@ export const updateAccount = (
       row.merchant_id
     ).run()
   )
+
+// Every place that remembers an account took part in money moving. `payments`
+// and `payouts` keep all their attempts in their JSON, and the column on
+// `payments` only the last one.
+const usedByMoney = `
+  EXISTS (SELECT 1 FROM payment_references r WHERE r.connector_account_id = a.id)
+  OR EXISTS (SELECT 1 FROM refund_references r WHERE r.connector_account_id = a.id)
+  OR EXISTS (SELECT 1 FROM payout_references r WHERE r.connector_account_id = a.id)
+  OR EXISTS (SELECT 1 FROM payments p WHERE p.merchant_id = a.merchant_id AND instr(p.intent_json, a.id) > 0)
+  OR EXISTS (SELECT 1 FROM payouts o WHERE o.merchant_id = a.merchant_id AND instr(o.payout_json, a.id) > 0)`
+
+/** False, and nothing deleted, when money ever went through the account. */
+export const deleteUnusedAccount = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: ConnectorAccountId
+): Effect.Effect<boolean> =>
+  all<{ readonly id: string }>("connector_accounts.delete", () =>
+    statement(
+      db,
+      `DELETE FROM connector_accounts AS a
+       WHERE a.id = ? AND a.merchant_id = ? AND NOT (${usedByMoney})
+       RETURNING id`,
+      id,
+      merchantId
+    ).all<{ readonly id: string }>()
+  ).pipe(
+    Effect.tap((deleted) => (deleted.length === 0 ? Effect.void : forgetReconciliation(db, id))),
+    Effect.map((deleted) => deleted.length > 0)
+  )
+
+// The daily check also runs for an account nothing went through; its runs would
+// point at an account that is gone.
+const forgetReconciliation = (db: D1Database, id: ConnectorAccountId): Effect.Effect<void> =>
+  run("connector_accounts.forgetReconciliation", () =>
+    db.batch([
+      statement(db, "DELETE FROM reconciliation_mismatches WHERE connector_account_id = ?", id),
+      statement(db, "DELETE FROM reconciliation_runs WHERE connector_account_id = ?", id)
+    ])
+  )

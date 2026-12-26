@@ -63,6 +63,7 @@ const specRoutes = [
   "GET /v1/connector_accounts",
   "POST /v1/connector_accounts",
   "PATCH /v1/connector_accounts/:id",
+  "DELETE /v1/connector_accounts/:id",
   "POST /v1/connector_accounts/:id/test",
   "GET /v1/routing",
   "PUT /v1/routing",

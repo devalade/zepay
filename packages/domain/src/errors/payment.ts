@@ -54,6 +54,12 @@ export class PaymentBlocked extends Schema.TaggedError<PaymentBlocked>()("Paymen
   score: Schema.Int
 }) {}
 
+/**
+ * A payment, refund or payout once went through this account, so the record of
+ * it must stay. Turning it off stops new ones.
+ */
+export class ConnectorAccountInUse extends Schema.TaggedError<ConnectorAccountInUse>()("ConnectorAccountInUse", {}) {}
+
 export class MerchantNotFound extends Schema.TaggedError<MerchantNotFound>()("MerchantNotFound", {}) {}
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
@@ -79,7 +85,8 @@ export const PaymentError = Schema.Union([
   Unauthorized,
   Forbidden,
   ValidationFailed,
-  RateLimited
+  RateLimited,
+  ConnectorAccountInUse
 ])
 
 export type PaymentError = typeof PaymentError.Type

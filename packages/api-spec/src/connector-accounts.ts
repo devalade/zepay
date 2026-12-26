@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { ConnectorAccountId, FeeSchedule, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
+  ConnectorAccountInUseError,
   connectorCheckErrors,
   MerchantNotFoundError,
   requestErrors,
@@ -84,6 +85,12 @@ export const ConnectorAccountsGroup = HttpApiGroup.make("connectorAccounts")
       payload: ConnectorAccountUpdateRequest.pipe(HttpApiSchema.asJson()),
       success: ConnectorAccount,
       error: [...connectorCheckErrors, ...writeErrors]
+    }),
+    HttpApiEndpoint.delete("remove", "/connector_accounts/:id", {
+      params: ConnectorAccountParams,
+      headers: IdempotentHeaders,
+      success: ConnectorAccount,
+      error: [ConnectorAccountInUseError, ...writeErrors]
     }),
     HttpApiEndpoint.post("test", "/connector_accounts/:id/test", {
       params: ConnectorAccountParams,

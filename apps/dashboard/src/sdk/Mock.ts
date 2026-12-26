@@ -2210,6 +2210,14 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           store.accounts = store.accounts.map((candidate) => (candidate.id === id ? next : candidate))
           return Effect.succeed(next)
         },
+        remove: (id) => {
+          const current = store.accounts.find((candidate) => candidate.id === id)
+          if (current === undefined) {
+            return Effect.fail(apiError("ValidationFailed", "connector_not_found", `No connector account ${id}.`))
+          }
+          store.accounts = store.accounts.filter((candidate) => candidate.id !== id)
+          return Effect.succeed(current)
+        },
         test: (id) => {
           const current = store.accounts.find((candidate) => candidate.id === id)
           if (current === undefined) {

@@ -18,6 +18,7 @@ import type {
 import type { Mutable } from "../optional.ts"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
+  ConnectorAccountInUse,
   EventId as EventIdSchema,
   Forbidden,
   WebhookEndpointNotFound,
@@ -48,6 +49,7 @@ import { connectorOf } from "../connectors/registry.ts"
 import { verifyKeys } from "../connectors/keys.ts"
 import {
   accountById,
+  deleteUnusedAccount,
   encodeFeeSchedule,
   feeScheduleOf,
   insertAccount,
@@ -200,6 +202,24 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           }
           yield* updateAccount(env.DB, next)
           return toWireAccount(next)
+        })
+      )
+    )
+    .handle("remove", ({ params }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const row = yield* accountById(env.DB, merchantId, decodeAccountId(params.id))
+          if (row === undefined) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "connector account was not found" }] })
+            )
+          }
+          if (!(yield* deleteUnusedAccount(env.DB, merchantId, row.id))) {
+            return yield* Effect.fail(new ConnectorAccountInUse())
+          }
+          return toWireAccount(row)
         })
       )
     )

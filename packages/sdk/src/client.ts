@@ -280,6 +280,11 @@ export interface ZepayClient {
       account: ConnectorAccountUpdateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<ConnectorAccount, ZepayFailure>
+    /** Only an account no payment, refund or payout ever used; otherwise turn it off. */
+    readonly remove: (
+      id: ConnectorAccountId,
+      idempotencyKey?: string
+    ) => Effect.Effect<ConnectorAccount, ZepayFailure>
     readonly test: (
       id: ConnectorAccountId,
       idempotencyKey?: string
@@ -590,6 +595,8 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         call(client.connectorAccounts.create({ payload: account, headers: keyOf(idempotencyKey) })),
       update: (id, account, idempotencyKey) =>
         call(client.connectorAccounts.update({ params: { id }, payload: account, headers: keyOf(idempotencyKey) })),
+      remove: (id, idempotencyKey) =>
+        call(client.connectorAccounts.remove({ params: { id }, headers: keyOf(idempotencyKey) })),
       test: (id, idempotencyKey) =>
         call(client.connectorAccounts.test({ params: { id }, headers: keyOf(idempotencyKey) }))
     },

@@ -64,6 +64,7 @@ const expected = {
   EmailUnavailable: { code: "email_unavailable", status: 503, retryable: true },
   CheckoutSessionNotFound: { code: "checkout_session_not_found", status: 404, retryable: false },
   CheckoutSessionExpired: { code: "checkout_session_expired", status: 410, retryable: false },
+  ConnectorAccountInUse: { code: "connector_account_in_use", status: 409, retryable: false },
   CheckoutLinkInvalid: { code: "checkout_link_invalid", status: 404, retryable: false },
   ReconciliationMismatchNotFound: {
     code: "reconciliation_mismatch_not_found",

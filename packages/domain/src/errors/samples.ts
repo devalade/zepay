@@ -30,7 +30,8 @@ import {
   RateLimited,
   Unauthorized,
   ValidationFailed,
-  VaultTokenInvalid
+  VaultTokenInvalid,
+  ConnectorAccountInUse
 } from "./payment.ts"
 import type { PaymentError } from "./payment.ts"
 import {
@@ -94,6 +95,7 @@ export const paymentErrorSamples = {
   }),
   VaultTokenInvalid: new VaultTokenInvalid({ token: "tok_unreadable" }),
   PaymentBlocked: new PaymentBlocked({ score: 92 }),
+  ConnectorAccountInUse: new ConnectorAccountInUse(),
   MerchantNotFound: new MerchantNotFound({}),
   Unauthorized: new Unauthorized({}),
   Forbidden: new Forbidden({}),
