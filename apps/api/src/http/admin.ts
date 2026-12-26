@@ -40,7 +40,7 @@ import {
   planRoute
 } from "@zepay/core"
 import type { RoutingAccount, RoutingConfig } from "@zepay/core"
-import { ConnectorCapabilities } from "@zepay/connectors"
+import type { ConnectorCapabilities } from "@zepay/connectors"
 import { Bindings } from "../env.ts"
 import { CurrentKeyMode, CurrentMerchant } from "@zepay/api-spec"
 import { run } from "./payments.ts"
@@ -50,6 +50,7 @@ import { verifyKeys } from "../connectors/keys.ts"
 import {
   accountById,
   deleteUnusedAccount,
+  encodeCapabilities,
   encodeFeeSchedule,
   feeScheduleOf,
   insertAccount,
@@ -100,9 +101,6 @@ const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => ({
   optimize: config.optimize
 })
 
-const capabilitiesJson = (capabilities: ConnectorCapabilities): string =>
-  JSON.stringify(Schema.encodeSync(ConnectorCapabilities)(capabilities))
-
 /** What is sent replaces what is stored field by field; an empty value removes the field. */
 const mergeCredentials = (
   stored: Readonly<Record<string, string>>,
@@ -149,7 +147,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             status: payload.enabled === false ? "disabled" : "enabled",
             credentials_sealed: yield* sealCredentials(key, payload.credentials),
             credentials_key_version: 1,
-            capabilities_json: capabilitiesJson(connector.capabilities),
+            capabilities_json: encodeCapabilities(connector.capabilities),
             fee_schedule_json: null,
             created_at: at,
             updated_at: at
@@ -193,7 +191,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             capabilities_json:
               credentials === undefined
                 ? row.capabilities_json
-                : capabilitiesJson(credentials.capabilities),
+                : encodeCapabilities(credentials.capabilities),
             fee_schedule_json:
               payload.feeSchedule === undefined
                 ? row.fee_schedule_json

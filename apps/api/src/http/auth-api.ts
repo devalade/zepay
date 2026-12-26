@@ -7,6 +7,7 @@ import { RateLimited, sellerCountryFrom } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { claimSignInLink, bumpAuthAttempt, findSignInLink, insertSignInLink } from "../db/sessions.ts"
 import { signUpSeller } from "../auth/sellers.ts"
+import { vaultKeyOf } from "../sealing.ts"
 import {
   createSession,
   expiresAtOf,
@@ -125,7 +126,7 @@ export const AuthCallbackLive = HttpApiBuilder.group(ZepayApi, "authCallback", (
       if (claimed === 0) {
         return yield* redirect(invalidLinkPath)
       }
-      const seller = yield* signUpSeller(env.DB, link.email, countryOf(request), at)
+      const seller = yield* signUpSeller(env.DB, link.email, countryOf(request), at, vaultKeyOf(env))
       const session = yield* createSession(env.DB, seller.merchantId, "test", at)
       return yield* redirect("/", session.token)
     })

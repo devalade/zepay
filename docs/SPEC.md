@@ -160,7 +160,8 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `POST /v1/payments` create (optionally `confirm: true`)
 - `GET /v1/merchant` (the key's merchant: name, country, and test/live mode),
   `PATCH /v1/merchant` (rename it; 1 to 60 characters). `named` is false while
-  the business still has the name taken from its sign-up email.
+  the business still has the name taken from its sign-up email. A seller who
+  signs up gets a simulator account, used by test payments only
 - `GET /v1/payments/:id`, `GET /v1/payments` (cursor pagination, filters by state,
   group, currency, connector account, payment method and date; search by id,
   description, amount or shopper email; each payment says what was refunded)

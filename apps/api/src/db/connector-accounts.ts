@@ -1,6 +1,7 @@
 import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
 import type { ConnectorAccountId, FeeSchedule, MerchantId } from "@zepay/domain"
 import { FeeSchedule as FeeScheduleSchema, Timestamp as TimestampSchema } from "@zepay/domain"
+import { ConnectorCapabilities } from "@zepay/connectors"
 import { Effect, Schema } from "effect"
 import { all, first, run, statement } from "./d1.ts"
 
@@ -29,6 +30,9 @@ export const feeScheduleOf = (row: ConnectorAccountRow): FeeSchedule | undefined
 
 export const encodeFeeSchedule = (schedule: FeeSchedule): string =>
   JSON.stringify(Schema.encodeSync(FeeScheduleSchema)(schedule))
+
+export const encodeCapabilities = (capabilities: ConnectorCapabilities): string =>
+  JSON.stringify(Schema.encodeSync(ConnectorCapabilities)(capabilities))
 
 export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount => {
   const base: WireConnectorAccount = {

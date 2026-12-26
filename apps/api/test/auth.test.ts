@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { Schema } from "effect"
-import { MerchantProfile } from "@zepay/api-spec"
+import { ConnectorAccountPage, MerchantProfile, PublicCheckout } from "@zepay/api-spec"
+import { PaymentIntent, Price, Product } from "@zepay/domain"
 import { sellerCountryFrom } from "@zepay/domain"
 import { resetData } from "./fixtures.ts"
 
@@ -161,6 +162,48 @@ describe("seller sign-in", () => {
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM merchants").first<{ count: number }>()
     expect(count?.count).toBe(1)
     expect(await keysOf(id)).toHaveLength(2)
+  })
+
+  it("gives a new seller one simulator account, enough to pay their own page in test", async () => {
+    const cookie = await signIn("ada@example.com")
+    await signIn("ada@example.com")
+    const send = async (path: string, body: unknown, headers: Record<string, string> = { cookie }) => {
+      const response = await SELF.fetch(`${origin}${path}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify(body)
+      })
+      expect(response.status, path).toBeLessThan(300)
+      return response.json()
+    }
+
+    const accounts = Schema.decodeUnknownSync(ConnectorAccountPage)(
+      await (await SELF.fetch(`${origin}/v1/connector_accounts`, { headers: { cookie } })).json()
+    ).data
+    expect(accounts).toMatchObject([{ connector: "simulator", label: "Simulator", status: "enabled" }])
+
+    const product = Schema.decodeUnknownSync(Product)(await send("/v1/products", { name: "Ledger" }))
+    const price = Schema.decodeUnknownSync(Price)(
+      await send(`/v1/products/${product.id}/prices`, {
+        type: "one_time",
+        currencyPrices: [{ currency: "NGN", amount: "800000" }]
+      })
+    )
+    const started = Schema.decodeUnknownSync(PublicCheckout)(
+      await send(
+        `/v1/public/products/${product.id}/pay`,
+        { priceId: price.id, currency: "NGN", requestKey: "first-try" },
+        {}
+      )
+    )
+    const paid = Schema.decodeUnknownSync(PaymentIntent)(
+      await send(
+        `/v1/public/checkout_sessions/${started.sessionId}/confirm`,
+        { paymentMethod: { _tag: "card", token: "tok_01ARZ3NDEKTSV4RRFFQ69G5FAV" } },
+        {}
+      )
+    )
+    expect(paid.state).toBe("succeeded")
   })
 
   it("counts the business as named once someone saves a name, even the one it already had", async () => {
