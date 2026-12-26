@@ -1080,8 +1080,9 @@ const invalidAddress = (): ApiError =>
 const notFound = (id: string): ApiError =>
   apiError("PaymentNotFound", "payment_not_found", `No payment with id ${id}.`)
 
-const unsupported = (name: string): RequestFailed =>
-  new RequestFailed({ reason: "status", message: `The mock layer does not implement ${name}.` })
+// Shown to a visitor, so each message names what they tried in plain words.
+const unsupported = (message: string): RequestFailed =>
+  new RequestFailed({ reason: "status", message })
 
 const seedPayouts = (): Array<Payout> => {
   const route = (connectorAccountId: typeof mockAccountIds.pawapay, reason: string): RoutingDecision => ({
@@ -1943,8 +1944,8 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         health: () => Effect.succeed<HealthResponse>({ ok: true, version: "mock" })
       },
       auth: {
-        requestEmailLink: () => Effect.fail(unsupported("auth.requestEmailLink")),
-        signOut: () => Effect.fail(unsupported("auth.signOut"))
+        requestEmailLink: () => Effect.fail(unsupported("The demo cannot email sign-in links. Sign out to sign in with your email.")),
+        signOut: () => Effect.fail(unsupported("The demo has no sign-in to end."))
       },
       merchant: {
         get: () =>
@@ -1956,19 +1957,19 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           })
       },
       payments: {
-        create: () => Effect.fail(unsupported("payments.create")),
+        create: () => Effect.fail(unsupported("The demo cannot take payments. Sign in to take one.")),
         get: (id): Effect.Effect<PaymentIntent, ApiError> => {
           const payment = store.payments.find((candidate) => candidate.id === id)
           return payment === undefined ? Effect.fail(notFound(id)) : Effect.succeed(payment)
         },
         list: (query) => Effect.succeed(pageOfPayments(store.payments, query ?? {})),
         counts: (query) => Effect.succeed(countsOfPayments(store.payments, query ?? {})),
-        confirm: () => Effect.fail(unsupported("payments.confirm")),
-        capture: () => Effect.fail(unsupported("payments.capture")),
-        cancel: () => Effect.fail(unsupported("payments.cancel"))
+        confirm: () => Effect.fail(unsupported("The demo cannot confirm payments. Sign in to confirm one.")),
+        capture: () => Effect.fail(unsupported("The demo cannot capture payments. Sign in to capture one.")),
+        cancel: () => Effect.fail(unsupported("The demo cannot cancel payments. Sign in to cancel one."))
       },
       refunds: {
-        create: (_refund: RefundCreateRequest) => Effect.fail(unsupported("refunds.create")),
+        create: (_refund: RefundCreateRequest) => Effect.fail(unsupported("The demo cannot send refunds. Sign in to send one.")),
         get: (id) => {
           const refund = store.refunds.find((candidate) => candidate.id === id)
           return refund === undefined
@@ -1978,7 +1979,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         counts: () => Effect.succeed(countsOfRefunds(store.refunds))
       },
       payouts: {
-        create: () => Effect.fail(unsupported("payouts.create")),
+        create: () => Effect.fail(unsupported("The demo cannot send payouts. Sign in to send one.")),
         get: (id): Effect.Effect<Payout, ApiError> => {
           const payout = store.payouts.find((candidate) => candidate.id === id)
           return payout === undefined
@@ -1992,12 +1993,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
       },
       checkoutSessions: {
-        create: () => Effect.fail(unsupported("checkoutSessions.create"))
+        create: () => Effect.fail(unsupported("The demo cannot open payment pages for shoppers. Sign in to open one."))
       },
       publicCheckoutSessions: {
-        get: () => Effect.fail(unsupported("publicCheckoutSessions.get")),
-        cardTokens: () => Effect.fail(unsupported("publicCheckoutSessions.cardTokens")),
-        confirm: () => Effect.fail(unsupported("publicCheckoutSessions.confirm"))
+        get: () => Effect.fail(unsupported("The demo cannot open this payment page. Sign in to use payment pages.")),
+        cardTokens: () => Effect.fail(unsupported("The demo cannot take card details. Sign in to take a card payment.")),
+        confirm: () => Effect.fail(unsupported("The demo cannot take payments. Sign in to take one."))
       },
       connectorAccounts: {
         list: () => Effect.succeed<ConnectorAccountPageBody>({ data: store.accounts, hasMore: false }),
@@ -2264,7 +2265,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         overview: (query) => Effect.succeed(overviewOf(store, query))
       },
       pspWebhooks: {
-        receive: () => Effect.fail(unsupported("pspWebhooks.receive"))
+        receive: () => Effect.fail(unsupported("The demo cannot receive provider events. Sign in to receive them."))
       },
       products: {
         create: (request: ProductCreateRequest) => {
@@ -2427,8 +2428,8 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       publicProducts: {
         quote: (_id: ProductId, _query?: PublicQuoteQuery): Effect.Effect<PublicQuote, RequestFailed> =>
-          Effect.fail(unsupported("publicProducts.quote")),
-        pay: () => Effect.fail(unsupported("publicProducts.pay"))
+          Effect.fail(unsupported("The demo cannot price this product for a shopper. Sign in to use payment pages.")),
+        pay: () => Effect.fail(unsupported("The demo cannot take payments. Sign in to take one."))
       },
       subscriptions: {
         list: (query?: SubscriptionListQuery): Effect.Effect<SubscriptionPage, RequestFailed> => {
@@ -2457,7 +2458,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         get: (id: SubscriptionId): Effect.Effect<SubscriptionDetail, RequestFailed> => {
           const subscription = store.subscriptions.find((entry) => entry.id === id)
           if (subscription === undefined) {
-            return Effect.fail(unsupported("subscriptions.get"))
+            return Effect.fail(unsupported("The demo has no subscription with that ID. Pick one from the list."))
           }
           const periods = store.subscriptionPeriods.filter(
             (entry) => entry.subscriptionId === id
@@ -2468,7 +2469,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         cancel: (id: SubscriptionId): Effect.Effect<Subscription, RequestFailed> => {
           const subscription = store.subscriptions.find((entry) => entry.id === id)
           if (subscription === undefined) {
-            return Effect.fail(unsupported("subscriptions.cancel"))
+            return Effect.fail(unsupported("The demo has no subscription with that ID. Pick one from the list."))
           }
           const next: Subscription = {
             ...subscription,
@@ -2483,10 +2484,10 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       publicSubscriptions: {
         get: (_token: string): Effect.Effect<SubscriberView, RequestFailed> =>
-          Effect.fail(unsupported("publicSubscriptions.get")),
+          Effect.fail(unsupported("The demo cannot show a subscriber their subscription. Sign in to use subscriber links.")),
         cancel: (_token: string): Effect.Effect<SubscriberView, RequestFailed> =>
-          Effect.fail(unsupported("publicSubscriptions.cancel")),
-        renewal: () => Effect.fail(unsupported("publicSubscriptions.renewal"))
+          Effect.fail(unsupported("The demo cannot cancel a subscription from a subscriber link. Sign in to use subscriber links.")),
+        renewal: () => Effect.fail(unsupported("The demo cannot take renewal payments. Sign in to take one."))
       },
       reconciliation: {
         start: (request: ReconciliationRunRequest) => {

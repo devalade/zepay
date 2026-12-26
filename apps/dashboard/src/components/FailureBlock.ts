@@ -17,7 +17,7 @@ export const FailureBlock = <M>(h: Html.H<M>, failure: ZepayFailure) => {
       h.div.class("ds-failure-copy").children(
         h.p.class("ds-failure-title").children(described.title),
         h.p.class("ds-failure-detail").children(described.action),
-        h.p.class("ds-failure-meta").children(
+        described.code === undefined ? undefined : h.p.class("ds-failure-meta").children(
           h.code.children(described.code),
           described.traceId === undefined ? undefined : h.span.children(` · trace ${described.traceId}`)
         )

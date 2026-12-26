@@ -214,7 +214,7 @@ export const requestFailureCopy: Record<RequestFailureReason, FailureCopy> = {
 
 export interface FailureDescription extends FailureCopy {
   readonly detail: string
-  readonly code: string
+  readonly code: string | undefined
   readonly traceId: string | undefined
   readonly retryable: boolean
 }
@@ -233,7 +233,15 @@ const tagsOf = (failure: ZepayFailure): string => {
   return `request_${failure.reason}`
 }
 
+// The demo refuses what it cannot do with two sentences: the limit, then the
+// way out. Trying again would never help, so its own words replace the copy.
+const demoLimit = /^(The demo [^.]+)\. (.+)$/u
+
 export const describeFailure = (failure: ZepayFailure): FailureDescription => {
+  const [, limit, wayOut] = failure._tag === "RequestFailed" ? (demoLimit.exec(failure.message) ?? []) : []
+  if (limit !== undefined && wayOut !== undefined) {
+    return { title: limit, action: wayOut, detail: failure.message, code: undefined, traceId: undefined, retryable: false }
+  }
   const copy = failure._tag === "ApiError" ? apiFailureCopy[failure.type] : requestFailureCopy[failure.reason]
   return {
     title: copy.title,
