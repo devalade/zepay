@@ -1306,6 +1306,13 @@ button {
   transform: translate(-50%, 0);
 }
 
+/* A tap leaves the button hovered on a touch screen, so its name would stay up. */
+@media (hover: none) {
+  [data-tip]::after {
+    display: none;
+  }
+}
+
 [data-tip-align="end"]::after {
   left: auto;
   right: 0;

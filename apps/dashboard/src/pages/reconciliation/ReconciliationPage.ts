@@ -105,7 +105,13 @@ const sideFee = (side: MismatchSide): string =>
       ? formatCount(Number(side.feeMinor))
       : formatAmount(side.feeMinor, side.currency)
 
-const sideStatus = (side: MismatchSide): string => side.status ?? "Not recorded"
+const sideStatus = (side: MismatchSide): string => {
+  if (side.status === undefined) {
+    return "Not recorded"
+  }
+  const words = side.status.replaceAll("_", " ")
+  return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+}
 
 const today = (): string => new Date().toISOString().slice(0, 10)
 

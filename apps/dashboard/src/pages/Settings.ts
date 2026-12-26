@@ -441,7 +441,7 @@ export const SettingsView = Html.component({
                 onEmit: ({ value }) => SettingsMessage.UpdatedBlockAt({ value })
               })
             ),
-            h.div.class("ds-form-row").children(
+            h.div.class("ds-form-row fraud-rule-checks").children(
               Checkbox(h, {
                 key: "amount-rule",
                 props: {

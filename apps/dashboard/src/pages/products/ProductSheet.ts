@@ -945,7 +945,7 @@ const CurrencyRows = (
             placeholder: "Currency",
             hint: "",
             invalid: "",
-            compact: true,
+            compact: false,
             disabled: false,
             hideLabel: true,
             items: currencyItems

@@ -36,6 +36,7 @@ import {
 import type { Tone } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { ProviderBrand } from "#components/ProviderName"
+import { countryLabel } from "#domain/country"
 import {
   formatCostPerApproval,
   formatCount,
@@ -120,13 +121,6 @@ const methodKindOf = (method: PaymentMethod | undefined): PaymentMethodKind | un
     default:
       return undefined
   }
-}
-
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" })
-
-const countryLabel = (country: string): string => {
-  const name = regionNames.of(country)
-  return name === undefined || name === country ? country : `${name} (${country})`
 }
 
 export const RoutingPageMessage = UiSchema.TaggedEnum({

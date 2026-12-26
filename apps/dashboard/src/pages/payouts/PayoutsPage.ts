@@ -40,6 +40,7 @@ import {
 import type { TabItem } from "@zepay/ui"
 import { DefectBlock, FailureBlock, LoadingBlock } from "#components/FailureBlock"
 import { NetworkName, ProviderName } from "#components/ProviderName"
+import { countryLabel } from "#domain/country"
 import { formatAmount, shortId } from "#domain/money"
 import { payoutAttemptTone, payoutTone } from "#domain/tone"
 import { PayoutsTag } from "#domain/tags"
@@ -95,7 +96,7 @@ const networkItems = (currency: CurrencyCodeType) =>
   }))
 
 const countryItems = (currency: CurrencyCodeType) =>
-  countriesFor(currency).map((country) => CountryItem(country, country))
+  countriesFor(currency).map((country) => CountryItem(country, countryLabel(country)))
 
 const patch = (route: PayoutsRouteValue, state: PayoutState | undefined) =>
   Router.patchSearch(AppRoute, route, { state }).pipe(Command.asNoop)
@@ -374,7 +375,7 @@ export const PayoutsPageNoDeps = Html.component({
             ["Recipient", payout.recipient.name ?? "No name"],
             ["Phone", payout.recipient.phoneNumber],
             ["Network", NetworkName(h, { network: payout.recipient.network, name: networkLabel(payout.recipient.network) })],
-            ["Country", payout.recipient.country],
+            ["Country", countryLabel(payout.recipient.country)],
             ["Reason", payout.reason ?? "none"],
             ["Created", RelativeTime(h, payout.createdAt)],
             ["Provider reason", payout.failureReason ?? "none"],

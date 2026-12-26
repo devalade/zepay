@@ -2561,21 +2561,6 @@ body {
   margin-left: auto;
 }
 
-@media (max-width: 520px) {
-  .sheet-foot-row {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .sheet-foot-actions {
-    justify-content: flex-start;
-  }
-
-  .sheet-foot-row > .sheet-foot-actions:last-child {
-    justify-content: flex-end;
-  }
-}
-
 .page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2639,7 +2624,7 @@ body {
 }
 
 .price-currency-row .ds-btn-icon {
-  margin-bottom: 1px;
+  margin-bottom: 4px;
 }
 
 @media (max-width: 520px) {
@@ -3053,4 +3038,8 @@ body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.fraud-rule-checks {
+  row-gap: 4px;
 }
