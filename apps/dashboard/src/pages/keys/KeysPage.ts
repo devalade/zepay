@@ -25,6 +25,8 @@ export const KeysPageMessage = UiSchema.TaggedEnum({
   CopiedKey: {},
   FailedCopyKey: {},
   ClickedRevokeKey: { id: ApiKeyId },
+  CancelledRevoke: {},
+  ConfirmedRevoke: {},
   CompletedRevokeKey: {},
   FailedRevokeKey: { failure: ZepayFailure }
 })
@@ -99,6 +101,25 @@ type ToastNotice = typeof ToastNotice.Type
 const toastOf = (h: Html.H<KeysPageMessage>, toast: ToastNotice | null) =>
   toast === null ? undefined : Toast(h, toast.text, { life: true }).key(String(toast.id))
 
+const revokeDialog = (
+  h: Html.H<KeysPageMessage>,
+  key: { readonly kind: KeyKind; readonly mode: "test" | "live"; readonly prefix: string }
+) =>
+  ConfirmDialog(h, {
+    key: "revoke-key",
+    title: `Revoke ${key.mode} ${kindLabel(key.kind).toLowerCase()} ${key.prefix}…?`,
+    body:
+      key.mode === "live"
+        ? "Live payments using it stop at once and it cannot be restored."
+        : "Test calls using it stop and it cannot be restored.",
+    confirm: "Revoke key",
+    cancel: "Keep key",
+    danger: true,
+    onCancel: KeysPageMessage.CancelledRevoke(),
+    onConfirm: KeysPageMessage.ConfirmedRevoke(),
+    onSettled: KeysPageMessage.SettledSheet()
+  })
+
 const closedSheet = (model: {
   readonly keyDialog: "closed" | "new" | "revealed"
   readonly kind: KeyKind
@@ -107,6 +128,7 @@ const closedSheet = (model: {
   readonly copy: "idle" | "copied" | "failed"
   readonly dirty: boolean
   readonly confirmClose: boolean
+  readonly revokeCandidate: ApiKeyId | null
   readonly revoking: string | null
   readonly notice: ToastNotice | null
   readonly failure: ZepayFailure | null
@@ -222,6 +244,7 @@ export const KeysPageNoDeps = Html.component({
     copy: Schema.Literals(["idle", "copied", "failed"]),
     dirty: Schema.Boolean,
     confirmClose: Schema.Boolean,
+    revokeCandidate: Schema.NullOr(ApiKeyId),
     revoking: Schema.NullOr(Schema.String),
     notice: Schema.NullOr(ToastNotice),
     failure: Schema.NullOr(ZepayFailure)
@@ -239,6 +262,7 @@ export const KeysPageNoDeps = Html.component({
     copy: "idle",
     dirty: false,
     confirmClose: false,
+    revokeCandidate: null,
     revoking: null,
     notice: null,
     failure: null
@@ -279,9 +303,14 @@ export const KeysPageNoDeps = Html.component({
       CopiedKey: () => $.evolve({ copy: "copied" }),
       FailedCopyKey: () => $.evolve({ copy: "failed" }),
       ClickedRevokeKey: ({ id }) =>
-        $.model.revoking === null
-          ? $.evolve({ revoking: id, failure: null }).run(RevokeApiKey.make({ id }))
-          : $.model,
+        $.model.revoking === null ? $.evolve({ revokeCandidate: id }) : $.model,
+      CancelledRevoke: () => $.evolve({ revokeCandidate: null }),
+      ConfirmedRevoke: () => {
+        const id = $.model.revokeCandidate
+        return id === null || $.model.revoking !== null
+          ? $.model
+          : $.evolve({ revokeCandidate: null, revoking: id, failure: null }).run(RevokeApiKey.make({ id }))
+      },
       CompletedRevokeKey: () =>
         $.evolve({
           revoking: null,
@@ -291,6 +320,9 @@ export const KeysPageNoDeps = Html.component({
     }),
   head: () => [Head.title("API keys")],
   view: (h, model) => {
+    const candidate = AsyncResult.isSuccess(h.queries.keys)
+      ? h.queries.keys.value.data.find((key) => key.id === model.revokeCandidate)
+      : undefined
     return h.div.class("page").children(
       toastOf(h, model.notice),
       model.failure === null || model.keyDialog !== "closed" ? undefined : FailureBlock(h, model.failure),
@@ -361,6 +393,7 @@ export const KeysPageNoDeps = Html.component({
           })
       }),
       keySheet(h, model),
+      candidate === undefined ? undefined : revokeDialog(h, candidate),
       model.confirmClose
         ? ConfirmDialog(h, {
             key: "discard-new-key",

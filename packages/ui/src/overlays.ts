@@ -164,6 +164,7 @@ export interface ConfirmDialogOptions<M> {
   readonly body: string
   readonly confirm: string
   readonly cancel?: string
+  readonly danger?: boolean
   readonly onCancel: M
   readonly onConfirm: M
   readonly onSettled: M
@@ -192,7 +193,7 @@ export const ConfirmDialog = <M>(h: Html.H<M>, options: ConfirmDialogOptions<M>)
               h.div.class("ds-dialog-actions").children(
                 dialog.close(h.button.class("ds-btn")).children(options.cancel ?? "Keep editing"),
                 h.button
-                  .class("ds-btn ds-btn-primary")
+                  .class(options.danger === true ? "ds-btn ds-btn-danger" : "ds-btn ds-btn-primary")
                   .attr("type", "button")
                   .on("click", options.onConfirm)
                   .children(options.confirm)

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
+import { Dialog, DialogEvents } from "@effect/ui-kit"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
 import { RequestFailed } from "@zepay/sdk"
@@ -78,20 +79,43 @@ it.effect("keeps the picked key type when the create fails and asks before disca
     s.expect(HtmlLocator.role("button", { name: "Create key" })).toBeAbsent()
   }))
 
-it.effect("revokes a key from its row", () =>
+const liveKey = seed.keyPage.data.find((key) => key.mode === "live")
+
+const revokeScene = (key: typeof testSecret) =>
   Effect.gen(function* () {
-    if (testSecret === undefined) {
-      throw new Error("the demo seed has no test secret key")
+    if (key === undefined) {
+      throw new Error("the demo seed is missing a key")
     }
     const s = yield* HtmlScene.make(KeysPageNoDeps, {})
-    s.loaded("keys", {
-      data: [testSecret],
-      hasMore: false
-    })
-
+    s.loaded("keys", { data: [key], hasMore: false })
     s.click(HtmlLocator.role("button", { name: "Revoke" }))
+    return s
+  })
+
+it.effect("revokes a key from its row only once confirmed", () =>
+  Effect.gen(function* () {
+    const s = yield* revokeScene(testSecret)
+    if (testSecret === undefined) {
+      return
+    }
+    s.expect(Locator.text(`Revoke test secret key ${testSecret.prefix}…?`, { exact: true })).toExist()
+    s.expect(Locator.text("Test calls using it stop and it cannot be restored.")).toExist()
+
+    s.click(HtmlLocator.role("button", { name: "Revoke key" }))
       .expectExact(RevokeApiKey.make({ id: testSecret.id }))
-      .resolve(RevokeApiKey, KeysPageMessage.CompletedRevokeKey())
+    s.expect(HtmlLocator.role("button", { name: "Revoke key" })).toBeAbsent()
+    s.resolve(RevokeApiKey, KeysPageMessage.CompletedRevokeKey())
 
     s.expect(Locator.text("Key revoked.")).toExist()
+  }))
+
+// A scene that ends with an unsettled command fails, so these run none.
+it.effect("keeps the key when the revoke is called off", () =>
+  Effect.gen(function* () {
+    const s = yield* revokeScene(liveKey)
+    s.expect(Locator.text("Live payments using it stop at once and it cannot be restored.")).toExist()
+    s.expect(HtmlLocator.role("button", { name: "Keep key" })).toExist()
+    // "Keep key" closes the dialog, which the kit dialog reports as a close request.
+    s.childEmit(Dialog, "revoke-key", DialogEvents.RequestedClose({ reason: "close-press" }))
+    s.expect(HtmlLocator.role("button", { name: "Revoke key" })).toBeAbsent()
   }))
