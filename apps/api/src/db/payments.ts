@@ -15,7 +15,7 @@ import {
   Refund as RefundSchema,
   Timestamp as TimestampSchema
 } from "@zepay/domain"
-import { all, first, run, statement } from "./d1.ts"
+import { all, contains, first, run, statement } from "./d1.ts"
 
 export interface PaymentRow {
   readonly id: string
@@ -110,10 +110,6 @@ const likeTerms = (query: string): ReadonlyArray<string> => {
   }
   return Array.from(terms)
 }
-
-// Not LIKE: D1 refuses a LIKE pattern over 50 bytes, which an email or an id
-// with its prefix can pass. Both ignore the case of ASCII letters only.
-const contains = (column: string): string => `instr(lower(${column}), lower(?)) > 0`
 
 // The value `PaymentMethodFilter` names. Null while the shopper has not picked.
 export const methodColumn = (alias: string): string =>

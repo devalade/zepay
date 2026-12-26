@@ -74,6 +74,9 @@ const syncPayout = async (id: string): Promise<void> => {
   )
 }
 
+const found = async (q: string): Promise<number> =>
+  decode(Page, await (await get(`/v1/payouts?q=${encodeURIComponent(q)}`)).json()).data.length
+
 describe("payouts", () => {
   beforeEach(async () => {
     await resetData()
@@ -207,6 +210,14 @@ describe("payouts", () => {
     expect(page.data).toHaveLength(1)
     expect(page.data[0]?.state).toBe("failed")
     expect(page.data[0]?.failureReason).toBe("recipient_not_found")
+  })
+
+  it("finds a payout by the recipient's phone, and answers a search too long to match", async () => {
+    await addSimulator()
+    expect((await post("/v1/payouts", payoutRequest())).status).toBe(201)
+
+    expect(await found(payoutRequest().recipient.phoneNumber)).toBe(1)
+    expect(await found("a-reference-far-longer-than-fifty-bytes-pasted-from-a-bank-statement")).toBe(0)
   })
 
   it("lists and counts payouts by state", async () => {

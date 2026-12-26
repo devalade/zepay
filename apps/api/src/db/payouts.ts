@@ -6,7 +6,7 @@ import {
   Payout as PayoutSchema,
   Timestamp as TimestampSchema
 } from "@zepay/domain"
-import { all, first, run, statement } from "./d1.ts"
+import { all, contains, first, run, statement } from "./d1.ts"
 
 export interface PayoutRow {
   readonly id: string
@@ -58,9 +58,6 @@ export interface PayoutCountRow {
   readonly succeeded: number
   readonly failed: number
 }
-
-const escapeLike = (value: string): string =>
-  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`)
 
 const likeTerms = (query: string): ReadonlyArray<string> => {
   const trimmed = query.trim()
@@ -197,13 +194,8 @@ export const listPayouts = (
     clauses.push(groupClause(filter.status))
   }
   const search = likeTerms(filter.q ?? "").flatMap((term) => {
-    const needle = `%${escapeLike(term)}%`
-    params.push(needle, needle, needle)
-    return [
-      String.raw`id LIKE ? ESCAPE '\'`,
-      String.raw`phone_number LIKE ? ESCAPE '\'`,
-      String.raw`payout_json LIKE ? ESCAPE '\'`
-    ]
+    params.push(term, term, term)
+    return [contains("id"), contains("phone_number"), contains("payout_json")]
   })
   if (search.length > 0) {
     clauses.push(`(${search.join(" OR ")})`)

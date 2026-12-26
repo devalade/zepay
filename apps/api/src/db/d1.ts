@@ -59,3 +59,7 @@ export const runChanges = (label: string, query: () => D1Result | Promise<D1Resu
 
 /** The same helper under the name the idempotency claim uses. */
 export const changes = runChanges
+
+// Not LIKE: D1 refuses a LIKE pattern over 50 bytes, which an email or an id
+// with its prefix can pass. Both ignore the case of ASCII letters only.
+export const contains = (column: string): string => `instr(lower(${column}), lower(?)) > 0`
