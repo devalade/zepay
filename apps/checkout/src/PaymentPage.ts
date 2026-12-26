@@ -11,8 +11,7 @@ import {
   PriceId,
   ProductId,
   TokenId,
-  mobileMoneyProviderFor,
-  mobileMoneyProvidersFor
+  mobileMoneyProviderFor
 } from "@zepay/domain"
 import { Checkbox, CurrencyItem, Icon, SelectField, TextField } from "@zepay/ui"
 import { Effect, Layer, Option, Redacted, Schema, Stream } from "effect"
@@ -21,12 +20,12 @@ import { cardPayload, cardValidation, emptyCard, phoneProblem } from "./domain/C
 import type { CardPayload, CardStateValue, Today } from "./domain/Card.ts"
 import { CheckoutFailure } from "./domain/Failure.ts"
 import type { CheckoutFailure as CheckoutFailureType } from "./domain/Failure.ts"
-import { failureGuidance } from "./domain/Failure.ts"
-import { phaseOf, phases, pollInterval, pollLimit } from "./domain/Intent.ts"
+import { failureGuidance, unchargedAdvice } from "./domain/Failure.ts"
+import { endedUncharged, phaseOf, phases, pollInterval, pollLimit } from "./domain/Intent.ts"
 import { moneyText } from "./domain/Money.ts"
 import { MethodKind } from "./Messages.ts"
 import { ActionPanel, ClosedPanel, FailurePanel, LoadingPanel, SettledPanel } from "./views/Panels.ts"
-import { PaymentStep } from "./views/Payment.ts"
+import { PaymentStep, offeredMethods } from "./views/Payment.ts"
 import { CheckoutShell } from "./views/Shell.ts"
 import type { OrderView } from "./views/Shell.ts"
 
@@ -82,7 +81,7 @@ const requestOf = (
   return {
     priceId: price.id,
     currency,
-    requestKey: model.requestKey,
+    requestKey: model.tries === 0 ? model.requestKey : `${model.requestKey}:${model.tries}`,
     ...(email === "" ? undefined : { email }),
     ...(price.type === "recurring" ? { consentToSaveCard: true } : undefined)
   }
@@ -114,7 +113,8 @@ export const PaymentPageMessage = UiSchema.TaggedEnum({
   TokenizedCard: { token: TokenId },
   FailedTokenizeCard: { failure: CheckoutFailure },
   ConfirmedPayment: { payment: PaymentIntent },
-  FailedConfirmPayment: { failure: CheckoutFailure },
+  FailedConfirmPayment: { failure: CheckoutFailure, payment: Schema.Option(PaymentIntent) },
+  ClickedTryAgain: {},
   TickedPoll: {},
   ClickedCheckStatus: {},
   RefreshedPayment: { payment: PaymentIntent },
@@ -227,9 +227,19 @@ export class ConfirmPayment extends Command.Service<ConfirmPayment>()("paymentPa
       const gateway = yield* PaymentPageGateway
       return ({ id, method }) =>
         gateway.confirmPayment(id, method).pipe(
-          Effect.match({
-            onSuccess: (payment) => PaymentPageMessage.ConfirmedPayment({ payment }),
-            onFailure: (failure) => PaymentPageMessage.FailedConfirmPayment({ failure })
+          Effect.matchEffect({
+            onSuccess: (payment) => Effect.succeed(PaymentPageMessage.ConfirmedPayment({ payment })),
+            // Only the payment itself says whether another try is safe.
+            onFailure: (failure) =>
+              gateway.loadSession(id).pipe(
+                Effect.option,
+                Effect.map((view) =>
+                  PaymentPageMessage.FailedConfirmPayment({
+                    failure,
+                    payment: Option.map(view, ({ payment }) => payment)
+                  })
+                )
+              )
           })
         )
     })
@@ -335,6 +345,8 @@ export interface PaymentPageModel {
   readonly attempts: number
   readonly failure: Option.Option<CheckoutFailureType>
   readonly requestKey: string
+  readonly tries: number
+  readonly uncharged: boolean
   readonly today: Today
 }
 
@@ -360,10 +372,13 @@ const sessionReady = (model: PaymentPageModel): CheckoutSessionId | undefined =>
   return session !== undefined && model.sessionEmail === model.email.trim() ? session : undefined
 }
 
-const methodOf = (model: PaymentPageModel, currency: CurrencyCode): MethodKind =>
-  model.method === "mobile_money" && mobileMoneyProvidersFor(currency).length === 0
-    ? "card"
-    : model.method
+const offeredOf = (quote: PublicQuote | undefined): ReadonlyArray<MethodKind> =>
+  quote === undefined ? [] : offeredMethods(quote.methods, quote.currency)
+
+const methodOf = (model: PaymentPageModel): MethodKind => {
+  const offered = offeredOf(Option.getOrUndefined(model.quote))
+  return offered.includes(model.method) ? model.method : offered[0] ?? model.method
+}
 
 const expiryOf = (value: string): string => {
   const digits = value.replaceAll(/\D/g, "").slice(0, 4)
@@ -388,9 +403,31 @@ const withPayment = (
   }
 }
 
+/** The last payment ended uncharged: the next press of Pay starts another one. */
+const startOver = (model: PaymentPageModel): PaymentPageModel => ({
+  ...model,
+  tries: model.tries + 1,
+  session: Option.none(),
+  sessionEmail: "",
+  payment: Option.none(),
+  summary: Option.none(),
+  phase: "collect" as const,
+  paying: false,
+  polling: false,
+  attempts: 0,
+  failure: Option.none()
+})
+
+const unpayablePanel = (h: Html.H<PaymentPageMessage>) =>
+  h.section.class("panel").children(
+    h.h2.class("panel-title").children("This seller cannot take payments yet."),
+    h.p.class("panel-body").children("Contact the seller.")
+  )
+
 const formPanel = (
   h: Html.H<PaymentPageMessage>,
   model: PaymentPageModel,
+  quote: PublicQuote,
   price: PublicQuotePrice
 ) => {
   const failure = Option.getOrUndefined(model.failure)
@@ -438,7 +475,10 @@ const formPanel = (
       failure === undefined
         ? undefined
         : FailurePanel(h, {
-            guidance: failureGuidance(failure, "confirm", price.amount.currency),
+            guidance: {
+              ...failureGuidance(failure, "confirm", price.amount.currency),
+              ...(model.uncharged ? { advice: unchargedAdvice } : undefined)
+            },
             failure
           }),
       PaymentStep(h, {
@@ -467,6 +507,7 @@ const formPanel = (
           submittedPreset: () => PaymentPageMessage.SubmittedPayment()
         },
         amount: price.amount,
+        methods: quote.methods,
         interval,
         loading: false,
         disabled: false,
@@ -504,7 +545,10 @@ const panelOf = (
       })
     }
     case "collect":
-      return price === undefined ? LoadingPanel(h) : formPanel(h, model, price)
+      if (price === undefined) {
+        return LoadingPanel(h)
+      }
+      return offeredOf(quote).length === 0 ? unpayablePanel(h) : formPanel(h, model, quote, price)
     case "submitting":
       return h.section.class("panel").children(
         h.h2.class("panel-title").children("Contacting your bank"),
@@ -538,7 +582,13 @@ const panelOf = (
               )
           })
     case "closed":
-      return payment === undefined ? LoadingPanel(h) : ClosedPanel(h, payment)
+      return payment === undefined
+        ? LoadingPanel(h)
+        : ClosedPanel(
+            h,
+            payment,
+            endedUncharged(payment) ? () => PaymentPageMessage.ClickedTryAgain() : undefined
+          )
     default: {
       const unreachable: never = model.phase
       return unreachable
@@ -579,6 +629,8 @@ export const PaymentPageNoDeps = Html.component({
     attempts: Schema.Int,
     failure: Schema.Option(CheckoutFailure),
     requestKey: Schema.String,
+    tries: Schema.Int,
+    uncharged: Schema.Boolean,
     today: Schema.Struct({ year: Schema.Int, month: Schema.Int })
   }),
   message: PaymentPageMessage
@@ -610,13 +662,15 @@ export const PaymentPageNoDeps = Html.component({
       attempts: 0,
       failure: Option.none(),
       requestKey: requestKeyOf(),
+      tries: 0,
+      uncharged: false,
       today: $.props.today
     }).run(LoadQuote.make({ productId: $.props.productId, currency: $.props.currency })),
   update: ($, message) => {
     const advance = (model: PaymentPageModel, session: CheckoutSessionId) => {
       const currency = Option.getOrUndefined(model.currency) ??
         Option.getOrUndefined(model.payment)?.amount.currency
-      const method = currency === undefined ? model.method : methodOf(model, currency)
+      const method = methodOf(model)
       if (method === "card") {
         const values = cardValidation(model.today).validate(model.card).value
         return Option.match(values, {
@@ -667,7 +721,7 @@ export const PaymentPageNoDeps = Html.component({
     }
 
     const open = (model: PaymentPageModel, price: PublicQuotePrice, quote: PublicQuote) =>
-      $.set({ ...model, paying: true }).run(
+      $.set({ ...model, phase: "submitting" as const, paying: true }).run(
         OpenSession.make({
           productId: $.props.productId,
           request: requestOf(model, price, quote.currency)
@@ -679,7 +733,6 @@ export const PaymentPageNoDeps = Html.component({
         const current = Option.getOrUndefined($.model.selected)
         const keep = quote.prices.some((price) => price.id === current)
         const selected = keep && current !== undefined ? current : quote.prices[0]?.id
-        const price = quote.prices.find((entry) => entry.id === selected)
         const model: PaymentPageModel = {
           ...$.model,
           quote: Option.some(quote),
@@ -696,14 +749,7 @@ export const PaymentPageNoDeps = Html.component({
           paying: false,
           failure: Option.none()
         }
-        return price === undefined || price.type !== "one_time"
-          ? $.set(model)
-          : $.set({ ...model, paying: false }).run(
-              OpenSession.make({
-                productId: $.props.productId,
-                request: requestOf(model, price, quote.currency)
-              })
-            )
+        return $.set(model)
       },
       FailedLoadQuote: ({ failure }) =>
         $.set({
@@ -713,6 +759,9 @@ export const PaymentPageNoDeps = Html.component({
           failure: Option.some(failure)
         }),
       PickedCurrency: ({ value }) => {
+        if ($.model.paying) {
+          return $.model
+        }
         const decoded = Schema.decodeUnknownOption(CurrencyCode)(value)
         return Option.match(decoded, {
           onNone: () => $.model,
@@ -733,13 +782,14 @@ export const PaymentPageNoDeps = Html.component({
         })
       },
       PickedPrice: ({ value }) => {
+        if ($.model.paying) {
+          return $.model
+        }
         const decoded = Schema.decodeUnknownOption(PriceId)(value)
         return Option.match(decoded, {
           onNone: () => $.model,
-          onSome: (id) => {
-            const quote = Option.getOrUndefined($.model.quote)
-            const price = quote?.prices.find((entry) => entry.id === id)
-            const model: PaymentPageModel = {
+          onSome: (id) =>
+            $.set({
               ...$.model,
               selected: Option.some(id),
               session: Option.none(),
@@ -748,16 +798,7 @@ export const PaymentPageNoDeps = Html.component({
               summary: Option.none(),
               phase: "collect" as const,
               failure: Option.none()
-            }
-            return quote === undefined || price === undefined || price.type !== "one_time"
-              ? $.set(model)
-              : $.set(model).run(
-                  OpenSession.make({
-                    productId: $.props.productId,
-                    request: requestOf(model, price, quote.currency)
-                  })
-                )
-          }
+            })
         })
       },
       ToggledSummary: () => $.set({ ...$.model, detailsOpen: !$.model.detailsOpen }),
@@ -773,31 +814,8 @@ export const PaymentPageNoDeps = Html.component({
           ...(changed ? { session: Option.none(), sessionEmail: "" } : undefined)
         })
       },
-      ToggledConsent: ({ checked }) => {
-        const quote = Option.getOrUndefined($.model.quote)
-        const price = quote === undefined ? undefined : selectedPriceOf(quote, $.model.selected)
-        if (quote === undefined || price === undefined || price.type !== "recurring") {
-          return $.set({ ...$.model, consent: checked, consentProblem: Option.none() })
-        }
-        const email = $.model.email.trim()
-        const model: PaymentPageModel = {
-          ...$.model,
-          consent: checked,
-          consentProblem: Option.none(),
-          ...(checked ? undefined : { session: Option.none(), sessionEmail: "" })
-        }
-        return checked &&
-          email !== "" &&
-          emailPattern.test(email) &&
-          sessionReady(model) === undefined
-          ? $.set(model).run(
-              OpenSession.make({
-                productId: $.props.productId,
-                request: requestOf(model, price, quote.currency)
-              })
-            )
-          : $.set(model)
-      },
+      ToggledConsent: ({ checked }) =>
+        $.set({ ...$.model, consent: checked, consentProblem: Option.none() }),
       PickedMethod: ({ method }) => $.set({ ...$.model, method }),
       UpdatedCardNumber: ({ value }) =>
         $.set({
@@ -837,7 +855,12 @@ export const PaymentPageNoDeps = Html.component({
         const quote = Option.getOrUndefined($.model.quote)
         const price = quote === undefined ? undefined : selectedPriceOf(quote, $.model.selected)
         const currency = Option.getOrUndefined($.model.currency)
-        if (quote === undefined || price === undefined || currency === undefined) {
+        if (
+          quote === undefined ||
+          price === undefined ||
+          currency === undefined ||
+          offeredOf(quote).length === 0
+        ) {
           return $.model
         }
         const email = $.model.email.trim()
@@ -859,7 +882,7 @@ export const PaymentPageNoDeps = Html.component({
             consentProblem: Option.some("Accept the renewal consent to continue.")
           })
         }
-        const method = methodOf($.model, currency)
+        const method = methodOf($.model)
         if (method === "card") {
           const form = cardValidation($.model.today)
           const state = form.submit($.model.card)
@@ -877,7 +900,8 @@ export const PaymentPageNoDeps = Html.component({
           ...$.model,
           emailProblem: Option.none(),
           consentProblem: Option.none(),
-          failure: Option.none()
+          failure: Option.none(),
+          uncharged: false
         }
         const session = sessionReady(model)
         return session === undefined
@@ -927,13 +951,30 @@ export const PaymentPageNoDeps = Html.component({
           ? $.set(model)
           : $.set(model).run(LoadSession.make({ id: session }))
       },
-      FailedConfirmPayment: ({ failure }) =>
-        $.set({
+      FailedConfirmPayment: ({ failure, payment }) => {
+        const known = Option.getOrUndefined(payment)
+        const collect = {
           ...$.model,
           phase: "collect" as const,
           paying: false,
           failure: Option.some(failure)
-        }),
+        }
+        if (known === undefined) {
+          return $.set(collect)
+        }
+        if (endedUncharged(known)) {
+          return $.set({ ...startOver($.model), failure: Option.some(failure), uncharged: true })
+        }
+        const model = withPayment($.model, known, true)
+        const session = Option.getOrUndefined(model.session)
+        if (model.phase === "collect") {
+          return $.set(collect)
+        }
+        return session === undefined || model.phase !== "paid"
+          ? $.set(model)
+          : $.set(model).run(LoadSession.make({ id: session }))
+      },
+      ClickedTryAgain: () => $.set(startOver($.model)),
       TickedPoll: () => {
         if ($.model.phase !== "awaiting" || !$.model.polling) {
           return $.model
@@ -1026,7 +1067,7 @@ export const PaymentPageNoDeps = Html.component({
           hint: "",
           invalid: "",
           compact: false,
-          disabled: false,
+          disabled: model.paying,
           hideLabel: true,
           items: view.currencies.map((entry) => CurrencyItem(entry.currency))
         },

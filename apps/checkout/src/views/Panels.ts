@@ -5,7 +5,7 @@ import type { Money, PaymentIntent } from "@zepay/domain"
 import { Button, Icon, IdChip } from "@zepay/ui"
 import type { CheckoutSummary } from "@zepay/api-spec"
 import type { CheckoutFailure, Guidance } from "../domain/Failure.ts"
-import { attemptGuidance, failureGuidance, stepLabel } from "../domain/Failure.ts"
+import { attemptGuidance, failureGuidance, stepLabel, unchargedAdvice } from "../domain/Failure.ts"
 import { actionOf, errorOf, pollLimit, secondsLeft } from "../domain/Intent.ts"
 import { moneyParts, moneyText } from "../domain/Money.ts"
 import type { CheckoutModel } from "../Model.ts"
@@ -267,7 +267,7 @@ const closedGuidance = (payment: PaymentIntent): Guidance =>
       next: "new_link"
     }
 
-export const ClosedPanel = <M>(h: Html.H<M>, payment: PaymentIntent) => {
+export const ClosedPanel = <M>(h: Html.H<M>, payment: PaymentIntent, onTryAgain?: () => M) => {
   const guidance = Option.match(errorOf(payment), {
     onNone: () => closedGuidance(payment),
     onSome: (value) => attemptGuidance(value, payment.amount.currency)
@@ -275,8 +275,11 @@ export const ClosedPanel = <M>(h: Html.H<M>, payment: PaymentIntent) => {
   return h.section.class("panel panel-error").children(
     h.h2.class("panel-title").children(guidance.title),
     h.p.attr("role", "alert").class("panel-body").children(guidance.body),
-    h.p.class("panel-advice").children(guidance.advice),
-    Reference(h, payment.id, "closed-reference")
+    h.p.class("panel-advice").children(onTryAgain === undefined ? guidance.advice : unchargedAdvice),
+    Reference(h, payment.id, "closed-reference"),
+    onTryAgain === undefined
+      ? undefined
+      : Button(h, { label: "Try again", variant: "primary" }).on("click", onTryAgain())
   )
 }
 

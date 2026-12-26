@@ -1,7 +1,8 @@
 import type { Validation, View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
+import type { PaymentMethodKind } from "@zepay/api-spec"
 import { Option, Redacted, Schema } from "effect"
-import type { Money, PaymentMethod, PriceInterval } from "@zepay/domain"
+import type { CurrencyCode, Money, PaymentMethod, PriceInterval } from "@zepay/domain"
 import { MobileMoneyProvider, mobileMoneyProviderFor, mobileMoneyProvidersFor } from "@zepay/domain"
 import { BrandMark, Button, Icon, Segmented, SelectField, TextField } from "@zepay/ui"
 import { cardValidation } from "../domain/Card.ts"
@@ -46,22 +47,36 @@ export const payLabel = (amount: Money, interval: PriceInterval | undefined): st
 
 type H<M> = Html.H<M>
 
+const methodTabs = [
+  { value: "card", kind: "card", label: "Card", icon: "card" },
+  { value: "mobile_money", kind: "mobile_money", label: "Mobile money", icon: "mobile" },
+  { value: "bank", kind: "bank_transfer", label: "Bank", icon: "bank" }
+] as const
+
+/** The methods a shopper can pick in this currency, in tab order. */
+export const offeredMethods = (
+  methods: ReadonlyArray<PaymentMethodKind>,
+  currency: CurrencyCode
+): ReadonlyArray<MethodKind> =>
+  methodTabs.flatMap((tab) =>
+    methods.includes(tab.kind) &&
+    (tab.value !== "mobile_money" || mobileMoneyProvidersFor(currency).length > 0)
+      ? [tab.value]
+      : []
+  )
+
+const everyMethod: ReadonlyArray<PaymentMethodKind> = ["card", "mobile_money", "bank_transfer"]
+
 const MethodTabs = <M>(
   h: H<M>,
   selected: MethodKind,
   onPick: (method: MethodKind) => M,
-  mobileMoney: boolean
+  offered: ReadonlyArray<MethodKind>
 ) =>
   Segmented(h, {
     label: "Payment method",
     value: selected,
-    segments: [
-      { value: "card" as const, label: "Card", icon: "card" },
-      ...(mobileMoney
-        ? [{ value: "mobile_money" as const, label: "Mobile money", icon: "mobile" as const }]
-        : []),
-      { value: "bank" as const, label: "Bank", icon: "bank" }
-    ],
+    segments: methodTabs.filter((tab) => offered.includes(tab.value)),
     onPick
   })
 
@@ -302,6 +317,8 @@ export interface PaymentStepOptions<M> {
   readonly interval: PriceInterval | undefined
   readonly loading: boolean
   readonly disabled: boolean
+  /** What the seller can take; every method when the caller does not know. */
+  readonly methods?: ReadonlyArray<PaymentMethodKind> | undefined
   /** The email, the consent or a failure note, drawn above the button. */
   readonly beforeButton?: View.Input<M> | undefined
 }
@@ -319,13 +336,13 @@ export const PaymentStep = <M>(h: H<M>, options: PaymentStepOptions<M>) => {
     beforeButton: options.beforeButton
   }
   const { state, handlers } = options
-  const mobileMoney = mobileMoneyProvidersFor(options.amount.currency).length > 0
-  const method = state.method === "mobile_money" && !mobileMoney ? "card" : state.method
+  const offered = offeredMethods(options.methods ?? everyMethod, options.amount.currency)
+  const method = offered.includes(state.method) ? state.method : offered[0] ?? "card"
   return Option.match(state.presetMethod, {
     onSome: () => presetForm(h, state, pay, handlers.submittedPreset),
     onNone: () =>
       h.div.class("stack").children(
-        MethodTabs(h, method, handlers.pickedMethod, mobileMoney),
+        offered.length > 1 ? MethodTabs(h, method, handlers.pickedMethod, offered) : undefined,
         method === "card"
           ? cardForm(h, state, handlers, pay)
           : method === "mobile_money"

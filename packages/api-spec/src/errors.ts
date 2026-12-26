@@ -94,7 +94,9 @@ const messageFor = (error: DomainError): string => {
     case "ProductNotFound":
       return `The product ${error.productId} was not found.`
     case "PriceNotFound":
-      return `The price ${error.priceId} was not found.`
+      return error.priceId === undefined
+        ? "This product has no active price."
+        : `The price ${error.priceId} was not found.`
     case "CurrencyNotOffered":
       return `This price is not offered in ${error.currency}.`
     case "RatesUnavailable":
@@ -457,6 +459,7 @@ export const productImageErrors: ReadonlyArray<WireErrorCase> = [
 export const publicQuoteErrors: ReadonlyArray<WireErrorCase> = [
   ValidationFailedError,
   ProductNotFoundError,
+  PriceNotFoundError,
   CurrencyNotOfferedError,
   RatesUnavailableError,
   ...requestErrors

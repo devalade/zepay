@@ -19,7 +19,7 @@ import {
   RatesUnavailable,
   ValidationFailed
 } from "@zepay/domain"
-import type { CurrencyCode, Price } from "@zepay/domain"
+import type { CurrencyCode, MerchantId, Price } from "@zepay/domain"
 import type { DisplayedAmount, PriceDraft, RateSnapshot } from "@zepay/core"
 import {
   currencyOffers,
@@ -37,6 +37,7 @@ import { claimIdempotency, run } from "./payments.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
 import { originOf } from "./origin.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
+import { payableMethods } from "../payments/authorize.ts"
 import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
 import { findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
@@ -151,6 +152,10 @@ const countryOf = (request: HttpServerRequest.HttpServerRequest): string | undef
   return typeof country === "string" && country.length > 0 ? country : undefined
 }
 
+/** The payment page holds no key, so it charges live once the seller has a live one. */
+const publicKeyModeOf = (db: D1Database, merchantId: MerchantId) =>
+  Effect.map(hasLiveSecretKey(db, merchantId), (live) => (live ? "live" as const : "test" as const))
+
 const displayCurrencyOf = (
   request: HttpServerRequest.HttpServerRequest,
   requested: string | undefined
@@ -206,11 +211,15 @@ const quote = (
   sellerName: string,
   currency: CurrencyCode,
   rates: RateSnapshot | undefined,
-  images: ReadonlyArray<string>
-): Effect.Effect<PublicQuote, CurrencyNotOffered | RatesUnavailable> =>
+  images: ReadonlyArray<string>,
+  methods: PublicQuote["methods"]
+): Effect.Effect<PublicQuote, CurrencyNotOffered | PriceNotFound | RatesUnavailable> =>
   Effect.gen(function* () {
     const productId = decodeProductId(product.id)
     const rows = (yield* priceRowsOf(db, productId)).filter((row) => row.active === 1)
+    if (rows.length === 0) {
+      return yield* Effect.fail(new PriceNotFound({}))
+    }
     const prices: Array<Price> = []
     for (const row of rows) {
       prices.push(priceOf(row, currencyPricesOf(yield* currencyPriceRowsOf(db, decodePriceId(row.id)))))
@@ -248,6 +257,7 @@ const quote = (
       product: publicProductOf(product, images),
       currency,
       currencies: [offer, ...otherOffers],
+      methods,
       prices: [first, ...rest]
     }
     const convertedAt = converted.find((entry) => entry.rateAsOf !== undefined)?.rateAsOf
@@ -550,7 +560,14 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             Effect.flatMap((service) => service.snapshot()),
             Effect.catchTag("RatesUnavailable", () => Effect.succeed(undefined))
           )
-          const seller = yield* findMerchant(env.DB, decodeMerchantId(product.merchant_id))
+          const merchantId = decodeMerchantId(product.merchant_id)
+          const seller = yield* findMerchant(env.DB, merchantId)
+          const methods = yield* payableMethods(
+            env.DB,
+            { id: merchantId, country: seller?.country ?? null },
+            currency,
+            yield* publicKeyModeOf(env.DB, merchantId)
+          )
           const pictures = yield* imageRowsOf(env.DB, decodeProductId(product.id))
           const images =
             pictures.length > 0
@@ -558,7 +575,15 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
               : product.image_url === null
                 ? []
                 : [product.image_url]
-          return yield* quote(env.DB, product, seller?.name ?? product.name, currency, rates, images)
+          return yield* quote(
+            env.DB,
+            product,
+            seller?.name ?? product.name,
+            currency,
+            rates,
+            images,
+            methods
+          )
         })
       )
     )
@@ -611,7 +636,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             )
           }
           const merchantId = decodeMerchantId(product.merchant_id)
-          const keyMode = (yield* hasLiveSecretKey(env.DB, merchantId)) ? "live" : "test"
+          const keyMode = yield* publicKeyModeOf(env.DB, merchantId)
           const subscriptionId = price.type === "recurring" ? yield* ids.subscriptionId() : ""
           const selection = [
             product.id,

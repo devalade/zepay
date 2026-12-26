@@ -119,7 +119,7 @@ export const fixturePayments = {
   })
 }
 
-const decline = new ApiError({
+export const decline = new ApiError({
   type: "ConnectorDeclined",
   code: "payment_declined",
   message: "The payment was declined by the connector (insufficient_funds).",
@@ -264,6 +264,7 @@ const pageQuoteOf = (pictures: number | undefined, currency: CurrencyCode): Publ
         product,
         currency,
         ratesAsOf,
+        methods: ["card", "mobile_money", "bank_transfer"],
         currencies: [
           { currency, source: "set" },
           { currency: "USD", source: "converted" },
@@ -291,6 +292,7 @@ const pageQuoteOf = (pictures: number | undefined, currency: CurrencyCode): Publ
         product,
         currency: "USD",
         ratesAsOf,
+        methods: ["card", "bank_transfer"],
         currencies: [
           { currency: "NGN", source: "set" },
           { currency: "USD", source: "converted" },

@@ -36,6 +36,8 @@ export interface Guidance {
   readonly advice: string
 }
 
+export const unchargedAdvice = "You were not charged. Try again, or pay another way."
+
 export type Stage = "load" | "confirm" | "refresh"
 
 interface DeclineCopy {
@@ -268,9 +270,9 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     next: "new_link"
   },
   PriceNotFound: {
-    title: "This payment link is not valid",
-    body: "The price on this link is no longer available.",
-    advice: "Ask the merchant to send the link again.",
+    title: "This product is not for sale right now.",
+    body: "It has no price you can pay at the moment.",
+    advice: "Contact the seller.",
     next: "new_link"
   },
   CurrencyNotOffered: {

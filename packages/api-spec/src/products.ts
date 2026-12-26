@@ -22,6 +22,7 @@ import {
   publicCheckoutErrors,
   publicQuoteErrors
 } from "./errors.ts"
+import { PaymentMethodKind } from "./routing.ts"
 import { IdempotentHeaders, cursorQuery, pageOf } from "./wire.ts"
 
 export const ProductPage = pageOf(Product)
@@ -152,6 +153,8 @@ export const PublicQuote = Schema.Struct({
   currency: CurrencyCode,
   ratesAsOf: Schema.optionalKey(Timestamp),
   currencies: Schema.NonEmptyArray(PublicCurrencyOption),
+  /** The methods the seller can take in this currency; none means no payment. */
+  methods: Schema.Array(PaymentMethodKind),
   prices: Schema.NonEmptyArray(PublicQuotePrice)
 })
 

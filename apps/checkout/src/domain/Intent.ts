@@ -39,6 +39,27 @@ export const lastOf = <A>(items: ReadonlyArray<A>, accept: (item: A) => boolean)
   return Option.none()
 }
 
+const mayHaveCharged = (error: ConnectorError): boolean => {
+  switch (error._tag) {
+    case "ConnectorTimeout":
+    case "ConnectorUnavailable":
+    case "ConnectorUnexpectedResponse":
+      return true
+    case "ConnectorDeclined":
+    case "ConnectorRateLimited":
+    case "ConnectorAuthFailed":
+    case "ConnectorInvalidRequest":
+      return false
+    default:
+      return assertNever(error)
+  }
+}
+
+/** Ended with no doubt about the money, so a new payment cannot charge twice. */
+export const endedUncharged = (intent: PaymentIntent): boolean =>
+  phaseOf(intent) === "closed" &&
+  intent.attempts.every((attempt) => attempt.error === undefined || !mayHaveCharged(attempt.error))
+
 export const actionOf = (intent: PaymentIntent): Option.Option<NextAction> =>
   Option.flatMap(
     lastOf(intent.attempts, (attempt) => attempt.nextAction !== undefined),

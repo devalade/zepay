@@ -4,7 +4,7 @@ Walked on 26 December 2026 as a new seller and as a shopper, on a fresh local co
 product, share it, pay by card, mobile money and bank, subscribe, then every console page. Each section
 says what happens today, what is wrong, and the flow it must have before its page is redesigned.
 
-Status: **open** (to fix), **fixed** (with the commit).
+Status: **open** (to fix), **fixed**.
 
 ## 1. Start
 
@@ -28,7 +28,7 @@ Today: name the product, create it, then find the price form lower in the same s
 
 | # | Wrong | Status |
 |---|---|---|
-| 2.1 | A product can be created without a price, and its link can be copied. The shopper reads "Switch the currency on this page" with no currency to switch. | open |
+| 2.1 | A product can be created without a price, and its link can be copied. The shopper reads "Switch the currency on this page" with no currency to switch. | open; the shopper now reads "not for sale right now" |
 | 2.2 | "Create payment link" on the Overview opens the payments list. No screen creates a link. | open |
 | 2.3 | The link is one small icon among the sheet's buttons, though it is the reason the product exists. | open |
 | 2.4 | A new price starts in NGN whatever the seller's country. | open |
@@ -39,14 +39,17 @@ Must be: name, price and picture in one form → "Create product" → the link, 
 
 | # | Wrong | Status |
 |---|---|---|
-| 3.1 | Opening the page creates a payment. Every visit fills "Needs action" and lowers the approval rate (4 of 10 when 4 of 4 tries were approved). | open |
-| 3.2 | With no provider for the payment, the shopper fills in a card and is refused after. The payment stays "Processing" for ever. | open |
-| 3.3 | Methods no provider can take are offered. | open |
+| 3.1 | Opening the page creates a payment. Every visit fills "Needs action" and lowers the approval rate (4 of 10 when 4 of 4 tries were approved). | fixed |
+| 3.2 | With no provider for the payment, the shopper fills in a card and is refused after. The payment stays "Processing" for ever. | fixed |
+| 3.3 | Methods no provider can take are offered. | fixed |
 | 3.4 | "Your receipt goes here", but no receipt is ever sent. | open |
 | 3.5 | After paying there is no way back to the shop. No API accepts a return address. | open |
+| 3.6 | After a declined card, a second card was refused with "This payment has already moved on". | fixed |
 
 Must be: only methods that can work → pay → receipt by email → back to the shop when it gave an address.
 A payment exists from the moment the shopper presses Pay, not before.
+After a decline the shopper pays again on the same page, as a new payment. When the provider never answered,
+the page offers no second try, because the first may have charged.
 
 ## 4. Payments and refunds
 

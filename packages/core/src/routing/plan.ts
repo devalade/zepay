@@ -1,6 +1,8 @@
 import { NoEligibleConnector } from "@zepay/domain"
 import type {
+  CaptureMode,
   ConnectorAccountId,
+  CurrencyCode,
   RoutingCandidate,
   RoutingDecision,
   RoutingStrategy,
@@ -14,7 +16,7 @@ import { breakerAllowsAttempt } from "./breaker.ts"
 import { banditSettings } from "./config.ts"
 import type { RoutingConfig } from "./config.ts"
 import { describePayment, methodKindOf, routingKeyOf } from "./model.ts"
-import type { RoutingAccount, RoutingMode, RoutingPayment } from "./model.ts"
+import type { CountryCode, RoutingAccount, RoutingMethod, RoutingMode, RoutingPayment } from "./model.ts"
 
 export interface RoutingInput {
   readonly config: RoutingConfig
@@ -56,13 +58,20 @@ const compareAccountIds = (left: ConnectorAccountId, right: ConnectorAccountId):
   return left < right ? -1 : 1
 }
 
-const supportsPayment = (account: RoutingAccount, payment: RoutingPayment): boolean => {
+export interface PaymentNeed {
+  readonly method: RoutingMethod
+  readonly currency: CurrencyCode
+  readonly country: CountryCode
+  readonly captureMode: CaptureMode
+}
+
+export const supportsPayment = (account: RoutingAccount, need: PaymentNeed): boolean => {
   const capabilities = account.capabilities
   return (
-    capabilities.methods.includes(methodKindOf(payment.method)) &&
-    capabilities.currencies.includes(payment.amount.currency) &&
-    capabilities.countries.includes(payment.country) &&
-    capabilities.captureModes.includes(payment.captureMode)
+    capabilities.methods.includes(need.method) &&
+    capabilities.currencies.includes(need.currency) &&
+    capabilities.countries.includes(need.country) &&
+    capabilities.captureModes.includes(need.captureMode)
   )
 }
 
@@ -79,7 +88,15 @@ const supports = (
   account: RoutingAccount,
   payment: RoutingPayment,
   mode: RoutingMode
-): boolean => (mode === "payout" ? supportsPayout(account, payment) : supportsPayment(account, payment))
+): boolean =>
+  mode === "payout"
+    ? supportsPayout(account, payment)
+    : supportsPayment(account, {
+      method: methodKindOf(payment.method),
+      currency: payment.amount.currency,
+      country: payment.country,
+      captureMode: payment.captureMode
+    })
 
 const eligibleAccounts = (
   input: RoutingInput

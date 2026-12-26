@@ -6,8 +6,9 @@ export class ProductNotFound extends Schema.TaggedError<ProductNotFound>()("Prod
   productId: ProductId
 }) {}
 
+/** Without a price id, the product has no active price at all. */
 export class PriceNotFound extends Schema.TaggedError<PriceNotFound>()("PriceNotFound", {
-  priceId: PriceId
+  priceId: Schema.optionalKey(PriceId)
 }) {}
 
 /**

@@ -12,8 +12,10 @@ import type {
   AttemptFailure,
   ConnectorAccountId,
   ConnectorError,
+  CurrencyCode,
   DomainError,
   EventId,
+  MerchantId,
   PaymentAttempt,
   PaymentError,
   PaymentId,
@@ -39,6 +41,7 @@ import {
   routingKeyId,
   routingKeyOf,
   statsFor,
+  supportsPayment,
   transition
 } from "@zepay/core"
 import type {
@@ -51,6 +54,8 @@ import type {
   RoutingStat
 } from "@zepay/core"
 import { CountryCode as ConnectorCountryCode, connectorReference } from "@zepay/connectors"
+import { paymentMethodKinds } from "@zepay/api-spec"
+import type { PaymentMethodKind } from "@zepay/api-spec"
 import type { Mutable } from "../optional.ts"
 import type { AuthorizeRequest, AuthorizeResult, ConnectorShape } from "@zepay/connectors"
 import { enabledAccounts, feeScheduleOf } from "../db/connector-accounts.ts"
@@ -166,6 +171,45 @@ const commitStats = (
 const merchantCountry = (country: string | null): string =>
   country === null || country.length === 0 ? "NG" : country
 
+const routingCountryOf = (country: string | null) =>
+  Schema.decodeUnknownEffect(RoutingCountryCode)(merchantCountry(country)).pipe(Effect.orDie)
+
+/** A live key never routes to the simulator. */
+const routableAccounts = (db: D1Database, merchantId: MerchantId, keyMode: "test" | "live") =>
+  Effect.map(enabledAccounts(db, merchantId), (rows) =>
+    rows.filter((row) => keyMode === "test" || row.connector !== "simulator")
+  )
+
+/** The methods routing would find an account for, so a page offers no other. */
+export const payableMethods = (
+  db: D1Database,
+  merchant: { readonly id: MerchantId; readonly country: string | null },
+  currency: CurrencyCode,
+  keyMode: "test" | "live"
+): Effect.Effect<ReadonlyArray<PaymentMethodKind>> =>
+  Effect.gen(function* () {
+    const rows = yield* routableAccounts(db, merchant.id, keyMode)
+    const accounts = yield* Effect.forEach(rows, routingAccountOf)
+    const country = yield* routingCountryOf(merchant.country)
+    return paymentMethodKinds.filter((method) =>
+      accounts.some((account) =>
+        supportsPayment(account, { method, currency, country, captureMode: "automatic" })
+      )
+    )
+  })
+
+/** Ends a processing payment that no attempt can finish, then fails with why. */
+const abandon = <E extends DomainError>(
+  deps: PaymentDeps,
+  current: Payment,
+  at: Timestamp,
+  error: E
+): Effect.Effect<never, E | PaymentError> =>
+  Effect.andThen(
+    apply(deps, current, at, (envelope) => ({ _tag: "fail_payment", ...envelope, error })),
+    Effect.fail(error)
+  )
+
 export interface AuthorizeOptions {
   /** A retry of a recovering payment, which succeeds with `payment_recovered`. */
   readonly recovery?: boolean
@@ -275,18 +319,22 @@ export const authorize = (
     const merchantId = payment.intent.merchantId
     const merchant = yield* findMerchant(deps.db, merchantId)
     if (merchant === undefined) {
-      return yield* new MerchantNotFound()
+      return yield* abandon(deps, payment, at, new MerchantNotFound())
     }
     const method: PaymentMethod | undefined = payment.intent.paymentMethod
     if (method === undefined) {
-      return yield* new ValidationFailed({
-        issues: [{ path: ["paymentMethod"], message: "a payment method is required to confirm" }]
-      })
+      return yield* abandon(
+        deps,
+        payment,
+        at,
+        new ValidationFailed({
+          issues: [{ path: ["paymentMethod"], message: "a payment method is required to confirm" }]
+        })
+      )
     }
-    const enabled = yield* enabledAccounts(deps.db, merchantId)
-    const rows = enabled.filter((row) => keyMode === "test" || row.connector !== "simulator")
+    const rows = yield* routableAccounts(deps.db, merchantId, keyMode)
     if (rows.length === 0) {
-      return yield* new NoEligibleConnector()
+      return yield* abandon(deps, payment, at, new NoEligibleConnector())
     }
 
     // The check runs once, before the first attempt. A payment that already
@@ -336,13 +384,16 @@ export const authorize = (
       paymentId: payment.intent.id,
       amount: payment.intent.amount,
       method,
-      country: yield* Schema.decodeUnknownEffect(RoutingCountryCode)(countryCode).pipe(Effect.orDie),
+      country: yield* routingCountryOf(merchant.country),
       captureMode
     }
-    const decision = without(
-      yield* planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at }),
-      avoidedAccount(payment, options)
+    const planned = yield* Effect.result(
+      planRoute({ config, payment: routingPayment, accounts, stats: snapshot.stats, at })
     )
+    if (planned._tag === "Failure") {
+      return yield* abandon(deps, current, at, planned.failure)
+    }
+    const decision = without(planned.success, avoidedAccount(payment, options))
 
     const breakers = new Map<string, BreakerState>()
     const stats = new Map<string, RoutingStat>(snapshot.stats.map((stat) => [routingKeyId(stat.key), stat]))
@@ -368,7 +419,12 @@ export const authorize = (
       attempted.push(row.id)
       const schedule = feeScheduleOf(row)
 
-      const connector: ConnectorShape = yield* deps.connectorFor(row)
+      const built = yield* Effect.result(deps.connectorFor(row))
+      if (built._tag === "Failure") {
+        yield* commitStats(routerStats, stats, breakers)
+        return yield* abandon(deps, current, at, built.failure)
+      }
+      const connector: ConnectorShape = built.success
       const tokenOption =
         method._tag === "card" && connector.capabilities.networkTokens
           ? yield* deps.networkTokenFor(merchantId, method.token)
@@ -616,7 +672,7 @@ export const authorize = (
     }
     const [firstFailure, ...rest] = failures
     if (firstFailure === undefined) {
-      return yield* new NoEligibleConnector()
+      return yield* abandon(deps, current, at, new NoEligibleConnector())
     }
     const allFailed = new AllConnectorsFailed({ attempts: [firstFailure, ...rest] })
     yield* apply(deps, current, at, (envelope) => ({
