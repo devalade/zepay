@@ -1,4 +1,5 @@
 import { Effect, Option, Schema } from "effect"
+import { PaymentMethodFilter } from "@zepay/api-spec"
 import type { AnalyticsOverview } from "@zepay/api-spec"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
@@ -10,6 +11,7 @@ import {
 } from "@zepay/domain"
 import type { MerchantId } from "@zepay/domain"
 import { all, statement } from "../db/d1.ts"
+import { methodColumn } from "../db/payments.ts"
 
 export interface OverviewWindow {
   readonly from: string
@@ -21,6 +23,14 @@ interface CurrencyRow {
   readonly intents: number
   readonly authorized: number
   readonly authorized_minor: string
+}
+
+interface VolumeRow {
+  readonly day: string
+  readonly currency: string
+  readonly method: string | null
+  readonly payments: number
+  readonly volume_minor: string
 }
 
 interface AttemptRow {
@@ -62,9 +72,19 @@ interface CostTotals {
 
 const decodeMoney = Schema.decodeUnknownSync(MoneySchema)
 const decodeAccountId = Schema.decodeUnknownSync(ConnectorAccountIdSchema)
+const decodeMethod = Schema.decodeUnknownOption(PaymentMethodFilter)
 const decodeError = Schema.decodeUnknownOption(Schema.fromJsonString(ConnectorError))
 
 const authorizedResults = "('authorized', 'captured')"
+
+// The payments of one merchant that any attempt authorized or captured. Binds
+// the merchant id.
+const authorizedIntents = `WITH authorized AS (
+         SELECT DISTINCT e.intent_id AS intent_id
+         FROM payment_events e
+         WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
+           AND json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults}
+       )`
 
 // An intent counts as authorized when any of its attempts authorized or
 // captured. The subquery reads the stored event JSON because the projections
@@ -78,12 +98,7 @@ const intentsByCurrency = (
   all<CurrencyRow>("analytics.intents", () =>
     statement(
       db,
-      `WITH authorized AS (
-         SELECT DISTINCT e.intent_id AS intent_id
-         FROM payment_events e
-         WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
-           AND json_extract(e.event_json, '$.attempt.result') IN ${authorizedResults}
-       )
+      `${authorizedIntents}
        SELECT p.currency AS currency,
               COUNT(*) AS intents,
               SUM(CASE WHEN a.intent_id IS NULL THEN 0 ELSE 1 END) AS authorized,
@@ -98,6 +113,32 @@ const intentsByCurrency = (
       window.from,
       window.to
     ).all<CurrencyRow>()
+  )
+
+const authorizedVolume = (
+  db: D1Database,
+  merchantId: MerchantId,
+  window: OverviewWindow
+): Effect.Effect<ReadonlyArray<VolumeRow>> =>
+  all<VolumeRow>("analytics.volume", () =>
+    statement(
+      db,
+      `${authorizedIntents}
+       SELECT substr(p.created_at, 1, 10) AS day,
+              p.currency AS currency,
+              ${methodColumn("p")} AS method,
+              COUNT(*) AS payments,
+              CAST(SUM(CAST(p.amount_minor AS INTEGER)) AS TEXT) AS volume_minor
+       FROM payments p
+       JOIN authorized a ON a.intent_id = p.id
+       WHERE p.merchant_id = ? AND p.created_at >= ? AND p.created_at <= ?
+       GROUP BY day, p.currency, method
+       ORDER BY day, p.currency, method`,
+      merchantId,
+      merchantId,
+      window.from,
+      window.to
+    ).all<VolumeRow>()
   )
 
 const attemptsByConnector = (
@@ -196,6 +237,48 @@ const recoveredByCurrency = (
     ).all<RecoveredRow>()
   )
 
+interface Tally {
+  readonly currency: string
+  readonly payments: number
+  readonly volumeMinor: bigint
+}
+
+const addTo = <K>(totals: Map<string, Tally & { readonly key: K }>, key: K, row: VolumeRow): void => {
+  const id = `${String(key)} ${row.currency}`
+  const current = totals.get(id)
+  totals.set(id, {
+    key,
+    currency: row.currency,
+    payments: (current?.payments ?? 0) + row.payments,
+    volumeMinor: (current?.volumeMinor ?? 0n) + BigInt(row.volume_minor)
+  })
+}
+
+const moneyOf = (tally: Tally) => decodeMoney({ currency: tally.currency, amount: String(tally.volumeMinor) })
+
+// The rows arrive ordered by day then currency, which the day map keeps.
+const volumesOf = (rows: ReadonlyArray<VolumeRow>): Pick<AnalyticsOverview, "byDay" | "byMethod"> => {
+  const days = new Map<string, Tally & { readonly key: string }>()
+  const methods = new Map<string, Tally & { readonly key: PaymentMethodFilter }>()
+  for (const row of rows) {
+    addTo(days, row.day, row)
+    const method = decodeMethod(row.method)
+    if (Option.isSome(method)) {
+      addTo(methods, method.value, row)
+    }
+  }
+  return {
+    byDay: Array.from(days.values(), (tally) => ({ day: tally.key, volume: moneyOf(tally), payments: tally.payments })),
+    byMethod: Array.from(methods.values())
+      .toSorted((left, right) =>
+        left.currency === right.currency
+          ? right.payments - left.payments || (left.key < right.key ? -1 : 1)
+          : left.currency < right.currency ? -1 : 1
+      )
+      .map((tally) => ({ method: tally.key, volume: moneyOf(tally), payments: tally.payments }))
+  }
+}
+
 const dominantTotals = (rows: ReadonlyArray<CostTotals>): CostTotals | undefined => {  let best: CostTotals | undefined
   for (const row of rows) {
     if (best === undefined) {
@@ -228,6 +311,7 @@ export const overview = Effect.fn("analytics.overview")(function* (
   window: OverviewWindow
 ): Effect.fn.Return<Omit<AnalyticsOverview, "window">> {
   const currencyRows = yield* intentsByCurrency(db, merchantId, window)
+  const volumeRows = yield* authorizedVolume(db, merchantId, window)
   const attemptRows = yield* attemptsByConnector(db, merchantId, window)
   const costRows = yield* costsByConnector(db, merchantId, window)
   const errorRows = yield* errorsByCode(db, merchantId, window)
@@ -308,6 +392,7 @@ export const overview = Effect.fn("analytics.overview")(function* (
     volume: currencyRows.map((row) =>
       decodeMoney({ currency: row.currency, amount: row.authorized_minor })
     ),
+    ...volumesOf(volumeRows),
     recovered: recoveredRows.map((row) =>
       decodeMoney({ currency: row.currency, amount: row.recovered_minor })
     ),

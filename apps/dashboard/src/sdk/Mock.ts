@@ -1703,6 +1703,43 @@ const sumVolume = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Money>
   )
 }
 
+interface VolumeTally<K> {
+  readonly key: K
+  readonly currency: Money["currency"]
+  readonly payments: number
+  readonly amount: bigint
+}
+
+const tallyInto = <K>(totals: Map<string, VolumeTally<K>>, key: K, payment: PaymentIntent): void => {
+  const { amount, currency } = payment.amount
+  const id = `${String(key)} ${currency}`
+  const current = totals.get(id)
+  totals.set(id, { key, currency, payments: (current?.payments ?? 0) + 1, amount: (current?.amount ?? 0n) + amount })
+}
+
+const volumesOf = (authorized: ReadonlyArray<PaymentIntent>): Pick<AnalyticsOverview, "byDay" | "byMethod"> => {
+  const days = new Map<string, VolumeTally<string>>()
+  const methods = new Map<string, VolumeTally<PaymentMethodFilter>>()
+  for (const payment of authorized) {
+    tallyInto(days, DateTime.formatIso(payment.createdAt).slice(0, 10), payment)
+    if (payment.paymentMethod !== undefined) {
+      tallyInto(methods, methodOf(payment.paymentMethod), payment)
+    }
+  }
+  return {
+    byDay: Array.from(days.values())
+      .toSorted((left, right) => (`${left.key} ${left.currency}` < `${right.key} ${right.currency}` ? -1 : 1))
+      .map((tally) => ({ day: tally.key, volume: money(tally.currency, tally.amount), payments: tally.payments })),
+    byMethod: Array.from(methods.values())
+      .toSorted((left, right) =>
+        left.currency === right.currency
+          ? right.payments - left.payments || (left.key < right.key ? -1 : 1)
+          : left.currency < right.currency ? -1 : 1
+      )
+      .map((tally) => ({ method: tally.key, volume: money(tally.currency, tally.amount), payments: tally.payments }))
+  }
+}
+
 const isAuthorized = (state: PaymentState): boolean =>
   state === "succeeded" || state === "requires_capture" || state === "partially_captured"
 
@@ -1797,6 +1834,7 @@ const overviewOf = (store: Store, query: AnalyticsOverviewQuery = {}): Analytics
     authorized: authorized.length,
     authorizationRate: payments.length === 0 ? 0 : authorized.length / payments.length,
     volume: sumVolume(authorized),
+    ...volumesOf(authorized),
     recovered: Array.from(
       payments
         .filter((payment) => payment.recovery?.stopReason === "recovered")

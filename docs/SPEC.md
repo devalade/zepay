@@ -159,7 +159,9 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 
 - `POST /v1/payments` create (optionally `confirm: true`)
 - `GET /v1/merchant` (the key's merchant: name, country, and test/live mode)
-- `GET /v1/payments/:id`, `GET /v1/payments` (cursor pagination, filters)
+- `GET /v1/payments/:id`, `GET /v1/payments` (cursor pagination, filters by state,
+  group, currency, connector account, payment method and date; search by id,
+  description, amount or shopper email; each payment says what was refunded)
 - `GET /v1/payments/counts` (per outcome group, same filters as the list)
 - `POST /v1/payments/:id/confirm | capture | cancel`
 - `POST /v1/refunds`, `GET /v1/refunds/:id`, `GET /v1/refunds/counts`
@@ -168,7 +170,8 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
 - `GET /v1/errors` (taxonomy)
-- `GET /v1/analytics/overview` (auth rate, by connector, by error class)
+- `GET /v1/analytics/overview` (auth rate, volume by day and by payment method, by
+  connector, by error class)
 - `POST /webhooks/:connector/:connectorAccountId` (PSP inbound)
 - `GET /openapi.json`
 

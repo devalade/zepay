@@ -158,3 +158,17 @@ it.effect("filters demo payments and counts by how the shopper paid", () =>
       assert.strictEqual(payment.paymentMethod?._tag, "mobile_money")
     }
   }).pipe(Effect.provide(layerMock)))
+
+const sum = (rows: ReadonlyArray<{ readonly volume: { readonly amount: bigint } }>) =>
+  rows.reduce((total, row) => total + row.volume.amount, 0n)
+
+it.effect("splits the demo's volume by day and by method without losing money", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const overview = yield* zepay.analytics.overview()
+    const total = overview.volume.reduce((amount, entry) => amount + entry.amount, 0n)
+
+    assert.strictEqual(sum(overview.byDay), total)
+    assert.strictEqual(sum(overview.byMethod), total)
+    assert.deepStrictEqual(overview.byDay.map((row) => row.day), overview.byDay.map((row) => row.day).toSorted())
+  }).pipe(Effect.provide(layerMock)))

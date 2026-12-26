@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { ConnectorAccountId, CurrencyCode, Money, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import { requestErrors } from "./errors.ts"
+import { PaymentMethodFilter } from "./payments.ts"
 
 export const AnalyticsWindow = Schema.Struct({
   from: Timestamp,
@@ -48,12 +49,31 @@ export const ErrorClassAnalytics = Schema.Struct({
 
 export type ErrorClassAnalytics = typeof ErrorClassAnalytics.Type
 
+// Authorized money of the payments created on one UTC day, per currency.
+export const DayVolume = Schema.Struct({
+  day: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
+  volume: Money,
+  payments: Schema.Int
+})
+
+export type DayVolume = typeof DayVolume.Type
+
+export const MethodVolume = Schema.Struct({
+  method: PaymentMethodFilter,
+  volume: Money,
+  payments: Schema.Int
+})
+
+export type MethodVolume = typeof MethodVolume.Type
+
 export const AnalyticsOverview = Schema.Struct({
   window: AnalyticsWindow,
   payments: Schema.Int,
   authorized: Schema.Int,
   authorizationRate: Schema.Finite,
   volume: Schema.Array(Money),
+  byDay: Schema.Array(DayVolume),
+  byMethod: Schema.Array(MethodVolume),
   // Money recovered from soft-declined off-session payments in the window.
   recovered: Schema.Array(Money),
   byConnector: Schema.Array(ConnectorAnalytics),

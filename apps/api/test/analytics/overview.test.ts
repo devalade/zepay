@@ -41,6 +41,17 @@ const overviewOf = async (query = ""): Promise<AnalyticsOverview> => {
   return decode(await response.json())
 }
 
+const pay = async (amount: string, key?: string): Promise<string> => {
+  const response = await post("/v1/payments", cardPayment(amount), key)
+  return Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await response.json()).id
+}
+
+const move = async (id: string, at: string): Promise<void> => {
+  await env.DB.prepare("UPDATE payments SET created_at = ? WHERE id = ?").bind(at, id).run()
+}
+
+const ngn = (amount: bigint) => ({ currency: "NGN", amount })
+
 describe("analytics overview", () => {
   beforeEach(async () => {
     await resetData()
@@ -186,6 +197,34 @@ describe("analytics overview", () => {
       withToken: { attempts: 1, authorizationRate: 1 },
       withoutToken: { attempts: 1, authorizationRate: 1 }
     })
+  })
+
+  it("splits authorized volume by UTC day and by payment method", async () => {
+    await addSimulator()
+    const mobile = await pay("3000")
+    await env.DB.prepare("UPDATE payments SET intent_json = json_set(intent_json, '$.paymentMethod', json(?)) WHERE id = ?")
+      .bind(JSON.stringify({ _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348012345678" }), mobile)
+      .run()
+    await move(mobile, "2026-03-02T23:59:59.000Z")
+    await move(await pay("5000"), "2026-03-02T00:00:00.000Z")
+    await move(await pay("700"), "2026-03-01T12:00:00.000Z")
+    // Declined: no money, so it counts nowhere.
+    expect((await post("/v1/payments", cardPayment("10002"))).status).toBe(402)
+    const otherKey = "sk_test_111111111111111111111111111111111111111111111111"
+    await seedMerchant(otherMerchantId, otherKey)
+    await post("/v1/connector_accounts", { connector: "simulator", credentials: {} }, otherKey)
+    await move(await pay("9000", otherKey), "2026-03-02T12:00:00.000Z")
+
+    const overview = await overviewOf("?from=2026-03-01T00:00:00.000Z&to=2099-01-01T00:00:00.000Z")
+
+    expect(overview.byDay).toEqual([
+      { day: "2026-03-01", volume: ngn(700n), payments: 1 },
+      { day: "2026-03-02", volume: ngn(8000n), payments: 2 }
+    ])
+    expect(overview.byMethod).toEqual([
+      { method: "card", volume: ngn(5700n), payments: 2 },
+      { method: "mtn", volume: ngn(3000n), payments: 1 }
+    ])
   })
 
   it("scopes the totals to the calling merchant", async () => {
