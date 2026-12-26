@@ -182,7 +182,7 @@ const Developers = () => (
 
 const Trace = () => (
   <section className="px-2">
-    <div className="overflow-hidden rounded-2xl bg-background px-3 pt-10 shadow-sheet md:px-12 md:pt-20">
+    <div className="overflow-hidden rounded-t-2xl border border-b-0 bg-background mask-b-from-55% mask-b-to-100% px-3 pt-10 md:px-12 md:pt-20">
       <div className="grid gap-x-16 gap-y-5 px-2 md:grid-cols-2 md:items-end md:px-0">
         <Say lead="See every step." rest="Even the ones that failed." />
         <p className="max-w-[48ch] text-[16px] leading-relaxed text-pretty text-muted-foreground">
@@ -198,7 +198,7 @@ const Trace = () => (
           loading="lazy"
           decoding="async"
           alt="A payment opened in Zepay: the first provider did not answer, the second one took the money"
-          className="mt-10 h-auto w-full rounded-t-2xl border border-b-0 mask-b-from-60% mask-b-to-100% md:mt-16"
+          className="mt-10 h-auto w-full rounded-t-2xl border border-b-0 md:mt-16"
         />
       </picture>
     </div>
