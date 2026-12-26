@@ -7,11 +7,7 @@ payment pages with subscriptions that anyone can set up in minutes.
 **Live:** <https://zepay.zecreator.com> · look around with [demo data](https://zepay.zecreator.com/demo), no account needed.
 
 <p align="center">
-  <a href="https://zepay.zecreator.com"><img src="docs/screenshots/landing-desktop.png" alt="Zepay's landing page: A provider goes down. Your sale doesn't. FedaPay did not answer, so KkiaPay took the XOF 5,000 payment" width="100%"></a>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/routing-desktop.png" alt="An MTN payment enters through Zepay. FeexPay is down, so the payment moves to PayPlus Africa" width="100%">
+  <a href="https://zepay.zecreator.com"><img src="docs/screenshots/landing.png" alt="Zepay's landing page: A provider goes down. Your sale doesn't. Below, an MTN payment moves from FeexPay, which is down, to PayPlus Africa" width="100%"></a>
 </p>
 
 ## Screenshots
