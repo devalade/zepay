@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { Schema } from "effect"
-import { expect } from "vitest"
+import { expect, vi } from "vitest"
 import { RoutingKey } from "@zepay/core"
 import { ERRORS_DOC_URL, WireErrorBody } from "@zepay/api-spec"
 import { encodePatch } from "../src/payments/protocol.ts"
@@ -130,9 +130,13 @@ export interface PreferredRoute {
   readonly direction?: "payment" | "payout"
 }
 
+const random = Math.random
+
 /**
  * Seeds a strong success record for one account on one routing key, so a test
  * can force the first pick now that merchants no longer write routing rules.
+ * Routing sends one payment in twenty to a random account to keep learning;
+ * draws start above that share, so the pick holds every time.
  */
 export const preferAccount = async (
   connectorAccountId: string,
@@ -146,6 +150,7 @@ export const preferAccount = async (
     amountBand: options.amountBand ?? "1e3_to_1e4",
     ...(options.direction === undefined ? undefined : { direction: options.direction })
   })
+  vi.spyOn(Math, "random").mockImplementation(() => 0.05 + random() * 0.95)
   const stub = env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId))
   await stub.commit(encodePatch({ stats: [{ key, stats: { alpha: 1000, beta: 1 } }], breakers: {} }))
 }
