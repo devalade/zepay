@@ -49,6 +49,10 @@ describe("merchant", () => {
     expect((await patch("/v1/merchant", { name: "a".repeat(60) })).status).toBe(200)
   })
 
+  it("counts a business without an email as named", async () => {
+    expect(decode(await (await get("/v1/merchant")).json()).named).toBe(true)
+  })
+
   it.each(["", "   ", "a".repeat(61)])("refuses the name %j", async (name) => {
     const before = await nameOf()
 

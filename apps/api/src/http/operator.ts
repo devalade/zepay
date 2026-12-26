@@ -87,14 +87,16 @@ export const AdminLive = HttpApiBuilder.group(ZepayApi, "admin", (handlers) =>
             country: payload.country,
             status: "active",
             created_at: at,
-            updated_at: at
+            updated_at: at,
+            named_at: at
           }
           yield* insertMerchant(env.DB, {
             id: decodeMerchantId(row.id),
             name: row.name,
             email: row.email ?? undefined,
             country: row.country,
-            at
+            at,
+            named: true
           })
           return merchantOf(row)
         })

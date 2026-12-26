@@ -57,7 +57,7 @@ export const signUpSeller = (
     }
     const ids = yield* IdGenerator
     const merchantId = yield* ids.merchantId()
-    yield* insertMerchant(db, { id: merchantId, name: sellerNameOf(email), email, country, at })
+    yield* insertMerchant(db, { id: merchantId, name: sellerNameOf(email), email, country, at, named: false })
     yield* mintTestKey(db, merchantId, "secret", at)
     yield* mintTestKey(db, merchantId, "publishable", at)
     return { merchantId }

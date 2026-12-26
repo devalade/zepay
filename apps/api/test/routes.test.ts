@@ -52,12 +52,12 @@ describe("routes", () => {
 
   it("reports the merchant behind the key and the key's mode", async () => {
     const profile = decode(MerchantProfile, await (await get("/v1/merchant")).json())
-    expect(profile).toEqual({ id: merchantId, name: "Merchant 5FAV", country: "NG", mode: "test" })
+    expect(profile).toEqual({ id: merchantId, name: "Merchant 5FAV", named: true, country: "NG", mode: "test" })
 
     const liveKey = "sk_live_0123456789abcdef0123456789abcdef0123456789abcdef"
     await seedMerchant(otherMerchantId, liveKey, "live")
     const live = decode(MerchantProfile, await (await get("/v1/merchant", liveKey)).json())
-    expect(live).toEqual({ id: otherMerchantId, name: "Merchant 5FBW", country: "NG", mode: "live" })
+    expect(live).toEqual({ id: otherMerchantId, name: "Merchant 5FBW", named: true, country: "NG", mode: "live" })
   })
 
   it("refuses the merchant read without a secret key", async () => {

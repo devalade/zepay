@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import { liveSource, withMock } from "../src/sdk/source.ts"
 
 const profile: MerchantProfile = {
+  named: true,
   id: Schema.decodeSync(MerchantId)("mer_01ARZ3NDEKTSV4RRFFQ69G5FAV"),
   name: "Ogunlesi & Sons Trading Company",
   country: "NG",

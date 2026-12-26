@@ -18,7 +18,9 @@ const profileOf = Effect.gen(function* () {
     return yield* Effect.fail(new MerchantNotFound())
   }
   const country = yield* Schema.decodeUnknownEffect(MerchantCountry)(merchant.country).pipe(Effect.orDie)
-  return { id: merchantId, name: merchant.name, country, mode }
+    // Without an email there was no name to read off one.
+  const named = merchant.email === null || merchant.named_at !== null
+  return { id: merchantId, name: merchant.name, named, country, mode }
 })
 
 export const MerchantLive = HttpApiBuilder.group(ZepayApi, "merchant", (handlers) =>

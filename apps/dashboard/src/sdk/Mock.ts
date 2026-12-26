@@ -1198,7 +1198,7 @@ interface Store {
   simulations: number
 }
 
-const demoProfile = (name: string): MerchantProfile => ({ id: merchantId, name, country: "NG", mode: "test" })
+const demoProfile = (name: string): MerchantProfile => ({ id: merchantId, name, named: true, country: "NG", mode: "test" })
 
 const seedStore = (): Store => {
   const built = specs.map(buildPayment)

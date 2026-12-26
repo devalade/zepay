@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { Schema } from "effect"
+import { MerchantProfile } from "@zepay/api-spec"
 import { sellerCountryFrom } from "@zepay/domain"
 import { resetData } from "./fixtures.ts"
 
@@ -67,6 +68,8 @@ const signIn = async (email: string): Promise<string> => {
   }
   return cookie
 }
+
+const profileOf = async (response: Response) => Schema.decodeUnknownSync(MerchantProfile)(await response.json())
 
 const merchantOf = (id: string) =>
   env.DB.prepare("SELECT * FROM merchants WHERE id = ?").bind(id).first<{
@@ -158,6 +161,22 @@ describe("seller sign-in", () => {
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM merchants").first<{ count: number }>()
     expect(count?.count).toBe(1)
     expect(await keysOf(id)).toHaveLength(2)
+  })
+
+  it("counts the business as named once someone saves a name, even the one it already had", async () => {
+    const cookie = await signIn("ada@example.com")
+    const before = await profileOf(await SELF.fetch(`${origin}/v1/merchant`, { headers: { cookie } }))
+    expect(before).toMatchObject({ name: "ada", named: false })
+
+    const saved = await SELF.fetch(`${origin}/v1/merchant`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({ name: "ada" })
+    })
+    expect(await profileOf(saved)).toMatchObject({ name: "ada", named: true })
+    await signIn("ada@example.com")
+    const after = await profileOf(await SELF.fetch(`${origin}/v1/merchant`, { headers: { cookie } }))
+    expect(after.named).toBe(true)
   })
 
   it("refuses a link that was already used", async () => {

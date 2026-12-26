@@ -10,6 +10,7 @@ export interface MerchantRow {
   readonly status: string
   readonly created_at: string
   readonly updated_at: string
+  readonly named_at: string | null
 }
 
 export interface ApiKeyRow {
@@ -52,7 +53,7 @@ export const findMerchant = (db: D1Database, id: MerchantId): Effect.Effect<Merc
 
 export const renameMerchant = (db: D1Database, id: MerchantId, name: string, at: string): Effect.Effect<void> =>
   run("merchants.rename", () =>
-    statement(db, "UPDATE merchants SET name = ?, updated_at = ? WHERE id = ?", name, at, id).run()
+    statement(db, "UPDATE merchants SET name = ?, named_at = ?, updated_at = ? WHERE id = ?", name, at, at, id).run()
   )
 
 export const findMerchantByEmail = (db: D1Database, email: string): Effect.Effect<MerchantRow | undefined> =>
@@ -80,18 +81,21 @@ export const insertMerchant = (
     readonly email: string | undefined
     readonly country: string
     readonly at: string
+    /** Whether someone chose the name, rather than it being read off the email. */
+    readonly named: boolean
   }
 ): Effect.Effect<void> =>
   run("merchants.insert", () =>
     statement(
       db,
-      "INSERT INTO merchants (id, name, email, country, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+      "INSERT INTO merchants (id, name, email, country, status, created_at, updated_at, named_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
       merchant.id,
       merchant.name,
       merchant.email ?? null,
       merchant.country,
       merchant.at,
-      merchant.at
+      merchant.at,
+      merchant.named ? merchant.at : null
     ).run()
   )
 

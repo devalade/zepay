@@ -12,6 +12,8 @@ export type MerchantCountry = typeof MerchantCountry.Type
 export const MerchantProfile = Schema.Struct({
   id: MerchantId,
   name: Schema.String,
+  /** False while the business still has the name taken from its sign-up email. */
+  named: Schema.Boolean,
   country: MerchantCountry,
   mode: ApiKeyMode
 })
