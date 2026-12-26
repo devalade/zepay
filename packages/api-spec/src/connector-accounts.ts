@@ -3,8 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { ConnectorAccountId, FeeSchedule, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
-  ConnectorAuthFailedError,
-  ConnectorInvalidRequestError,
+  connectorCheckErrors,
   MerchantNotFoundError,
   requestErrors,
   ValidationFailedError,
@@ -49,10 +48,12 @@ export const ConnectorAccountUpdateRequest = Schema.Struct({
 export type ConnectorAccountUpdateRequest = typeof ConnectorAccountUpdateRequest.Type
 
 export const ConnectorAccountTestResult = Schema.Struct({
+  /** False when the provider refused the keys. */
   ok: Schema.Boolean,
+  /** False when the provider offers no way to check keys, so `ok` says nothing about them. */
+  checked: Schema.Boolean,
   connector: ConnectorName,
-  latencyMs: Schema.Int,
-  message: Schema.optionalKey(Schema.String)
+  latencyMs: Schema.Int
 })
 
 export type ConnectorAccountTestResult = typeof ConnectorAccountTestResult.Type
@@ -69,22 +70,21 @@ export const ConnectorAccountsGroup = HttpApiGroup.make("connectorAccounts")
       headers: IdempotentHeaders,
       payload: ConnectorAccountCreateRequest.pipe(HttpApiSchema.asJson()),
       success: ConnectorAccount.pipe(HttpApiSchema.status(201)),
-      error: [MerchantNotFoundError, ...writeErrors]
+      error: [MerchantNotFoundError, ...connectorCheckErrors, ...writeErrors]
     }),
     HttpApiEndpoint.patch("update", "/connector_accounts/:id", {
       params: ConnectorAccountParams,
       headers: IdempotentHeaders,
       payload: ConnectorAccountUpdateRequest.pipe(HttpApiSchema.asJson()),
       success: ConnectorAccount,
-      error: writeErrors
+      error: [...connectorCheckErrors, ...writeErrors]
     }),
     HttpApiEndpoint.post("test", "/connector_accounts/:id/test", {
       params: ConnectorAccountParams,
       headers: IdempotentHeaders,
       success: ConnectorAccountTestResult,
       error: [
-        ConnectorAuthFailedError,
-        ConnectorInvalidRequestError,
+        ...connectorCheckErrors,
         MerchantNotFoundError,
         ValidationFailedError,
         ...requestErrors

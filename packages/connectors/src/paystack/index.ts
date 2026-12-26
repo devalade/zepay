@@ -1,4 +1,4 @@
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import {
   ConnectorInvalidRequest,
@@ -401,6 +401,7 @@ export const makePaystackConnector = (config: PaystackConfig): ConnectorShape =>
     verifyPaystackWebhook(config.secretKey, request)
 
   return {
+    checkKeys: Option.some(Effect.asVoid(callPaystack(config, { method: "GET", path: "/balance" }, Schema.Unknown))),
     capabilities,
     authorize,
     capture,

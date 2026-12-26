@@ -228,6 +228,8 @@ export const makePayplusConnector = (config: PayplusConfig): ConnectorShape => {
     })
 
   return {
+    // No documented read that moves no money: see docs/providers.md.
+    checkKeys: Option.none(),
     capabilities,
     authorize,
     capture,

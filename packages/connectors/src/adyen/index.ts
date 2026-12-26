@@ -632,7 +632,20 @@ export const makeAdyenConnector = Effect.fn("makeAdyenConnector")(function*(
       return event
     })
 
+  // Listing payment methods is a POST that creates nothing, and it needs both the
+  // API key and the merchant account.
+  const checkKeys = send(
+    config,
+    requestOf(config, "/paymentMethods", JSON.stringify({ merchantAccount: config.merchantAccount }), undefined),
+    (response) =>
+      Option.match(failureOf(response), {
+        onNone: () => Effect.void,
+        onSome: (error) => Effect.fail(error)
+      })
+  )
+
   return {
+    checkKeys: Option.some(checkKeys),
     capabilities,
     authorize,
     capture,

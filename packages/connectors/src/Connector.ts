@@ -1,5 +1,5 @@
 import { Context } from "effect"
-import type { Effect } from "effect"
+import type { Effect, Option } from "effect"
 import type { HttpClient } from "effect/http"
 import type { ConnectorError } from "@zepay/domain"
 import type {
@@ -35,6 +35,12 @@ import type {
  * running anything.
  */
 export interface ConnectorShape {
+  /**
+   * One authenticated read at the provider that moves no money, to learn that
+   * the keys are accepted. `Option.none()` says the provider documents no such
+   * read, so the keys cannot be checked.
+   */
+  readonly checkKeys: Option.Option<Effect.Effect<void, ConnectorError, HttpClient.HttpClient>>
   readonly capabilities: ConnectorCapabilities
   readonly authorize: (
     request: AuthorizeRequest

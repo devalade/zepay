@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import {
   ConnectorAccountId,
@@ -15,7 +15,7 @@ import type { PaymentMethod, Recipient } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
 import type { ConnectorDefinition } from "../src/definition.ts"
 import { credentialFieldsOf, credentialSchemaOf, hasSandboxSwitch } from "../src/definition.ts"
-import { connectorKinds, definitions, definitionsByKind, kindSchemaOf } from "../src/definitions.ts"
+import { connectorKinds, definitionOf, definitions, definitionsByKind, kindSchemaOf } from "../src/definitions.ts"
 import { connectorReference, countryCode } from "../src/protocol.ts"
 import { makeMockHttpClient } from "../src/testkit/http.ts"
 import type { MockRoute } from "../src/testkit/http.ts"
@@ -133,7 +133,11 @@ const callsOf = (
     listTransactions === undefined
       ? []
       : [["listTransactions", () => listTransactions({ from: "2026-11-01", to: "2026-11-02" })]]
-  return [...calls, ...payoutCalls, ...historyCalls]
+  const keyCalls: ReadonlyArray<readonly [string, Call]> = Option.match(connector.checkKeys, {
+    onNone: () => [],
+    onSome: (check) => [["checkKeys", () => check]]
+  })
+  return [...calls, ...payoutCalls, ...historyCalls, ...keyCalls]
 }
 
 const withConnector = (
@@ -238,6 +242,61 @@ describe("connector conformance", () => {
             expect(definition.kind, `${definition.kind}.${name} reached the network`).toBe("simulator")
           }
         }
+      }
+    }))
+})
+
+// The providers that document no authenticated read that moves no money. Adding
+// one here needs the search written down in docs/providers.md.
+const uncheckable = new Set(["kkiapay", "payplus"])
+
+const answering = (status: number): ReadonlyArray<MockRoute> =>
+  ["GET", "POST"].map((method) => ({ method, url: /.*/u, responses: [{ status, body: "{}" }] }))
+
+describe("key checks", () => {
+  it("is declared by every definition, as a check or as none", () =>
+    Effect.gen(function*() {
+      for (const definition of definitions) {
+        const connector = yield* withConnector(definition)
+        expect(Option.isNone(connector.checkKeys), definition.kind).toBe(uncheckable.has(definition.kind))
+      }
+    }))
+
+  it("asks once with the merchant's key, and tells an accepted key from a refused one", () =>
+    Effect.gen(function*() {
+      for (const definition of definitions) {
+        const connector = yield* withConnector(definition)
+        if (definition.kind === "simulator" || Option.isNone(connector.checkKeys)) {
+          continue
+        }
+        const accepted = yield* makeMockHttpClient(answering(200))
+        yield* connector.checkKeys.value.pipe(Effect.provide(accepted.layer))
+        const received = yield* accepted.received
+        expect(received.length, definition.kind).toBe(1)
+        expect(Object.values(received[0]?.headers ?? {}).join(" "), definition.kind).toContain("test-")
+
+        for (const status of [401, 403]) {
+          const refused = yield* makeMockHttpClient(answering(status))
+          const result = yield* Effect.result(connector.checkKeys.value.pipe(Effect.provide(refused.layer)))
+          expect(result._tag === "Failure" && result.failure._tag, `${definition.kind} ${status}`).toBe(
+            "ConnectorAuthFailed"
+          )
+        }
+      }
+    }))
+
+  it("always passes on the simulator", () =>
+    Effect.gen(function*() {
+      const simulator = definitionOf("simulator")
+      expect(simulator).toBeDefined()
+      if (simulator === undefined) {
+        return
+      }
+      const connector = yield* withConnector(simulator)
+      const mock = yield* makeMockHttpClient([])
+      expect(Option.isSome(connector.checkKeys)).toBe(true)
+      if (Option.isSome(connector.checkKeys)) {
+        yield* connector.checkKeys.value.pipe(Effect.provide(mock.layer))
       }
     }))
 })

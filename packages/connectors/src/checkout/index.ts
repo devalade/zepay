@@ -404,7 +404,15 @@ export const makeCheckoutConnector = (input: CheckoutConfigInput): ConnectorShap
   ): Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient> =>
     parseCheckoutWebhook(config.webhookSecret, request)
 
+  // The payment list needs the same access as reading a payment back. A 404 only
+  // says that no payment has this reference.
+  const checkKeys = Effect.flatMap(send(get("/payments?reference=zepay-key-check&limit=1")), (result) => {
+    const failure = result.status === 404 ? null : failureOf(result)
+    return failure === null ? Effect.void : Effect.fail(failure)
+  })
+
   const shape: ConnectorShape = {
+    checkKeys: Option.some(checkKeys),
     capabilities,
     authorize,
     capture,

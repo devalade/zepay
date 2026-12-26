@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Schema } from "effect"
+import { Clock, DateTime, Effect, Option, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import {
   RoutingConfig as WireRoutingConfig,
@@ -44,7 +44,8 @@ import { Bindings } from "../env.ts"
 import { CurrentKeyMode, CurrentMerchant } from "@zepay/api-spec"
 import { run } from "./payments.ts"
 import { nowIso } from "../time.ts"
-import { capabilitiesOf, connectorOf } from "../connectors/registry.ts"
+import { connectorOf } from "../connectors/registry.ts"
+import { verifyKeys } from "../connectors/keys.ts"
 import {
   accountById,
   encodeFeeSchedule,
@@ -129,7 +130,8 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const ids = yield* IdGenerator
           const at = yield* nowIso
           const key = yield* vaultKey(env)
-          const capabilities = yield* capabilitiesOf(payload.connector, payload.credentials)
+          const connector = yield* connectorOf(payload.connector, payload.credentials)
+          yield* verifyKeys(connector)
           const row: ConnectorAccountRow = {
             id: yield* ids.connectorAccountId(),
             merchant_id: merchantId,
@@ -138,7 +140,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             status: payload.enabled === false ? "disabled" : "enabled",
             credentials_sealed: yield* sealCredentials(key, payload.credentials),
             credentials_key_version: 1,
-            capabilities_json: capabilitiesJson(capabilities),
+            capabilities_json: capabilitiesJson(connector.capabilities),
             fee_schedule_json: null,
             created_at: at,
             updated_at: at
@@ -160,13 +162,15 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             )
           }
           const key = yield* vaultKey(env)
-          const credentials =
-            payload.credentials === undefined
-              ? undefined
-              : {
-                  sealed: yield* sealCredentials(key, payload.credentials),
-                  capabilities: yield* capabilitiesOf(row.connector, payload.credentials)
-                }
+          let credentials: { readonly sealed: string; readonly capabilities: ConnectorCapabilities } | undefined
+          if (payload.credentials !== undefined) {
+            const connector = yield* connectorOf(row.connector, payload.credentials)
+            yield* verifyKeys(connector)
+            credentials = {
+              sealed: yield* sealCredentials(key, payload.credentials),
+              capabilities: connector.capabilities
+            }
+          }
           const next: ConnectorAccountRow = {
             ...row,
             label: payload.label ?? row.label,
@@ -202,11 +206,16 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             row.connector,
             yield* openCredentials(yield* vaultKey(env), row.credentials_sealed)
           )
+          const startedAt = yield* Clock.currentTimeMillis
+          const ok = yield* verifyKeys(connector).pipe(
+            Effect.as(true),
+            Effect.catchTag("ConnectorAuthFailed", () => Effect.succeed(false))
+          )
           return {
-            ok: connector.capabilities.connector === row.connector,
+            ok,
+            checked: Option.isSome(connector.checkKeys),
             connector: row.connector,
-            latencyMs: 0,
-            message: "credentials decode and the connector client builds; reachability is not probed"
+            latencyMs: (yield* Clock.currentTimeMillis) - startedAt
           }
         })
       )

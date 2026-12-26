@@ -133,3 +133,26 @@ JS SDK (github.com/kkiapay/js-sdk, `lib/functions.js`), which calls it directly.
 - FedaPay transaction: `fees`, `commission`, `amount_debited`, `amount_transferred`.
 - KkiaPay status: `fees`.
 - Paystack verify: `fees`. Flutterwave verify: `app_fee`. Stripe: `balance_transaction.fee` (needs `expand[]=balance_transaction`).
+
+## Key checks
+
+One authenticated read that moves no money, made before keys are saved and when a
+connector account is tested (`checkKeys` on each adapter). A 401 or 403 is a
+refused key. Read on 2026-12-26.
+
+| Provider | Call | Source |
+|---|---|---|
+| Stripe | `GET /v1/balance` | https://docs.stripe.com/api/balance/balance_retrieve |
+| Paystack | `GET /balance` | https://paystack.com/docs/v2/api/balance |
+| Flutterwave | `GET /v3/balances` | https://developer.flutterwave.com/api/misc/get-all-wallet-balances |
+| Adyen | `POST /v71/paymentMethods` with `merchantAccount` (creates nothing) | https://docs.adyen.com/api-explorer/Checkout/71/post/paymentMethods |
+| Checkout.com | `GET /payments?reference=…&limit=1`; a 404 only says no payment matches | https://api-reference.checkout.com/tag/Payments/ and https://www.checkout.com/docs/payments/manage-payments/get-a-list-of-payments |
+| FedaPay | `GET /v1/balances` | https://docs.fedapay.com/api-reference/balances/get-all |
+| pawaPay | `GET /v2/wallet-balances` | https://docs.pawapay.io/v2/api-reference/finances/wallet-balances |
+| FeexPay | `GET /api/balance/public/getByShop/{shop}` | https://docs.feexpay.me |
+| KkiaPay | none | https://docs.kkiapay.me/llms.txt lists no server read for a balance or a key |
+| PayPlus Africa | none | its documentation could not be reached, so no read is assumed |
+| Simulator | always passes | |
+
+A Stripe restricted key without permission to read the balance is answered 403
+and is refused.

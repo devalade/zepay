@@ -774,6 +774,7 @@ export const makePawapayConnector = (config: PawapayConfig): ConnectorShape => {
     })
 
   return {
+    checkKeys: Option.some(Effect.asVoid(callPawapay(config, { method: "GET", path: "/v2/wallet-balances" }, Schema.Unknown))),
     capabilities,
     authorize,
     capture,

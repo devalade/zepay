@@ -276,6 +276,7 @@ export const makeFedapayConnector = (config: FedapayConfig): ConnectorShape => {
     })
 
   return {
+    checkKeys: Option.some(Effect.asVoid(callFedapay(config, { method: "GET", path: "/balances" }, Schema.Unknown))),
     capabilities,
     authorize,
     capture,

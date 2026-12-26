@@ -470,6 +470,8 @@ export const makeKkiapayConnector = (config: KkiapayConfig): ConnectorShape => {
     })
 
   return {
+    // No documented read that moves no money: see docs/providers.md.
+    checkKeys: Option.none(),
     capabilities,
     authorize,
     capture,

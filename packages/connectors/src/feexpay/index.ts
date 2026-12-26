@@ -529,6 +529,7 @@ export const makeFeexpayConnector = (config: FeexpayConfig): ConnectorShape => {
     })
 
   return {
+    checkKeys: Option.some(Effect.asVoid(callFeexpay(config, { method: "GET", path: `/api/balance/public/getByShop/${encodeURIComponent(config.shopId)}` }, Schema.Unknown))),
     capabilities,
     authorize,
     capture,

@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import { HttpClientRequest } from "effect/http"
-import { ConnectorDeclined, ConnectorInvalidRequest } from "@zepay/domain"
+import { ConnectorAuthFailed, ConnectorDeclined, ConnectorInvalidRequest } from "@zepay/domain"
 import type { CaptureMode, ConnectorError, CurrencyCode, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
@@ -386,7 +386,18 @@ export const makeStripeConnector = Effect.fn("makeStripeConnector")(function*(
   const parseWebhook = (request: WebhookRequest): Effect.Effect<WebhookEvent, ConnectorError, HttpClient.HttpClient> =>
     parseStripeWebhook(settings, request)
 
+  const checkKeys = Effect.gen(function*() {
+    const response = yield* requestBody(settings.timeoutMs, authorizedGet(settings, `${stripeApiBase}/balance`))
+    if (response.status === 401 || response.status === 403) {
+      return yield* new ConnectorAuthFailed()
+    }
+    if (!isSuccess(response.status)) {
+      return yield* apiErrorOf(response.status, response.body, response.retryAfterMs, "balance")
+    }
+  })
+
   return {
+    checkKeys: Option.some(checkKeys),
     capabilities,
     authorize,
     capture,

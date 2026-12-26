@@ -2216,13 +2216,10 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             return Effect.fail(apiError("ValidationFailed", "connector_not_found", `No connector account ${id}.`))
           }
           const result: ConnectorAccountTestResult = {
-            ok: current.status === "enabled",
+            ok: true,
+            checked: true,
             connector: current.connector,
-            latencyMs: current.connector === "simulator" ? 12 : 240,
-            message:
-              current.status === "enabled"
-                ? "The provider accepted the keys."
-                : "The account is off, so the test did not reach the provider."
+            latencyMs: current.connector === "simulator" ? 12 : 240
           }
           return Effect.succeed(result)
         }

@@ -379,6 +379,16 @@ export const paymentReadErrors: ReadonlyArray<WireErrorCase> = [
   ...requestErrors
 ]
 
+/** What asking a provider about keys can answer, besides yes. */
+export const connectorCheckErrors: ReadonlyArray<WireErrorCase> = [
+  ConnectorTimeoutError,
+  ConnectorUnavailableError,
+  ConnectorRateLimitedError,
+  ConnectorAuthFailedError,
+  ConnectorInvalidRequestError,
+  ConnectorUnexpectedResponseError
+]
+
 export const paymentMutationErrors: ReadonlyArray<WireErrorCase> = [
   ValidationFailedError,
   IdempotencyConflictError,

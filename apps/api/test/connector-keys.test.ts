@@ -1,0 +1,93 @@
+import { Schema } from "effect"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ConnectorAccount, ConnectorAccountPage, ConnectorAccountTestResult } from "@zepay/api-spec"
+import { expectErrorCode, get, patch, post, resetData, seed } from "./fixtures.ts"
+
+const decodeAccount = Schema.decodeUnknownSync(ConnectorAccount)
+const decodePage = Schema.decodeUnknownSync(ConnectorAccountPage)
+const decodeTest = Schema.decodeUnknownSync(ConnectorAccountTestResult)
+
+/** Stands in for the provider: nothing here leaves the machine. */
+const providerAnswers = (status: number) =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response("{}", { status })))
+
+const connect = (secretKey: string) =>
+  post("/v1/connector_accounts", { connector: "paystack", credentials: { secretKey } })
+
+const accounts = async () => decodePage(await (await get("/v1/connector_accounts")).json()).data
+
+const check = async (id: string) => {
+  const response = await post(`/v1/connector_accounts/${id}/test`, {})
+  expect(response.status).toBe(200)
+  return decodeTest(await response.json())
+}
+
+describe("connector keys", () => {
+  beforeEach(async () => {
+    await resetData()
+    await seed()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("saves an account only once the provider accepts the key", async () => {
+    const provider = providerAnswers(200)
+    const response = await connect("sk_test_accepted")
+    expect(response.status).toBe(201)
+    expect(provider).toHaveBeenCalledTimes(1)
+    expect(String(provider.mock.calls[0]?.[0])).toBe("https://api.paystack.co/balance")
+    expect(await accounts()).toHaveLength(1)
+  })
+
+  it("saves nothing for a refused key or a provider that does not answer", async () => {
+    providerAnswers(401)
+    await expectErrorCode(await connect("sk_test_wrong"), 502, "connector_auth_failed")
+    vi.restoreAllMocks()
+    providerAnswers(503)
+    await expectErrorCode(await connect("sk_test_accepted"), 503, "connector_unavailable")
+    expect(await accounts()).toEqual([])
+  })
+
+  it("keeps the old key when the new one is refused", async () => {
+    providerAnswers(200)
+    const account = decodeAccount(await (await connect("sk_test_first")).json())
+    vi.restoreAllMocks()
+    providerAnswers(401)
+    await expectErrorCode(
+      await patch(`/v1/connector_accounts/${account.id}`, { label: "renamed", credentials: { secretKey: "nope" } }),
+      502,
+      "connector_auth_failed"
+    )
+    const [kept] = await accounts()
+    expect(kept?.label).toBeUndefined()
+    vi.restoreAllMocks()
+    const provider = providerAnswers(200)
+    expect(await check(account.id)).toMatchObject({ ok: true, checked: true })
+    expect(new Headers(provider.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer sk_test_first")
+  })
+
+  it("answers a test with ok false for a refused key, and an error when the provider is down", async () => {
+    providerAnswers(200)
+    const account = decodeAccount(await (await connect("sk_test_first")).json())
+    vi.restoreAllMocks()
+    providerAnswers(401)
+    expect(await check(account.id)).toMatchObject({ ok: false, checked: true, connector: "paystack" })
+    vi.restoreAllMocks()
+    providerAnswers(500)
+    await expectErrorCode(await post(`/v1/connector_accounts/${account.id}/test`, {}), 503, "connector_unavailable")
+  })
+
+  it("saves unchecked when the provider offers no way to check", async () => {
+    const provider = providerAnswers(401)
+    const response = await post("/v1/connector_accounts", {
+      connector: "kkiapay",
+      credentials: { publicKey: "public", privateKey: "private", secretKey: "secret", webhookSecret: "hook" }
+    })
+    expect(response.status).toBe(201)
+    const account = decodeAccount(await response.json())
+    expect(await check(account.id)).toMatchObject({ ok: true, checked: false })
+    expect(provider).not.toHaveBeenCalled()
+  })
+})

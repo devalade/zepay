@@ -178,7 +178,10 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
   payments never mix. A payment the merchant creates itself counts when its
   metadata has `user_id` and `product_id`; ADR 0009)
 - `POST /v1/tokens` (pk key; card → `tok_`)
-- `GET|POST|PATCH /v1/connector_accounts`
+- `GET|POST|PATCH /v1/connector_accounts` (new or changed keys are checked with
+  the provider before anything is saved, where the provider offers a way to)
+- `POST /v1/connector_accounts/:id/test` (asks the provider again about the
+  stored keys: `ok`, `checked` and `latencyMs`)
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
 - `GET /v1/products`, `GET /v1/products/:id` (each with its active prices, cover

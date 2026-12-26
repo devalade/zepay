@@ -637,6 +637,7 @@ export const makeSimulatorConnector = Effect.fn("makeSimulatorConnector")(functi
     })
 
   const shape: ConnectorShape = {
+    checkKeys: Option.some(Effect.void),
     capabilities: { ...capabilities, networkTokens: config.networkTokens ?? true },
     authorize,
     capture,

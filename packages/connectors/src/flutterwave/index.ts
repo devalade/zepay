@@ -693,6 +693,7 @@ export const makeFlutterwaveConnector = (config: FlutterwaveConfig): ConnectorSh
     })
 
   return {
+    checkKeys: Option.some(Effect.asVoid(Effect.flatMap(send(requestOf("GET", "/balances", null)), ensureOk))),
     capabilities: flutterwaveCapabilities,
     authorize,
     capture,

@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers"
 import { createExecutionContext, createMessageBatch, getQueueResult, SELF } from "cloudflare:test"
 import { Effect, DateTime, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ConnectorAccountId, PaymentIntent, makeMoney } from "@zepay/domain"
 import {
   WebhookEvent,
@@ -105,10 +105,13 @@ const hmac = async (secret: string, message: string): Promise<string> => {
 }
 
 const adyenAccount = async (hmacKey: string) => {
+  // Connecting asks Adyen whether it accepts the key; the answer stays here.
+  const provider = vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response("{}")))
   const response = await post("/v1/connector_accounts", {
     connector: "adyen",
     credentials: { apiKey: "adyen-api-key", merchantAccount: "ZepayTest", hmacKey }
   })
+  provider.mockRestore()
   expect(response.status).toBe(201)
   return Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await response.json())
 }
