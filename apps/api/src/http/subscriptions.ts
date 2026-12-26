@@ -25,12 +25,15 @@ import { originOf } from "./origin.ts"
 import { run } from "./payments.ts"
 import {
   findSubscriptionRow,
+  findSubscriptionViewRow,
+  subscriptionPaymentOf,
+  subscriptionPaymentRows,
+  subscriptionViewOf,
   listSubscriptionRows,
   mrrRows,
   periodOf,
   renewalOf,
   subscriptionCountRows,
-  subscriptionOf,
   subscriptionPeriodsOf,
   subscriptionRenewalsOf
 } from "../db/subscriptions.ts"
@@ -155,8 +158,13 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const state = query.state ?? "active"
-          const rows = yield* listSubscriptionRows(env.DB, merchantId, state, limit + 1, query.cursor)
-          return page(rows.map(subscriptionOf), limit)
+          const rows = yield* listSubscriptionRows(
+            env.DB,
+            merchantId,
+            { state, q: query.q, productId: query.productId, cursor: query.cursor },
+            limit + 1
+          )
+          return page(rows.map(subscriptionViewOf), limit)
         })
       )
     )
@@ -195,16 +203,18 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const row = yield* findSubscriptionRow(env.DB, merchantId, params.id)
+          const row = yield* findSubscriptionViewRow(env.DB, merchantId, params.id)
           if (row === undefined) {
             return yield* Effect.fail(new SubscriptionNotFound({ subscriptionId: params.id }))
           }
           const periods = yield* subscriptionPeriodsOf(env.DB, params.id)
           const renewals = yield* subscriptionRenewalsOf(env.DB, params.id)
+          const payments = yield* subscriptionPaymentRows(env.DB, row)
           return {
-            subscription: subscriptionOf(row),
+            subscription: subscriptionViewOf(row),
             periods: periods.map(periodOf),
-            renewals: renewals.map(renewalOf)
+            renewals: renewals.map(renewalOf),
+            payments: payments.map(subscriptionPaymentOf)
           } satisfies SubscriptionDetail
         })
       )

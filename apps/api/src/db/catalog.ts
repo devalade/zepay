@@ -117,6 +117,10 @@ export const findActiveProduct = (db: D1Database, id: ProductId): Effect.Effect<
     statement(db, "SELECT * FROM products WHERE id = ? AND active = 1", id).all<ProductRow>()
   )
 
+// The cover rule of `withCovers`, for a query that joins `products` as `alias`.
+export const coverColumn = (alias: string): string =>
+  `COALESCE((SELECT url FROM product_images WHERE product_id = ${alias}.id ORDER BY position ASC LIMIT 1), ${alias}.image_url)`
+
 export const listProducts = (
   db: D1Database,
   merchantId: MerchantId,

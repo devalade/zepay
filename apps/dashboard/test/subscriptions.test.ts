@@ -93,7 +93,12 @@ const over = DateTime.makeUnsafe("2020-03-01T00:00:00Z")
 const detailScene = (subscription: Subscription) =>
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SubscriptionPageNoDeps, { id: subscription.id })
-    s.loaded("subscription", { subscription, periods: [], renewals: [] })
+    s.loaded("subscription", {
+      subscription: { ...subscription, product: { name: "Ledger" } },
+      periods: [],
+      renewals: [],
+      payments: []
+    })
     return s
   })
 

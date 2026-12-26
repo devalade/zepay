@@ -15,7 +15,8 @@ import {
   Timestamp,
   RenewalAttemptState,
   RenewalReminderKind,
-  TokenId
+  TokenId,
+  PaymentState
 } from "@zepay/domain"
 import type {
   RenewalAttempt,
@@ -24,7 +25,9 @@ import type {
   SubscriptionPeriod,
   SubscriptionRecord
 } from "@zepay/domain"
-import { all, first, run, statement } from "./d1.ts"
+import type { SubscriptionPayment, SubscriptionView } from "@zepay/api-spec"
+import { all, contains, first, run, statement } from "./d1.ts"
+import { coverColumn } from "./catalog.ts"
 
 export interface SubscriptionRow {
   readonly id: string
@@ -200,33 +203,113 @@ export const findSubscriptionRowByPayment = (
     ).all<SubscriptionRow>()
   )
 
+export interface SubscriptionViewRow extends SubscriptionRow {
+  readonly product_name: string
+  readonly product_image_url: string | null
+}
+
+const viewSelect = `SELECT s.*, pr.name AS product_name, ${coverColumn("pr")} AS product_image_url
+  FROM subscriptions s JOIN products pr ON pr.id = s.product_id`
+
+export const subscriptionViewOf = (row: SubscriptionViewRow): SubscriptionView => ({
+  ...subscriptionOf(row),
+  product:
+    row.product_image_url === null
+      ? { name: row.product_name }
+      : { name: row.product_name, imageUrl: row.product_image_url }
+})
+
+export const findSubscriptionViewRow = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: SubscriptionId
+): Effect.Effect<SubscriptionViewRow | undefined> =>
+  first<SubscriptionViewRow>("subscriptions.viewById", () =>
+    statement(db, `${viewSelect} WHERE s.id = ? AND s.merchant_id = ?`, id, merchantId).all<SubscriptionViewRow>()
+  )
+
 export const listSubscriptionRows = (
   db: D1Database,
   merchantId: MerchantId,
-  state: SubscriptionState | undefined,
-  limit: number,
-  cursor: string | undefined
-): Effect.Effect<ReadonlyArray<SubscriptionRow>> =>
-  all<SubscriptionRow>("subscriptions.list", () => {
-    const where = state === undefined ? "s.merchant_id = ?" : "s.merchant_id = ? AND s.state = ?"
-    const params: ReadonlyArray<unknown> =
-      state === undefined ? [merchantId] : [merchantId, state]
-    if (cursor === undefined) {
-      return statement(
-        db,
-        `SELECT * FROM subscriptions s WHERE ${where} ORDER BY s.id DESC LIMIT ?`,
-        ...params,
-        limit
-      ).all<SubscriptionRow>()
-    }
-    return statement(
+  filter: {
+    readonly state: SubscriptionState
+    readonly q?: string | undefined
+    readonly productId?: string | undefined
+    readonly cursor?: string | undefined
+  },
+  limit: number
+): Effect.Effect<ReadonlyArray<SubscriptionViewRow>> => {
+  const where = ["s.merchant_id = ?", "s.state = ?"]
+  const params: Array<unknown> = [merchantId, filter.state]
+  const term = filter.q?.trim() ?? ""
+  if (term !== "") {
+    where.push(`(${contains("s.subscriber_email")} OR ${contains("pr.name")})`)
+    params.push(term, term)
+  }
+  if (filter.productId !== undefined) {
+    where.push("s.product_id = ?")
+    params.push(filter.productId)
+  }
+  if (filter.cursor !== undefined) {
+    where.push("s.id < ?")
+    params.push(filter.cursor)
+  }
+  return all<SubscriptionViewRow>("subscriptions.list", () =>
+    statement(
       db,
-      `SELECT * FROM subscriptions s WHERE ${where} AND s.id < ? ORDER BY s.id DESC LIMIT ?`,
+      `${viewSelect} WHERE ${where.join(" AND ")} ORDER BY s.id DESC LIMIT ?`,
       ...params,
-      cursor,
       limit
-    ).all<SubscriptionRow>()
-  })
+    ).all<SubscriptionViewRow>()
+  )
+}
+
+export interface SubscriptionPaymentRow {
+  readonly id: string
+  readonly period_index: number
+  readonly state: string
+  readonly amount_minor: string
+  readonly currency: string
+  readonly created_at: string
+}
+
+const decodePaymentState = Schema.decodeUnknownSync(PaymentState)
+
+export const subscriptionPaymentOf = (row: SubscriptionPaymentRow): SubscriptionPayment => ({
+  paymentId: decodePaymentId(row.id),
+  periodIndex: row.period_index,
+  state: decodePaymentState(row.state),
+  amount: makeMoney(BigInt(row.amount_minor), decodeCurrency(row.currency)),
+  createdAt: decodeTimestamp(row.created_at)
+})
+
+/**
+ * Newest first. A payment names its subscription; one that paid a period says
+ * which, a renewal that did not pay names the period it was for, and the rest
+ * is the first period.
+ */
+export const subscriptionPaymentRows = (
+  db: D1Database,
+  subscription: SubscriptionRow
+): Effect.Effect<ReadonlyArray<SubscriptionPaymentRow>> =>
+  all<SubscriptionPaymentRow>("subscriptions.payments", () =>
+    statement(
+      db,
+      `SELECT p.id, p.state, p.amount_minor, p.currency, p.created_at,
+              COALESCE(
+                (SELECT period_index FROM subscription_periods sp WHERE sp.subscription_id = ? AND sp.payment_id = p.id),
+                CAST(json_extract(p.intent_json, '$.metadata.renewal_period') AS INTEGER),
+                1
+              ) AS period_index
+       FROM payments p
+       WHERE p.merchant_id = ? AND (json_extract(p.intent_json, '$.metadata.subscription_id') = ? OR p.id = ?)
+       ORDER BY p.created_at DESC, p.id DESC`,
+      subscription.id,
+      subscription.merchant_id,
+      subscription.id,
+      subscription.first_payment_id
+    ).all<SubscriptionPaymentRow>()
+  )
 
 export interface SubscriptionCounts {
   readonly all: number

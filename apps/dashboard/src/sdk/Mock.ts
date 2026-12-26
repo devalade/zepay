@@ -108,7 +108,9 @@ import type {
   SubscriptionCounts,
   SubscriptionDetail,
   SubscriptionListQuery,
-  SubscriptionPage
+  SubscriptionPage,
+  SubscriptionPayment,
+  SubscriptionView
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk"
 import { definitionOf } from "@zepay/connectors"
@@ -1760,6 +1762,34 @@ const productViewOf = (store: Store, product: Product): ProductView => {
   }
 }
 
+const subscriptionViewOf = (store: Store, subscription: Subscription): SubscriptionView => {
+  const product = store.products.find((candidate) => candidate.id === subscription.productId)
+  const cover = store.images[subscription.productId]?.[0] ?? product?.imageUrl
+  return {
+    ...subscription,
+    product: { name: product?.name ?? "Subscription", ...(cover === undefined ? undefined : { imageUrl: cover }) }
+  }
+}
+
+const subscriptionPaymentsOf = (
+  store: Store,
+  periods: ReadonlyArray<SubscriptionPeriod>
+): ReadonlyArray<SubscriptionPayment> =>
+  periods
+    .toSorted((left, right) => right.index - left.index)
+    .flatMap((period) => {
+      const payment = store.payments.find((candidate) => candidate.id === period.paymentId)
+      return payment === undefined
+        ? []
+        : [{
+            paymentId: payment.id,
+            periodIndex: period.index,
+            state: payment.state,
+            amount: payment.amount,
+            createdAt: payment.createdAt
+          }]
+    })
+
 const isAuthorized = (state: PaymentState): boolean =>
   state === "succeeded" || state === "requires_capture" || state === "partially_captured"
 
@@ -2581,8 +2611,17 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       subscriptions: {
         list: (query?: SubscriptionListQuery): Effect.Effect<SubscriptionPage, RequestFailed> => {
           const state = query?.state
+          const needle = (query?.q ?? "").trim().toLowerCase()
           const rows = store.subscriptions
             .filter((entry) => state === undefined || entry.state === state)
+            .filter((entry) => query?.productId === undefined || entry.productId === query.productId)
+            .map((entry) => subscriptionViewOf(store, entry))
+            .filter(
+              (entry) =>
+                needle === "" ||
+                entry.subscriberEmail.toLowerCase().includes(needle) ||
+                entry.product.name.toLowerCase().includes(needle)
+            )
             .slice(0, query?.limit ?? 100)
           return Effect.succeed({ data: rows, hasMore: false })
         },
@@ -2611,7 +2650,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             (entry) => entry.subscriptionId === id
           )
           const renewals: ReadonlyArray<RenewalAttempt> = []
-          return Effect.succeed({ subscription, periods, renewals })
+          return Effect.succeed({
+            subscription: subscriptionViewOf(store, subscription),
+            periods,
+            renewals,
+            payments: subscriptionPaymentsOf(store, periods)
+          })
         },
         cancel: (id: SubscriptionId): Effect.Effect<Subscription, RequestFailed> => {
           const subscription = store.subscriptions.find((entry) => entry.id === id)

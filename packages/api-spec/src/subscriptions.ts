@@ -2,11 +2,15 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import {
   Money,
+  PaymentId,
+  PaymentState,
+  ProductId,
   RenewalAttempt,
   Subscription,
   SubscriptionId,
   SubscriptionPeriod,
-  SubscriptionState
+  SubscriptionState,
+  Timestamp
 } from "@zepay/domain"
 import {
   ForbiddenError,
@@ -23,14 +27,42 @@ import { MerchantAuth } from "./auth.ts"
 import { IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
 import { PublicCheckout } from "./products.ts"
 
-export const SubscriptionPage = pageOf(Subscription)
+export const SubscriptionProduct = Schema.Struct({
+  name: Schema.String,
+  imageUrl: Schema.optionalKey(Schema.String)
+})
+
+export type SubscriptionProduct = typeof SubscriptionProduct.Type
+
+// A subscription as the list and the detail answer it.
+export const SubscriptionView = Schema.Struct({
+  ...Subscription.fields,
+  product: SubscriptionProduct
+})
+
+export type SubscriptionView = typeof SubscriptionView.Type
+
+// One payment made for a subscription, whether or not it went through.
+export const SubscriptionPayment = Schema.Struct({
+  paymentId: PaymentId,
+  periodIndex: Schema.Int,
+  state: PaymentState,
+  amount: Money,
+  createdAt: Timestamp
+})
+
+export type SubscriptionPayment = typeof SubscriptionPayment.Type
+
+export const SubscriptionPage = pageOf(SubscriptionView)
 
 export type SubscriptionPage = typeof SubscriptionPage.Type
 
 export const SubscriptionDetail = Schema.Struct({
-  subscription: Subscription,
+  subscription: SubscriptionView,
   periods: Schema.Array(SubscriptionPeriod),
-  renewals: Schema.Array(RenewalAttempt)
+  renewals: Schema.Array(RenewalAttempt),
+  // Newest first, the first payment included.
+  payments: Schema.Array(SubscriptionPayment)
 })
 
 export type SubscriptionDetail = typeof SubscriptionDetail.Type
@@ -50,7 +82,10 @@ export type SubscriptionCounts = typeof SubscriptionCounts.Type
 
 export const SubscriptionListQuery = Schema.Struct({
   ...cursorFields,
-  state: Schema.optionalKey(SubscriptionState)
+  state: Schema.optionalKey(SubscriptionState),
+  // Part of the subscriber's email or of the product's name.
+  q: Schema.optionalKey(Schema.String),
+  productId: Schema.optionalKey(ProductId)
 })
 
 export type SubscriptionListQuery = typeof SubscriptionListQuery.Type
