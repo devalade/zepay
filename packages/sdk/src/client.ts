@@ -62,6 +62,7 @@ import type {
   ProductImages,
   ProductImagesReplaceRequest,
   ProductPage,
+  ProductView,
   ProductUpdateRequest,
   PublicCheckout,
   PublicCheckoutRequest,
@@ -330,7 +331,7 @@ export interface ZepayClient {
       idempotencyKey?: string
     ) => Effect.Effect<Product, ZepayFailure>
     readonly list: (query?: CursorQuery) => Effect.Effect<ProductPageBody, ZepayFailure>
-    readonly get: (id: ProductId) => Effect.Effect<Product, ZepayFailure>
+    readonly get: (id: ProductId) => Effect.Effect<ProductView, ZepayFailure>
     readonly update: (
       id: ProductId,
       product: ProductUpdateRequest,

@@ -178,6 +178,17 @@ const groupClause = (group: string, alias: string): string | undefined => {
   }
 }
 
+// Money taken per payment of one merchant, as `taken(intent_id, minor)`. Binds
+// the merchant id. A held authorization is not money in, and a part capture
+// counts for the part.
+export const takenByPayment = `taken AS (
+  SELECT e.intent_id AS intent_id,
+         SUM(CAST(json_extract(e.event_json, '$.amount.amount') AS INTEGER)) AS minor
+  FROM payment_events e
+  WHERE e.merchant_id = ? AND e.tag IN ('payment_captured', 'payment_recovered')
+  GROUP BY e.intent_id
+)`
+
 export const projectPayment = (db: D1Database, intent: PaymentIntent): Effect.Effect<void> => {
   const money = encodeMoney(intent.amount)
   const lastAttempt = intent.attempts.at(-1)

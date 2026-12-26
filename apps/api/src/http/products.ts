@@ -70,6 +70,7 @@ import {
   updateProduct
 } from "../db/catalog.ts"
 import { keyOfMediaUrl } from "../media/store.ts"
+import { productViewsOf } from "../selling/views.ts"
 import type { CurrencyPriceWrite, PriceRow, ProductRow } from "../db/catalog.ts"
 
 const decodeCheckoutSessionId = Schema.decodeUnknownSync(CheckoutSessionId)
@@ -312,9 +313,10 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           const rows = yield* listProducts(env.DB, merchantId, limit + 1, query.cursor)
           const visible = rows.slice(0, limit)
           const last = visible.at(-1)
+          const data = yield* productViewsOf(env.DB, merchantId, visible)
           return rows.length > limit && last !== undefined
-            ? { data: visible.map(productOf), hasMore: true, nextCursor: last.id }
-            : { data: visible.map(productOf), hasMore: false }
+            ? { data, hasMore: true, nextCursor: last.id }
+            : { data, hasMore: false }
         })
       )
     )
@@ -327,7 +329,11 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           if (row === undefined) {
             return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
           }
-          return productOf(row)
+          const [view] = yield* productViewsOf(env.DB, merchantId, [row])
+          if (view === undefined) {
+            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
+          }
+          return view
         })
       )
     )

@@ -11,7 +11,7 @@ import {
 } from "@zepay/domain"
 import type { MerchantId } from "@zepay/domain"
 import { all, statement } from "../db/d1.ts"
-import { methodColumn } from "../db/payments.ts"
+import { methodColumn, takenByPayment } from "../db/payments.ts"
 
 export interface OverviewWindow {
   readonly from: string
@@ -121,13 +121,7 @@ const takenVolume = (
   all<VolumeRow>("analytics.volume", () =>
     statement(
       db,
-      `WITH taken AS (
-         SELECT e.intent_id AS intent_id,
-                SUM(CAST(json_extract(e.event_json, '$.amount.amount') AS INTEGER)) AS minor
-         FROM payment_events e
-         WHERE e.merchant_id = ? AND e.tag IN ('payment_captured', 'payment_recovered')
-         GROUP BY e.intent_id
-       )
+      `WITH ${takenByPayment}
        SELECT substr(p.created_at, 1, 10) AS day,
               p.currency AS currency,
               ${methodColumn("p")} AS method,

@@ -73,6 +73,7 @@ import type {
   PriceCreateRequest,
   ProductCreateRequest,
   ProductUpdateRequest,
+  ProductView,
   PriceUpdateRequest,
   ReconciliationMismatchCountQuery,
   ReconciliationMismatchCounts,
@@ -1744,6 +1745,21 @@ const volumesOf = (authorized: ReadonlyArray<PaymentIntent>): Pick<AnalyticsOver
   }
 }
 
+const productViewOf = (store: Store, product: Product): ProductView => {
+  const all = store.prices.filter((price) => price.productId === product.id)
+  const ids = new Set<string>(all.map((price) => price.id))
+  const sold = store.payments.filter(
+    (payment) => ids.has(payment.metadata["price_id"] ?? "") && payment.state === "succeeded"
+  )
+  const cover = store.images[product.id]?.[0] ?? product.imageUrl
+  return {
+    ...product,
+    ...(cover === undefined ? undefined : { imageUrl: cover }),
+    prices: all.filter((price) => price.active).toSorted((left, right) => (left.id < right.id ? -1 : 1)),
+    sales: { payments: sold.length, volume: sumVolume(sold) }
+  }
+}
+
 const isAuthorized = (state: PaymentState): boolean =>
   state === "succeeded" || state === "requires_capture" || state === "partially_captured"
 
@@ -2411,14 +2427,16 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           store.products = [product, ...store.products]
           return Effect.succeed(product)
         },
-        list: (): Effect.Effect<{ readonly data: ReadonlyArray<Product>; readonly hasMore: boolean }> =>
+        list: (): Effect.Effect<{ readonly data: ReadonlyArray<ProductView>; readonly hasMore: boolean }> =>
           Effect.succeed({
-            data: store.products.slice().sort((left, right) => compareDescending(left.id, right.id)),
+            data: store.products
+              .toSorted((left, right) => compareDescending(left.id, right.id))
+              .map((product) => productViewOf(store, product)),
             hasMore: false
           }),
-        get: (id): Effect.Effect<Product, ApiError> => {
+        get: (id): Effect.Effect<ProductView, ApiError> => {
           const product = store.products.find((candidate) => candidate.id === id)
-          return product === undefined ? Effect.fail(notFound(id)) : Effect.succeed(product)
+          return product === undefined ? Effect.fail(notFound(id)) : Effect.succeed(productViewOf(store, product))
         },
         update: (id: ProductId, request: ProductUpdateRequest) => {
           const current = store.products.find((candidate) => candidate.id === id)

@@ -25,7 +25,26 @@ import {
 import { PaymentMethodKind } from "./routing.ts"
 import { IdempotentHeaders, cursorQuery, pageOf } from "./wire.ts"
 
-export const ProductPage = pageOf(Product)
+// What the product has brought in: payments with money taken at any of its
+// prices, and that money per currency, largest payment count first.
+export const ProductSales = Schema.Struct({
+  payments: Schema.Int,
+  volume: Schema.Array(Money)
+})
+
+export type ProductSales = typeof ProductSales.Type
+
+// A product as list and get answer it: its active prices, oldest first, and the
+// cover as `imageUrl`.
+export const ProductView = Schema.Struct({
+  ...Product.fields,
+  prices: Schema.Array(Price),
+  sales: ProductSales
+})
+
+export type ProductView = typeof ProductView.Type
+
+export const ProductPage = pageOf(ProductView)
 
 export const PricePage = pageOf(Price)
 
@@ -208,7 +227,7 @@ export const ProductsGroup = HttpApiGroup.make("products")
     }),
     HttpApiEndpoint.get("get", "/products/:id", {
       params: ProductParams,
-      success: Product,
+      success: ProductView,
       error: productReadErrors
     }),
     HttpApiEndpoint.patch("update", "/products/:id", {

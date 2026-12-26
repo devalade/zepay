@@ -63,7 +63,7 @@ it.effect("lists products with no product form on the page", () =>
       creating: false,
       country: "NG"
     })
-    s.loaded("products", { data: [product], hasMore: false })
+    s.loaded("products", { data: [{ ...product, prices: [], sales: { payments: 0, volume: [] } }], hasMore: false })
     s.expect(Locator.text("Ledger for small shops")).toExist()
     s.expect(HtmlLocator.role("link", { name: "New product" })).toExist()
     s.expect(HtmlLocator.label("Name", { exact: false })).toBeAbsent()

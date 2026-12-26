@@ -2,12 +2,14 @@ import { env } from "cloudflare:workers"
 import { SELF } from "cloudflare:test"
 import { DateTime, Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
-import { CheckoutSessionView, PublicCheckout, PublicQuote } from "@zepay/api-spec"
+import { CheckoutSessionView, ProductView, PublicCheckout, PublicQuote } from "@zepay/api-spec"
 import { Price, Product } from "@zepay/domain"
 import type { Price as PriceBody, Product as ProductBody } from "@zepay/domain"
 import { writeRates, ratesKey } from "../src/rates/store.ts"
 import {
+  addSimulator,
   authHeaders,
+  cardPayment,
   expectErrorCode,
   get,
   merchantId,
@@ -22,6 +24,8 @@ import {
 const ProductPageBody = Schema.Struct({ data: Schema.Array(Product), hasMore: Schema.Boolean })
 const PricePageBody = Schema.Struct({ data: Schema.Array(Price), hasMore: Schema.Boolean })
 
+const decodeViews = Schema.decodeUnknownSync(Schema.Struct({ data: Schema.Array(ProductView) }))
+const decodeView = Schema.decodeUnknownSync(ProductView)
 const decodeProduct = Schema.decodeUnknownSync(Product)
 const decodePrice = Schema.decodeUnknownSync(Price)
 const decodeQuote = Schema.decodeUnknownSync(PublicQuote)
@@ -477,5 +481,51 @@ describe("the payment page", () => {
     const first = decodeCheckout(await (await publicPay(product.id, request)).json())
     const second = decodeCheckout(await (await publicPay(product.id, request)).json())
     expect(second).toEqual(first)
+  })
+})
+
+const sell = async (amount: string, priceId: string, captureMode: "automatic" | "manual" = "automatic") => {
+  const response = await post("/v1/payments", { ...cardPayment(amount), captureMode, metadata: { price_id: priceId } })
+  expect(response.status).toBe(201)
+}
+
+describe("a product in the list", () => {
+  it("carries its active prices and only the money taken for it", async () => {
+    const mine = await createProduct({ name: "Ledger", imageUrl: "https://example.test/stored.png" })
+    await createProduct({ name: "Unsold" })
+    const monthly = await createPrice(mine.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "5000" }]
+    })
+    const retired = await createPrice(mine.id, {
+      type: "one_time",
+      currencyPrices: [{ currency: "NGN", amount: "900" }]
+    })
+    await env.DB.prepare("UPDATE prices SET active = 0 WHERE id = ?").bind(retired.id).run()
+    await env.DB.prepare("UPDATE product_images SET url = ? WHERE product_id = ?")
+      .bind("https://example.test/gallery.png", mine.id)
+      .run()
+
+    await addSimulator()
+    await sell("5000", monthly.id)
+    await sell("900", retired.id)
+    // Held, so no money yet.
+    await sell("700", monthly.id, "manual")
+    // Another merchant naming this price gives this product nothing.
+    const otherKey = "sk_test_other_merchant_key_000000000000000000"
+    await post("/v1/connector_accounts", { connector: "simulator", credentials: {} }, otherKey)
+    expect(
+      (await post("/v1/payments", { ...cardPayment("8000"), metadata: { price_id: monthly.id } }, otherKey)).status
+    ).toBe(201)
+
+    const listed = decodeViews(await (await get("/v1/products")).json()).data
+    const view = listed.find((product) => product.id === mine.id)
+    expect(view?.imageUrl).toBe("https://example.test/gallery.png")
+    expect(view?.prices.map((price) => price.id)).toEqual([monthly.id])
+    expect(view?.prices[0]?.currencyPrices.map((entry) => entry.amount)).toEqual([{ currency: "NGN", amount: 5000n }])
+    expect(view?.sales).toEqual({ payments: 2, volume: [{ currency: "NGN", amount: 5900n }] })
+    expect(listed.find((product) => product.name === "Unsold")?.sales).toEqual({ payments: 0, volume: [] })
+    expect(decodeView(await (await get(`/v1/products/${mine.id}`)).json())).toEqual(view)
+    expect(decodeViews(await (await get("/v1/products", otherKey)).json()).data).toEqual([])
   })
 })

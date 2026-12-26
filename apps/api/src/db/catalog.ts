@@ -14,6 +14,7 @@ import {
 import type { CurrencyPrice, Price, Product } from "@zepay/domain"
 import type { CurrencyPriceDraft } from "@zepay/core"
 import { all, first, run, statement } from "./d1.ts"
+import { takenByPayment } from "./payments.ts"
 
 export interface ProductRow {
   readonly id: string
@@ -317,4 +318,93 @@ export const replaceCurrencyPrices = (
         )
       )
     ])
+  )
+
+// The lists below take their ids as one JSON parameter: D1 binds at most 100,
+// and a page holds up to 100 products.
+
+export interface CoverRow {
+  readonly product_id: string
+  readonly url: string
+}
+
+/** The first gallery picture of each product that has a gallery. */
+export const coverRowsOf = (
+  db: D1Database,
+  productIds: ReadonlyArray<string>
+): Effect.Effect<ReadonlyArray<CoverRow>> =>
+  all<CoverRow>("product_images.covers", () =>
+    statement(
+      db,
+      `SELECT product_id, url FROM product_images i
+       WHERE product_id IN (SELECT value FROM json_each(?))
+         AND position = (SELECT MIN(position) FROM product_images WHERE product_id = i.product_id)`,
+      JSON.stringify(productIds)
+    ).all<CoverRow>()
+  )
+
+export const activePriceRowsOfProducts = (
+  db: D1Database,
+  productIds: ReadonlyArray<string>
+): Effect.Effect<ReadonlyArray<PriceRow>> =>
+  all<PriceRow>("prices.byProducts", () =>
+    statement(
+      db,
+      "SELECT * FROM prices WHERE product_id IN (SELECT value FROM json_each(?)) AND active = 1 ORDER BY id ASC",
+      JSON.stringify(productIds)
+    ).all<PriceRow>()
+  )
+
+export const activeCurrencyPriceRowsOfProducts = (
+  db: D1Database,
+  productIds: ReadonlyArray<string>
+): Effect.Effect<ReadonlyArray<CurrencyPriceRow>> =>
+  all<CurrencyPriceRow>("currency_prices.byProducts", () =>
+    statement(
+      db,
+      `SELECT c.* FROM currency_prices c
+       JOIN prices p ON p.id = c.price_id
+       WHERE p.product_id IN (SELECT value FROM json_each(?)) AND p.active = 1
+       ORDER BY c.created_at ASC, c.currency ASC`,
+      JSON.stringify(productIds)
+    ).all<CurrencyPriceRow>()
+  )
+
+export interface SalesRow {
+  readonly product_id: string
+  readonly currency: string
+  readonly payments: number
+  readonly volume_minor: string
+}
+
+/**
+ * A payment belongs to the product its price is of. A card renewal names only
+ * its subscription, which names the product.
+ */
+export const salesRowsOf = (
+  db: D1Database,
+  merchantId: MerchantId,
+  productIds: ReadonlyArray<string>
+): Effect.Effect<ReadonlyArray<SalesRow>> =>
+  all<SalesRow>("products.sales", () =>
+    statement(
+      db,
+      `WITH ${takenByPayment},
+       sold AS (
+         SELECT COALESCE(pr.product_id, s.product_id) AS product_id, p.currency AS currency, t.minor AS minor
+         FROM taken t
+         JOIN payments p ON p.id = t.intent_id AND p.merchant_id = ?
+         LEFT JOIN prices pr ON pr.id = json_extract(p.intent_json, '$.metadata.price_id')
+         LEFT JOIN subscriptions s
+           ON s.id = json_extract(p.intent_json, '$.metadata.subscription_id') AND s.merchant_id = p.merchant_id
+       )
+       SELECT product_id, currency, COUNT(*) AS payments, CAST(SUM(minor) AS TEXT) AS volume_minor
+       FROM sold
+       WHERE product_id IN (SELECT value FROM json_each(?))
+       GROUP BY product_id, currency
+       ORDER BY payments DESC, currency ASC`,
+      merchantId,
+      merchantId,
+      JSON.stringify(productIds)
+    ).all<SalesRow>()
   )
