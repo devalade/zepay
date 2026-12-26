@@ -123,10 +123,10 @@ export interface PayFormProps {
   readonly sending: boolean
   /** The email, above the way to pay. */
   readonly children?: ReactNode
-  /** What the shopper agrees to, just above the button. */
-  readonly terms?: ReactNode
+  /** What the shopper agrees to, just above the button. Only a card renews by itself; anyone else is sent a link each time. */
+  readonly terms?: (byCard: boolean) => ReactNode
   /** False when something outside this form is wrong. */
-  readonly ready?: () => boolean
+  readonly ready?: (byCard: boolean) => boolean
   readonly pay: (chosen: Chosen) => void
 }
 
@@ -147,6 +147,7 @@ export const PayForm = ({ amount, interval, methods, preset, today, sending, chi
   const [checked, setChecked] = useState(false)
 
   const way = ways.find((each) => each === picked) ?? ways[0]
+  const byCard = (preset?._tag ?? way) === "card"
   const networks = mobileMoneyProvidersFor(amount.currency)
   const wallet = networks.length === 1 ? networks[0] : networks.find((each) => each === network)
   const problems: CardProblems = checked ? cardProblems(card, today) : {}
@@ -185,7 +186,7 @@ export const PayForm = ({ amount, interval, methods, preset, today, sending, chi
       return
     }
     setChecked(true)
-    const allowed = ready === undefined || ready()
+    const allowed = ready === undefined || ready(byCard)
     const chosen = allowed ? chosenOf() : undefined
     if (chosen !== undefined) {
       pay(chosen)
@@ -226,7 +227,7 @@ export const PayForm = ({ amount, interval, methods, preset, today, sending, chi
         />
       ) : null}
       {preset === undefined && way === "bank_transfer" ? <p className="text-pretty text-muted-foreground">Next, you see where to send the money.</p> : null}
-      {terms}
+      {terms?.(byCard)}
       <Button type="submit" className="w-full" disabled={sending}>
         {sending ? <Spinner /> : null}
         {interval === undefined ? `Pay ${figure}` : `Subscribe for ${figure} every ${interval}`}

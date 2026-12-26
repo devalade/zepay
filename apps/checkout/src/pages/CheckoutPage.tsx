@@ -54,10 +54,10 @@ const Paying = ({ gateway, today, session, view }: PageProps & { readonly sessio
               today={today}
               sending={stage.at === "sending"}
               pay={(chosen) => void pay(chosen, () => Promise.resolve(Result.succeed(session)))}
-              terms={
+              terms={(byCard) =>
                 summary.interval === undefined ? null : (
                   <p className="text-[13px] text-pretty text-muted-foreground">
-                    {summary.sellerName} may charge you {amount.currency} {formatAmount(amount.amount, amount.currency)} every {summary.interval} until you cancel.
+                    {summary.sellerName} {byCard ? "may charge you" : "will send you a link to pay"} {amount.currency} {formatAmount(amount.amount, amount.currency)} every {summary.interval} until you cancel.
                   </p>
                 )
               }

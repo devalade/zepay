@@ -52,6 +52,19 @@ describe("paying on a product's page", () => {
     expect(requests).toHaveLength(0)
   })
 
+  it("promises a link instead of a charge when it is not a card, and asks again after a change", async () => {
+    const user = openPage({}, { currency: "XOF" })
+    await user.click(await screen.findByRole("checkbox", { name: /may charge me XOF [\d,]+ every month until I cancel\.$/u }))
+    for (const name of ["Mobile money", "Bank"]) {
+      await user.click(screen.getByRole("radio", { name }))
+      expect(screen.getByRole("checkbox", { name: /will send me a link to pay XOF [\d,]+ every month until I cancel\.$/u }).getAttribute("aria-checked")).toBe("false")
+    }
+    await user.click(screen.getByRole("checkbox"))
+    await user.click(screen.getByRole("radio", { name: "Card" }))
+    await user.click(payButton())
+    expect(screen.getByText("Tick this box to subscribe.")).toBeTruthy()
+  })
+
   it("pays, then says so and gives the receipt address", async () => {
     const user = openPage({ session: () => yes(viewOf(fixturePayments.paid, summaryWith())) })
     await subscribe(user)

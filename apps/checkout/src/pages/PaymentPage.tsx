@@ -106,6 +106,11 @@ interface PayingProps {
   readonly notice: ReturnType<typeof Notice>
 }
 
+/** What the shopper said yes to. A yes to one is not a yes to the other. */
+type Renewal = "charge" | "link"
+
+const renewalOf = (byCard: boolean): Renewal => (byCard ? "charge" : "link")
+
 interface Opened {
   readonly id: CheckoutSessionId
   /** What it was opened for. Something else needs another session. */
@@ -118,7 +123,7 @@ const Paying = ({ gateway, checkout, today, quote, loading, change, notice }: Pa
   const prices = locked.length > 0 ? locked : quote.prices
   const [picked, setPicked] = useState<PriceId>()
   const [typed, setTyped] = useState("")
-  const [agreed, setAgreed] = useState(false)
+  const [agreed, setAgreed] = useState<Renewal>()
   const [checked, setChecked] = useState(false)
   const [requestKey] = useState(() => crypto.randomUUID())
   const [tries, setTries] = useState(0)
@@ -160,13 +165,13 @@ const Paying = ({ gateway, checkout, today, quote, loading, change, notice }: Pa
     })
   }
 
-  const ready = (): boolean => {
+  const ready = (byCard: boolean): boolean => {
     setChecked(true)
     if (badEmail !== undefined) {
       document.getElementById("email")?.focus()
       return false
     }
-    if (interval !== undefined && !agreed) {
+    if (interval !== undefined && agreed !== renewalOf(byCard)) {
       document.getElementById("agree")?.focus()
       return false
     }
@@ -213,19 +218,32 @@ const Paying = ({ gateway, checkout, today, quote, loading, change, notice }: Pa
               sending={stage.at === "sending" || loading}
               ready={ready}
               pay={(chosen) => void pay(chosen, open)}
-              terms={
-                interval === undefined ? null : (
+              terms={(byCard) => {
+                if (interval === undefined) {
+                  return null
+                }
+                const renewal = renewalOf(byCard)
+                const figure = `${price.amount.currency} ${formatAmount(price.amount.amount, price.amount.currency)}`
+                return (
                   <div>
                     <label className="flex cursor-pointer items-start gap-3 text-[13px] text-pretty text-muted-foreground">
-                      <Checkbox id="agree" checked={agreed} onCheckedChange={setAgreed} aria-invalid={checked && !agreed} className="mt-0.5" />
+                      <Checkbox
+                        id="agree"
+                        checked={agreed === renewal}
+                        onCheckedChange={(ticked) => setAgreed(ticked ? renewal : undefined)}
+                        aria-invalid={checked && agreed !== renewal}
+                        className="mt-0.5"
+                      />
                       <span>
-                        {sellerName} may charge me {price.amount.currency} {formatAmount(price.amount.amount, price.amount.currency)} every {interval} until I cancel.
+                        {renewal === "charge"
+                          ? `${sellerName} may charge me ${figure} every ${interval} until I cancel.`
+                          : `${sellerName} will send me a link to pay ${figure} every ${interval} until I cancel.`}
                       </span>
                     </label>
-                    {checked && !agreed ? <p className="mt-2 text-[13px] text-destructive">Tick this box to subscribe.</p> : null}
+                    {checked && agreed !== renewal ? <p className="mt-2 text-[13px] text-destructive">Tick this box to subscribe.</p> : null}
                   </div>
                 )
-              }
+              }}
             >
               {prices.length > 1 ? <PriceChoice prices={prices} price={price} pick={setPicked} /> : null}
               {known === undefined ? (
