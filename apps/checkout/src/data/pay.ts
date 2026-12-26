@@ -1,7 +1,7 @@
 import type { CheckoutSessionView, CheckoutSummary } from "@zepay/api-spec"
 import type { CheckoutSessionId, CurrencyCode, MobileMoneyProvider, PaymentIntent, PaymentMethod } from "@zepay/domain"
 import { mobileMoneyProviderFor } from "@zepay/domain"
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import { Result } from "effect"
 import { useEffect, useState } from "react"
 import type { CardPayload } from "#domain/card.ts"

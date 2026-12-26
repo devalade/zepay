@@ -1,4 +1,4 @@
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import { Result } from "effect"
 import { useEffect, useState } from "react"
 import type { Answer } from "./gateway.ts"

@@ -1,7 +1,7 @@
 import type { PublicCheckoutRequest, PublicQuote } from "@zepay/api-spec"
 import { ConnectorDeclined, ConnectorTimeout } from "@zepay/domain"
 import type { ConnectorError, PaymentIntent, PaymentMethod } from "@zepay/domain"
-import { RequestFailed } from "@zepay/sdk"
+import { RequestFailed } from "@zepay/sdk/effect"
 import { screen, waitFor } from "@testing-library/react"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"

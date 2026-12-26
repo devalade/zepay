@@ -3,7 +3,7 @@ import { SubscriptionId } from "@zepay/domain"
 import { AttemptId, CheckoutSessionId as CheckoutSessionIdSchema, ConnectorAccountId, MerchantId, PaymentId as PaymentIdSchema, PaymentIntent as PaymentIntentSchema, PriceId, ProductId, Timestamp, TokenId } from "@zepay/domain"
 import { PublicQuote } from "@zepay/api-spec"
 import type { CheckoutSessionView, CheckoutSummary, SubscriberView } from "@zepay/api-spec"
-import { ApiError } from "@zepay/sdk"
+import { ApiError } from "@zepay/sdk/effect"
 import { Option, Result, Schema } from "effect"
 import type { Answer, Gateway } from "../src/data/gateway.ts"
 

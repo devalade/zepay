@@ -1,4 +1,4 @@
-import type { ZepayFailure } from "@zepay/sdk"
+import type { ZepayFailure } from "@zepay/sdk/effect"
 import type { PaymentIntent } from "@zepay/domain"
 import type { ReactNode } from "react"
 import { attemptGuidance, failureGuidance, unchargedAdvice } from "#domain/failure.ts"

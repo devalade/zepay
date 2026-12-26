@@ -1,5 +1,5 @@
-import { ApiError, RequestFailed } from "@zepay/sdk"
-import type { ApiErrorTag, RequestFailureReason } from "@zepay/sdk"
+import { ApiError, RequestFailed } from "@zepay/sdk/effect"
+import type { ApiErrorTag, RequestFailureReason } from "@zepay/sdk/effect"
 import type { ConnectorError, DeclineCode, PaymentMethod } from "@zepay/domain"
 import { Option, Schema } from "effect"
 import { networkName } from "./method.ts"
