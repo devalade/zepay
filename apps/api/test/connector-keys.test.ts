@@ -1,11 +1,22 @@
 import { Schema } from "effect"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ConnectorAccount, ConnectorAccountPage, ConnectorAccountTestResult } from "@zepay/api-spec"
-import { expectErrorCode, get, patch, post, resetData, seed } from "./fixtures.ts"
+import {
+  expectErrorCode,
+  get,
+  otherMerchantId,
+  patch,
+  post,
+  resetData,
+  seed,
+  seedMerchant
+} from "./fixtures.ts"
 
 const decodeAccount = Schema.decodeUnknownSync(ConnectorAccount)
 const decodePage = Schema.decodeUnknownSync(ConnectorAccountPage)
 const decodeTest = Schema.decodeUnknownSync(ConnectorAccountTestResult)
+
+const otherKey = "sk_test_abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdef"
 
 /** Stands in for the provider: nothing here leaves the machine. */
 const providerAnswers = (status: number) =>
@@ -77,6 +88,30 @@ describe("connector keys", () => {
     vi.restoreAllMocks()
     providerAnswers(500)
     await expectErrorCode(await post(`/v1/connector_accounts/${account.id}/test`, {}), 503, "connector_unavailable")
+  })
+
+  it("takes an id chosen by the caller, once, whoever asks", async () => {
+    const id = "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    const simulator = { id, connector: "simulator", credentials: {} }
+    const response = await post("/v1/connector_accounts", simulator)
+    expect(response.status).toBe(201)
+    expect(decodeAccount(await response.json()).id).toBe(id)
+
+    await seedMerchant(otherMerchantId, otherKey)
+    const mine = await (await post("/v1/connector_accounts", simulator)).text()
+    const theirs = await post("/v1/connector_accounts", simulator, otherKey)
+    await expectErrorCode(theirs.clone(), 422, "validation_failed")
+    const theirText = await theirs.text()
+    expect(theirText).not.toContain("mer_")
+    expect(JSON.parse(theirText)).toMatchObject({ error: { code: "validation_failed" } })
+    expect(mine).toContain("validation_failed")
+    expect(await accounts()).toHaveLength(1)
+    expect(decodePage(await (await get("/v1/connector_accounts", otherKey)).json()).data).toEqual([])
+    await expectErrorCode(
+      await post(`/v1/connector_accounts/${id}/test`, {}, otherKey),
+      422,
+      "validation_failed"
+    )
   })
 
   it("saves unchecked when the provider offers no way to check", async () => {

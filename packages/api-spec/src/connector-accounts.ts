@@ -30,6 +30,11 @@ export type ConnectorAccount = typeof ConnectorAccount.Type
 export const ConnectorAccountPage = pageOf(ConnectorAccount)
 
 export const ConnectorAccountCreateRequest = Schema.Struct({
+  /**
+   * An id chosen by the caller, so the account's webhook address can be shown
+   * before the account exists. Zepay makes one when absent.
+   */
+  id: Schema.optionalKey(ConnectorAccountId),
   connector: ConnectorName,
   label: Schema.optionalKey(Schema.String),
   credentials: Schema.Record(Schema.String, Schema.String),

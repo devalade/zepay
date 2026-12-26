@@ -1,8 +1,7 @@
-import type { Effect } from "effect"
 import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
 import type { ConnectorAccountId, FeeSchedule, MerchantId } from "@zepay/domain"
 import { FeeSchedule as FeeScheduleSchema, Timestamp as TimestampSchema } from "@zepay/domain"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { all, first, run, statement } from "./d1.ts"
 
 export interface ConnectorAccountRow {
@@ -93,13 +92,16 @@ export const accountByAnyId = (
     statement(db, "SELECT * FROM connector_accounts WHERE id = ?", id).all<ConnectorAccountRow>()
   )
 
-export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.Effect<void> =>
-  run("connector_accounts.insert", () =>
+/** False, and nothing saved, when any merchant already has an account with this id. */
+export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.Effect<boolean> =>
+  all<{ readonly id: string }>("connector_accounts.insert", () =>
     statement(
       db,
       `INSERT INTO connector_accounts
         (id, merchant_id, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, fee_schedule_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       row.id,
       row.merchant_id,
       row.connector,
@@ -111,8 +113,8 @@ export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.
       row.fee_schedule_json,
       row.created_at,
       row.updated_at
-    ).run()
-  )
+    ).all<{ readonly id: string }>()
+  ).pipe(Effect.map((inserted) => inserted.length > 0))
 
 export const updateAccount = (
   db: D1Database,

@@ -133,7 +133,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const connector = yield* connectorOf(payload.connector, payload.credentials)
           yield* verifyKeys(connector)
           const row: ConnectorAccountRow = {
-            id: yield* ids.connectorAccountId(),
+            id: payload.id ?? (yield* ids.connectorAccountId()),
             merchant_id: merchantId,
             connector: payload.connector,
             label: payload.label ?? null,
@@ -145,7 +145,11 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             created_at: at,
             updated_at: at
           }
-          yield* insertAccount(env.DB, row)
+          if (!(yield* insertAccount(env.DB, row))) {
+            return yield* Effect.fail(
+              new ValidationFailed({ issues: [{ path: ["id"], message: "this id cannot be used" }] })
+            )
+          }
           return toWireAccount(row)
         })
       )
