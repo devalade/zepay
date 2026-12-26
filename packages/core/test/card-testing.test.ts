@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { addressCountedAs, cardTestingReason } from "../src/fraud/card-testing.ts"
+import { addressCountedAs, cardTestingReason, walletTestingReason } from "../src/fraud/card-testing.ts"
 import type { CardTries } from "../src/fraud/card-testing.ts"
 
 const quiet: CardTries = { card: { unpaid: 0 }, address: { unpaid: 0, paid: 0 }, seller: { declined: 0, paid: 0 } }
@@ -48,4 +48,15 @@ it("counts a whole IPv6 network as one address", () => {
   expect(addressCountedAs("2001:db8::1")).toBe("2001:db8:0:0::/64")
   expect(addressCountedAs("::1")).toBe("0:0:0:0::/64")
   expect(addressCountedAs(" 41.85.160.7 ")).toBe("41.85.160.7")
+})
+
+const reasonFor = (unpaid: number, paid: number) => walletTestingReason({ address: { unpaid, paid } })
+
+it("stops an address that sends mobile money prompts nobody pays", () => {
+  expect(reasonFor(19, 0)).toBeUndefined()
+  expect(reasonFor(20, 0)).toBe(
+    "20 mobile money payments from this internet address were not paid in the last hour."
+  )
+  expect(reasonFor(60, 20)).toBeUndefined()
+  expect(reasonFor(61, 20)).toBeDefined()
 })

@@ -81,17 +81,24 @@ it("reviews a shopper country that differs from the card country", () => {
   ])
 })
 
-it("reviews a shopper country that differs from the phone country", () => {
+it("notes a phone number from another country without holding the payment", () => {
   const decision = fraudCheck(
-    input({ shopperCountry: "NG", phoneCountry: "BJ" }),
+    input({ shopperCountry: "FR", phoneCountry: "BJ" }),
     defaultFraudRules,
     history()
   )
-  expect(decision.score).toBe(60)
-  expect(decision.decision).toBe("review")
-  expect(decision.reasons).toEqual([
-    "The shopper country NG differs from the phone country BJ."
-  ])
+  expect(decision.score).toBe(30)
+  expect(decision.decision).toBe("allow")
+  expect(decision.reasons).toEqual(["The shopper country FR differs from the phone country BJ."])
+})
+
+it("says nothing about a country nobody knows", () => {
+  const decision = fraudCheck(
+    input({ shopperCountry: "XX", phoneCountry: "BJ", cardCountry: "US" }),
+    defaultFraudRules,
+    history()
+  )
+  expect(decision).toEqual({ score: 0, decision: "allow", reasons: [] })
 })
 
 it("blocks a card token on the blocklist", () => {

@@ -1,3 +1,4 @@
+import { countryOfPhone } from "@zepay/core"
 import type { FraudCheckInput, PaymentIntent } from "@zepay/domain"
 
 const metadataValue = (
@@ -40,7 +41,8 @@ export const fraudInputOf = (payment: PaymentIntent, shopper: Shopper | undefine
   const phoneNumber = method?._tag === "mobile_money" ? method.phoneNumber : undefined
   const email = metadataValue(metadata, "email") ?? metadataValue(metadata, "subscriber_email")
   const cardCountry = metadataValue(metadata, "card_country")
-  const phoneCountry = metadataValue(metadata, "phone_country")
+  const phoneCountry =
+    (phoneNumber === undefined ? undefined : countryOfPhone(phoneNumber)) ?? metadataValue(metadata, "phone_country")
   return {
     amount: payment.amount,
     ...(cardToken === undefined ? undefined : { cardToken }),

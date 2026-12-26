@@ -49,7 +49,6 @@ import { now, nowIso } from "./time.ts"
 
 const codecKey = Schema.toCodecJson(RoutingKey)
 const codecBreaker = Schema.toCodecJson(BreakerState)
-const fraudProvider = fraudProviderOf()
 const decodeMerchantId = Schema.decodeUnknownSync(MerchantId)
 const decodeTokenId = Schema.decodeUnknownSync(TokenId)
 
@@ -91,7 +90,7 @@ export class PaymentDO extends DurableObject<Env> {
               provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             cardFingerprint: (merchantId, token) =>
               cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
-            fraudProvider,
+            fraudProviderOf,
             webhooksOut: env.WEBHOOKS_OUT
           },
           command
@@ -152,7 +151,7 @@ export class PaymentDO extends DurableObject<Env> {
               provisionNetworkTokenOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
             cardFingerprint: (merchantId, token) =>
               cardFingerprintOf(env, decodeMerchantId(merchantId), decodeTokenId(token)),
-            fraudProvider,
+            fraudProviderOf,
             metrics: env.METRICS,
             webhooksOut: env.WEBHOOKS_OUT
           },

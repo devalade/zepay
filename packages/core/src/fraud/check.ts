@@ -1,4 +1,5 @@
 import { fromMinor } from "@zepay/domain"
+import { knownCountry } from "../routing/country.ts"
 import type {
   FraudAssessment,
   FraudBlocklist,
@@ -13,7 +14,10 @@ const amountPoints = 60
 const velocityHourPoints = 35
 const velocityDayPoints = 25
 const velocityCap = 80
-const countryPoints = 60
+const cardCountryPoints = 60
+// Many people pay from abroad with their number from home, so this adds to
+// other signs and never holds a payment alone.
+const phoneCountryPoints = 30
 const countryCap = 80
 const blocklistPoints = 100
 
@@ -133,25 +137,24 @@ const velocityOf = (input: FraudCheckInput, rules: FraudRules, history: FraudHis
   return { points: Math.min(points, velocityCap), reasons }
 }
 
-const countryReasons = (input: FraudCheckInput, rules: FraudRules): ReadonlyArray<string> => {
-  if (!rules.country.enabled || input.shopperCountry === undefined) {
-    return []
+const countriesOf = (input: FraudCheckInput, rules: FraudRules) => {
+  const shopper = knownCountry(input.shopperCountry)
+  if (!rules.country.enabled || shopper === undefined) {
+    return { points: 0, reasons: [] }
   }
-  const shopper = normalCountry(input.shopperCountry)
+  let points = 0
   const reasons: Array<string> = []
-  if (input.cardCountry !== undefined) {
-    const card = normalCountry(input.cardCountry)
-    if (card !== shopper) {
-      reasons.push(`The shopper country ${shopper} differs from the card country ${card}.`)
-    }
+  const card = knownCountry(input.cardCountry)
+  if (card !== undefined && card !== shopper) {
+    points += cardCountryPoints
+    reasons.push(`The shopper country ${shopper} differs from the card country ${card}.`)
   }
-  if (input.phoneCountry !== undefined) {
-    const phone = normalCountry(input.phoneCountry)
-    if (phone !== shopper) {
-      reasons.push(`The shopper country ${shopper} differs from the phone country ${phone}.`)
-    }
+  const phone = knownCountry(input.phoneCountry)
+  if (phone !== undefined && phone !== shopper) {
+    points += phoneCountryPoints
+    reasons.push(`The shopper country ${shopper} differs from the phone country ${phone}.`)
   }
-  return reasons
+  return { points: Math.min(points, countryCap), reasons }
 }
 
 /**
@@ -182,9 +185,9 @@ export const fraudCheck = (
   score += velocity.points
   reasons.push(...velocity.reasons)
 
-  const countries = countryReasons(input, rules)
-  score += Math.min(countries.length * countryPoints, countryCap)
-  reasons.push(...countries)
+  const countries = countriesOf(input, rules)
+  score += countries.points
+  reasons.push(...countries.reasons)
 
   const capped = Math.min(score, 100)
   return { score: capped, decision: decisionFor(capped, rules), reasons }

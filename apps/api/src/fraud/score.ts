@@ -22,7 +22,7 @@ export const blockedBy = (check: FraudCheck, reason: string): FraudCheck => ({
 })
 
 /**
- * Runs the built-in rules and asks the provider once. A provider that fails or
+ * Runs the built-in rules and, when there is one, asks the provider once. A provider that fails or
  * times out changes nothing except the recorded source: its outage must never
  * block a payment the built-in rules would have allowed.
  */
@@ -30,12 +30,15 @@ export const scoreFraud = (
   input: FraudCheckInput,
   rules: FraudRules,
   history: FraudHistory,
-  provider: FraudProviderShape,
+  provider: FraudProviderShape | undefined,
   at: Timestamp,
   timeoutMs: number = fraudProviderTimeoutMs
 ): Effect.Effect<FraudCheck> =>
   Effect.gen(function* () {
     const builtIn = fraudCheck(input, rules, history)
+    if (provider === undefined) {
+      return { ...builtIn, source: "builtin" as const, checkedAt: at }
+    }
     const outcome = yield* Effect.result(
       provider.score(input).pipe(Effect.timeoutOption(timeoutMs))
     )

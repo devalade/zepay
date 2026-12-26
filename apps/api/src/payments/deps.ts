@@ -1,5 +1,6 @@
 import type { Effect } from "effect"
 import type { Option } from "effect"
+import type { ApiKeyMode } from "@zepay/api-spec"
 import type { Money, NetworkToken, ValidationFailed } from "@zepay/domain"
 import type { IdGeneratorShape } from "@zepay/domain"
 import type { ConnectorShape, FraudProviderShape } from "@zepay/connectors"
@@ -32,6 +33,6 @@ export interface PaymentDeps {
   /** The same code for the same card, however often it is typed. */
   readonly cardFingerprint: (merchantId: string, token: string) => Effect.Effect<Option.Option<string>>
   readonly provisionNetworkToken: (merchantId: string, token: string) => Effect.Effect<void>
-  readonly fraudProvider: FraudProviderShape
+  readonly fraudProviderOf: (mode: ApiKeyMode) => FraudProviderShape | undefined
   readonly webhooksOut: Queue
 }

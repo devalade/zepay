@@ -29,6 +29,19 @@ export const cardTestingReason = ({ card, address, seller }: CardTries): string 
   return undefined
 }
 
+const walletAddressLimit = 20
+const walletAddressShare = 3
+
+/**
+ * Why a mobile money payment looks like someone sending prompts to strangers'
+ * phones, if it does. Honest shoppers often let a prompt pass, and a whole
+ * mobile network can share one address, so the bar is higher than for cards.
+ */
+export const walletTestingReason = ({ address }: Pick<CardTries, "address">): string | undefined =>
+  address.unpaid >= walletAddressLimit && address.unpaid > address.paid * walletAddressShare
+    ? `${address.unpaid} mobile money payments from this internet address were not paid in the last hour.`
+    : undefined
+
 const groupsInNetwork = 4
 const groupsInAddress = 8
 

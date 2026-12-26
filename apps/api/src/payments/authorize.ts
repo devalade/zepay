@@ -328,7 +328,7 @@ export const authorize = (
       const fraudInput = fraudInputOf(payment.intent, shopper)
       const rules = yield* fraudRulesOf(deps.db, merchantId)
       const history = yield* fraudHistoryOf(deps.db, merchantId, fraudInput, at)
-      const scored = yield* scoreFraud(fraudInput, rules, history, deps.fraudProvider, at)
+      const scored = yield* scoreFraud(fraudInput, rules, history, deps.fraudProviderOf(keyMode), at)
       const testing = yield* cardTestingOf(deps, payment.intent, shopper, keyMode, at)
       const check = testing === undefined ? scored : blockedBy(scored, testing)
       current = yield* apply(deps, current, at, (envelope) => ({

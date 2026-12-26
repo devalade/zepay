@@ -103,6 +103,13 @@ const payByCard = async (sold: Shop, number: string, shopper?: Shopper): Promise
   return send(`${session}/confirm`, { paymentMethod: { _tag: "card", token: id } }, shopper)
 }
 
+const payByPhone = async (sold: Shop, phoneNumber: string, shopper?: Shopper): Promise<Response> =>
+  send(
+    `${await open(sold)}/confirm`,
+    { paymentMethod: { _tag: "mobile_money", provider: "mtn", phoneNumber } },
+    shopper
+  )
+
 const decodeCode = Schema.decodeUnknownSync(Schema.Struct({ error: Schema.Struct({ code: Schema.String }) }))
 const declined = async (response: Response) => expect(decodeCode(await response.json()).error.code).toBe("payment_declined")
 const blocked = async (response: Response) => expectErrorCode(response, 402, "payment_blocked")
@@ -174,6 +181,42 @@ describe("card testing", () => {
     )
     const codes = await Promise.all(answers.map((answer) => answer.text()))
     expect(codes.filter((body) => body.includes("payment_declined")).length).toBeLessThanOrEqual(5)
+  })
+
+  it("stops one address from sending mobile money prompts to many phones", async () => {
+    const sold = await shop("live", refusing)
+    for (let tries = 10; tries < 30; tries += 1) {
+      await declined(await payByPhone(sold, `+23480312345${tries}`, { address: "41.85.160.7" }))
+    }
+    await blocked(await payByPhone(sold, "+2348031234599", { address: "41.85.160.7" }))
+    await declined(await payByPhone(sold, "+2348031234599", { address: "41.85.160.8" }))
+    // The card count starts from zero: the two are never added together.
+    await declined(await payByCard(sold, cards[0], { address: "41.85.160.7" }))
+  })
+
+  it("lets a shopper abroad pay with their number from home, and tells the seller", async () => {
+    const sold = await shop("test")
+    const answer = await payByPhone(sold, "+2348031234567", { country: "FR" })
+    expect(answer.status).toBe(200)
+    const fraud = (await last(sold))?.fraud
+    expect(fraud?.decision).toBe("allow")
+    expect(fraud?.reasons).toEqual(["The shopper country FR differs from the phone country NG."])
+  })
+
+  it("never lets the simulated fraud provider decide a live payment", async () => {
+    const sold = await shop("live")
+    const paid = await post(
+      "/v1/payments",
+      {
+        amount: { currency: "NGN", amount: "5000" },
+        paymentMethod: { _tag: "card", token: "tok_01ARZ3NDEKTSV4RRFFQ69G5FAV" },
+        confirm: true,
+        metadata: { email: "fraud-block@example.com" }
+      },
+      sold.key
+    )
+    expect(paid.status).toBe(201)
+    expect(decodePayment(await paid.json()).fraud?.source).toBe("builtin")
   })
 
   it("leaves test payments alone", async () => {
