@@ -101,6 +101,13 @@ const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => ({
 const capabilitiesJson = (capabilities: ConnectorCapabilities): string =>
   JSON.stringify(Schema.encodeSync(ConnectorCapabilities)(capabilities))
 
+/** What is sent replaces what is stored field by field; an empty value removes the field. */
+const mergeCredentials = (
+  stored: Readonly<Record<string, string>>,
+  sent: Readonly<Record<string, string>>
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(Object.entries({ ...stored, ...sent }).filter(([, value]) => value !== ""))
+
 export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAccounts", (handlers) =>
   handlers
     .handle("list", () =>
@@ -168,10 +175,11 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const key = yield* vaultKey(env)
           let credentials: { readonly sealed: string; readonly capabilities: ConnectorCapabilities } | undefined
           if (payload.credentials !== undefined) {
-            const connector = yield* connectorOf(row.connector, payload.credentials)
+            const merged = mergeCredentials(yield* openCredentials(key, row.credentials_sealed), payload.credentials)
+            const connector = yield* connectorOf(row.connector, merged)
             yield* verifyKeys(connector)
             credentials = {
-              sealed: yield* sealCredentials(key, payload.credentials),
+              sealed: yield* sealCredentials(key, merged),
               capabilities: connector.capabilities
             }
           }

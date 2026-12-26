@@ -45,6 +45,7 @@ export type ConnectorAccountCreateRequest = typeof ConnectorAccountCreateRequest
 
 export const ConnectorAccountUpdateRequest = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
+  /** Only the fields to change. The others stay; an empty value removes an optional one. */
   credentials: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   status: Schema.optionalKey(ConnectorAccountStatus),
   feeSchedule: Schema.optionalKey(FeeSchedule)

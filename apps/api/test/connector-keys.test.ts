@@ -90,6 +90,43 @@ describe("connector keys", () => {
     await expectErrorCode(await post(`/v1/connector_accounts/${account.id}/test`, {}), 503, "connector_unavailable")
   })
 
+  it("replaces one credential and keeps the others, and drops one sent empty", async () => {
+    const provider = providerAnswers(200)
+    const account = decodeAccount(
+      await (
+        await post("/v1/connector_accounts", {
+          connector: "feexpay",
+          credentials: {
+            apiKey: "first-key",
+            shopId: "shop-1",
+            webhookSecret: "hook",
+            baseUrl: "https://sandbox-api.feexpay.me"
+          }
+        })
+      ).json()
+    )
+    const askedAbout = () => String(provider.mock.calls.at(-1)?.[0])
+    const bearer = () => new Headers(provider.mock.calls.at(-1)?.[1]?.headers).get("authorization")
+
+    expect((await patch(`/v1/connector_accounts/${account.id}`, { credentials: { apiKey: "second-key" } })).status).toBe(
+      200
+    )
+    expect(bearer()).toBe("Bearer second-key")
+    expect(askedAbout()).toBe("https://sandbox-api.feexpay.me/api/balance/public/getByShop/shop-1")
+
+    expect((await patch(`/v1/connector_accounts/${account.id}`, { credentials: { baseUrl: "" } })).status).toBe(200)
+    expect(askedAbout()).toBe("https://api-v2.feexpay.me/api/balance/public/getByShop/shop-1")
+
+    await expectErrorCode(
+      await patch(`/v1/connector_accounts/${account.id}`, { credentials: { shopId: "" } }),
+      422,
+      "validation_failed"
+    )
+    expect(await check(account.id)).toMatchObject({ ok: true })
+    expect(askedAbout()).toBe("https://api-v2.feexpay.me/api/balance/public/getByShop/shop-1")
+    expect(bearer()).toBe("Bearer second-key")
+  })
+
   it("takes an id chosen by the caller, once, whoever asks", async () => {
     const id = "ca_01ARZ3NDEKTSV4RRFFQ69G5FAV"
     const simulator = { id, connector: "simulator", credentials: {} }
