@@ -13,6 +13,7 @@ import {
   IdGenerator,
   MerchantId,
   PaymentId,
+  PaymentIntent,
   Price,
   Product,
   SubscriptionId,
@@ -129,6 +130,12 @@ const start = async (input: {
     )
   )
 
+const metadataOf = async (paymentId: string) => {
+  const response = await get(`/v1/payments/${paymentId}`)
+  expect(response.status).toBe(200)
+  return Schema.decodeUnknownSync(PaymentIntent)(await response.json()).metadata
+}
+
 const reminderKindsOf = async (): Promise<ReadonlyArray<string>> => {
   const rows = await env.DB.prepare(
     "SELECT kind FROM subscription_reminders WHERE subscription_id = ? ORDER BY sent_at ASC"
@@ -237,7 +244,14 @@ describe("subscriptions", () => {
     expect(detail.subscription.periodIndex).toBe(2)
     expect(detail.periods).toHaveLength(2)
     expect(detail.renewals.map((entry) => entry.state)).toEqual(["succeeded"])
-    expect(detail.renewals[0]?.paymentId).toBeDefined()
+    expect(await metadataOf(detail.renewals[0]?.paymentId ?? "")).toEqual({
+      subscription_id: subscriptionId,
+      subscription_renewal: "true",
+      renewal_period: "2",
+      product_id: product.id,
+      price_id: price.id,
+      subscriber_email: "shopper@example.test"
+    })
   })
 
   it("declines a renewal into the grace, then recovers when the retry pays", async () => {
@@ -301,6 +315,11 @@ describe("subscriptions", () => {
     expect(ended).toBe(true)
     const detail = await subscriptionOf(subscriptionId)
     expect(detail.subscription.state).toBe("ended")
+
+    const everything = decodePage(await (await get("/v1/subscriptions")).json())
+    expect(everything.data.map((row) => row.state)).toEqual(["ended"])
+    expect(decodeCounts(await (await get("/v1/subscription_counts")).json()).all).toBe(1)
+    expect(decodePage(await (await get("/v1/subscriptions?state=active")).json()).data).toEqual([])
   })
 
   it("sends the renewal link and reactivates when the shopper pays it", async () => {
@@ -350,6 +369,14 @@ describe("subscriptions", () => {
       phoneNumber: "+2348012345678"
     })
     expect(confirmed.status).toBe(200)
+    expect(await metadataOf(renewal.paymentId)).toEqual({
+      subscription_id: subscriptionId,
+      subscription_renewal: "true",
+      renewal_period: "2",
+      product_id: product.id,
+      price_id: price.id,
+      subscriber_email: "shopper@example.test"
+    })
 
     const after = decodeView(
       await (await SELF.fetch(`https://api.zepay.test/v1/public/subscriptions/${token}`)).json()

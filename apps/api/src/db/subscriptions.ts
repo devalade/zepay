@@ -1,5 +1,4 @@
-import { DateTime, Schema } from "effect"
-import type { Effect } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import {
   CurrencyCode,
   MerchantId,
@@ -232,15 +231,22 @@ export const listSubscriptionRows = (
   db: D1Database,
   merchantId: MerchantId,
   filter: {
-    readonly state: SubscriptionState
+    /** Without one, every subscription whose first payment succeeded. */
+    readonly state?: SubscriptionState | undefined
     readonly q?: string | undefined
     readonly productId?: string | undefined
     readonly cursor?: string | undefined
   },
   limit: number
 ): Effect.Effect<ReadonlyArray<SubscriptionViewRow>> => {
-  const where = ["s.merchant_id = ?", "s.state = ?"]
-  const params: Array<unknown> = [merchantId, filter.state]
+  const where = ["s.merchant_id = ?"]
+  const params: Array<unknown> = [merchantId]
+  if (filter.state === undefined) {
+    where.push("s.state <> 'incomplete'")
+  } else {
+    where.push("s.state = ?")
+    params.push(filter.state)
+  }
   const term = filter.q?.trim() ?? ""
   if (term !== "") {
     where.push(`(${contains("s.subscriber_email")} OR ${contains("pr.name")})`)
@@ -597,4 +603,19 @@ export const dueGraceExpiryRows = (
       now,
       limit
     ).all<SubscriptionRow>()
+  )
+
+/** The merchant's own ID for the subscriber, taken from the first payment. */
+export const firstPaymentUserId = (db: D1Database, id: SubscriptionId): Effect.Effect<string | undefined> =>
+  Effect.map(
+    first<{ readonly user_id: string | null }>("subscriptions.userId", () =>
+      statement(
+        db,
+        `SELECT json_extract(p.intent_json, '$.metadata.user_id') AS user_id
+           FROM subscriptions s JOIN payments p ON p.id = s.first_payment_id AND p.merchant_id = s.merchant_id
+          WHERE s.id = ?`,
+        id
+      ).all<{ user_id: string | null }>()
+    ),
+    (row) => row?.user_id ?? undefined
   )

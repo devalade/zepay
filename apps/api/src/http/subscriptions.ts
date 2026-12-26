@@ -38,7 +38,7 @@ import {
   subscriptionRenewalsOf
 } from "../db/subscriptions.ts"
 import { verifySubscriberToken } from "../subscriptions/links.ts"
-import { cancelSubscription, readSubscription } from "../subscriptions/service.ts"
+import { cancelSubscription, readSubscription, renewalMetadataOf } from "../subscriptions/service.ts"
 
 const decodePaymentId = Schema.decodeUnknownSync(PaymentId)
 const decodeCheckoutSessionId = Schema.decodeUnknownSync(CheckoutSessionId)
@@ -110,13 +110,7 @@ const startRenewalPayment = (env: Env, record: SubscriptionRecord, requestKey: s
     }
 
     const paymentId = yield* ids.paymentId()
-    const metadata = {
-      subscription_id: subscription.id,
-      subscription_renewal: "true",
-      renewal_period: String(subscription.periodIndex + 1),
-      product_id: subscription.productId,
-      price_id: subscription.priceId
-    }
+    const metadata = yield* renewalMetadataOf(env, subscription)
     const body = JSON.stringify(
       encodePaymentCreate({
         amount: subscription.amount,
@@ -157,11 +151,10 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
-          const state = query.state ?? "active"
           const rows = yield* listSubscriptionRows(
             env.DB,
             merchantId,
-            { state, q: query.q, productId: query.productId, cursor: query.cursor },
+            { state: query.state, q: query.q, productId: query.productId, cursor: query.cursor },
             limit + 1
           )
           return page(rows.map(subscriptionViewOf), limit)

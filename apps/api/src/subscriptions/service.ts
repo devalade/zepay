@@ -16,6 +16,7 @@ import type {
   SubscriptionMethodKind,
   SubscriptionRecord
 } from "@zepay/domain"
+import { firstPaymentUserId } from "../db/subscriptions.ts"
 import { decodeError } from "../payments/protocol.ts"
 import { provisionNetworkTokenOf } from "../vault/client.ts"
 import { SubscriptionCommandSchema } from "./protocol.ts"
@@ -161,6 +162,23 @@ export const markReminder = (
 
 export const subscriptionIdOf = (value: string): Effect.Effect<SubscriptionId> =>
   Schema.decodeUnknownEffect(SubscriptionId)(value).pipe(Effect.orDie)
+
+/**
+ * What a renewal payment says about itself, whichever way it is charged. It is
+ * what receipts, search and access read.
+ */
+export const renewalMetadataOf = (env: Env, subscription: Subscription) =>
+  Effect.map(firstPaymentUserId(env.DB, subscription.id), (userId) => {
+    const metadata = {
+      subscription_id: subscription.id,
+      subscription_renewal: "true",
+      renewal_period: String(subscription.periodIndex + 1),
+      product_id: subscription.productId,
+      price_id: subscription.priceId,
+      subscriber_email: subscription.subscriberEmail
+    }
+    return userId === undefined ? metadata : { ...metadata, user_id: userId }
+  })
 
 const methodKindOf = (intent: PaymentIntent): SubscriptionMethodKind => {
   switch (intent.paymentMethod?._tag) {

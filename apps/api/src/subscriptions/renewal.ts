@@ -9,7 +9,8 @@ import {
   endSubscription,
   missSubscription,
   readSubscription,
-  renewSubscription
+  renewSubscription,
+  renewalMetadataOf
 } from "./service.ts"
 
 const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
@@ -108,11 +109,7 @@ export const renewalAttempt = (
         description: "Subscription renewal",
         paymentMethod: { _tag: "card", token: subscription.cardToken },
         confirm: true,
-        metadata: {
-          subscription_id: subscription.id,
-          subscription_renewal: "true",
-          renewal_period: String(subscription.periodIndex + 1)
-        }
+        metadata: yield* renewalMetadataOf(env, subscription)
       })
     )
     const keyMode = (yield* hasLiveSecretKey(env.DB, subscription.merchantId)) ? "live" : "test"

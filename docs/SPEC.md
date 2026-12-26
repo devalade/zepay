@@ -173,8 +173,9 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET /v1/products`, `GET /v1/products/:id` (each with its active prices, cover
   picture and money taken)
 - `GET /v1/subscriptions`, `GET /v1/subscriptions/:id` (each with its product; the
-  list searches subscriber email and product name and filters by product; the
-  detail lists every payment)
+  list searches subscriber email and product name, filters by product and, with
+  no state, leaves out only subscriptions never paid; the detail lists every
+  payment)
 - `GET /v1/errors` (taxonomy)
 - `GET /v1/analytics/overview` (auth rate, money taken by day and by payment method, by
   connector, by error class)
