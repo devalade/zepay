@@ -33,6 +33,8 @@ import {
 import { Bindings } from "../env.ts"
 import { RatesService } from "../rates/service.ts"
 import { nowIso } from "../time.ts"
+import { openCheckout } from "../selling/checkouts.ts"
+import type { CheckoutRow } from "../db/checkouts.ts"
 import { claimIdempotency, run } from "./payments.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
 import { originOf } from "./origin.ts"
@@ -152,6 +154,19 @@ const countryOf = (request: HttpServerRequest.HttpServerRequest): string | undef
   const country = cf["country"]
   return typeof country === "string" && country.length > 0 ? country : undefined
 }
+
+/** What the page may know of the record; the user ID stays on the server. */
+const quotedCheckout = (row: CheckoutRow): NonNullable<PublicQuote["checkout"]> => ({
+  ...(row.email === null ? undefined : { email: row.email }),
+  ...(row.return_url === null ? undefined : { returnUrl: row.return_url }),
+  ...(row.price_id === null ? undefined : { priceId: decodePriceId(row.price_id) })
+})
+
+/** A checkout charges in the mode of the key that made it. */
+const chargeModeOf = (db: D1Database, merchantId: MerchantId, checkout: CheckoutRow | undefined) =>
+  checkout === undefined
+    ? publicKeyModeOf(db, merchantId)
+    : Effect.succeed(checkout.key_mode === "live" ? ("live" as const) : ("test" as const))
 
 /** The payment page holds no key, so it charges live once the seller has a live one. */
 const publicKeyModeOf = (db: D1Database, merchantId: MerchantId) =>
@@ -561,6 +576,8 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
           if (product === undefined) {
             return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
           }
+          const checkout =
+            query.checkout === undefined ? undefined : yield* openCheckout(env.DB, query.checkout, product.id)
           const currency = yield* displayCurrencyOf(request, query.currency)
           const rates = yield* RatesService.pipe(
             Effect.flatMap((service) => service.snapshot()),
@@ -572,7 +589,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             env.DB,
             { id: merchantId, country: seller?.country ?? null },
             currency,
-            yield* publicKeyModeOf(env.DB, merchantId)
+            yield* chargeModeOf(env.DB, merchantId, checkout)
           )
           const pictures = yield* imageRowsOf(env.DB, decodeProductId(product.id))
           const images =
@@ -581,7 +598,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
               : product.image_url === null
                 ? []
                 : [product.image_url]
-          return yield* quote(
+          const priced = yield* quote(
             env.DB,
             product,
             seller?.name ?? product.name,
@@ -590,6 +607,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             images,
             methods
           )
+          return checkout === undefined ? priced : { ...priced, checkout: quotedCheckout(checkout) }
         })
       )
     )
@@ -621,7 +639,11 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
           if (Result.isFailure(displayed)) {
             return yield* Effect.fail(displayed.failure)
           }
-          const email = payload.email?.trim()
+          const checkout =
+            payload.checkoutId === undefined
+              ? undefined
+              : yield* openCheckout(env.DB, payload.checkoutId, product.id)
+          const email = checkout?.email ?? payload.email?.trim()
           if (price.type === "recurring" && (email === undefined || email.length === 0)) {
             return yield* Effect.fail(
               new ValidationFailed({
@@ -642,14 +664,15 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             )
           }
           const merchantId = decodeMerchantId(product.merchant_id)
-          const keyMode = yield* publicKeyModeOf(env.DB, merchantId)
+          const keyMode = yield* chargeModeOf(env.DB, merchantId, checkout)
           const subscriptionId = price.type === "recurring" ? yield* ids.subscriptionId() : ""
           const selection = [
             product.id,
             price.id,
             payload.currency,
             email ?? "",
-            payload.requestKey
+            payload.requestKey,
+            ...(checkout === undefined ? [] : [checkout.id])
           ].join(":")
           const key = `public_${yield* requestHash(`page:${selection}`)}`
           const hash = yield* requestHash(`public_pay:${selection}`)
@@ -668,7 +691,8 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             subscriber_email: email ?? "",
             subscription_intent: price.type === "recurring" ? "pending" : "",
             subscription_id: subscriptionId,
-            subscription_consent: payload.consentToSaveCard === true ? "true" : ""
+            subscription_consent: payload.consentToSaveCard === true ? "true" : "",
+            ...(checkout === undefined ? undefined : { user_id: checkout.user_id, checkout_id: checkout.id })
           }
           const body = JSON.stringify(
             Schema.encodeSync(PaymentCreateRequest)({

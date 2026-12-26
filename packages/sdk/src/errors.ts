@@ -36,6 +36,7 @@ export const apiErrorTags = [
   "EmailUnavailable",
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
+  "CheckoutLinkInvalid",
   "ReconciliationMismatchNotFound",
   "PayoutNotFound",
   "RecipientNotFound",

@@ -2167,6 +2167,9 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       tokens: {
         create: (_token: TokenCreateRequest) => Effect.succeed<TokenCreateResponse>({ id: tokenIdOf(99) })
       },
+      checkouts: {
+        create: () => Effect.fail(unsupported("The demo cannot make checkout links. Sign in to make one."))
+      },
       checkoutSessions: {
         create: () => Effect.fail(unsupported("The demo cannot open payment pages for shoppers. Sign in to open one."))
       },

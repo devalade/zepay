@@ -139,6 +139,10 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "That checkout link has expired",
     action: "Send the shopper a new payment link."
   },
+  CheckoutLinkInvalid: {
+    title: "That checkout link no longer works",
+    action: "Make a new checkout for the shopper."
+  },
   ReconciliationMismatchNotFound: {
     title: "That difference is no longer here",
     action: "Reload the reconciliation page to see the current list."

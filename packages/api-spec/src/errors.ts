@@ -117,6 +117,8 @@ const messageFor = (error: DomainError): string => {
       return `The checkout session ${error.sessionId} was not found.`
     case "CheckoutSessionExpired":
       return `The checkout session ${error.sessionId} has expired.`
+    case "CheckoutLinkInvalid":
+      return "This checkout link is unknown or has expired. Go back to the app and start again."
     case "ReconciliationMismatchNotFound":
       return `The mismatch ${error.mismatchId} was not found.`
     case "PayoutNotFound":
@@ -252,6 +254,10 @@ export const CheckoutSessionExpiredError = wireErrorCase(
   "CheckoutSessionExpired",
   sellingErrorSamples.CheckoutSessionExpired
 )
+export const CheckoutLinkInvalidError = wireErrorCase(
+  "CheckoutLinkInvalid",
+  sellingErrorSamples.CheckoutLinkInvalid
+)
 export const ReconciliationMismatchNotFoundError = wireErrorCase(
   "ReconciliationMismatchNotFound",
   reconciliationErrorSamples.ReconciliationMismatchNotFound
@@ -314,6 +320,7 @@ export const apiErrorCases = {
   EmailUnavailable: EmailUnavailableError,
   CheckoutSessionNotFound: CheckoutSessionNotFoundError,
   CheckoutSessionExpired: CheckoutSessionExpiredError,
+  CheckoutLinkInvalid: CheckoutLinkInvalidError,
   ReconciliationMismatchNotFound: ReconciliationMismatchNotFoundError,
   PayoutNotFound: PayoutNotFoundError,
   RecipientNotFound: RecipientNotFoundError,
@@ -457,6 +464,7 @@ export const productImageErrors: ReadonlyArray<WireErrorCase> = [
 ]
 
 export const publicQuoteErrors: ReadonlyArray<WireErrorCase> = [
+  CheckoutLinkInvalidError,
   ValidationFailedError,
   ProductNotFoundError,
   PriceNotFoundError,
@@ -466,6 +474,7 @@ export const publicQuoteErrors: ReadonlyArray<WireErrorCase> = [
 ]
 
 export const publicCheckoutErrors: ReadonlyArray<WireErrorCase> = [
+  CheckoutLinkInvalidError,
   ValidationFailedError,
   IdempotencyConflictError,
   ProductNotFoundError,

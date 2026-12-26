@@ -34,6 +34,7 @@ const specRoutes = [
   "GET /v1/payouts/:id",
   "POST /v1/tokens",
   "POST /v1/checkout_sessions",
+  "POST /v1/checkouts",
   "GET /v1/public/checkout_sessions/:id",
   "POST /v1/public/checkout_sessions/:id/card_tokens",
   "POST /v1/public/checkout_sessions/:id/confirm",
@@ -110,6 +111,7 @@ it("declares the expected groups", () => {
       "auth",
       "authCallback",
       "checkoutSessions",
+      "checkouts",
       "connectorAccounts",
       "errors",
       "fraud",
@@ -139,6 +141,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("authCallback")).toHaveLength(1)
   expect(byGroup.get("admin")).toHaveLength(7)
   expect(byGroup.get("checkoutSessions")).toHaveLength(1)
+  expect(byGroup.get("checkouts")).toHaveLength(1)
   expect(byGroup.get("publicCheckoutSessions")).toHaveLength(3)
   expect(byGroup.get("webhooks")).toHaveLength(9)
   expect(byGroup.get("products")).toHaveLength(9)
@@ -176,6 +179,7 @@ const creationRoutes = [
   "apiKeys.create",
   "payments.create",
   "checkoutSessions.create",
+  "checkouts.create",
   "refunds.create",
   "payouts.create",
   "tokens.create",

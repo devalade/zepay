@@ -120,7 +120,9 @@ export type ProductImagesReplaceRequest = typeof ProductImagesReplaceRequest.Typ
 export const PriceParams = Schema.Struct({ id: PriceId })
 
 export const PublicQuoteQuery = Schema.Struct({
-  currency: Schema.optionalKey(Schema.String)
+  currency: Schema.optionalKey(Schema.String),
+  /** The `checkout` of the page's address. */
+  checkout: Schema.optionalKey(Schema.String)
 })
 
 export type PublicQuoteQuery = typeof PublicQuoteQuery.Type
@@ -174,7 +176,15 @@ export const PublicQuote = Schema.Struct({
   currencies: Schema.NonEmptyArray(PublicCurrencyOption),
   /** The methods the seller can take in this currency; none means no payment. */
   methods: Schema.Array(PaymentMethodKind),
-  prices: Schema.NonEmptyArray(PublicQuotePrice)
+  prices: Schema.NonEmptyArray(PublicQuotePrice),
+  /** What the merchant's app already said about this shopper, never the user ID. */
+  checkout: Schema.optionalKey(
+    Schema.Struct({
+      email: Schema.optionalKey(Schema.String),
+      returnUrl: Schema.optionalKey(Schema.String),
+      priceId: Schema.optionalKey(PriceId)
+    })
+  )
 })
 
 export type PublicQuote = typeof PublicQuote.Type
@@ -191,6 +201,8 @@ export const PublicCheckoutRequest = Schema.Struct({
   // A recurring price needs the shopper's explicit consent to save the method
   // and charge it each period.
   consentToSaveCard: Schema.optionalKey(Schema.Boolean),
+  /** Ties the payment to the user the merchant's app made the checkout for. */
+  checkoutId: Schema.optionalKey(Schema.String),
   requestKey: Schema.String.pipe(
     Schema.check(Schema.isMinLength(8)),
     Schema.check(Schema.isMaxLength(200))

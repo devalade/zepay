@@ -266,6 +266,9 @@ const confirm = (
     const at = yield* timestamp(command.now)
     const payment = yield* requirePayment(deps, paymentId)
     const confirmed = yield* apply(deps, payment, at, (base) => ({ _tag: "confirm_payment", ...base }))
+    if (command.keyMode !== undefined) {
+      deps.store.rememberKeyMode(command.keyMode)
+    }
     const authorized = yield* authorize(
       deps,
       confirmed,
@@ -573,9 +576,15 @@ const retryRecovery = (
     }
     const resumed = yield* apply(deps, payment, at, (base) => ({ _tag: "resume_recovery", ...base }))
     const charged = yield* Effect.result(
-      authorize(deps, resumed, at, `recovery:${paymentId}:${command.idempotencyKey}`, command.keyMode ?? "test", {
-        recovery: true
-      })
+      authorize(
+        deps,
+        resumed,
+        at,
+        `recovery:${paymentId}:${command.idempotencyKey}`,
+        // A retry charges in the mode the payment was made in.
+        deps.store.keyMode() ?? command.keyMode ?? "test",
+        { recovery: true }
+      )
     )
     // A plan that stops leaves the payment failed, committed by authorize. The
     // workflow wants that intent, so the run ends cleanly instead of failing.

@@ -46,6 +46,7 @@ const parity = {
   apiKeys: true,
   analytics: true,
   pspWebhooks: true,
+  checkouts: true,
   checkoutSessions: true,
   publicCheckoutSessions: true,
   products: true,
@@ -89,6 +90,7 @@ const coveredTags: ReadonlyArray<DomainErrorTag | "InternalError"> = [
   "EmailUnavailable",
   "CheckoutSessionNotFound",
   "CheckoutSessionExpired",
+  "CheckoutLinkInvalid",
   "ReconciliationMismatchNotFound",
   "PayoutNotFound",
   "RecipientNotFound",
@@ -120,5 +122,5 @@ it("covers every admin endpoint in the operator client", () => {
 
 it("covers every error tag the API can return", () => {
   expect(tagsMatch).toBe(true)
-  expect(coveredTags).toHaveLength(41)
+  expect(coveredTags).toHaveLength(42)
 })

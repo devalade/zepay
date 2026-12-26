@@ -22,6 +22,8 @@ import {
 } from "@zepay/domain"
 import type { CheckoutSessionId, DomainError, MerchantId, PaymentId, PaymentIntent } from "@zepay/domain"
 import { Bindings } from "../env.ts"
+import { findCheckout } from "../db/checkouts.ts"
+import { returnUrlFor } from "../selling/checkouts.ts"
 import { findCheckoutSession, findCheckoutSessionByKey, insertCheckoutSession } from "../db/checkout-sessions.ts"
 import type { CheckoutSessionRow } from "../db/checkout-sessions.ts"
 import { currencyPriceRowsOf, decodeCurrency, findActiveProduct, findPrice, imageRowsOf } from "../db/catalog.ts"
@@ -158,6 +160,13 @@ const viewOf = (
       )
       return `${origin ?? ""}/s/${token}`
     })
+    const returnUrl = yield* Effect.gen(function* () {
+      const checkoutId = payment.metadata["checkout_id"]
+      const checkout = checkoutId === undefined ? undefined : yield* findCheckout(env.DB, checkoutId)
+      return checkout?.merchant_id === merchantId && checkout.return_url !== null
+        ? returnUrlFor(checkout.return_url, payment.id)
+        : undefined
+    })
     const email = payment.metadata["subscriber_email"]
     const pictures = Option.isSome(productId) ? yield* imageRowsOf(env.DB, productId.value) : []
     const cover = product?.image_url ?? undefined
@@ -178,7 +187,8 @@ const viewOf = (
       ...(convertedFrom === undefined ? undefined : { convertedFrom }),
       ...(convertedFrom === undefined || rate === "" ? undefined : { convertedRate: rate }),
       ...(interval === undefined ? undefined : { renewsAt: periodEndOf(payment.updatedAt, 1, interval) }),
-      ...(manageUrl === undefined ? undefined : { manageUrl })
+      ...(manageUrl === undefined ? undefined : { manageUrl }),
+      ...(returnUrl === undefined ? undefined : { returnUrl })
     }
     return {
       session: {

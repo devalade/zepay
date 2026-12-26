@@ -60,7 +60,7 @@ export class PaymentDO extends DurableObject<Env> {
       const env = this.env
       const store = this.#store
       const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
-      if ("keyMode" in command && command.keyMode !== undefined) {
+      if (command._tag === "create" && command.keyMode !== undefined) {
         store.rememberKeyMode(command.keyMode)
       }
       const program = Effect.gen(function* () {

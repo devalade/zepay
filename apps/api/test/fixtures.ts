@@ -45,6 +45,7 @@ export const resetData = async (): Promise<void> => {
     "sessions",
     "sign_in_links",
     "checkout_sessions",
+    "checkouts",
     "webhook_deliveries",
     "webhook_endpoints",
     "payment_references",

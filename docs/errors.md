@@ -65,6 +65,7 @@ Product, price and currency failures on the seller and payment page surfaces.
 | `ImageTypeNotAllowed` | `image_type_not_allowed` | 415 | no |
 | `CheckoutSessionNotFound` | `checkout_session_not_found` | 404 | no |
 | `CheckoutSessionExpired` | `checkout_session_expired` | 410 | no |
+| `CheckoutLinkInvalid` | `checkout_link_invalid` | 404 | no |
 
 ## Subscription errors
 

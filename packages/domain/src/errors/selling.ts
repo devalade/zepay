@@ -61,6 +61,12 @@ export class CheckoutSessionExpired extends Schema.TaggedError<CheckoutSessionEx
   { sessionId: CheckoutSessionId }
 ) {}
 
+/**
+ * A payment page was opened with a checkout that is unknown, older than a day or
+ * made for another product. Only the merchant's app can make a new one.
+ */
+export class CheckoutLinkInvalid extends Schema.TaggedError<CheckoutLinkInvalid>()("CheckoutLinkInvalid", {}) {}
+
 export const SellingError = Schema.Union([
   ProductNotFound,
   PriceNotFound,
@@ -69,7 +75,8 @@ export const SellingError = Schema.Union([
   ImageTooLarge,
   ImageTypeNotAllowed,
   CheckoutSessionNotFound,
-  CheckoutSessionExpired
+  CheckoutSessionExpired,
+  CheckoutLinkInvalid
 ])
 
 export type SellingError = typeof SellingError.Type

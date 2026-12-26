@@ -46,7 +46,8 @@ export const idPrefixes = [
   "sub_",
   "rcn_",
   "rcm_",
-  "po_"
+  "po_",
+  "chk_"
 ] as const
 
 export type IdPrefix = (typeof idPrefixes)[number]
@@ -121,6 +122,14 @@ export const CheckoutSessionId = Schema.String.pipe(
 )
 export type CheckoutSessionId = typeof CheckoutSessionId.Type
 
+// A product offered to one user of the merchant's app. The id travels in the
+// payment page's address, so it is as unguessable as a session id.
+export const CheckoutId = Schema.String.pipe(
+  Schema.check(prefixedUlid("chk_")),
+  Schema.brand("CheckoutId")
+)
+export type CheckoutId = typeof CheckoutId.Type
+
 export const ProductId = Schema.String.pipe(
   Schema.check(prefixedUlid("prod_")),
   Schema.brand("ProductId")
@@ -168,6 +177,7 @@ export type Id =
   | WebhookId
   | ApiKeyId
   | CheckoutSessionId
+  | CheckoutId
   | ProductId
   | PriceId
   | SubscriptionId
@@ -209,6 +219,7 @@ export interface IdGeneratorShape {
   readonly webhookId: () => Effect.Effect<WebhookId>
   readonly apiKeyId: () => Effect.Effect<ApiKeyId>
   readonly checkoutSessionId: () => Effect.Effect<CheckoutSessionId>
+  readonly checkoutId: () => Effect.Effect<CheckoutId>
   readonly productId: () => Effect.Effect<ProductId>
   readonly priceId: () => Effect.Effect<PriceId>
   readonly subscriptionId: () => Effect.Effect<SubscriptionId>
@@ -258,6 +269,9 @@ export class IdGenerator extends Context.Service<IdGenerator, IdGeneratorShape>(
             return yield* mint("cs_", CheckoutSessionId)
           }
         ),
+        checkoutId: Effect.fn("IdGenerator.checkoutId")(function*(): Effect.fn.Return<CheckoutId> {
+          return yield* mint("chk_", CheckoutId)
+        }),
         productId: Effect.fn("IdGenerator.productId")(function*(): Effect.fn.Return<ProductId> {
           return yield* mint("prod_", ProductId)
         }),

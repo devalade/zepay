@@ -22,6 +22,8 @@ export interface PaymentStore {
   /** The mode of the key that last asked for money, which a later webhook has no key to say. */
   readonly rememberKeyMode: (mode: ApiKeyMode) => void
   /** Null once the receipt is claimed. */
+  /** Undefined for a payment made before its mode was kept. */
+  readonly keyMode: () => ApiKeyMode | undefined
   readonly claimReceipt: () => { readonly keyMode: ApiKeyMode } | null
   readonly releaseReceipt: () => void
 }
@@ -96,6 +98,13 @@ export const makeStore = (storage: DurableObjectStorage): PaymentStore => {
         "INSERT INTO receipt (id, key_mode) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET key_mode = excluded.key_mode",
         mode
       )
+    },
+    keyMode: () => {
+      const row = sql.exec<ReceiptRow>("SELECT key_mode, claimed FROM receipt WHERE id = 1").toArray().at(0)
+      if (row === undefined) {
+        return undefined
+      }
+      return row.key_mode === "live" ? "live" : "test"
     },
     claimReceipt: () => {
       sql.exec("INSERT OR IGNORE INTO receipt (id) VALUES (1)")

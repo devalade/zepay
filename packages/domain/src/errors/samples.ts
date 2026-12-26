@@ -42,7 +42,7 @@ import {
   RecipientNotFound
 } from "./payout.ts"
 import type { PayoutError } from "./payout.ts"
-import { CurrencyNotOffered, ImageTooLarge, ImageTypeNotAllowed, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired } from "./selling.ts"
+import { CurrencyNotOffered, ImageTooLarge, ImageTypeNotAllowed, PriceNotFound, ProductNotFound, RatesUnavailable, CheckoutSessionNotFound, CheckoutSessionExpired, CheckoutLinkInvalid } from "./selling.ts"
 import type { SellingError } from "./selling.ts"
 import {
   InvalidSubscriptionTransition,
@@ -111,7 +111,8 @@ export const sellingErrorSamples = {
   ImageTooLarge: new ImageTooLarge({ bytes: 6_291_456, maxBytes: 5_242_880 }),
   ImageTypeNotAllowed: new ImageTypeNotAllowed({ kind: "GIF" }),
   CheckoutSessionNotFound: new CheckoutSessionNotFound({ sessionId: sampleCheckoutSessionId }),
-  CheckoutSessionExpired: new CheckoutSessionExpired({ sessionId: sampleCheckoutSessionId })
+  CheckoutSessionExpired: new CheckoutSessionExpired({ sessionId: sampleCheckoutSessionId }),
+  CheckoutLinkInvalid: new CheckoutLinkInvalid()
 } satisfies Record<SellingError["_tag"], SellingError>
 
 export const subscriptionErrorSamples = {

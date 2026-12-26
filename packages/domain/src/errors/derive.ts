@@ -34,6 +34,7 @@ export type PublicCode =
   | "email_unavailable"
   | "checkout_session_not_found"
   | "checkout_session_expired"
+  | "checkout_link_invalid"
   | "reconciliation_mismatch_not_found"
   | "payout_not_found"
   | "recipient_not_found"
@@ -102,6 +103,7 @@ export const isRetryable = (error: DomainError): boolean => {
     case "SubscriptionLinkInvalid":
     case "CheckoutSessionNotFound":
     case "CheckoutSessionExpired":
+    case "CheckoutLinkInvalid":
     case "ReconciliationMismatchNotFound":
     case "PayoutNotFound":
     case "RecipientNotFound":
@@ -184,6 +186,8 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "checkout_session_not_found"
     case "CheckoutSessionExpired":
       return "checkout_session_expired"
+    case "CheckoutLinkInvalid":
+      return "checkout_link_invalid"
     case "ReconciliationMismatchNotFound":
       return "reconciliation_mismatch_not_found"
     case "PayoutNotFound":
@@ -275,6 +279,8 @@ export const httpStatus = (error: DomainError): HttpStatus => {
       return 404
     case "CheckoutSessionExpired":
       return 410
+    case "CheckoutLinkInvalid":
+      return 404
     case "ReconciliationMismatchNotFound":
       return 404
     case "PayoutNotFound":

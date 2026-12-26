@@ -166,6 +166,12 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET /v1/payments/counts` (per outcome group, same filters as the list)
 - `POST /v1/payments/:id/confirm | capture | cancel`
 - `POST /v1/refunds`, `GET /v1/refunds/:id`, `GET /v1/refunds/counts`
+- `POST /v1/checkouts` (`productId`, the app's own `user.id`, and optionally
+  `priceId`, `user.email` and `returnUrl`; answers the payment page's `url`,
+  good for 24 hours; ADR 0009)
+- `GET /v1/public/products/:id/quote` and `POST …/pay` (no key; `checkout` and
+  `checkoutId` tie the page to a checkout, which decides the user ID, the email
+  and test or live)
 - `POST /v1/tokens` (pk key; card → `tok_`)
 - `GET|POST|PATCH /v1/connector_accounts`
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`

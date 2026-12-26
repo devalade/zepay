@@ -56,7 +56,9 @@ export const CheckoutSummary = Schema.Struct({
   /** Display units per main-currency unit, set only with `convertedFrom`. */
   convertedRate: Schema.optionalKey(Schema.String),
   renewsAt: Schema.optionalKey(Timestamp),
-  manageUrl: Schema.optionalKey(Schema.String)
+  manageUrl: Schema.optionalKey(Schema.String),
+  /** The merchant's address with `payment_id` added, when the checkout has one. */
+  returnUrl: Schema.optionalKey(Schema.String)
 })
 
 export type CheckoutSummary = typeof CheckoutSummary.Type
