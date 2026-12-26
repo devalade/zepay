@@ -32,6 +32,12 @@ export const WebhookDeliveryEventName = Schema.Literals([...webhookEventNames, w
 
 export type WebhookDeliveryEventName = typeof WebhookDeliveryEventName.Type
 
+// The scheme, then a host name or a bracketed IPv6 address, then an optional
+// port and path. A user name or password (`@`) is not part of a host.
+const webhookAddress = /^https?:\/\/(?:\[[\da-f:.]+\]|[^\s/\\?#@:%[\]<>^|]+)(?::\d{1,5})?(?:[/?#]\S*)?$/iu
+
+export const isWebhookAddress = (value: string): boolean => webhookAddress.test(value.trim())
+
 export const WebhookEndpointStatus = Schema.Literals(["enabled", "disabled"])
 
 export type WebhookEndpointStatus = typeof WebhookEndpointStatus.Type

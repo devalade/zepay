@@ -567,3 +567,35 @@ describe("webhook console", () => {
     await expectErrorCode(response, 409, "webhook_delivery_not_replayable")
   })
 })
+
+describe("webhook endpoint addresses", () => {
+  beforeEach(async () => {
+    await resetData()
+    await seed()
+  })
+
+  const Created = Schema.Struct({ endpoint: Schema.Struct({ id: Schema.String, url: Schema.String }) })
+  const events = ["payment.succeeded"]
+
+  it("refuses a bad address on create and update, and stores a good one trimmed", async () => {
+    const refused = await post("/v1/webhook_endpoints", { url: "https:shop", events })
+    await expectErrorCode(refused, 422, "validation_failed")
+
+    const response = await post("/v1/webhook_endpoints", { url: "  https://shop.example/hooks ", events })
+    expect(response.status).toBe(201)
+    const { endpoint } = Schema.decodeUnknownSync(Created)(await response.json())
+    expect(endpoint.url).toBe("https://shop.example/hooks")
+
+    const update = await patch(`/v1/webhook_endpoints/${endpoint.id}`, { url: "javascript:alert(1)" })
+    await expectErrorCode(update, 422, "validation_failed")
+  })
+
+  it("still disables an old endpoint whose stored address is bad", async () => {
+    const response = await post("/v1/webhook_endpoints", { url: "https://shop.example/hooks", events })
+    const { endpoint } = Schema.decodeUnknownSync(Created)(await response.json())
+    await env.DB.prepare("UPDATE webhook_endpoints SET url = 'not a link' WHERE id = ?").bind(endpoint.id).run()
+
+    const disabled = await patch(`/v1/webhook_endpoints/${endpoint.id}`, { enabled: false })
+    expect(disabled.status).toBe(200)
+  })
+})

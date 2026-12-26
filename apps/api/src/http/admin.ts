@@ -2,6 +2,7 @@ import { DateTime, Effect, Option, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import {
   RoutingConfig as WireRoutingConfig,
+  isWebhookAddress,
   WebhookDeliveryEventName,
   WebhookEventName,
   webhookTestEventName,
@@ -346,6 +347,15 @@ export const FraudLive = HttpApiBuilder.group(ZepayApi, "fraud", (handlers) =>
     )
 )
 
+const invalidAddress = new ValidationFailed({
+  issues: [
+    {
+      path: ["url"],
+      message: "must be a full http or https address, without a user name or password"
+    }
+  ]
+})
+
 const endpointOf = (
   row: {
     readonly id: string
@@ -481,6 +491,9 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
+          if (!isWebhookAddress(payload.url)) {
+            return yield* invalidAddress
+          }
           const ids = yield* IdGenerator
           const at = yield* nowIso
           const id = yield* ids.webhookId()
@@ -488,7 +501,7 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
           yield* insertWebhookEndpoint(env.DB, {
             id,
             merchantId,
-            url: payload.url,
+            url: payload.url.trim(),
             description: payload.description ?? null,
             events: [...payload.events],
             secret,
@@ -525,10 +538,10 @@ export const WebhooksLive = HttpApiBuilder.group(ZepayApi, "webhooks", (handlers
           if (row === undefined) {
             return yield* new WebhookEndpointNotFound({ endpointId: params.id })
           }
-          const url = payload.url === undefined ? row.url : payload.url.trim()
-          if (url === "") {
-            return yield* new ValidationFailed({ issues: [{ path: ["url"], message: "must not be empty" }] })
+          if (payload.url !== undefined && !isWebhookAddress(payload.url)) {
+            return yield* invalidAddress
           }
+          const url = payload.url === undefined ? row.url : payload.url.trim()
           const description =
             payload.description === undefined
               ? row.description

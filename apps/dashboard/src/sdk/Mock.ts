@@ -44,7 +44,7 @@ import type {
   SubscriptionPeriod,
   RenewalAttempt
 } from "@zepay/domain"
-import { taxonomyResponse } from "@zepay/api-spec"
+import { isWebhookAddress, taxonomyResponse } from "@zepay/api-spec"
 import type {
   AnalyticsOverview,
   AnalyticsOverviewQuery,
@@ -1069,6 +1069,13 @@ const apiError = (type: ApiError["type"], code: string, message: string): ApiErr
     docUrl: `https://zepay.dev/docs/errors#${code}`
   })
 
+const invalidAddress = (): ApiError =>
+  apiError(
+    "ValidationFailed",
+    "validation_failed",
+    "url must be a full http or https address, without a user name or password"
+  )
+
 const notFound = (id: string): ApiError =>
   apiError("PaymentNotFound", "payment_not_found", `No payment with id ${id}.`)
 
@@ -2073,10 +2080,13 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             hasMore: false
           }),
         createEndpoint: (endpoint: WebhookEndpointCreateRequest) => {
+          if (!isWebhookAddress(endpoint.url)) {
+            return Effect.fail(invalidAddress())
+          }
           const secret = `whsec_mock_${ulid(store.endpoints.length)}`
           const created: WebhookEndpoint = {
             id: webhookIdOf(store.endpoints.length + 1),
-            url: endpoint.url,
+            url: endpoint.url.trim(),
             ...(endpoint.description === undefined ? undefined : { description: endpoint.description }),
             events: endpoint.events,
             status: "enabled",
@@ -2103,6 +2113,9 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
               apiError("WebhookEndpointNotFound", "webhook_endpoint_not_found", `No endpoint with id ${id}.`)
             )
           }
+          if (request.url !== undefined && !isWebhookAddress(request.url)) {
+            return Effect.fail(invalidAddress())
+          }
           const description =
             request.description === undefined
               ? found.description
@@ -2121,7 +2134,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
           }
           const updated: WebhookEndpoint = {
             id: found.id,
-            url: request.url ?? found.url,
+            url: request.url?.trim() ?? found.url,
             events: request.events ?? found.events,
             status: request.enabled === undefined ? found.status : request.enabled ? "enabled" : "disabled",
             createdAt: found.createdAt,

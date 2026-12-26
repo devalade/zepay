@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
+import { Dialog, DialogEvents } from "@effect/ui-kit"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { Checkbox, CheckboxEvents } from "@zepay/ui"
@@ -73,4 +74,39 @@ it.effect("moves the event feed to its own tab", () =>
 
     s.click(HtmlLocator.role("tab", { name: "Events" }))
     s.expect(Locator.text("payment_captured")).toExist()
+  }))
+
+const createButton = HtmlLocator.role("button", { name: "Create endpoint" })
+
+const openCreate = Effect.gen(function*() {
+  const s = yield* HtmlScene.make(WebhooksPageNoDeps, {})
+  s.loaded("endpoints", seed.endpointPage).loaded("events", seed.eventPage)
+  s.click(HtmlLocator.role("button", { name: "Add endpoint" }))
+  return s
+})
+
+it.effect("refuses an address that is not a web address before any request", () =>
+  Effect.gen(function*() {
+    const s = yield* openCreate
+    s.click(createButton)
+    s.expect(Locator.text("Add an endpoint address.")).toExist()
+    s.type(HtmlLocator.label("Endpoint address"), "shop.example/hooks")
+    s.click(createButton)
+    s.expect(Locator.text("Enter a full address, such as https://shop.example/webhooks.")).toExist()
+  }))
+
+it.effect("creates one endpoint, even after the sheet is closed and reopened", () =>
+  Effect.gen(function*() {
+    const s = yield* openCreate
+    s.type(HtmlLocator.label("Endpoint address"), "https://new.example/hooks")
+    s.click(createButton)
+    s.expect(createButton).toBeDisabled()
+    s.keepPending(CreateWebhookEndpoint)
+    s.childEmit(Dialog, "create-endpoint", DialogEvents.RequestedClose({ reason: "close-press" }))
+    s.click(HtmlLocator.role("button", { name: "Add endpoint" }))
+    s.type(HtmlLocator.label("Endpoint address"), "https://new.example/hooks")
+    s.expect(createButton).toBeDisabled()
+    s.expectExact(CreateWebhookEndpoint)
+      .resolve(CreateWebhookEndpoint, WebhooksPageMessage.CreatedEndpoint({ secret: "whsec_once" }))
+    s.expect(Locator.text("whsec_once")).toExist()
   }))

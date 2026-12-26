@@ -3,6 +3,7 @@ import {
   WebhookEndpoint,
   WebhookEndpointCreateRequest,
   WebhookEndpointUpdateRequest,
+  isWebhookAddress,
   webhookEventNames
 } from "@zepay/api-spec"
 import type { WebhookEventName } from "@zepay/api-spec"
@@ -73,6 +74,15 @@ const selectedEvents = (selected: Record<string, boolean>): ReadonlyArray<Webhoo
 const nonEmptyEvents = (selected: Record<string, boolean>): WebhookEndpointCreateRequest["events"] | undefined => {
   const [first, ...rest] = selectedEvents(selected)
   return first === undefined ? undefined : [first, ...rest]
+}
+
+const addressError = (value: string): string | undefined => {
+  if (value.trim() === "") {
+    return "Add an endpoint address."
+  }
+  return isWebhookAddress(value)
+    ? undefined
+    : "Enter a full address, such as https://shop.example/webhooks."
 }
 
 const decodeWebhookId = Schema.decodeUnknownOption(WebhookId)
@@ -312,6 +322,8 @@ export const WebhooksPageNoDeps = Html.component({
     createOpen: Schema.Boolean,
     createUrl: Schema.String,
     createDescription: Schema.String,
+    createUrlError: Schema.NullOr(Schema.String),
+    creating: Schema.Boolean,
     createEvents: Schema.Record(Schema.String, Schema.Boolean),
     createdSecret: Schema.NullOr(Schema.String),
     openId: Schema.NullOr(Schema.String),
@@ -320,6 +332,7 @@ export const WebhooksPageNoDeps = Html.component({
     deliveries: Schema.Array(WebhookDelivery),
     editUrl: Schema.String,
     editDescription: Schema.String,
+    editUrlError: Schema.NullOr(Schema.String),
     editEvents: Schema.Record(Schema.String, Schema.Boolean),
     revealed: Schema.Boolean,
     confirmRoll: Schema.Boolean,
@@ -338,6 +351,8 @@ export const WebhooksPageNoDeps = Html.component({
     createOpen: false,
     createUrl: "",
     createDescription: "",
+    createUrlError: null,
+    creating: false,
     createEvents: { "payment.succeeded": true, "payment.failed": true },
     createdSecret: null,
     openId: null,
@@ -346,6 +361,7 @@ export const WebhooksPageNoDeps = Html.component({
     deliveries: [],
     editUrl: "",
     editDescription: "",
+    editUrlError: null,
     editEvents: {},
     revealed: false,
     confirmRoll: false,
@@ -362,27 +378,32 @@ export const WebhooksPageNoDeps = Html.component({
           createdSecret: null,
           createUrl: "",
           createDescription: "",
+          createUrlError: null,
           createEvents: { "payment.succeeded": true, "payment.failed": true },
           notice: null,
           failure: null
         }),
       ClosedCreate: () => $.evolve({ createOpen: false, createdSecret: null, notice: null, failure: null }),
       SettledCreate: () => $.model,
-      UpdatedCreateUrl: ({ value }) => $.evolve({ createUrl: value }),
+      UpdatedCreateUrl: ({ value }) => $.evolve({ createUrl: value, createUrlError: null }),
       UpdatedCreateDescription: ({ value }) => $.evolve({ createDescription: value }),
       ToggledCreateEvent: ({ name, checked }) =>
         $.evolve({ createEvents: (events) => ({ ...events, [name]: checked }) }),
       ToggledCreateFamily: ({ family, checked }) =>
         $.evolve({ createEvents: (events) => withFamily(events, family, checked) }),
       ClickedCreateEndpoint: () => {
+        if ($.model.creating) {
+          return $.model
+        }
         const events = nonEmptyEvents($.model.createEvents)
-        if ($.model.createUrl.trim() === "") {
-          return $.evolve({ notice: "Add an endpoint address." })
+        const invalid = addressError($.model.createUrl)
+        if (invalid !== undefined) {
+          return $.evolve({ createUrlError: invalid, notice: null })
         }
         if (events === undefined) {
           return $.evolve({ notice: "Pick at least one event to send." })
         }
-        return $.evolve({ notice: null, failure: null }).run(
+        return $.evolve({ creating: true, notice: null, failure: null }).run(
           CreateWebhookEndpoint.make({
             endpoint: {
               url: $.model.createUrl.trim(),
@@ -396,12 +417,13 @@ export const WebhooksPageNoDeps = Html.component({
       },
       CreatedEndpoint: ({ secret }) =>
         $.evolve({
+          creating: false,
           createdSecret: secret,
           createUrl: "",
           createDescription: "",
           notice: null
         }),
-      FailedCreateEndpoint: ({ failure }) => $.evolve({ failure }),
+      FailedCreateEndpoint: ({ failure }) => $.evolve({ creating: false, failure }),
       ClickedCopySecret: ({ value }) => $.run(CopyWebhookSecret.make({ text: value })),
       CopiedSecret: () => $.evolve({ notice: "Signing secret copied." }),
       FailedCopySecret: () => $.evolve({ notice: "The clipboard is not available in this browser." }),
@@ -416,6 +438,7 @@ export const WebhooksPageNoDeps = Html.component({
               deliveries: [],
               editUrl: "",
               editDescription: "",
+              editUrlError: null,
               editEvents: {},
               revealed: false,
               confirmRoll: false,
@@ -432,6 +455,7 @@ export const WebhooksPageNoDeps = Html.component({
           deliveries: [],
           editUrl: "",
           editDescription: "",
+          editUrlError: null,
           editEvents: {},
           revealed: false,
           confirmRoll: false,
@@ -450,7 +474,7 @@ export const WebhooksPageNoDeps = Html.component({
           editEvents: recordOf(endpoint.events)
         }),
       FailedLoadEndpoint: ({ failure }) => $.evolve({ failure }),
-      UpdatedUrl: ({ value }) => $.evolve({ editUrl: value }),
+      UpdatedUrl: ({ value }) => $.evolve({ editUrl: value, editUrlError: null }),
       UpdatedDescription: ({ value }) => $.evolve({ editDescription: value }),
       ToggledEditEvent: ({ name, checked }) =>
         $.evolve({ editEvents: (events) => ({ ...events, [name]: checked }) }),
@@ -461,8 +485,9 @@ export const WebhooksPageNoDeps = Html.component({
           return $.evolve({ notice: "This endpoint is not loaded yet." })
         }
         const events = nonEmptyEvents($.model.editEvents)
-        if ($.model.editUrl.trim() === "") {
-          return $.evolve({ notice: "Add an endpoint address." })
+        const invalid = addressError($.model.editUrl)
+        if (invalid !== undefined) {
+          return $.evolve({ editUrlError: invalid, sheetTab: "settings", notice: null })
         }
         if (events === undefined) {
           return $.evolve({ notice: "Pick at least one event to send." })
@@ -689,6 +714,7 @@ export const WebhooksPageNoDeps = Html.component({
                       name: "endpoint-url",
                       label: "Endpoint address",
                       value: model.editUrl,
+                      ...(model.editUrlError === null ? undefined : { invalid: model.editUrlError }),
                       placeholder: "https://merchant.example/webhooks/zepay",
                       type: "url",
                       onInput: (value) => WebhooksPageMessage.UpdatedUrl({ value })
@@ -758,6 +784,7 @@ export const WebhooksPageNoDeps = Html.component({
               name: "new-endpoint-url",
               label: "Endpoint address",
               value: model.createUrl,
+              ...(model.createUrlError === null ? undefined : { invalid: model.createUrlError }),
               placeholder: "https://merchant.example/webhooks/zepay",
               type: "url",
               onInput: (value) => WebhooksPageMessage.UpdatedCreateUrl({ value })
@@ -776,7 +803,13 @@ export const WebhooksPageNoDeps = Html.component({
               (family, checked) => WebhooksPageMessage.ToggledCreateFamily({ family, checked })
             ),
             h.div.class("ds-form-actions").children(
-              Button(h, { label: "Create endpoint", variant: "primary", icon: "plus" }).on(
+              Button(h, {
+                label: "Create endpoint",
+                variant: "primary",
+                icon: "plus",
+                loading: model.creating,
+                disabled: model.creating
+              }).on(
                 "click",
                 WebhooksPageMessage.ClickedCreateEndpoint()
               )
