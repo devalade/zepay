@@ -133,6 +133,7 @@ import type {
   SubscriptionId,
   WebhookId
 } from "@zepay/domain"
+import type { PriceName, ProductName, SoldName, ZepayConfig } from "../config.ts"
 import { toZepayFailure } from "./errors.ts"
 import type { ZepayFailure } from "./errors.ts"
 
@@ -187,7 +188,20 @@ export interface OperatorClient {
   readonly admin: AdminClient
 }
 
-export interface ZepayClient {
+export interface NamedCheckoutRequest<Sold extends string = string, Price extends string = string> extends Omit<CheckoutCreateRequest, "productId" | "priceId"> {
+  /** A name from your zepay.config file, such as `pro.monthly`, or a product's ID. */
+  readonly productId: Sold
+  /** The price the page selects first. A name like `pro.monthly` already says it. */
+  readonly priceId?: Price
+}
+
+export interface UserAccess<Name extends string = string> extends Access {
+  /** Can this user use this product now? Say its name in your zepay.config file, or its ID. */
+  readonly has: (product: Name) => boolean
+}
+
+/** Give it your file's type, `ZepayClient<typeof config>`, and your editor completes the names you sell. */
+export interface ZepayClient<Config extends ZepayConfig = ZepayConfig> {
   readonly system: {
     readonly health: () => Effect.Effect<HealthResponse, ZepayFailure>
   }
@@ -247,13 +261,13 @@ export interface ZepayClient {
   readonly checkouts: {
     /** A payment page for one of your users. Send them to `url`. */
     readonly create: (
-      request: CheckoutCreateRequest,
+      request: NamedCheckoutRequest<SoldName<Config>, PriceName<Config>>,
       idempotencyKey?: string
     ) => Effect.Effect<Checkout, ZepayFailure>
   }
   readonly access: {
     /** The products this user can use now, by your own ID for them. */
-    readonly get: (userId: string) => Effect.Effect<Access, ZepayFailure>
+    readonly get: (userId: string) => Effect.Effect<UserAccess<ProductName<Config>>, ZepayFailure>
   }
   readonly checkoutSessions: {
     readonly create: (
@@ -504,7 +518,12 @@ const imageUpload = (
     catch: toZepayFailure
   })
 
-export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
+const withHas = (access: Access): UserAccess => {
+  const usable = new Set(access.products.flatMap(({ productId, key }) => (key === undefined ? [productId] : [productId, key])))
+  return { ...access, has: (product) => usable.has(product) }
+}
+
+const make = Effect.fn("makeZepayClient")(function*(
   options: ZepayClientOptions
 ): Effect.fn.Return<ZepayClient> {
   const generateKey = options.idempotencyKey ?? newIdempotencyKey
@@ -570,7 +589,7 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
         call(client.checkouts.create({ payload: request, headers: keyOf(idempotencyKey) }))
     },
     access: {
-      get: (userId) => call(client.access.get({ params: { userId } }))
+      get: (userId) => call(client.access.get({ params: { userId } })).pipe(Effect.map(withHas))
     },
     checkoutSessions: {
       create: (request, idempotencyKey) =>
@@ -737,6 +756,19 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     }
   }
 })
+
+/**
+ * The whole API as Effect programs.
+ *
+ * ```ts
+ * import type config from "./zepay.config.ts"
+ *
+ * const zepay = yield* makeZepayClient<typeof config>({ baseUrl, apiKey })
+ * const { url } = yield* zepay.checkouts.create({ productId: "pro.monthly", user: { id: "user_123" } })
+ * ```
+ */
+export const makeZepayClient = <Config extends ZepayConfig = ZepayConfig>(options: ZepayClientOptions): Effect.Effect<ZepayClient<Config>> =>
+  make(options)
 
 export const makeOperatorClient = Effect.fn("makeOperatorClient")(function*(
   options: OperatorClientOptions

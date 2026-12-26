@@ -283,5 +283,23 @@ const zepay = new Zepay({
 Install `effect` beside it.
 
 ```ts
+import { Effect } from "effect"
 import { makeZepayClient } from "@zepay/sdk/effect"
+import type config from "./zepay.config.ts"
+
+const sell = Effect.gen(function* () {
+  const zepay = yield* makeZepayClient<typeof config>({
+    baseUrl: "https://zepay.zecreator.com",
+    apiKey: "sk_test_…" // read it from your own Config
+  })
+  const { url } = yield* zepay.checkouts.create({ productId: "pro.monthly", user: { id: "user_123" } })
+  const access = yield* zepay.access.get("user_123")
+  return { url, isPro: access.has("pro") }
+})
+```
+
+Your editor completes the names here too. As a service:
+
+```ts
+class Zepay extends Context.Service<Zepay, ZepayClient<typeof config>>()("app/Zepay") {}
 ```

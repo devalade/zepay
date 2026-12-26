@@ -2151,7 +2151,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
         create: () => Effect.fail(unsupported("The demo cannot make checkout links. Sign in to make one."))
       },
       access: {
-        get: (userId) => Effect.succeed({ userId, products: [] })
+        get: (userId) => Effect.succeed({ userId, products: [], has: () => false })
       },
       checkoutSessions: {
         create: () => Effect.fail(unsupported("The demo cannot open payment pages for shoppers. Sign in to open one."))

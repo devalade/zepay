@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, expectTypeOf, it } from "@effect/vitest"
 import { Effect, Option, Schema } from "effect"
 import { toWireError } from "@zepay/api-spec"
 import {
@@ -11,8 +11,9 @@ import {
   paymentErrorSamples
 } from "@zepay/domain"
 import type { ConnectorName } from "@zepay/api-spec"
-import { ApiError, RequestFailed } from "../../src/effect/index.ts"
-import type { ZepayFailure } from "../../src/effect/index.ts"
+import { defineConfig } from "../../src/config.ts"
+import { ApiError, RequestFailed, makeZepayClient } from "../../src/effect/index.ts"
+import type { ZepayClient, ZepayFailure } from "../../src/effect/index.ts"
 import { groupIdentifiers, testClient, testOperatorClient } from "./support.ts"
 import type { RecordedRequest } from "./support.ts"
 
@@ -109,6 +110,28 @@ describe("requests", () => {
     expect(request?.headers.authorization).toBe("Bearer op_test")
     expect(request?.headers["idempotency-key"]).toBe("merchant-key")
     expect(JSON.parse(request?.body ?? "")).toEqual({ name: "Acme", country: "NG" })
+  })
+
+  it("says what a user can use, by the product's name or its ID", async () => {
+    const productId = "prod_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    const { client } = testClient(reply(200, { userId: "user_123", products: [{ productId, key: "pro", name: "Pro", kind: "purchase", since: createdAt }] }))
+    const access = await Effect.runPromise(client.pipe(Effect.flatMap((zepay) => zepay.access.get("user_123"))))
+
+    expect(access.products).toHaveLength(1)
+    expect([access.has("pro"), access.has(productId), access.has("starter")]).toEqual([true, true, false])
+  })
+
+  it("takes the names that are in the file, or any without one", () => {
+    const shop = defineConfig({ products: { pro: { name: "Pro", prices: { monthly: { every: "month", amounts: { XOF: 5000 } } } } } })
+    const named = makeZepayClient<typeof shop>({ baseUrl: "https://api.test" })
+    type Client = Effect.Success<typeof named>
+    type Request = Parameters<Client["checkouts"]["create"]>[0]
+    type UserAccess = Effect.Success<ReturnType<Client["access"]["get"]>>
+
+    expectTypeOf<Request["productId"]>().toEqualTypeOf<"pro" | "pro.monthly" | `prod_${string}`>()
+    expectTypeOf<Request["priceId"]>().toEqualTypeOf<"monthly" | `price_${string}` | undefined>()
+    expectTypeOf<Parameters<UserAccess["has"]>[0]>().toEqualTypeOf<"pro" | `prod_${string}`>()
+    expectTypeOf<Parameters<ZepayClient["checkouts"]["create"]>[0]["productId"]>().toEqualTypeOf<string>()
   })
 
   it("reads the signed-in merchant with the secret key", async () => {
