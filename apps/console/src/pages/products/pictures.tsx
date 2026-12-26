@@ -6,7 +6,7 @@ import type { ZepayClient } from "@zepay/sdk"
 import { cn } from "cn"
 import { Effect } from "effect"
 import { useEffect, useRef, useState } from "react"
-import { place } from "#app/place.ts"
+import { pictureAddress } from "#parts/cover.tsx"
 import { Field } from "#parts/field.tsx"
 
 export const pictureLimit = 4
@@ -15,8 +15,6 @@ const kinds = ["image/jpeg", "image/png", "image/webp"]
 
 /** A picture already on the product, or a file waiting to be sent. */
 export type Picture = { readonly url: string } | { readonly url: string; readonly file: File }
-
-export const pictureAddress = (url: string): string => (url.startsWith("/") ? `${place.baseUrl}${url}` : url)
 
 const problemOf = (files: ReadonlyArray<File>, room: number): string | undefined => {
   if (files.some((file) => !kinds.includes(file.type))) {

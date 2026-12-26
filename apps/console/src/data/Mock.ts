@@ -73,6 +73,7 @@ import type {
   PriceCreateRequest,
   ProductCreateRequest,
   ProductView,
+  SubscriptionView,
   ProductUpdateRequest,
   PriceUpdateRequest,
   ReconciliationMismatchCountQuery,
@@ -227,6 +228,8 @@ interface PaymentSpec {
   readonly order?: string
   /** The price of a product, when the shopper paid on its page. */
   readonly priceId?: PriceId
+  readonly subscription?: { readonly id: SubscriptionId; readonly renewal: boolean }
+  readonly hoursAgo?: number
   readonly shopper?: { readonly email: string; readonly name?: string }
   readonly hour: number
   readonly decline: DeclineCode | undefined
@@ -247,6 +250,49 @@ interface PaymentSpec {
 }
 
 const card = (n: number): PaymentMethod => ({ _tag: "card", token: tokenIdOf(n) })
+
+interface SubscriptionStory {
+  readonly email: string
+  readonly name: string
+  readonly state: Subscription["state"]
+  readonly method: PaymentMethod
+  /** When each paid period began, in hours ago, the first one first. */
+  readonly periods: readonly [number, ...ReadonlyArray<number>]
+}
+
+const month = 744
+
+const stories: ReadonlyArray<SubscriptionStory> = [
+  { email: "ada.umeh@example.com", name: "Ada Umeh", state: "active", method: card(21), periods: [2 * month + 24, month + 24, 24] },
+  { email: "tunde.bakare@example.com", name: "Tunde Bakare", state: "past_due", method: { _tag: "mobile_money", provider: "mtn", phoneNumber: "+2348034567890" }, periods: [2 * month + 30, month + 30] },
+  { email: "mira.oyelaran@example.com", name: "Mira Oyelaran", state: "canceling", method: card(22), periods: [month + 610, 610] },
+  { email: "chidinma.accounts@okonkwo-pharmacies-group.example.ng", name: "Chidinma Okonkwo", state: "ended", method: card(23), periods: [3 * month + 200] },
+  { email: "yusuf.garba@example.com", name: "Yusuf Garba", state: "active", method: card(24), periods: [130] }
+]
+
+const subscriptionPrice: Money = { currency: "NGN", amount: 800_000n }
+
+const subscriptionPayments: ReadonlyArray<PaymentSpec> = stories.flatMap((story, at) =>
+  story.periods.map((hoursAgo, index) => ({
+    state: "succeeded" as const,
+    currency: subscriptionPrice.currency,
+    amount: subscriptionPrice.amount,
+    account: 2 as const,
+    method: story.method,
+    description: index === 0 ? "Ledger for small shops" : "Subscription renewal",
+    order: "",
+    priceId: priceIdOf(1),
+    subscription: { id: subscriptionIdOf(at + 1), renewal: index > 0 },
+    shopper: { email: story.email, name: story.name },
+    hour: 0,
+    hoursAgo,
+    decline: undefined
+  }))
+)
+
+// The payments of subscriptions come after the one-off ones, in the order of their stories.
+const subscriptionPaymentIdOf = (story: number, period: number): PaymentId =>
+  paymentIdOf(specs.length - subscriptionPayments.length + stories.slice(0, story).reduce((sum, entry) => sum + entry.periods.length, 0) + period + 1)
 
 const specs: ReadonlyArray<PaymentSpec> = [
   {
@@ -506,7 +552,8 @@ const specs: ReadonlyArray<PaymentSpec> = [
       source: "provider",
       checkedAt: momentAt(900)
     }
-  }
+  },
+  ...subscriptionPayments
 ]
 
 const strategies = ["bandit", "balanced"] as const
@@ -587,8 +634,8 @@ type EventBody = PaymentEvent extends infer Event
 const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
   const id = paymentIdOf(index + 1)
   const account = accountIdOf(spec.account)
-  const createdAt = momentAt(ageOf(spec.hour))
-  const updatedAt = momentAt(ageOf(spec.hour) - 0.25)
+  const createdAt = momentAt(spec.hoursAgo ?? ageOf(spec.hour))
+  const updatedAt = momentAt((spec.hoursAgo ?? ageOf(spec.hour)) - 0.02)
   const declineOf = (): ConnectorDeclined | undefined =>
     spec.decline === undefined
       ? undefined
@@ -674,6 +721,8 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
     metadata: {
       order: spec.order ?? spec.description.replace("Order ", ""),
       ...(spec.priceId === undefined ? undefined : { price_id: spec.priceId }),
+      ...(spec.subscription === undefined ? undefined : { subscription_id: spec.subscription.id }),
+      ...(spec.subscription?.renewal === true ? { subscription_renewal: "true" } : undefined),
       ...spec.shopper
     },
     createdAt,
@@ -1215,92 +1264,43 @@ const seedStore = (): Store => {
   }
 }
 
-const seedSubscriptions = (): Array<Subscription> => [
-  {
-    id: subscriptionIdOf(1),
-    merchantId,
-    productId: productIdOf(1),
-    priceId: priceIdOf(1),
-    subscriberEmail: "ada@example.com",
-    state: "active",
-    amount: { currency: "NGN", amount: 8_000_000n },
-    interval: "month",
-    anchorAt: momentAt(720),
-    currentPeriodStart: momentAt(24),
-    currentPeriodEnd: momentAt(-744),
-    periodIndex: 2,
-    cancelAtPeriodEnd: false,
-    methodKind: "card",
-    cardToken: tokenIdOf(1),
-    firstPaymentId: paymentIdOf(1),
-    lastRenewalAt: momentAt(24),
-    createdAt: momentAt(720),
-    updatedAt: momentAt(24)
-  },
-  {
-    id: subscriptionIdOf(2),
-    merchantId,
-    productId: productIdOf(1),
-    priceId: priceIdOf(1),
-    subscriberEmail: "tunde@example.com",
-    state: "past_due",
-    amount: { currency: "NGN", amount: 8_000_000n },
-    interval: "month",
-    anchorAt: momentAt(960),
-    currentPeriodStart: momentAt(72),
-    currentPeriodEnd: momentAt(0),
-    periodIndex: 2,
-    cancelAtPeriodEnd: false,
-    methodKind: "mobile_money",
-    firstPaymentId: paymentIdOf(2),
-    graceEndsAt: momentAt(-6),
-    lastRenewalAt: momentAt(72),
-    createdAt: momentAt(960),
-    updatedAt: momentAt(0)
-  },
-  {
-    id: subscriptionIdOf(3),
-    merchantId,
-    productId: productIdOf(1),
-    priceId: priceIdOf(1),
-    subscriberEmail: "mira@example.com",
-    state: "canceling",
-    amount: { currency: "NGN", amount: 8_000_000n },
-    interval: "month",
-    anchorAt: momentAt(1200),
-    currentPeriodStart: momentAt(120),
-    currentPeriodEnd: momentAt(-48),
-    periodIndex: 2,
-    cancelAtPeriodEnd: true,
-    methodKind: "card",
-    cardToken: tokenIdOf(2),
-    firstPaymentId: paymentIdOf(3),
-    lastRenewalAt: momentAt(120),
-    createdAt: momentAt(1200),
-    updatedAt: momentAt(48)
-  }
-]
+const seedSubscriptions = (): Array<Subscription> =>
+  stories.map((story, at) => {
+    const start = story.periods.at(-1) ?? 0
+    const due = start - month
+    return {
+      id: subscriptionIdOf(at + 1),
+      merchantId,
+      productId: productIdOf(1),
+      priceId: priceIdOf(1),
+      subscriberEmail: story.email,
+      state: story.state,
+      amount: subscriptionPrice,
+      interval: "month",
+      anchorAt: momentAt(story.periods[0]),
+      currentPeriodStart: momentAt(start),
+      currentPeriodEnd: momentAt(due),
+      periodIndex: story.periods.length,
+      cancelAtPeriodEnd: story.state === "canceling",
+      methodKind: story.method._tag,
+      firstPaymentId: subscriptionPaymentIdOf(at, 0),
+      ...(story.state === "past_due" ? { graceEndsAt: momentAt(due - 168) } : undefined),
+      createdAt: momentAt(story.periods[0]),
+      updatedAt: momentAt(start)
+    }
+  })
 
 const seedSubscriptionPeriods = (): Array<SubscriptionPeriod> =>
-  seedSubscriptions().flatMap((subscription) => [
-    {
-      subscriptionId: subscription.id,
-      index: 1,
-      startAt: subscription.anchorAt,
-      endAt: subscription.currentPeriodStart,
-      state: "paid",
-      ...(subscription.firstPaymentId === undefined
-        ? undefined
-        : { paymentId: subscription.firstPaymentId })
-    },
-    {
-      subscriptionId: subscription.id,
-      index: 2,
-      startAt: subscription.currentPeriodStart,
-      endAt: subscription.currentPeriodEnd,
-      state: "paid"
-    }
-  ])
+  stories.flatMap((story, at) =>
+    story.periods.map((start, period) => ({
+      subscriptionId: subscriptionIdOf(at + 1),
+      index: period + 1,
+      startAt: momentAt(start),
+      endAt: momentAt(start - month),
+      state: "paid" as const,
+      paymentId: subscriptionPaymentIdOf(at, period)
+    }))
+  )
 
 const seedProducts = (): Array<Product> => [
   {
@@ -1437,6 +1437,15 @@ const change = (
     }
   ]
   return Effect.succeed(changed)
+}
+
+const subscriptionViewOf = (store: Store, subscription: Subscription): SubscriptionView => {
+  const product = store.products.find((entry) => entry.id === subscription.productId)
+  const cover = store.images[subscription.productId]?.[0]
+  return {
+    ...subscription,
+    product: { name: product?.name ?? "", ...(cover === undefined ? undefined : { imageUrl: cover }) }
+  }
 }
 
 const productViewOf = (store: Store, product: Product): ProductView => {
@@ -2670,9 +2679,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       subscriptions: {
         list: (query?: SubscriptionListQuery): Effect.Effect<SubscriptionPage, RequestFailed> => {
-          const state = query?.state
+          const words = query?.q?.trim().toLowerCase() ?? ""
           const rows = store.subscriptions
-            .filter((entry) => state === undefined || entry.state === state)
+            .map((entry) => subscriptionViewOf(store, entry))
+            .filter((entry) => query?.state === undefined || entry.state === query.state)
+            .filter((entry) => query?.productId === undefined || entry.productId === query.productId)
+            .filter((entry) => `${entry.subscriberEmail} ${entry.product.name}`.toLowerCase().includes(words))
             .slice(0, query?.limit ?? 100)
           return Effect.succeed({ data: rows, hasMore: false })
         },
@@ -2701,7 +2713,17 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             (entry) => entry.subscriptionId === id
           )
           const renewals: ReadonlyArray<RenewalAttempt> = []
-          return Effect.succeed({ subscription, periods, renewals })
+          const payments = store.payments
+            .filter((payment) => payment.metadata["subscription_id"] === id)
+            .map((payment) => ({
+              paymentId: payment.id,
+              periodIndex: periods.find((period) => period.paymentId === payment.id)?.index ?? subscription.periodIndex,
+              state: payment.state,
+              amount: payment.amount,
+              createdAt: payment.createdAt
+            }))
+            .toSorted((left, right) => DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt))
+          return Effect.succeed({ subscription: subscriptionViewOf(store, subscription), periods, renewals, payments })
         },
         cancel: (id: SubscriptionId): Effect.Effect<Subscription, RequestFailed> => {
           const subscription = store.subscriptions.find((entry) => entry.id === id)

@@ -14,11 +14,11 @@ import { useWrite } from "#data/client.ts"
 import { count } from "#domain/words.ts"
 import { Confirm } from "#parts/confirm.tsx"
 import { CopyButton } from "#parts/copy.tsx"
+import { pictureAddress } from "#parts/cover.tsx"
 import { Failure } from "#parts/failure.tsx"
 import { FormSheet } from "#parts/form-sheet.tsx"
 import { Status } from "#parts/status.tsx"
 import { EditProduct, PriceForm } from "./ProductForms.tsx"
-import { pictureAddress } from "./pictures.tsx"
 import { howOften, linkOf, mainAmountOf } from "./product.ts"
 
 type Doing =

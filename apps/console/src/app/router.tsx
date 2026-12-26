@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router"
 import type { RouterHistory } from "@tanstack/react-router"
 import { PaymentMethodFilter, PaymentStatusGroup } from "@zepay/api-spec"
-import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId } from "@zepay/domain"
+import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId, SubscriptionState } from "@zepay/domain"
 import { Headline } from "@zepay/kit/parts/headline"
 import { buttonVariants } from "@zepay/kit/ui/button"
 import { run } from "#data/client.ts"
@@ -20,6 +20,8 @@ import { Home } from "#pages/home/Home.tsx"
 import type { PaymentsSearch } from "#pages/payments/filters.ts"
 import { Payments } from "#pages/payments/Payments.tsx"
 import { Products } from "#pages/products/Products.tsx"
+import { Subscriptions } from "#pages/subscriptions/Subscriptions.tsx"
+import type { SubscriptionsSearch } from "#pages/subscriptions/Subscriptions.tsx"
 import { day, known, parseSearch, printSearch, text } from "./search.ts"
 import type { Address } from "./search.ts"
 import { Shell } from "./Shell.tsx"
@@ -92,7 +94,18 @@ const later = (name: string) => {
 const products = createRoute({ getParentRoute: () => root, path: "/products", head: title("Products"), component: Products })
 const newProduct = createRoute({ getParentRoute: () => products, path: "new" })
 const product = createRoute({ getParentRoute: () => products, path: "$id" })
-const subscriptions = createRoute({ getParentRoute: () => root, path: "/subscriptions", head: title("Subscriptions"), component: later("Subscriptions") })
+const stateOf = known(SubscriptionState)
+
+const subscriptions = createRoute({
+  getParentRoute: () => root,
+  path: "/subscriptions",
+  head: title("Subscriptions"),
+  validateSearch: (search: Address): SubscriptionsSearch => ({ state: stateOf(search.state), q: text(search.q) }),
+  component: Subscriptions
+})
+
+const subscription = createRoute({ getParentRoute: () => subscriptions, path: "$id" })
+
 const payouts = createRoute({ getParentRoute: () => root, path: "/payouts", head: title("Payouts"), component: later("Payouts") })
 const reconciliation = createRoute({ getParentRoute: () => root, path: "/payouts/reconciliation", head: title("Reconciliation"), component: later("Reconciliation") })
 const providers = createRoute({ getParentRoute: () => root, path: "/providers", head: title("Providers"), component: later("Providers") })
@@ -128,7 +141,7 @@ const tree = root.addChildren([
   home,
   payments.addChildren([payment]),
   products.addChildren([newProduct, product]),
-  subscriptions,
+  subscriptions.addChildren([subscription]),
   payouts,
   reconciliation,
   providers,

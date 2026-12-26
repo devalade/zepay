@@ -1,4 +1,4 @@
-import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon } from "@hugeicons/core-free-icons"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { PaymentMethodFilter } from "@zepay/api-spec"
 import type { PaymentCounts, PaymentStatusGroup } from "@zepay/api-spec"
@@ -8,11 +8,10 @@ import { Headline } from "@zepay/kit/parts/headline"
 import { Icon } from "@zepay/kit/parts/icon"
 import { MethodMark, PayMark } from "@zepay/kit/parts/marks"
 import { Button } from "@zepay/kit/ui/button"
-import { Input } from "@zepay/kit/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@zepay/kit/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@zepay/kit/ui/tabs"
 import { cn } from "cn"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo } from "react"
 import { known } from "#app/search.ts"
 import { usePages, useRead } from "#data/client.ts"
 import { statusOf, subtitleOf, titleOf } from "#domain/payment.ts"
@@ -23,6 +22,7 @@ import { DaysFilter } from "#parts/days-filter.tsx"
 import { Empty, Failure } from "#parts/failure.tsx"
 import { LoadingRows, More } from "#parts/loading.tsx"
 import { MethodName } from "#parts/payment-row.tsx"
+import { SearchField } from "#parts/search-field.tsx"
 import { Status } from "#parts/status.tsx"
 import { countsQueryOf, listQueryOf } from "./filters.ts"
 import type { PaymentsSearch } from "./filters.ts"
@@ -54,24 +54,6 @@ const paymentIdOf = known(PaymentId)
 
 const methodFilterOf = known(PaymentMethodFilter)
 
-/** Typing stays instant; the list follows once the words settle. */
-const useTyped = (value: string, change: (words: string) => void) => {
-  const [typed, setTyped] = useState(value)
-  const [last, setLast] = useState(value)
-  if (value !== last) {
-    setLast(value)
-    setTyped(value)
-  }
-  useEffect(() => {
-    if (typed.trim() === value.trim()) {
-      return undefined
-    }
-    const timer = setTimeout(() => change(typed.trim()), 200)
-    return () => clearTimeout(timer)
-  }, [typed, value, change])
-  return [typed, setTyped] as const
-}
-
 const isNarrowed = ({ q, method, currency, account, from, to }: PaymentsSearch): boolean =>
   [q, method, currency, account, from, to].some((value) => value !== undefined)
 
@@ -88,6 +70,7 @@ export const Payments = () => {
     },
     [navigate]
   )
+  const find = useCallback((q: string | undefined) => filter({ q }), [filter])
   const go = useCallback(
     (next: PaymentId | undefined) => {
       // Walking from one record to the next is one step back, not many.
@@ -99,7 +82,6 @@ export const Payments = () => {
     },
     [navigate, openId]
   )
-  const [typed, setTyped] = useTyped(search.q ?? "", useCallback((words: string) => filter({ q: words === "" ? undefined : words }), [filter]))
 
   const filters = [method, currency, account, from, to]
   const counts = useRead(["payments", "counts", ...filters], (zepay) => zepay.payments.counts(countsQueryOf(search)))
@@ -133,10 +115,7 @@ export const Payments = () => {
           </TabsList>
         </Tabs>
         <div className="ml-auto flex w-full min-w-0 flex-wrap gap-2 sm:w-auto sm:flex-nowrap">
-          <div className="relative min-w-0 flex-1 basis-full sm:w-52 sm:basis-auto">
-            <Icon icon={Search01Icon} className="pointer-events-none absolute top-2.5 left-2.5 text-faint" />
-            <Input type="search" aria-label="Find a payment" placeholder="Name, email, order" value={typed} onChange={(event) => setTyped(event.target.value)} className="pl-8" />
-          </div>
+          <SearchField label="Find a payment" placeholder="Name, email, order" value={search.q} change={find} className="flex-1 basis-full sm:w-52 sm:basis-auto" />
           <Select items={methodItems} value={method ?? anyMethod} onValueChange={(value) => filter({ method: methodFilterOf(value) })}>
             <SelectTrigger aria-label="Paid with" className={cn("w-40 max-sm:flex-1", method === undefined && "text-muted-foreground")}>
               <SelectValue />

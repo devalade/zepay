@@ -143,10 +143,12 @@ const ownKeys: ReadonlySet<string> = new Set([
   "price_type",
   "product_id",
   "rate_as_of",
+  "renewal_period",
   "subscriber_email",
   "subscription_consent",
   "subscription_id",
-  "subscription_intent"
+  "subscription_intent",
+  "subscription_renewal"
 ])
 
 /** What the merchant's own code attached. Zepay's own notes stay out of it. */
@@ -185,6 +187,9 @@ const attemptTitle = (provider: string, error: ConnectorError | undefined): Pick
 const stepOf = (event: PaymentEvent, providerOf: (accountId: string) => string): Omit<Step, "id" | "at"> | undefined => {
   switch (event._tag) {
     case "payment_created":
+      if (filled(event.metadata["subscription_renewal"]) !== undefined) {
+        return { title: "Renewal due", tone: "good" }
+      }
       return filled(event.metadata["price_id"]) === undefined
         ? { title: "Payment created", tone: "good" }
         : { title: "The shopper pressed Pay", tone: "good" }

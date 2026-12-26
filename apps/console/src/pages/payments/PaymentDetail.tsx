@@ -1,6 +1,7 @@
 import { Cancel01Icon, CheckmarkCircle02Icon, Undo03Icon } from "@hugeicons/core-free-icons"
 import type { PaymentView } from "@zepay/api-spec"
-import { formatMoney, makeMoney } from "@zepay/domain"
+import { Link } from "@tanstack/react-router"
+import { formatMoney, makeMoney, SubscriptionId } from "@zepay/domain"
 import type { PaymentAttempt, PaymentId } from "@zepay/domain"
 import { Amount } from "@zepay/kit/parts/amount"
 import { Icon } from "@zepay/kit/parts/icon"
@@ -10,6 +11,7 @@ import { Spinner } from "@zepay/kit/ui/spinner"
 import { Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from "@zepay/kit/ui/timeline"
 import { cn } from "cn"
 import { useState } from "react"
+import { known } from "#app/search.ts"
 import { useRead, useWrite } from "#data/client.ts"
 import { givenBackOf, ownDetailsOf, shopperOf, statusOf, storyOf, takenOf, titleOf } from "#domain/payment.ts"
 import type { Step, Tone } from "#domain/payment.ts"
@@ -71,6 +73,8 @@ const WhyProvider = ({ attempt, providerOf }: { readonly attempt: PaymentAttempt
       </ol>
     </details>
   )
+
+const subscriptionIdOf = known(SubscriptionId)
 
 const labelOf = (key: string): string => `${key.charAt(0).toUpperCase()}${key.slice(1).replaceAll("_", " ")}`
 
@@ -163,6 +167,7 @@ const Record = ({ payment, close }: { readonly payment: PaymentView; readonly cl
   const givenBack = givenBackOf(payment, mine).amount
   const kept = taken.amount - givenBack - (attempt?.fee?.amount?.amount ?? 0n)
   const details = ownDetailsOf(payment)
+  const subscriptionId = subscriptionIdOf(payment.metadata["subscription_id"])
   const contact = [shopper.name === undefined ? undefined : shopper.email, shopper.phone].filter((part) => part !== undefined).join(", ")
   return (
     <article aria-label={`Payment from ${titleOf(payment)}`} className="flex h-full min-h-0 flex-col">
@@ -204,6 +209,13 @@ const Record = ({ payment, close }: { readonly payment: PaymentView; readonly cl
                 <Amount money={makeMoney(kept < 0n ? 0n : kept, payment.amount.currency)} />
               </Fact>
             ) : null}
+            {subscriptionId === undefined ? null : (
+              <Fact label="Subscription">
+                <Link to="/subscriptions/$id" params={{ id: subscriptionId }} className="font-medium text-primary underline-offset-4 hover:underline">
+                  Open
+                </Link>
+              </Fact>
+            )}
             {details.map(([key, value]) => (
               <Fact key={key} label={labelOf(key)}>
                 {value}

@@ -1,4 +1,4 @@
-import { Add01Icon, PackageIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon } from "@hugeicons/core-free-icons"
 import { Link, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router"
 import type { ProductView } from "@zepay/api-spec"
 import { ProductId } from "@zepay/domain"
@@ -11,21 +11,15 @@ import { known } from "#app/search.ts"
 import { usePages, useSession } from "#data/client.ts"
 import { count } from "#domain/words.ts"
 import { Beside } from "#parts/beside.tsx"
+import { Cover } from "#parts/cover.tsx"
 import { Empty, Failure } from "#parts/failure.tsx"
 import { FormSheet } from "#parts/form-sheet.tsx"
 import { LoadingRows, More } from "#parts/loading.tsx"
 import { NewProduct } from "./ProductForms.tsx"
 import { ProductDetail } from "./ProductDetail.tsx"
-import { pictureAddress } from "./pictures.tsx"
 import { bestSellerOf, firstCurrencyOf, howOften, mainAmountOf } from "./product.ts"
 
 const productIdOf = known(ProductId)
-
-const Cover = ({ url }: { readonly url: string | undefined }) => (
-  <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted text-faint">
-    {url === undefined ? <Icon icon={PackageIcon} className="size-[18px]" /> : <img src={pictureAddress(url)} alt="" loading="lazy" className="size-full object-cover" />}
-  </span>
-)
 
 const PriceNote = ({ prices: [first, ...more] }: Pick<ProductView, "prices">) =>
   first === undefined ? null : (
