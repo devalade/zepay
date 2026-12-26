@@ -35,7 +35,7 @@ import type {
   WebhookEvent,
   WebhookRequest
 } from "../protocol.ts"
-import { checkoutConfig } from "./config.ts"
+import { checkoutConfig, merchantPrefixOf } from "./config.ts"
 import type { CheckoutConfig, CheckoutConfigInput } from "./config.ts"
 import { CkoActionAccepted, CkoApiError, CkoPayment, CkoPaymentActions } from "./schemas.ts"
 import { declineDetails, paymentStatusOf, refundStatusOf } from "./status.ts"
@@ -429,9 +429,16 @@ export const makeCheckoutConnector = (input: CheckoutConfigInput): ConnectorShap
 export const makeCheckoutLayer = (input: CheckoutConfigInput): Layer.Layer<Connector> =>
   Layer.succeed(Connector, makeCheckoutConnector(input))
 
+const clientIdCheck = Schema.makeFilter((value: string) =>
+  value.trim() === "" || merchantPrefixOf(value) !== undefined
+    ? undefined
+    : "this is not a Checkout.com client ID, which starts with cli_"
+)
+
 const CheckoutCredentials = Schema.Struct({
   secretKey: Schema.NonEmptyString,
   webhookSecret: Schema.NonEmptyString,
+  clientId: Schema.optionalKey(Schema.String.pipe(Schema.check(clientIdCheck))),
   baseUrl: Schema.optionalKey(Schema.String)
 })
 
@@ -443,6 +450,14 @@ const checkoutCredentialFields = [
     placeholder: "Paste the Checkout.com secret key",
     secret: true,
     optional: false
+  },
+  {
+    name: "clientId",
+    key: "client-id",
+    label: "Client ID",
+    placeholder: "cli_… from Settings, Account structure",
+    secret: false,
+    optional: true
   },
   {
     name: "webhookSecret",

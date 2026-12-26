@@ -32,9 +32,12 @@ const recipient: Recipient = {
   country: "BJ"
 }
 
+/** Fields whose value has a shape the provider's adapter checks. */
+const shapedCredentials = new Map([["clientId", "cli_vkuhvk4vjn2edkps7dfsq6emqm"]])
+
 const credentialsOf = (definition: ConnectorDefinition): Readonly<Record<string, string>> =>
   Object.fromEntries(
-    credentialFieldsOf(definition).map((field) => [field.name, `test-${field.name}`])
+    credentialFieldsOf(definition).map((field) => [field.name, shapedCredentials.get(field.name) ?? `test-${field.name}`])
   )
 
 const paymentMethodOf = (definition: ConnectorDefinition): PaymentMethod => {

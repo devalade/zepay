@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { CurrencyCode, makeMoney } from "@zepay/domain"
-import { makeCheckoutConnector } from "../../src/checkout/index.ts"
+import { checkoutConfig, checkoutDefinition, makeCheckoutConnector } from "../../src/checkout/index.ts"
 import { connectorReference } from "../../src/protocol.ts"
 import type {
   AuthorizeRequest,
@@ -605,3 +605,31 @@ it.effect("rejects an unknown refund reference", () =>
     }
   })
 )
+
+const keys = { secretKey: "sk_sbox_fake", webhookSecret: "whsec_test_fake" }
+
+it("calls the merchant's own host, whatever part of it was pasted", () => {
+  for (const clientId of [
+    "cli_vkuhvk4vjn2edkps7dfsq6emqm",
+    " vkuhvk4v ",
+    "https://vkuhvk4v.api.sandbox.checkout.com",
+    "vkuhvk4v.api.checkout.com/"
+  ]) {
+    expect(checkoutConfig({ ...keys, clientId }).baseUrl).toBe("https://vkuhvk4v.api.sandbox.checkout.com")
+    expect(checkoutConfig({ ...keys, secretKey: "sk_fake", clientId }).baseUrl).toBe("https://vkuhvk4v.api.checkout.com")
+  }
+})
+
+it("keeps the shared host for an account saved without a client ID", () => {
+  expect(checkoutConfig(keys).baseUrl).toBe(apiBase)
+  expect(checkoutConfig({ ...keys, clientId: "" }).baseUrl).toBe(apiBase)
+})
+
+it.effect("refuses a client ID that could send the keys to another host", () =>
+  Effect.gen(function*() {
+    for (const clientId of ["evil.example/", "https://evil.example", "vkuhvk4v.api.checkout.com.evil.example", "cli_short"]) {
+      const failure = yield* Effect.flip(checkoutDefinition.make({ ...keys, clientId }))
+      expect(failure.issues[0]?.path).toEqual(["clientId"])
+    }
+    yield* checkoutDefinition.make(keys)
+  }))

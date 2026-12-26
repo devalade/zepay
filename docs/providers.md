@@ -134,6 +134,17 @@ JS SDK (github.com/kkiapay/js-sdk, `lib/functions.js`), which calls it directly.
 - KkiaPay status: `fees`.
 - Paystack verify: `fees`. Flutterwave verify: `app_fee`. Stripe: `balance_transaction.fee` (needs `expand[]=balance_transaction`).
 
+## Checkout.com host
+
+Each merchant has its own host: `https://{prefix}.api.checkout.com` live and `https://{prefix}.api.sandbox.checkout.com` in
+the sandbox. The prefix is the first eight characters of the client ID without `cli_`. The client ID differs between live and
+sandbox, and an owner or admin finds it in the Checkout.com Dashboard under Settings, Account structure. A wrong host answers
+403 with `error_type: base_url_invalid`. Read on 2026-12-26:
+https://www.checkout.com/docs/developer-resources/api/api-endpoints
+
+- The merchant pastes the client ID. A key that starts with `sk_sbox_` or `sk_test_` goes to the sandbox host, any other to live.
+- An account saved without a client ID still uses `https://api.sandbox.checkout.com`, as before. The docs no longer list that host.
+
 ## Key checks
 
 One authenticated read that moves no money, made before keys are saved and when a
