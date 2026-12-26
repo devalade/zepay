@@ -14,7 +14,7 @@ const target = join(root, "apps/api/worker-configuration.d.ts")
 
 const namespaces = `interface PaymentNamespace {
 \tidFromName(name: string): DurableObjectId;
-\tget(id: DurableObjectId): { execute(command: string): Promise<string>; applyEvent(messageJson: string): Promise<string> };
+\tget(id: DurableObjectId): { execute(command: string): Promise<string>; applyEvent(messageJson: string): Promise<string>; claimReceipt(): Promise<{ readonly keyMode: "test" | "live" } | null>; releaseReceipt(): Promise<void> };
 }
 interface RouterStatsNamespace {
 \tidFromName(name: string): DurableObjectId;

@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { PaymentEvent } from "@zepay/domain"
 import type { PaymentEvent as PaymentEventType } from "@zepay/domain"
 
@@ -18,6 +19,11 @@ export interface PaymentStore {
   readonly saveIdempotency: (key: string, record: IdempotencyRecord) => void
   readonly references: () => ReadonlyArray<AttemptReference>
   readonly putReference: (reference: AttemptReference) => void
+  /** The mode of the key that last asked for money, which a later webhook has no key to say. */
+  readonly rememberKeyMode: (mode: ApiKeyMode) => void
+  /** Null once the receipt is claimed. */
+  readonly claimReceipt: () => { readonly keyMode: ApiKeyMode } | null
+  readonly releaseReceipt: () => void
 }
 
 type EventRow = Record<string, SqlStorageValue> & {
@@ -35,6 +41,11 @@ export interface AttemptReference {
   readonly attemptId: string
   readonly connectorAccountId: string
   readonly reference: string
+}
+
+type ReceiptRow = Record<string, SqlStorageValue> & {
+  readonly key_mode: string
+  readonly claimed: number
 }
 
 type ReferenceRow = Record<string, SqlStorageValue> & {
@@ -71,7 +82,33 @@ export const makeStore = (storage: DurableObjectStorage): PaymentStore => {
      )`
   )
 
+  sql.exec(
+    `CREATE TABLE IF NOT EXISTS receipt (
+       id INTEGER PRIMARY KEY CHECK (id = 1),
+       key_mode TEXT NOT NULL DEFAULT 'test',
+       claimed INTEGER NOT NULL DEFAULT 0
+     )`
+  )
+
   return {
+    rememberKeyMode: (mode) => {
+      sql.exec(
+        "INSERT INTO receipt (id, key_mode) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET key_mode = excluded.key_mode",
+        mode
+      )
+    },
+    claimReceipt: () => {
+      sql.exec("INSERT OR IGNORE INTO receipt (id) VALUES (1)")
+      const row = sql.exec<ReceiptRow>("SELECT key_mode, claimed FROM receipt WHERE id = 1").one()
+      if (row.claimed === 1) {
+        return null
+      }
+      sql.exec("UPDATE receipt SET claimed = 1 WHERE id = 1")
+      return { keyMode: row.key_mode === "live" ? "live" : "test" }
+    },
+    releaseReceipt: () => {
+      sql.exec("UPDATE receipt SET claimed = 0 WHERE id = 1")
+    },
     events: (limit = 100_000) =>
       sql
         .exec<EventRow>("SELECT event_json FROM events ORDER BY sequence ASC LIMIT ?", limit)

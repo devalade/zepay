@@ -1,10 +1,11 @@
 import { Clock, Effect, Option } from "effect"
-import { decodeDelivery, decodePspEvent, encodePspEvent } from "./messages.ts"
+import { decodeDelivery, decodePspEvent, decodeReceipt, encodePspEvent } from "./messages.ts"
 import type { PspEventMessage } from "./messages.ts"
 import { attemptDelivery, failDelivery, fetchWebhookSender } from "./outbound.ts"
 import type { WebhookSender } from "./outbound.ts"
 import { paymentLinkOfEvent } from "./references.ts"
 import { nowIso } from "../time.ts"
+import { sendReceipt } from "../receipts/send.ts"
 
 export const inboundQueue = "zepay-psp-events"
 export const outboundQueue = "zepay-webhooks-out"
@@ -67,6 +68,15 @@ const processOutbound = (
     const at = yield* nowIso
     const timestampSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000)
     for (const message of batch.messages) {
+      const receipt = decodeReceipt(message.body)
+      if (Option.isSome(receipt)) {
+        if ((yield* sendReceipt(env, receipt.value.receiptFor)) === "ack") {
+          message.ack()
+        } else {
+          message.retry({ delaySeconds: retrySeconds })
+        }
+        continue
+      }
       const decoded = decodeDelivery(message.body)
       if (Option.isNone(decoded)) {
         yield* Effect.logWarning("webhook delivery dropped: the message body did not decode")

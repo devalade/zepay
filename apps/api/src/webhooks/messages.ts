@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Option } from "effect"
-import { ConnectorAccountId } from "@zepay/domain"
+import { ConnectorAccountId, PaymentId } from "@zepay/domain"
 import { ConnectorKind as ConnectorKindSchema, WebhookEvent } from "@zepay/connectors"
 
 /** What the inbound route puts on `PSP_EVENTS` once a payload verified and parsed. */
@@ -34,3 +34,17 @@ export const encodeDelivery = (message: DeliveryMessage): string => Schema.encod
 
 export const decodeDelivery = (body: unknown): Option.Option<DeliveryMessage> =>
   Schema.decodeUnknownOption(DeliveryJson)(body)
+
+/** Also on `WEBHOOKS_OUT`: a paid payment that may be owed a receipt. */
+export const ReceiptMessage = Schema.Struct({
+  receiptFor: PaymentId
+})
+
+export type ReceiptMessage = typeof ReceiptMessage.Type
+
+const ReceiptJson = Schema.fromJsonString(Schema.toCodecJson(ReceiptMessage))
+
+export const encodeReceipt = (message: ReceiptMessage): string => Schema.encodeSync(ReceiptJson)(message)
+
+export const decodeReceipt = (body: unknown): Option.Option<ReceiptMessage> =>
+  Schema.decodeUnknownOption(ReceiptJson)(body)

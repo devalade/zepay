@@ -1,5 +1,4 @@
-import { Schema } from "effect"
-import type { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import {
   CurrencyCode,
   MerchantId,
@@ -11,7 +10,7 @@ import {
   Timestamp,
   makeMoney
 } from "@zepay/domain"
-import type { CurrencyPrice, Price, Product } from "@zepay/domain"
+import type { CurrencyPrice, PaymentIntent, Price, Product } from "@zepay/domain"
 import type { CurrencyPriceDraft } from "@zepay/core"
 import { all, first, run, statement } from "./d1.ts"
 import { takenByPayment } from "./payments.ts"
@@ -411,4 +410,24 @@ export const salesRowsOf = (
       merchantId,
       JSON.stringify(productIds)
     ).all<SalesRow>()
+  )
+
+/** The merchant's product a payment names, by its price or else by its subscription. */
+export const productNameOfPayment = (
+  db: D1Database,
+  intent: PaymentIntent,
+  subscriptionProductId: string | undefined
+): Effect.Effect<string | undefined> =>
+  Effect.map(
+    first<{ readonly name: string }>("products.nameOfPayment", () =>
+      statement(
+        db,
+        `SELECT name FROM products
+         WHERE merchant_id = ? AND id = COALESCE((SELECT product_id FROM prices WHERE id = ?), ?)`,
+        intent.merchantId,
+        intent.metadata["price_id"] ?? null,
+        subscriptionProductId ?? null
+      ).all<{ readonly name: string }>()
+    ),
+    (row) => row?.name
   )

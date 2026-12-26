@@ -453,3 +453,26 @@ export const refundedMinorOf = (
     ),
     (row) => row?.refunded_minor ?? null
   )
+
+/** For the receipt consumer, which acts for no key and so names no merchant. */
+export const paymentRowById = (db: D1Database, id: PaymentId): Effect.Effect<PaymentRow | undefined> =>
+  first<PaymentRow>("payments.byIdOnly", () =>
+    statement(db, "SELECT * FROM payments WHERE id = ?", id).all<PaymentRow>()
+  )
+
+/** The money taken on one payment and when it first came in. */
+export const paymentPaid = (
+  db: D1Database,
+  id: PaymentId
+): Effect.Effect<{ readonly minor: string; readonly at: string } | undefined> =>
+  first<{ readonly minor: string; readonly at: string }>("payment_events.paid", () =>
+    statement(
+      db,
+      `SELECT CAST(SUM(CAST(json_extract(event_json, '$.amount.amount') AS INTEGER)) AS TEXT) AS minor,
+              MIN(occurred_at) AS at
+       FROM payment_events
+       WHERE intent_id = ? AND tag IN ('payment_captured', 'payment_recovered')
+       HAVING COUNT(*) > 0`,
+      id
+    ).all<{ readonly minor: string; readonly at: string }>()
+  )

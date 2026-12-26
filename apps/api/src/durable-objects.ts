@@ -60,6 +60,9 @@ export class PaymentDO extends DurableObject<Env> {
       const env = this.env
       const store = this.#store
       const vaultKey = Option.getOrElse(vaultKeyOf(env), () => "")
+      if ("keyMode" in command && command.keyMode !== undefined) {
+        store.rememberKeyMode(command.keyMode)
+      }
       const program = Effect.gen(function* () {
         const ids = yield* IdGenerator
         return yield* execute(
@@ -94,6 +97,18 @@ export class PaymentDO extends DurableObject<Env> {
       const result = await Effect.runPromise(program)
       return JSON.stringify(result)
     })
+  }
+
+  /**
+   * Outside `blockConcurrencyWhile`: claiming is one synchronous step, and the
+   * mail that follows must not hold up a command on this payment.
+   */
+  claimReceipt(): ReturnType<ReturnType<typeof makeStore>["claimReceipt"]> {
+    return this.#store.claimReceipt()
+  }
+
+  releaseReceipt(): void {
+    this.#store.releaseReceipt()
   }
 
   /**

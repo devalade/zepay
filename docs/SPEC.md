@@ -170,11 +170,19 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET|POST|PATCH /v1/connector_accounts`
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
+- `GET /v1/products`, `GET /v1/products/:id` (each with its active prices, cover
+  picture and money taken)
+- `GET /v1/subscriptions`, `GET /v1/subscriptions/:id` (each with its product; the
+  list searches subscriber email and product name and filters by product; the
+  detail lists every payment)
 - `GET /v1/errors` (taxonomy)
 - `GET /v1/analytics/overview` (auth rate, money taken by day and by payment method, by
   connector, by error class)
 - `POST /webhooks/:connector/:connectorAccountId` (PSP inbound)
 - `GET /openapi.json`
+
+A shopper whose email is known gets one receipt for each paid payment. Test
+payments say `Test:` in the subject.
 
 ## 8. Dashboard (Effect UI)
 
