@@ -50,7 +50,8 @@ export const paymentStatusGroups = [
   "recovering",
   "in_review",
   "needs_action",
-  "canceled"
+  "canceled",
+  "refunded"
 ] as const
 
 export const PaymentStatusGroup = Schema.Literals(paymentStatusGroups)
@@ -87,12 +88,22 @@ export const PaymentCounts = Schema.Struct({
   recovering: Schema.Int,
   inReview: Schema.Int,
   needsAction: Schema.Int,
-  canceled: Schema.Int
+  canceled: Schema.Int,
+  refunded: Schema.Int
 })
 
 export type PaymentCounts = typeof PaymentCounts.Type
 
-export const PaymentPage = pageOf(PaymentIntent)
+// A payment as list and get answer it. `refunded` is the sum of its succeeded
+// refunds, absent when nothing was refunded.
+export const PaymentView = Schema.Struct({
+  ...PaymentIntent.fields,
+  refunded: Schema.optionalKey(Money)
+})
+
+export type PaymentView = typeof PaymentView.Type
+
+export const PaymentPage = pageOf(PaymentView)
 
 export type PaymentPage = typeof PaymentPage.Type
 
@@ -108,7 +119,7 @@ export const PaymentsGroup = HttpApiGroup.make("payments")
     }),
     HttpApiEndpoint.get("get", "/payments/:id", {
       params: PaymentParams,
-      success: PaymentIntent,
+      success: PaymentView,
       error: paymentReadErrors
     }),
     HttpApiEndpoint.get("list", "/payments", {

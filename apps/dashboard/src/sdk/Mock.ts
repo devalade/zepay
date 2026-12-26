@@ -64,6 +64,7 @@ import type {
   PaymentListQuery,
   PaymentPage,
   PaymentStatusGroup,
+  PaymentView,
   PayoutCounts,
   PayoutCountsQuery,
   PayoutListQuery,
@@ -1382,8 +1383,34 @@ export const groupOf = (payment: PaymentIntent): PaymentStatusGroup => {
   }
 }
 
-const inGroup = (payment: PaymentIntent, group: PaymentStatusGroup): boolean =>
-  groupOf(payment) === group
+const viewOf = (payment: PaymentIntent, refunds: ReadonlyArray<Refund>): PaymentView => {
+  const succeeded = refunds.filter((refund) => refund.intentId === payment.id && refund.state === "succeeded")
+  return succeeded.length === 0
+    ? payment
+    : {
+        ...payment,
+        refunded: money(payment.amount.currency, succeeded.reduce((total, refund) => total + refund.amount.amount, 0n))
+      }
+}
+
+const inGroup = (payment: PaymentView, group: PaymentStatusGroup): boolean => {
+  switch (group) {
+    case "refunded":
+      return payment.refunded !== undefined
+    case "succeeded":
+    case "declined":
+    case "failed":
+    case "recovering":
+    case "in_review":
+    case "needs_action":
+    case "canceled":
+      return groupOf(payment) === group
+    default: {
+      const unreachable: never = group
+      return unreachable
+    }
+  }
+}
 
 const isInCountsRange = (
   payment: PaymentIntent,
@@ -1399,9 +1426,12 @@ const isInCountsRange = (
 
 const countsOfPayments = (
   payments: ReadonlyArray<PaymentIntent>,
-  query: PaymentCountsQuery
+  query: PaymentCountsQuery,
+  refunds: ReadonlyArray<Refund>
 ): PaymentCounts => {
-  const inRange = payments.filter((payment) => isInCountsRange(payment, query))
+  const inRange = payments.flatMap((payment) =>
+    isInCountsRange(payment, query) ? [viewOf(payment, refunds)] : []
+  )
   return {
     all: inRange.length,
     succeeded: inRange.filter((payment) => inGroup(payment, "succeeded")).length,
@@ -1410,7 +1440,8 @@ const countsOfPayments = (
     recovering: inRange.filter((payment) => inGroup(payment, "recovering")).length,
     inReview: inRange.filter((payment) => inGroup(payment, "in_review")).length,
     needsAction: inRange.filter((payment) => inGroup(payment, "needs_action")).length,
-    canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length
+    canceled: inRange.filter((payment) => inGroup(payment, "canceled")).length,
+    refunded: inRange.filter((payment) => inGroup(payment, "refunded")).length
   }
 }
 
@@ -1568,8 +1599,12 @@ const eventSearchText = (event: PaymentEvent): string => {
   return parts.join("\n").toLowerCase()
 }
 
-const pageOfPayments = (payments: ReadonlyArray<PaymentIntent>, query: PaymentListQuery): PaymentPage => {
-  const sorted = payments.slice().sort((left, right) => {
+const pageOfPayments = (
+  payments: ReadonlyArray<PaymentIntent>,
+  query: PaymentListQuery,
+  refunds: ReadonlyArray<Refund>
+): PaymentPage => {
+  const sorted = payments.map((payment) => viewOf(payment, refunds)).sort((left, right) => {
     const byDate = DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt)
     return byDate === 0 ? compareDescending(left.id, right.id) : byDate
   })
@@ -1899,7 +1934,7 @@ export const mockSeed = (): MockSeed => {
     routing: store.routing,
     fraud: store.fraud,
     overview: overviewOf(store),
-    paymentPage: pageOfPayments(store.payments, {}),
+    paymentPage: pageOfPayments(store.payments, {}, store.refunds),
     eventPage: { data: store.events.slice().reverse(), hasMore: false },
     accountPage: { data: store.accounts, hasMore: false },
     endpointPage: { data: store.endpoints, hasMore: false },
@@ -1970,12 +2005,12 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       },
       payments: {
         create: () => Effect.fail(unsupported("The demo cannot take payments. Sign in to take one.")),
-        get: (id): Effect.Effect<PaymentIntent, ApiError> => {
+        get: (id): Effect.Effect<PaymentView, ApiError> => {
           const payment = store.payments.find((candidate) => candidate.id === id)
-          return payment === undefined ? Effect.fail(notFound(id)) : Effect.succeed(payment)
+          return payment === undefined ? Effect.fail(notFound(id)) : Effect.succeed(viewOf(payment, store.refunds))
         },
-        list: (query) => Effect.succeed(pageOfPayments(store.payments, query ?? {})),
-        counts: (query) => Effect.succeed(countsOfPayments(store.payments, query ?? {})),
+        list: (query) => Effect.succeed(pageOfPayments(store.payments, query ?? {}, store.refunds)),
+        counts: (query) => Effect.succeed(countsOfPayments(store.payments, query ?? {}, store.refunds)),
         confirm: () => Effect.fail(unsupported("The demo cannot confirm payments. Sign in to confirm one.")),
         capture: () => Effect.fail(unsupported("The demo cannot capture payments. Sign in to capture one.")),
         cancel: () => Effect.fail(unsupported("The demo cannot cancel payments. Sign in to cancel one."))

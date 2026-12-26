@@ -1,5 +1,4 @@
-import type { Effect} from "effect";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type {
   MerchantId,
   PaymentEvent,
@@ -41,6 +40,10 @@ export interface RefundRow {
   readonly refund_json: string
   readonly created_at: string
   readonly updated_at: string
+}
+
+export interface ListedPaymentRow extends PaymentRow {
+  readonly refunded_minor: string | null
 }
 
 export interface EventRow {
@@ -86,6 +89,7 @@ export interface PaymentCountRow {
   readonly in_review: number
   readonly needs_action: number
   readonly canceled: number
+  readonly refunded: number
 }
 
 // `%`, `_` and the escape character itself have to reach SQLite escaped, or a
@@ -127,12 +131,23 @@ const inReview = (alias: string): string =>
 const needsAction = (alias: string): string =>
   `(${alias}.state IN ('requires_payment_method', 'requires_confirmation', 'requires_action', 'processing', 'partially_captured') OR (${alias}.state = 'requires_capture' AND NOT ${inReview(alias)}))`
 
+const succeededRefunds = (alias: string): string =>
+  `FROM refunds r WHERE r.intent_id = ${alias}.id AND r.merchant_id = ${alias}.merchant_id AND r.state = 'succeeded'`
+
+// Null when nothing was refunded. Text, because D1 hands integers back as floats.
+const refundedMinorColumn = (alias: string): string =>
+  `(SELECT CAST(SUM(CAST(r.amount_minor AS INTEGER)) AS TEXT) ${succeededRefunds(alias)})`
+
+const hasRefund = (alias: string): string => `EXISTS (SELECT 1 ${succeededRefunds(alias)})`
+
 const groupClause = (group: string, alias: string): string | undefined => {
   switch (group) {
     case "succeeded":
       return `${alias}.state = 'succeeded'`
     case "canceled":
       return `${alias}.state = 'canceled'`
+    case "refunded":
+      return hasRefund(alias)
     case "needs_action":
       return needsAction(alias)
     case "in_review":
@@ -180,7 +195,7 @@ export const listPayments = (
   db: D1Database,
   merchantId: MerchantId,
   filter: PaymentListFilter
-): Effect.Effect<ReadonlyArray<PaymentRow>> => {
+): Effect.Effect<ReadonlyArray<ListedPaymentRow>> => {
   const where: Array<string> = ["merchant_id = ?"]
   const params: Array<unknown> = [merchantId]
   if (filter.cursor !== undefined) {
@@ -222,12 +237,12 @@ export const listPayments = (
     params.push(filter.createdBefore)
   }
   params.push(filter.limit + 1)
-  return all<PaymentRow>("payments.list", () =>
+  return all<ListedPaymentRow>("payments.list", () =>
     statement(
       db,
-      `SELECT * FROM payments WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+      `SELECT payments.*, ${refundedMinorColumn("payments")} AS refunded_minor FROM payments WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
       ...params
-    ).all<PaymentRow>()
+    ).all<ListedPaymentRow>()
   )
 }
 
@@ -265,7 +280,8 @@ export const countPayments = (
         COALESCE(SUM(CASE WHEN ${inReview("payments")} THEN 1 ELSE 0 END), 0) AS in_review,
         COALESCE(SUM(CASE WHEN ${needsAction("payments")} THEN 1 ELSE 0 END), 0) AS needs_action,
         COALESCE(SUM(CASE WHEN payments.state = 'failed' AND ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS declined,
-        COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed
+        COALESCE(SUM(CASE WHEN payments.state = 'failed' AND NOT ${endedInDecline("payments")} THEN 1 ELSE 0 END), 0) AS failed,
+        COALESCE(SUM(CASE WHEN ${hasRefund("payments")} THEN 1 ELSE 0 END), 0) AS refunded
        FROM payments WHERE ${where.join(" AND ")}`,
       ...params
     ).all<PaymentCountRow>()
@@ -389,4 +405,21 @@ export const paymentRow = (
 ): Effect.Effect<PaymentRow | undefined> =>
   first<PaymentRow>("payments.byId", () =>
     statement(db, "SELECT * FROM payments WHERE id = ? AND merchant_id = ?", id, merchantId).all<PaymentRow>()
+  )
+
+export const refundedMinorOf = (
+  db: D1Database,
+  merchantId: MerchantId,
+  id: PaymentId
+): Effect.Effect<string | null> =>
+  Effect.map(
+    first<{ readonly refunded_minor: string | null }>("payments.refunded", () =>
+      statement(
+        db,
+        `SELECT ${refundedMinorColumn("payments")} AS refunded_minor FROM payments WHERE id = ? AND merchant_id = ?`,
+        id,
+        merchantId
+      ).all<{ readonly refunded_minor: string | null }>()
+    ),
+    (row) => row?.refunded_minor ?? null
   )

@@ -1,10 +1,11 @@
 import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, PaymentCancelRequest, PaymentCaptureRequest, PaymentCreateRequest, RefundCreateRequest, ZepayApi } from "@zepay/api-spec"
-import type { PaymentPage } from "@zepay/api-spec"
+import type { PaymentPage, PaymentView } from "@zepay/api-spec"
 import {
   IdempotencyConflict,
   IdGenerator,
+  makeMoney,
   Money as MoneySchema,
   PaymentId as PaymentIdSchema,
   PaymentIntent as PaymentIntentSchema,
@@ -19,7 +20,7 @@ import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
 import { startRecovery } from "../payments/recovery.ts"
-import { listPayments, countPayments, countRefunds, refundRow } from "../db/payments.ts"
+import { listPayments, countPayments, countRefunds, refundRow, refundedMinorOf } from "../db/payments.ts"
 import {
   completeIdempotency,
   findIdempotency,
@@ -27,6 +28,7 @@ import {
   reservedStatusCode
 } from "../db/idempotency.ts"
 import type { IdempotencyRow } from "../db/idempotency.ts"
+import type { ListedPaymentRow } from "../db/payments.ts"
 import type { DoCommand } from "../payments/protocol.ts"
 import type { Mutable } from "../optional.ts"
 
@@ -37,10 +39,16 @@ const decodeRefundId = Schema.decodeUnknownSync(RefundIdSchema)
 export const run = <A, R>(effect: Effect.Effect<A, DomainError, R>) =>
   effect.pipe(Effect.catch((error) => failWire(error)))
 
-const page = (rows: ReadonlyArray<{ readonly id: string; readonly intent_json: string }>, limit: number): PaymentPage => {
+// A refund is always in its payment's currency.
+const viewOf = (intent: PaymentIntent, refundedMinor: string | null): PaymentView =>
+  refundedMinor === null
+    ? intent
+    : { ...intent, refunded: makeMoney(BigInt(refundedMinor), intent.amount.currency) }
+
+const page = (rows: ReadonlyArray<ListedPaymentRow>, limit: number): PaymentPage => {
   const visible = rows.slice(0, limit)
-  const data: ReadonlyArray<PaymentIntent> = visible.map((row) =>
-    Schema.decodeUnknownSync(PaymentIntentSchema)(JSON.parse(row.intent_json))
+  const data = visible.map((row) =>
+    viewOf(Schema.decodeUnknownSync(PaymentIntentSchema)(JSON.parse(row.intent_json)), row.refunded_minor)
   )
   const last = visible.at(-1)
   return rows.length > limit && last !== undefined
@@ -137,9 +145,12 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const intent = yield* intentOf(
             yield* send(env, decodePaymentId(params.id), { _tag: "get", paymentId: params.id })
           )
-          return intent.merchantId === merchantId ? intent : yield* Effect.fail(new ValidationFailed({
-            issues: [{ path: ["id"], message: "payment belongs to another merchant" }]
-          }))
+          if (intent.merchantId !== merchantId) {
+            return yield* Effect.fail(new ValidationFailed({
+              issues: [{ path: ["id"], message: "payment belongs to another merchant" }]
+            }))
+          }
+          return viewOf(intent, yield* refundedMinorOf(env.DB, merchantId, intent.id))
         })
       )
     )
@@ -187,7 +198,8 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
             recovering: counts?.recovering ?? 0,
             inReview: counts?.in_review ?? 0,
             needsAction: counts?.needs_action ?? 0,
-            canceled: counts?.canceled ?? 0
+            canceled: counts?.canceled ?? 0,
+            refunded: counts?.refunded ?? 0
           }
         })
       )

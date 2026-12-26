@@ -112,3 +112,15 @@ it.effect("returns no results when no account is eligible", () =>
     })
     assert.deepStrictEqual(none.results, [])
   }).pipe(Effect.provide(layerMock)))
+
+it.effect("shows the demo's refunded money on the payment it came from", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const payment = yield* zepay.payments.get(mockIds.payment)
+    const listed = yield* zepay.payments.list({ group: "refunded" })
+    const counts = yield* zepay.payments.counts()
+
+    assert.deepStrictEqual(payment.refunded, { currency: "NGN", amount: 612_500n })
+    assert.deepStrictEqual(listed.data.map((entry) => entry.id), [mockIds.payment])
+    assert.strictEqual(counts.refunded, 1)
+  }).pipe(Effect.provide(layerMock)))

@@ -48,6 +48,7 @@ import type {
   PaymentEventPage,
   PaymentListQuery,
   PaymentPage,
+  PaymentView,
   PayoutCounts,
   PayoutCountsQuery,
   PayoutCreateRequest,
@@ -194,7 +195,7 @@ export interface ZepayClient {
       payment: PaymentCreateRequest,
       idempotencyKey?: string
     ) => Effect.Effect<PaymentIntent, ZepayFailure>
-    readonly get: (id: PaymentId) => Effect.Effect<PaymentIntent, ZepayFailure>
+    readonly get: (id: PaymentId) => Effect.Effect<PaymentView, ZepayFailure>
     readonly list: (query?: PaymentListQuery) => Effect.Effect<PaymentPage, ZepayFailure>
     readonly counts: (query?: PaymentCountsQuery) => Effect.Effect<PaymentCounts, ZepayFailure>
     readonly confirm: (id: PaymentId, idempotencyKey?: string) => Effect.Effect<PaymentIntent, ZepayFailure>

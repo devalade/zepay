@@ -3,7 +3,7 @@ import { SELF } from "cloudflare:test"
 import { Effect, Schema } from "effect"
 import { beforeEach, describe, expect, it } from "vitest"
 import { PaymentEvent, PaymentId, PaymentIntent, Refund, paymentStates } from "@zepay/domain"
-import { PaymentCounts, paymentStatusGroups } from "@zepay/api-spec"
+import { PaymentCounts, PaymentView } from "@zepay/api-spec"
 import { projectPayment } from "../src/db/payments.ts"
 import {
   addSimulator,
@@ -11,11 +11,13 @@ import {
   cardPayment,
   expectErrorBody,
   get,
+  otherMerchantId,
   post,
   postWithKey,
   preferAccount,
   resetData,
-  seed
+  seed,
+  seedMerchant
 } from "./fixtures.ts"
 
 const Page = Schema.Struct({
@@ -349,7 +351,16 @@ describe("payments", () => {
 
     const counts = decode(PaymentCounts, await (await get("/v1/payments/counts")).json())
     const listed: Array<string> = []
-    for (const group of paymentStatusGroups) {
+    const tabs = [
+      "succeeded",
+      "declined",
+      "failed",
+      "recovering",
+      "in_review",
+      "needs_action",
+      "canceled"
+    ] as const
+    for (const group of tabs) {
       const page = decode(Page, await (await get(`/v1/payments?group=${group}&limit=100`)).json())
       listed.push(...page.data.map((payment) => payment.id))
     }
@@ -360,6 +371,40 @@ describe("payments", () => {
         counts.needsAction + counts.canceled
     ).toBe(counts.all)
     expect(counts.all).toBe(copies.length + 2)
+  })
+
+  it("shows what was refunded on each payment and lists refunded payments", async () => {
+    await addSimulator()
+    const Views = Schema.Struct({ data: Schema.Array(PaymentView) })
+    const refunded = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("5000"))).json())
+    const untouched = decode(PaymentIntent, await (await post("/v1/payments", cardPayment("7000"))).json())
+    for (const amount of ["2000", "500"]) {
+      const refund = await post("/v1/refunds", { paymentId: refunded.id, amount: { currency: "NGN", amount } })
+      expect(refund.status).toBe(201)
+    }
+    await env.DB.prepare(
+      `INSERT INTO refunds (id, merchant_id, intent_id, state, amount_minor, currency, refund_json, created_at, updated_at)
+       SELECT 'ref_failed', merchant_id, intent_id, 'failed', '999', currency, refund_json, created_at, updated_at
+       FROM refunds LIMIT 1`
+    ).run()
+
+    const total = { amount: 2500n, currency: "NGN" }
+    const one = decode(PaymentView, await (await get(`/v1/payments/${refunded.id}`)).json())
+    expect(one.refunded).toEqual(total)
+    const none = decode(PaymentView, await (await get(`/v1/payments/${untouched.id}`)).json())
+    expect(none.refunded).toBeUndefined()
+    const all = decode(Views, await (await get("/v1/payments")).json()).data
+    expect(all.find((payment) => payment.id === refunded.id)?.refunded).toEqual(total)
+    expect(all.find((payment) => payment.id === untouched.id)?.refunded).toBeUndefined()
+    const group = decode(Views, await (await get("/v1/payments?group=refunded")).json()).data
+    expect(group.map((payment) => payment.id)).toEqual([refunded.id])
+    expect(decode(PaymentCounts, await (await get("/v1/payments/counts")).json()).refunded).toBe(1)
+
+    const otherKey = `sk_test_${"b".repeat(48)}`
+    await seedMerchant(otherMerchantId, otherKey)
+    expect(decode(Views, await (await get("/v1/payments?group=refunded", otherKey)).json()).data).toEqual([])
+    expect(decode(PaymentCounts, await (await get("/v1/payments/counts", otherKey)).json()).refunded).toBe(0)
+    expect((await get(`/v1/payments/${refunded.id}`, otherKey)).status).toBe(422)
   })
 
   it("searches payments by id, description and amount", async () => {

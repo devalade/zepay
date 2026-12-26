@@ -117,7 +117,8 @@ it.effect("payments copy stays about the merchant's payments", () =>
         recovering: 0,
         inReview: 0,
         needsAction: 0,
-        canceled: 0
+        canceled: 0,
+        refunded: 0
       })
       .loaded("connectors", seed.accountPage)
     expectClean("payments", s.root)

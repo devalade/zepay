@@ -46,7 +46,8 @@ const countsOfSeed = () => {
         (payment.state === "requires_capture" && payment.fraud?.decision !== "review") ||
         payment.state === "processing"
     ).length,
-    canceled: seed.payments.filter((payment) => payment.state === "canceled").length
+    canceled: seed.payments.filter((payment) => payment.state === "canceled").length,
+    refunded: 1
   }
 }
 
