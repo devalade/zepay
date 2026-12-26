@@ -236,6 +236,8 @@ interface PaymentSpec {
   readonly decline: DeclineCode | undefined
   readonly providerFailure?: boolean
   readonly failover?: boolean
+  /** The account that was down before `account` took the money. */
+  readonly savedFrom?: 1 | 2 | 3 | 4
   readonly fraud?: FraudCheck
   readonly networkToken?: boolean
   readonly recovery?: {
@@ -372,13 +374,13 @@ const specs: ReadonlyArray<PaymentSpec> = [
     state: "succeeded",
     currency: "ZAR",
     amount: 125_000n,
-    account: 2,
+    account: 3,
+    savedFrom: 2,
     method: card(4),
     description: "Order 1048",
     shopper: { email: "thandiwe.dlamini@example.co.za", name: "Thandiwe Dlamini" },
     hour: 7,
-    decline: undefined,
-    networkToken: true
+    decline: undefined
   },
   {
     state: "failed",
@@ -694,6 +696,20 @@ const buildPayment = (spec: PaymentSpec, index: number): BuiltPayment => {
             }
           ]
         : [
+            ...(spec.savedFrom === undefined
+              ? []
+              : [
+                  {
+                    id: attemptIdOf(index * 2 + 2),
+                    intentId: id,
+                    connectorAccountId: accountIdOf(spec.savedFrom),
+                    result: "failed" as const,
+                    routingDecision: decisionOf(accountIdOf(spec.savedFrom), index),
+                    error: new ConnectorUnavailable({ status: 503 }),
+                    createdAt,
+                    updatedAt: createdAt
+                  }
+                ]),
             {
               id: attemptIdOf(index * 2 + 1),
               intentId: id,
