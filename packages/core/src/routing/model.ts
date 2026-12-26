@@ -132,6 +132,3 @@ export const routingKeyOf = (
 
 export const routingKeyId = (key: RoutingKey): string =>
   `${key.connectorAccountId}|${key.method}|${key.currency}|${key.country}|${key.amountBand}|${key.direction ?? "payment"}`
-
-export const describePayment = (payment: RoutingPayment): string =>
-  `${methodKindOf(payment.method)} in ${payment.amount.currency} from ${payment.country} (${payment.captureMode} capture)`

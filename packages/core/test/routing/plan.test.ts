@@ -253,7 +253,8 @@ describe("balanced cost routing", () => {
         currency: "NGN",
         amount: 50n
       })
-      expect(decision.candidates[0]?.reason).toBe("lower cost at similar approval")
+      expect(decision.candidates[0]?.reason).toBe("88% of recent payments approved")
+      expect(decision.reason).toBe("Costs less, and approves about as many.")
     })
   )
 

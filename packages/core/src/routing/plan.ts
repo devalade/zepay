@@ -15,7 +15,8 @@ import type { BetaStats, RoutingStat } from "./bandit.ts"
 import { breakerAllowsAttempt } from "./breaker.ts"
 import { banditSettings } from "./config.ts"
 import type { RoutingConfig } from "./config.ts"
-import { describePayment, methodKindOf, routingKeyOf } from "./model.ts"
+import { describeKind, recentShare, recordReason } from "./reasons.ts"
+import { methodKindOf, routingKeyOf } from "./model.ts"
 import type { CountryCode, RoutingAccount, RoutingMethod, RoutingMode, RoutingPayment } from "./model.ts"
 
 export interface RoutingInput {
@@ -184,56 +185,78 @@ const orderCandidates = Effect.fnUntraced(function* (
   }
 })
 
-const decisionReason = (
-  stage: RouteStage,
-  payment: RoutingPayment,
-  eligibleCount: number
-): string => {
+interface Ranking {
+  readonly stage: RouteStage
+  readonly ordered: ReadonlyArray<ScoredAccount>
+  readonly payment: RoutingPayment
+  readonly mode: RoutingMode
+  /** How many providers that could take this are being left out because they are failing. */
+  readonly failing: number
+}
+
+const balancedReason = (band: number, ordered: ReadonlyArray<ScoredAccount>, mode: RoutingMode): string => {
+  const [first, ...others] = ordered.filter((entry) => entry.approvalEstimate >= band)
+  if (first === undefined || others.length === 0) {
+    return `It got the most ${mode === "payout" ? "payouts" : "payments"} like this one through lately.`
+  }
+  return others.every((other) => first.expectedFee.amount < other.expectedFee.amount)
+    ? "Costs less, and approves about as many."
+    : "Leaves you the most after fees, counting how often it approves."
+}
+
+const learningReason = (ordered: ReadonlyArray<ScoredAccount>, mode: RoutingMode): string => {
+  const many = mode === "payout" ? "payouts" : "payments"
+  const shares = ordered.map((entry) => recentShare(entry.stats))
+  const [first] = shares
+  if (shares.every((share) => share === undefined)) {
+    return `None of your providers has a record of ${many} like this one yet, so Zepay is learning which does best.`
+  }
+  if (first === undefined) {
+    return `It has no ${many} like this one yet, so it gets a small share to learn from.`
+  }
+  if (shares.every((share) => share === undefined || share <= first)) {
+    return mode === "payout"
+      ? "It got the most payouts like this one through lately."
+      : "It approved the most payments like this one lately."
+  }
+  return "Zepay is checking whether it now does better than the one with the best record."
+}
+
+const decisionReason = (ranking: Ranking): string => {
+  const { stage, ordered, payment, mode, failing } = ranking
   switch (stage._tag) {
     case "only_eligible":
-      return `Only connector account eligible for ${describePayment(payment)}`
+      return failing > 0
+        ? `The only provider for ${describeKind(payment, mode)} that is answering right now.`
+        : `The only provider you have on for ${describeKind(payment, mode)}.`
     case "balanced":
-      return `Balanced cost routing ranked ${eligibleCount} eligible accounts by expected net within 5 points of the best approval estimate`
+      return balancedReason(stage.band, ordered, mode)
     case "bandit":
-      return `Success-rate learning ranked ${eligibleCount} eligible accounts with exploration floor ${banditSettings.explorationFloor}`
+      return learningReason(ordered, mode)
   }
 }
 
-const candidateReason = (
-  stage: RouteStage,
-  entry: ScoredAccount,
-  payment: RoutingPayment
-): string => {
-  switch (stage._tag) {
-    case "only_eligible":
-      return `Only eligible account for ${describePayment(payment)}`
-    case "balanced":
-      return entry.approvalEstimate >= stage.band
-        ? "lower cost at similar approval"
-        : "outside the 5-point approval band, ranked by approval only"
-    case "bandit":
-      return `Thompson sample ${entry.score.toFixed(4)} from alpha ${entry.stats.alpha.toFixed(2)} and beta ${entry.stats.beta.toFixed(2)}`
-  }
+const candidateReason = (stage: RouteStage, entry: ScoredAccount, mode: RoutingMode): string => {
+  const record = recordReason(entry.stats, mode)
+  return stage._tag === "balanced" && entry.approvalEstimate < stage.band
+    ? `${record}, too far behind the best to pick for its price`
+    : record
 }
 
-const buildDecision = (
-  stage: RouteStage,
-  ordered: ReadonlyArray<ScoredAccount>,
-  payment: RoutingPayment
-): RoutingDecision | undefined => {
-  const candidates: Array<RoutingCandidate> = ordered.map((entry) => ({
+const buildDecision = (ranking: Ranking): RoutingDecision | undefined => {
+  const candidates: Array<RoutingCandidate> = ranking.ordered.map((entry) => ({
     connectorAccountId: entry.account.connectorAccountId,
     score: entry.score,
     expectedFee: entry.expectedFee,
-    reason: candidateReason(stage, entry, payment)
+    reason: candidateReason(ranking.stage, entry, ranking.mode)
   }))
   const [first, ...rest] = candidates
   if (first === undefined) {
     return undefined
   }
   const nonEmpty: RoutingDecision["candidates"] = [first, ...rest]
-  const reason = decisionReason(stage, payment, ordered.length)
-  const strategy: RoutingStrategy = stage._tag
+  const reason = decisionReason(ranking)
+  const strategy: RoutingStrategy = ranking.stage._tag
   return { strategy, reason, candidates: nonEmpty }
 }
 
@@ -244,7 +267,8 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
   if (eligible.length === 0) {
     return yield* new NoEligibleConnector()
   }
-  const scored = yield* scoreAccounts(eligible, input.payment, input.stats, input.mode ?? "payment")
+  const mode: RoutingMode = input.mode ?? "payment"
+  const scored = yield* scoreAccounts(eligible, input.payment, input.stats, mode)
   const stage: RouteStage =
     eligible.length === 1
       ? { _tag: "only_eligible" }
@@ -255,7 +279,14 @@ export const planRoute = Effect.fn("routing.planRoute")(function* (
           }
         : { _tag: "bandit" }
   const ordered = yield* orderCandidates(stage, scored)
-  const decision = buildDecision(stage, ordered, input.payment)
+  const able = input.accounts.filter((account) => account.enabled && supports(account, input.payment, mode))
+  const decision = buildDecision({
+    stage,
+    ordered,
+    payment: input.payment,
+    mode,
+    failing: able.length - eligible.length
+  })
   if (decision === undefined) {
     return yield* new NoEligibleConnector()
   }

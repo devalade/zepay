@@ -35,6 +35,8 @@ import {
   foldPayout,
   observeOutcome,
   planRoute,
+  earlierTryOf,
+  retryReason,
   postPayout,
   recordBreakerOutcome,
   routingKeyId,
@@ -44,6 +46,7 @@ import {
 } from "@zepay/core"
 import type {
   BreakerState,
+  EarlierTry,
   PayoutRecord,
   RoutingAccount,
   RoutingKey,
@@ -429,6 +432,7 @@ const create = (
     let stopped = false
     let terminalError: DomainError | undefined
     let lastRejection: PayoutFailureCode = "unknown"
+    let earlier: { readonly why: EarlierTry; readonly tried: number } | undefined
 
     for (const candidate of decision.candidates) {
       if (attempted.length >= config.maxAttempts) {
@@ -471,7 +475,10 @@ const create = (
         id: attemptId,
         payoutId: created.payout.id,
         connectorAccountId: row.id,
-        routingDecision: decision,
+        routingDecision:
+          earlier === undefined
+            ? decision
+            : { ...decision, reason: retryReason(earlier.why, earlier.tried, "payout") },
         createdAt: at,
         updatedAt: at
       }
@@ -481,6 +488,7 @@ const create = (
         switch (value._tag) {
           case "rejected": {
             lastRejection = value.code
+            earlier = { why: "refused", tried: (earlier?.tried ?? 0) + 1 }
             current = yield* recordAttempt(
               deps,
               current,
@@ -563,6 +571,7 @@ const create = (
         const error = outcome.failure
         if (failoverAllowed(error)) {
           lastRejection = rejectionOf(error)
+          earlier = { why: earlierTryOf(error), tried: (earlier?.tried ?? 0) + 1 }
           current = yield* recordAttempt(
             deps,
             current,

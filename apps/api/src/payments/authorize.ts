@@ -36,6 +36,8 @@ import {
   nextRecovery,
   observeOutcome,
   planRoute,
+  earlierTryOf,
+  retryReason,
   prefersDifferentAccount,
   recordBreakerOutcome,
   routingKeyId,
@@ -240,7 +242,11 @@ const without = (
   const [first, ...rest] = candidates
   // A single eligible account still gets the retry: the plan prefers another
   // account, it does not require one.
-  return first === undefined ? decision : { ...decision, candidates: [first, ...rest] }
+  if (first === undefined) {
+    return decision
+  }
+  const reason = first === decision.candidates[0] ? decision.reason : retryReason("failed", 1)
+  return { ...decision, reason, candidates: [first, ...rest] }
 }
 
 /**
@@ -417,6 +423,13 @@ export const authorize = (
       const breakerBefore = breakers.get(row.id) ?? snapshot.breakers[row.id] ?? closedBreaker
       breakers.set(row.id, admitBreakerProbe(breakerBefore, at, config.breaker))
       attempted.push(row.id)
+      const earlier = failures.at(-1)
+      // Every attempt keeps why it got the payment: the ranking for the first,
+      // the failure before it for the others.
+      const routed =
+        earlier === undefined
+          ? decision
+          : { ...decision, reason: retryReason(earlierTryOf(earlier.error), failures.length) }
       const schedule = feeScheduleOf(row)
 
       const built = yield* Effect.result(deps.connectorFor(row))
@@ -510,7 +523,7 @@ export const authorize = (
               intentId: current.intent.id,
               connectorAccountId: row.id,
               result: resultForError(capture.failure),
-              routingDecision: decision,
+              routingDecision: routed,
               error: capture.failure,
               fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
               ...(usedNetworkToken ? { networkToken: true } : undefined),
@@ -550,7 +563,7 @@ export const authorize = (
           intentId: current.intent.id,
           connectorAccountId: row.id,
           result: finalResult,
-          routingDecision: decision,
+          routingDecision: routed,
           fee: feeFor({ amount: current.intent.amount }, schedule, value.fee),
           createdAt: at,
           updatedAt: at
@@ -608,7 +621,7 @@ export const authorize = (
           intentId: current.intent.id,
           connectorAccountId: row.id,
           result: resultForError(error),
-          routingDecision: decision,
+          routingDecision: routed,
           error,
           fee: feeFor({ amount: current.intent.amount }, schedule, undefined),
           ...(usedNetworkToken ? { networkToken: true } : undefined),
