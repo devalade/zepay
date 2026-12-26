@@ -2,8 +2,14 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { it } from "@effect/vitest"
+import { RequestFailed } from "@zepay/sdk"
 import { Effect } from "effect"
-import { PaymentPageNoDeps } from "../src/pages/payments/PaymentPage.ts"
+import {
+  ApproveReview,
+  PaymentPageMessage,
+  PaymentPageNoDeps,
+  RejectReview
+} from "../src/pages/payments/PaymentPage.ts"
 import { mockIds, mockSeed } from "../src/sdk/Mock.ts"
 
 const seed = mockSeed()
@@ -72,4 +78,36 @@ it.effect("names a provider outage on a payment that failed after provider failu
     s.expect(Locator.text("Failed", { exact: true })).toExist()
     s.expect(Locator.text("Providers unavailable")).toExist()
     s.expect(Locator.text("Declined", { exact: true })).toBeAbsent()
+  }))
+
+const held = seed.payments.find(
+  (candidate) => candidate.state === "requires_capture" && candidate.fraud?.decision === "review"
+)
+
+if (held === undefined) {
+  throw new Error("the mock seed must contain a payment held for review")
+}
+
+it.effect("runs one review action at a time and frees both after a failure", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(PaymentPageNoDeps, { id: held.id })
+    s.loaded("payment", held)
+      .loaded("events", seed.eventPage)
+      .loaded("connectors", seed.accountPage)
+    const approve = HtmlLocator.role("button", { name: "Approve and capture" })
+    const reject = HtmlLocator.role("button", { name: "Reject and cancel" })
+    const failed = PaymentPageMessage.FailedReviewAction({
+      failure: new RequestFailed({ reason: "transport", message: "The request timed out." })
+    })
+
+    s.click(approve)
+    s.expect(approve).toBeDisabled()
+    s.expect(reject).toBeDisabled()
+    s.expectExact(ApproveReview).resolve(ApproveReview, failed)
+
+    s.click(reject)
+    s.expect(approve).toBeDisabled()
+    s.expect(reject).toBeDisabled()
+    s.expectExact(RejectReview).resolve(RejectReview, failed)
+    s.click(approve).expectExact(ApproveReview).resolve(ApproveReview, failed)
   }))

@@ -124,6 +124,7 @@ export const PaymentPageNoDeps = Html.component({
   props: Schema.Struct({ id: PaymentId }),
   model: Schema.Struct({
     tab: Tab,
+    reviewing: Schema.NullOr(Schema.Literals(["approve", "reject"])),
     notice: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(ZepayFailure)
   }),
@@ -134,15 +135,23 @@ export const PaymentPageNoDeps = Html.component({
     connectors: { query: ListConnectors, args: () => ({}) }
   }
 }).make({
-  init: () => ({ tab: "events", notice: null, failure: null }),
+  init: () => ({ tab: "events", reviewing: null, notice: null, failure: null }),
   update: ($, message) =>
     PaymentPageMessage.match(message, {
       PickedPaymentTab: ({ tab }) => $.evolve({ tab }),
-      ClickedApprove: () => $.run(ApproveReview.make({ id: $.props.id })),
-      ClickedReject: () => $.run(RejectReview.make({ id: $.props.id })),
-      CompletedApprove: () => $.evolve({ notice: "Payment approved and captured.", failure: null }),
-      CompletedReject: () => $.evolve({ notice: "Payment rejected and canceled.", failure: null }),
-      FailedReviewAction: ({ failure }) => $.evolve({ failure })
+      ClickedApprove: () =>
+        $.model.reviewing === null
+          ? $.evolve({ reviewing: "approve", failure: null }).run(ApproveReview.make({ id: $.props.id }))
+          : $.model,
+      ClickedReject: () =>
+        $.model.reviewing === null
+          ? $.evolve({ reviewing: "reject", failure: null }).run(RejectReview.make({ id: $.props.id }))
+          : $.model,
+      CompletedApprove: () =>
+        $.evolve({ reviewing: null, notice: "Payment approved and captured.", failure: null }),
+      CompletedReject: () =>
+        $.evolve({ reviewing: null, notice: "Payment rejected and canceled.", failure: null }),
+      FailedReviewAction: ({ failure }) => $.evolve({ reviewing: null, failure })
     }),
   head: ({ props }) => [Head.title(`Payment ${shortId(props.id)}`)],
   view: (h, model) => {
@@ -245,12 +254,16 @@ export const PaymentPageNoDeps = Html.component({
                           Button(h, {
                             label: "Approve and capture",
                             variant: "primary",
-                            icon: "check"
+                            icon: "check",
+                            loading: model.reviewing === "approve",
+                            disabled: model.reviewing !== null
                           }).on("click", PaymentPageMessage.ClickedApprove()),
                           Button(h, {
                             label: "Reject and cancel",
                             variant: "danger",
-                            icon: "close"
+                            icon: "close",
+                            loading: model.reviewing === "reject",
+                            disabled: model.reviewing !== null
                           }).on("click", PaymentPageMessage.ClickedReject())
                         )
                       : undefined

@@ -240,6 +240,7 @@ export const ConnectorsPageNoDeps = Html.component({
   model: Schema.Struct({
     provider: Schema.NullOr(Schema.String),
     formOpen: Schema.Boolean,
+    adding: Schema.Boolean,
     label: Schema.String,
     credentials: Schema.Record(Schema.String, Schema.String),
     sandbox: Schema.Boolean,
@@ -261,6 +262,7 @@ export const ConnectorsPageNoDeps = Html.component({
   init: ($) => ({
     provider: null,
     formOpen: false,
+    adding: false,
     label: "",
     credentials: {},
     sandbox: $.props.mode === "test",
@@ -325,6 +327,9 @@ export const ConnectorsPageNoDeps = Html.component({
       // The API takes credentials as a free record. The console sends only
       // what the operator typed, so an update never blanks a stored secret.
       ClickedAddAccount: () => {
+        if ($.model.adding) {
+          return $.model
+        }
         if ($.model.provider === null) {
           return $.evolve({ notice: "Choose a provider." })
         }
@@ -345,16 +350,17 @@ export const ConnectorsPageNoDeps = Html.component({
           credentials: result.credentials,
           ...($.model.label === "" ? undefined : { label: $.model.label })
         }
-        return $.evolve({ notice: null, failure: null }).run(AddConnectorAccount.make({ account }))
+        return $.evolve({ adding: true, notice: null, failure: null }).run(AddConnectorAccount.make({ account }))
       },
       CompletedAddAccount: () =>
         $.evolve({
+          adding: false,
           notice: "Provider account added.",
           formOpen: false,
           credentials: {},
           label: ""
         }),
-      FailedAddAccount: ({ failure }) => $.evolve({ failure }),
+      FailedAddAccount: ({ failure }) => $.evolve({ adding: false, failure }),
       ClickedTestAccount: ({ id }) => {
         const account = decodeAccountId(id)
         return Option.isNone(account)
@@ -635,7 +641,9 @@ export const ConnectorsPageNoDeps = Html.component({
           Button(h, {
             label: "Add account",
             variant: "primary",
-            icon: "plus"
+            icon: "plus",
+            loading: model.adding,
+            disabled: model.adding
           }).on("click", ConnectorsPageMessage.ClickedAddAccount()),
           IconButton(h, {
             icon: "close",

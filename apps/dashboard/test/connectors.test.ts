@@ -172,3 +172,22 @@ it.effect("shows one credential field for pawaPay, which has no webhook secret",
     yield* play.expect(HtmlLocator.label("API token")).toExist()
     yield* play.expect(HtmlLocator.label("Webhook secret")).toBeAbsent()
   }).pipe(Effect.provide(playLayers)))
+
+it.effect("adds one account, even after the form is closed and reopened", () =>
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ConnectorsPageNoDeps, { mode: "test" })
+    s.loaded("connectors", seed.accountPage).loaded("overview", seed.overview)
+    s.click(HtmlLocator.role("button", { name: "pawaPay, Connected" }))
+    s.click(HtmlLocator.role("button", { name: "Add account" }))
+    s.childEmit(SecretField, "api-key", SecretFieldEvents.Updated({ value: "pawapay_token" }))
+    const add = HtmlLocator.role("button", { name: "Add account" })
+    s.click(add)
+    s.expect(add).toBeDisabled()
+    s.keepPending(AddConnectorAccount)
+    s.click(HtmlLocator.role("button", { name: "Cancel" }))
+    s.click(add)
+    s.childEmit(SecretField, "api-key", SecretFieldEvents.Updated({ value: "pawapay_token" }))
+    s.expect(add).toBeDisabled()
+    s.expectExact(AddConnectorAccount)
+      .resolve(AddConnectorAccount, ConnectorsPageMessage.CompletedAddAccount())
+  }))
