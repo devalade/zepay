@@ -17,6 +17,9 @@ import { Headline } from "@zepay/kit/parts/headline"
 import { buttonVariants } from "@zepay/kit/ui/button"
 import { run } from "#data/client.ts"
 import type { Session } from "#data/session.ts"
+import { Errors } from "#pages/developers/Errors.tsx"
+import { Keys } from "#pages/developers/Keys.tsx"
+import { Webhooks } from "#pages/developers/Webhooks.tsx"
 import { Home } from "#pages/home/Home.tsx"
 import type { PaymentsSearch } from "#pages/payments/filters.ts"
 import { Payments } from "#pages/payments/Payments.tsx"
@@ -162,14 +165,16 @@ const routing = createRoute({
   component: Routing
 })
 
-const developers = createRoute({ getParentRoute: () => root, path: "/developers", head: title("Developers"), component: later("Developers") })
-const webhooks = createRoute({ getParentRoute: () => root, path: "/developers/webhooks", head: title("Webhooks"), component: later("Webhooks") })
-const errors = createRoute({ getParentRoute: () => root, path: "/developers/errors", head: title("Errors"), component: later("Errors") })
+const developers = createRoute({ getParentRoute: () => root, path: "/developers", head: title("Developers"), component: Keys })
+const webhooks = createRoute({ getParentRoute: () => root, path: "/developers/webhooks", head: title("Webhooks"), component: Webhooks })
+const newEndpoint = createRoute({ getParentRoute: () => webhooks, path: "new" })
+const endpoint = createRoute({ getParentRoute: () => webhooks, path: "$id" })
+const errors = createRoute({ getParentRoute: () => root, path: "/developers/errors", head: title("Errors"), component: Errors })
 const settings = createRoute({ getParentRoute: () => root, path: "/settings", head: title("Settings"), component: later("Settings") })
 
 // Addresses from before the pages moved. Links in emails, docs and errors still use them.
 const moved = (path: string, to: string) =>
-  createRoute({ getParentRoute: () => root, path, beforeLoad: () => redirect({ to, replace: true, throw: true }) })
+  createRoute({ getParentRoute: () => root, path, beforeLoad: () => redirect({ to, hash: true, replace: true, throw: true }) })
 
 const refunds = createRoute({
   getParentRoute: () => root,
@@ -199,7 +204,7 @@ const tree = root.addChildren([
   providers.addChildren([newProvider, provider]),
   routing,
   developers,
-  webhooks,
+  webhooks.addChildren([newEndpoint, endpoint]),
   errors,
   settings,
   refunds,
@@ -209,6 +214,7 @@ const tree = root.addChildren([
   moved("/routing", "/providers/routing"),
   moved("/webhooks", "/developers/webhooks"),
   moved("/errors", "/developers/errors"),
+  moved("/docs/errors", "/developers/errors"),
   moved("/keys", "/developers")
 ])
 

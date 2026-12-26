@@ -15,6 +15,8 @@ import { countryName } from "#domain/country.ts"
 import { accountsFor, countriesOf, currenciesOf, inOrder, methodsOf, resolveSelection, routingAccountsOf, routingPairsOf } from "#domain/routing.ts"
 import type { RoutingAccount, RoutingSelection, Shares } from "#domain/routing.ts"
 import { count, methodName } from "#domain/words.ts"
+import { ChoiceCards } from "#parts/choice-cards.tsx"
+import type { ChoiceCard } from "#parts/choice-cards.tsx"
 import { Empty, Failure } from "#parts/failure.tsx"
 import { LoadingRows } from "#parts/loading.tsx"
 import { ProviderTabs } from "#parts/provider-tabs.tsx"
@@ -56,28 +58,10 @@ const Pick = <Value extends string>({ label, value, options, change, show }: Pic
   </Select>
 )
 
-const goals = [
+const goals: ReadonlyArray<ChoiceCard<RoutingOptimization>> = [
   { value: "approval", title: "Most payments approved", text: "The provider that approves the most goes first." },
   { value: "balanced", title: "Lowest cost", text: "Among those that approve about as many, the cheapest goes first." }
-] as const satisfies ReadonlyArray<{ readonly value: RoutingOptimization; readonly title: string; readonly text: string }>
-
-const Goal = ({ value, change }: { readonly value: RoutingOptimization; readonly change: (value: RoutingOptimization) => void }) => (
-  <fieldset className="grid gap-3 px-5 pb-8 sm:grid-cols-2 md:px-8">
-    <legend className="sr-only">What matters most</legend>
-    {goals.map((goal) => (
-      <label
-        key={goal.value}
-        className="flex cursor-pointer gap-3 rounded-xl border p-4 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-      >
-        <input type="radio" name="goal" value={goal.value} checked={goal.value === value} onChange={() => change(goal.value)} className="mt-1 accent-primary" />
-        <span>
-          <span className="block font-medium">{goal.title}</span>
-          <span className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">{goal.text}</span>
-        </span>
-      </label>
-    ))}
-  </fieldset>
-)
+]
 
 interface TakerProps {
   readonly account: RoutingAccount
@@ -185,7 +169,7 @@ export const Routing = () => {
         <LoadingRows />
       ) : (
         <>
-          <Goal value={goal} change={(next) => save.mutate(next)} />
+          <ChoiceCards label="What matters most" name="goal" value={goal} choices={goals} change={(next) => save.mutate(next)} className="grid gap-3 px-5 pb-8 sm:grid-cols-2 md:px-8" />
           {save.error === null ? null : <Failure failure={save.error} className="mx-5 mb-6 md:mx-8" />}
           {selection === undefined ? (
             <Empty

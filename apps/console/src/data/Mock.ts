@@ -842,8 +842,8 @@ const seedRefunds = (payments: ReadonlyArray<PaymentIntent>): ReadonlyArray<Refu
 const seedEndpoints = (): ReadonlyArray<WebhookEndpoint> => [
   {
     id: webhookIdOf(1),
-    url: "https://merchant.example/webhooks/zepay",
-    description: "Production listener",
+    url: "https://api.ogunlesi.example/webhooks/zepay",
+    description: "Shop server",
     events: ["payment.succeeded", "payment.failed", "payment.refunded"],
     status: "enabled",
     secret: "whsec_mock_a1",
@@ -852,8 +852,8 @@ const seedEndpoints = (): ReadonlyArray<WebhookEndpoint> => [
   },
   {
     id: webhookIdOf(2),
-    url: "https://staging.merchant.example/hooks",
-    description: "Staging listener",
+    url: "https://staging.ogunlesi.example/hooks",
+    description: "Before we go live",
     events: ["payment.succeeded"],
     status: "disabled",
     secret: "whsec_mock_a2",
@@ -974,7 +974,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(1),
     kind: "secret",
     mode: "test",
-    prefix: "sk_test_…9f2a",
+    prefix: "sk_test_9f2a",
     status: "active",
     createdAt: momentAt(720)
   },
@@ -990,7 +990,7 @@ const seedKeys = (): ReadonlyArray<SellerApiKey> => [
     id: keyIdOf(3),
     kind: "secret",
     mode: "live",
-    prefix: "sk_live_…4c71",
+    prefix: "sk_live_4c71",
     status: "active",
     createdAt: momentAt(168)
   },
