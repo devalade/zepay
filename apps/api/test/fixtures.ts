@@ -37,6 +37,7 @@ export const seedMerchant = async (id: string, key: string, mode: "test" | "live
 export const resetData = async (): Promise<void> => {
   for (const table of [
     "mail_outbox",
+    "payment_verdicts",
     "subscription_reminders",
     "subscription_renewals",
     "subscription_periods",
@@ -124,6 +125,7 @@ export const addSimulator = async (credentials: Record<string, string> = {}) => 
 }
 
 export interface PreferredRoute {
+  readonly network?: string
   readonly method?: "card" | "mobile_money" | "bank_transfer" | "wallet_redirect"
   readonly currency?: string
   readonly country?: string
@@ -149,11 +151,12 @@ export const preferAccount = async (
     currency: options.currency ?? "NGN",
     country: options.country ?? "NG",
     amountBand: options.amountBand ?? "1e3_to_1e4",
+    ...(options.network === undefined ? undefined : { network: options.network }),
     ...(options.direction === undefined ? undefined : { direction: options.direction })
   })
   vi.spyOn(Math, "random").mockImplementation(() => 0.05 + random() * 0.95)
   const stub = env.ROUTER_STATS.get(env.ROUTER_STATS.idFromName(merchantId))
-  await stub.commit(encodePatch({ stats: [{ key, stats: { alpha: 1000, beta: 1 } }], breakers: {} }))
+  await stub.commit(encodePatch({ stats: [{ key, stats: { alpha: 100_000, beta: 1 } }], breakers: {} }))
 }
 
 export const cardPayment = (amount: string = "5000") => ({

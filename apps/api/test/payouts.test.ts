@@ -145,6 +145,7 @@ describe("payouts", () => {
     const paying = await addSimulator()
     await preferAccount(refusing.id, {
       method: "mobile_money",
+      network: "mtn",
       currency: "XOF",
       country: "BJ",
       amountBand: "1e4_to_1e5",
@@ -170,6 +171,7 @@ describe("payouts", () => {
     const other = await addSimulator()
     await preferAccount(timingOut.id, {
       method: "mobile_money",
+      network: "mtn",
       currency: "XOF",
       country: "BJ",
       amountBand: "under_1e3",
@@ -232,6 +234,7 @@ describe("payouts", () => {
     const rejecting = await addSimulator({ payoutRejection: "insufficient_provider_balance" })
     await preferAccount(rejecting.id, {
       method: "mobile_money",
+      network: "mtn",
       currency: "XOF",
       country: "BJ",
       amountBand: "1e3_to_1e4",
