@@ -66,6 +66,9 @@ export const expiresAtOf = (createdAt: string): string =>
 export const checkoutUrlOf = (origin: string | undefined, id: string): string =>
   origin === undefined ? `/checkout/?session=${id}` : `${origin}/checkout/?session=${id}`
 
+/** Back on the page after a provider's own one, where the page checks the result by itself. */
+const returnedUrlOf = (origin: string, id: string): string => `${checkoutUrlOf(origin, id)}&returned=1`
+
 const windowStartOf = (at: string): string =>
   new Date(Math.floor(Date.parse(at) / checkoutWindowMs) * checkoutWindowMs).toISOString()
 
@@ -294,6 +297,7 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
         run(
           Effect.gen(function* () {
             const env = yield* Bindings
+            const origin = originOf(yield* HttpServerRequest.HttpServerRequest)
             const { row, at } = yield* openPublicSession(env, params.id)
             const paymentId = decodePaymentId(row.payment_id)
             const current = yield* publicPaymentOf(env, params.id, paymentId)
@@ -320,6 +324,7 @@ export const PublicCheckoutSessionsLive = HttpApiBuilder.group(
               _tag: "confirm",
               paymentId,
               keyMode: row.key_mode === "live" ? "live" : "test",
+              ...(origin === undefined ? undefined : { returnUrl: returnedUrlOf(origin, row.id) }),
               idempotencyKey: headers["Idempotency-Key"],
               requestHash: yield* requestHash(`checkout_confirm:${paymentId}:${method}`),
               now: at

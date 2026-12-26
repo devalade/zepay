@@ -36,6 +36,8 @@ export const DoCommandSchema = Schema.Union([
   Schema.TaggedStruct("confirm", {
     paymentId: Schema.String,
     keyMode: Schema.optionalKey(ApiKeyMode),
+    /** Where a provider sends the shopper back after its own page. */
+    returnUrl: Schema.optionalKey(Schema.String),
     ...stamp
   }),
   Schema.TaggedStruct("capture", {

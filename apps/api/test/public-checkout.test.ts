@@ -141,6 +141,24 @@ describe("the hosted checkout's public surface", () => {
     expect(subscriptions.data[0]?.firstPaymentId).toBe(started.paymentId)
   })
 
+  it("tells the provider to send the shopper back to this checkout", async () => {
+    const product = await createProduct("Ledger for small shops")
+    const price = await createMonthlyPrice(product.id)
+    const started = await startFromPaymentPage(product, price)
+
+    const confirmed = await SELF.fetch(`${origin}${sessionPath(started.sessionId, "/confirm")}`, {
+      method: "POST",
+      headers: { host: "api.zepay.test", "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({ paymentMethod: { _tag: "card", token: "tok_01ARZ3NDEKTSV4RRFFQ69G53DS" } })
+    })
+    const intent = decodeIntent(await confirmed.json())
+    expect(intent.state).toBe("requires_action")
+    expect(intent.attempts.at(-1)?.nextAction).toMatchObject({
+      _tag: "redirect_to_url",
+      returnUrl: `${origin}/checkout/?session=${started.sessionId}&returned=1`
+    })
+  })
+
   it("brings the product's description and every picture to the checkout", async () => {
     const created = await post("/v1/products", {
       name: "Ledger for small shops",

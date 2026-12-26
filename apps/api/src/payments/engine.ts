@@ -274,7 +274,8 @@ const confirm = (
       confirmed,
       at,
       command.idempotencyKey,
-      command.keyMode ?? "test"
+      command.keyMode ?? "test",
+      command.returnUrl === undefined ? undefined : { returnUrl: command.returnUrl }
     )
     return { status: 200, body: encodeIntent(authorized.intent) }
   }))

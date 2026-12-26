@@ -215,6 +215,8 @@ const abandon = <E extends DomainError>(
 export interface AuthorizeOptions {
   /** A retry of a recovering payment, which succeeds with `payment_recovered`. */
   readonly recovery?: boolean
+  /** Where a provider sends the shopper back after its own page. */
+  readonly returnUrl?: string
 }
 
 /** The account that produced the decline a retry is moving away from. */
@@ -490,6 +492,9 @@ export const authorize = (
       }
       if (current.intent.description !== undefined) {
         authorizeRequest.description = current.intent.description
+      }
+      if (options?.returnUrl !== undefined) {
+        authorizeRequest.returnUrl = options.returnUrl
       }
       if (Option.isSome(networkTokenUse)) {
         authorizeRequest.networkToken = networkTokenUse.value
