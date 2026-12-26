@@ -181,8 +181,9 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `POST /webhooks/:connector/:connectorAccountId` (PSP inbound)
 - `GET /openapi.json`
 
-A shopper whose email is known gets one receipt for each paid payment. Test
-payments say `Test:` in the subject.
+A shopper whose email is known gets one receipt for each paid payment. A test
+payment says `Test:` in the subject and goes only to the merchant's own email,
+never to the shopper's; without one, nothing is sent.
 
 ## 8. Dashboard (Effect UI)
 

@@ -2,6 +2,7 @@ import { Clock, DateTime, Effect, Layer } from "effect"
 import { fromMinor } from "@zepay/domain"
 import type { RenewalReminderKind, SubscriptionRecord } from "@zepay/domain"
 import { bindingsLayer } from "../env.ts"
+import { escapeHtml } from "../mail/html.ts"
 import { Mailer, MailerLive, deliverMail } from "../mail/mailer.ts"
 import { markReminder } from "./service.ts"
 import { signSubscriberToken, subscriberLink, subscriberLinkLifetimeMs } from "./links.ts"
@@ -67,7 +68,7 @@ export const sendRenewalReminder = (
       to: record.subscription.subscriberEmail,
       subject: subjectOf(kind),
       text: bodyOf(link, record, kind),
-      html: `<p>${bodyOf(link, record, kind).split("\n\n").join("</p><p>")}</p>`
+      html: `<p>${escapeHtml(bodyOf(link, record, kind)).split("\n\n").join("</p><p>")}</p>`
     })
     return yield* markReminder(env, record.subscription.id, {
       periodIndex: record.subscription.periodIndex,

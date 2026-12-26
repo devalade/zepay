@@ -1,5 +1,6 @@
 import { formatMoney } from "@zepay/domain"
 import type { MobileMoneyProvider, Money, PaymentMethod } from "@zepay/domain"
+import { escapeHtml } from "../mail/html.ts"
 import type { Mail } from "../mail/mailer.ts"
 
 export interface Receipt {
@@ -41,13 +42,6 @@ const paidWith = (method: PaymentMethod): string => {
     }
   }
 }
-
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
 
 const oneLine = (value: string): string => value.replaceAll(/\s+/gu, " ").trim()
 

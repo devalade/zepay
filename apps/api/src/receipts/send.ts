@@ -31,18 +31,19 @@ const receiptOf = (env: Env, paymentId: PaymentId) =>
     }
     const intent = decodeIntent(row.intent_json)
     const subscription = yield* subscriptionOfIntent(env.DB, intent)
-    const to = [intent.metadata["email"], intent.metadata["subscriber_email"], subscription?.subscriber_email]
+    const shopper = [intent.metadata["email"], intent.metadata["subscriber_email"], subscription?.subscriber_email]
       .flatMap((candidate) => Option.toArray(decodeEmail(candidate)))
       .at(0)
       ?.trim()
     const paid = yield* paymentPaid(env.DB, intent.id)
     const merchant = yield* findMerchant(env.DB, intent.merchantId)
-    if (to === undefined || paid === undefined || merchant === undefined) {
+    if (shopper === undefined || paid === undefined || merchant === undefined) {
       return undefined
     }
     const product = yield* productNameOfPayment(env.DB, intent, subscription?.product_id)
     return {
-      to,
+      shopper,
+      merchantEmail: Option.getOrUndefined(decodeEmail(merchant.email))?.trim(),
       business: merchant.name,
       bought: product ?? intent.description ?? "Payment",
       amount: makeMoney(BigInt(paid.minor), intent.amount.currency),
@@ -55,7 +56,8 @@ const receiptOf = (env: Env, paymentId: PaymentId) =>
 /**
  * Sends the one receipt of a payment. The payment's Durable Object holds the
  * claim, so a redelivered message and a later capture send nothing. A refused
- * mail gives the claim back for the queue to retry.
+ * mail gives the claim back for the queue to retry. A test payment's receipt
+ * goes to the merchant, never to the address the payment names.
  */
 export const sendReceipt = (env: Env, id: string): Effect.Effect<"ack" | "retry"> =>
   Effect.gen(function* () {
@@ -69,8 +71,14 @@ export const sendReceipt = (env: Env, id: string): Effect.Effect<"ack" | "retry"
     if (claim === null) {
       return "ack" as const
     }
+    const test = claim.keyMode === "test"
+    const { shopper, merchantEmail, ...facts } = receipt
+    const to = test ? merchantEmail : shopper
+    if (to === undefined) {
+      return "ack" as const
+    }
     const mailer = yield* Mailer
-    return yield* deliverMail(mailer, receiptMail({ ...receipt, test: claim.keyMode === "test" })).pipe(
+    return yield* deliverMail(mailer, receiptMail({ ...facts, to, test })).pipe(
       Effect.as("ack" as const),
       Effect.catchCause((cause) =>
         Effect.logError(`receipt for ${paymentId} failed: ${String(cause)}`).pipe(
