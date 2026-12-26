@@ -134,21 +134,33 @@ export const PayoutsPageMessage = UiSchema.TaggedEnum({
   PickedCountry: { value: Schema.String },
   PickedNetwork: { value: Schema.String },
   SubmittedForm: {},
+  MintedPayoutKey: { key: Schema.String },
   CompletedSend: { payout: Schema.Struct({ id: PayoutId }) },
   FailedSend: { failure: Schema.Struct({ message: Schema.String }) }
 })
 
+export class MintPayoutKey extends Command.Service<MintPayoutKey>()("dashboard/MintPayoutKey", {
+  args: {},
+  success: PayoutsPageMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.sync(() => () =>
+      Effect.sync(() => PayoutsPageMessage.MintedPayoutKey({ key: crypto.randomUUID() }))
+    )
+  )
+}
+
 export class SendPayout extends Command.Service<SendPayout>()("dashboard/SendPayout", {
-  args: { request: PayoutCreateRequest },
+  args: { request: PayoutCreateRequest, idempotencyKey: Schema.String },
   success: PayoutsPageMessage,
   invalidates: () => [PayoutsTag]
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const zepay = yield* Zepay
-      return ({ request }) =>
+      return ({ request, idempotencyKey }) =>
         zepay.payouts
-          .create(request)
+          .create(request, idempotencyKey)
           .pipe(
             Effect.match({
               onSuccess: (payout) => PayoutsPageMessage.CompletedSend({ payout: { id: payout.id } }),
@@ -159,7 +171,17 @@ export class SendPayout extends Command.Service<SendPayout>()("dashboard/SendPay
   )
 }
 
+const sameRequest = Schema.toEquivalence(PayoutCreateRequest)
+
+// The request last submitted and its idempotency key, which is null until minted.
+const PayoutSubmission = Schema.Struct({
+  request: PayoutCreateRequest,
+  key: Schema.NullOr(Schema.String)
+})
+
 const PayoutModel = Schema.Struct({
+  sending: Schema.Boolean,
+  attempt: Schema.NullOr(PayoutSubmission),
   selected: Schema.NullOr(Schema.String),
   formOpen: Schema.Boolean,
   dirty: Schema.Boolean,
@@ -178,6 +200,8 @@ const PayoutModel = Schema.Struct({
 type PayoutModel = typeof PayoutModel.Type
 
 const emptyModel: PayoutModel = {
+  sending: false,
+  attempt: null,
   selected: null,
   formOpen: false,
   dirty: false,
@@ -192,6 +216,15 @@ const emptyModel: PayoutModel = {
   notice: null,
   failure: null
 }
+
+const closedForm = (model: PayoutModel): PayoutModel => ({
+  ...model,
+  formOpen: false,
+  dirty: false,
+  confirmClose: false,
+  attempt: null,
+  failure: null
+})
 
 const requestOf = (model: PayoutModel): PayoutCreateRequest | undefined => {
   const minor = toMinor(model.amount, model.currency)
@@ -250,16 +283,18 @@ export const PayoutsPageNoDeps = Html.component({
       ClosedPayout: () => $.evolve({ selected: null }),
       SettledPayout: () => $.model,
       OpenedForm: () =>
-        $.evolve({ formOpen: true, dirty: false, confirmClose: false, failure: null }),
-      RequestedCloseForm: () =>
-        $.model.dirty
-          ? $.evolve({ confirmClose: true })
-          : $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
-      ClosedForm: () =>
-        $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
+        $.model.formOpen
+          ? $.model
+          : $.evolve({ formOpen: true, dirty: false, confirmClose: false, attempt: null, failure: null }),
+      RequestedCloseForm: () => {
+        if ($.model.sending) {
+          return $.model
+        }
+        return $.model.dirty ? $.evolve({ confirmClose: true }) : $.set(closedForm($.model))
+      },
+      ClosedForm: () => ($.model.sending ? $.model : $.set(closedForm($.model))),
       CancelledDiscard: () => $.evolve({ confirmClose: false }),
-      ConfirmedDiscard: () =>
-        $.evolve({ formOpen: false, dirty: false, confirmClose: false, failure: null }),
+      ConfirmedDiscard: () => ($.model.sending ? $.model : $.set(closedForm($.model))),
       SettledForm: () => $.model,
       UpdatedName: ({ value }) => $.evolve({ name: value, dirty: true }),
       UpdatedPhone: ({ value }) => $.evolve({ phone: value, dirty: true }),
@@ -277,10 +312,31 @@ export const PayoutsPageNoDeps = Html.component({
       PickedCountry: ({ value }) => $.evolve({ country: value, dirty: true }),
       PickedNetwork: ({ value }) => $.evolve({ network: value, dirty: true }),
       SubmittedForm: () => {
+        if ($.model.sending) {
+          return $.model
+        }
         const request = requestOf($.model)
-        return request === undefined
-          ? $.evolve({ failure: "Enter a phone number and an amount, then pick the network." })
-          : $.run(SendPayout.make({ request }))
+        if (request === undefined) {
+          return $.evolve({ failure: "Enter a phone number and an amount, then pick the network." })
+        }
+        const previous = $.model.attempt
+        if (previous !== null && previous.key !== null && sameRequest(previous.request, request)) {
+          return $.evolve({ sending: true, failure: null }).run(
+            SendPayout.make({ request: previous.request, idempotencyKey: previous.key })
+          )
+        }
+        return $.evolve({ sending: true, attempt: { request, key: null }, failure: null }).run(
+          MintPayoutKey.make({})
+        )
+      },
+      MintedPayoutKey: ({ key }) => {
+        const { sending, attempt } = $.model
+        if (!sending || attempt === null || attempt.key !== null) {
+          return $.model
+        }
+        return $.evolve({ attempt: { request: attempt.request, key } }).run(
+          SendPayout.make({ request: attempt.request, idempotencyKey: key })
+        )
       },
       CompletedSend: ({ payout }) => {
         const base: PayoutModel = {
@@ -293,7 +349,7 @@ export const PayoutsPageNoDeps = Html.component({
         }
         return $.evolve(base)
       },
-      FailedSend: ({ failure }) => $.evolve({ failure: failure.message })
+      FailedSend: ({ failure }) => $.evolve({ sending: false, failure: failure.message })
     }),
   head: () => [Head.title("Payouts")],
   view: (h, model) => {
@@ -584,12 +640,16 @@ export const PayoutsPageNoDeps = Html.component({
             icon: "close",
             label: "Cancel",
             tooltip: "Close without sending",
-            variant: "ghost"
+            variant: "ghost",
+            disabled: model.sending
           }).on("click", PayoutsPageMessage.RequestedCloseForm()),
-          Button(h, { label: "Send payout", variant: "primary", icon: "money" }).on(
-            "click",
-            PayoutsPageMessage.SubmittedForm()
-          )
+          Button(h, {
+            label: "Send payout",
+            variant: "primary",
+            icon: "money",
+            loading: model.sending,
+            disabled: model.sending
+          }).on("click", PayoutsPageMessage.SubmittedForm())
         ]
       }),
       model.confirmClose
@@ -613,6 +673,7 @@ export const PayoutsPage = PayoutsPageNoDeps.pipe(
     ListPayouts.layer,
     GetPayout.layer,
     ListConnectors.layer,
+    MintPayoutKey.layer,
     SendPayout.layer
   ])
 )
