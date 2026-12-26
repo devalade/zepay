@@ -207,7 +207,7 @@ In your own tests, give Zepay a `fetch` that answers what you want:
 
 ```ts
 const zepay = new Zepay({
-  secretKey: "sk_test_x",
+  secretKey: "sk_test_" + "1", // any value with this start
   fetch: async () => Response.json({ userId: "user_123", products: [] })
 })
 ```
