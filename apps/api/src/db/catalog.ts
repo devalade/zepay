@@ -1,3 +1,4 @@
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { Effect, Schema } from "effect"
 import {
   CurrencyCode,
@@ -18,6 +19,8 @@ import { takenByPayment } from "./payments.ts"
 export interface ProductRow {
   readonly id: string
   readonly merchant_id: string
+  readonly mode: ApiKeyMode
+  readonly key: string | null
   readonly name: string
   readonly description: string | null
   readonly image_url: string | null
@@ -29,6 +32,7 @@ export interface ProductRow {
 export interface PriceRow {
   readonly id: string
   readonly product_id: string
+  readonly key: string | null
   readonly type: string
   readonly interval: string | null
   readonly main_currency: string
@@ -68,6 +72,7 @@ export const productOf = (row: ProductRow): Product => {
   const base = {
     id: decodeProductId(row.id),
     merchantId: decodeMerchantId(row.merchant_id),
+    ...(row.key === null ? undefined : { key: row.key }),
     name: row.name,
     active: row.active === 1,
     createdAt: decodeTimestamp(row.created_at),
@@ -89,6 +94,7 @@ export const priceOf = (row: PriceRow, currencyPrices: ReadonlyArray<CurrencyPri
   const base = {
     id: decodePriceId(row.id),
     productId: decodeProductId(row.product_id),
+    ...(row.key === null ? undefined : { key: row.key }),
     type: decodePriceType(row.type),
     mainCurrency: decodeCurrency(row.main_currency),
     convertOtherCurrencies: row.convert_other_currencies === 1,
@@ -111,6 +117,22 @@ export const findProduct = (
     >()
   )
 
+export const findProductByKey = (
+  db: D1Database,
+  merchantId: MerchantId,
+  mode: ApiKeyMode,
+  key: string
+): Effect.Effect<ProductRow | undefined> =>
+  first<ProductRow>("products.byKey", () =>
+    statement(
+      db,
+      "SELECT * FROM products WHERE merchant_id = ? AND mode = ? AND key = ?",
+      merchantId,
+      mode,
+      key
+    ).all<ProductRow>()
+  )
+
 export const findActiveProduct = (db: D1Database, id: ProductId): Effect.Effect<ProductRow | undefined> =>
   first<ProductRow>("products.publicById", () =>
     statement(db, "SELECT * FROM products WHERE id = ? AND active = 1", id).all<ProductRow>()
@@ -123,6 +145,7 @@ export const coverColumn = (alias: string): string =>
 export const listProducts = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   limit: number,
   cursor: string | undefined
 ): Effect.Effect<ReadonlyArray<ProductRow>> =>
@@ -130,14 +153,16 @@ export const listProducts = (
     (cursor === undefined
       ? statement(
           db,
-          "SELECT * FROM products WHERE merchant_id = ? ORDER BY id DESC LIMIT ?",
+          "SELECT * FROM products WHERE merchant_id = ? AND mode = ? ORDER BY id DESC LIMIT ?",
           merchantId,
+          mode,
           limit
         )
       : statement(
           db,
-          "SELECT * FROM products WHERE merchant_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+          "SELECT * FROM products WHERE merchant_id = ? AND mode = ? AND id < ? ORDER BY id DESC LIMIT ?",
           merchantId,
+          mode,
           cursor,
           limit
         )
@@ -148,9 +173,11 @@ export const insertProduct = (db: D1Database, row: ProductRow): Effect.Effect<vo
   run("products.insert", () =>
     statement(
       db,
-      "INSERT INTO products (id, merchant_id, name, description, image_url, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO products (id, merchant_id, mode, key, name, description, image_url, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       row.id,
       row.merchant_id,
+      row.mode,
+      row.key,
       row.name,
       row.description,
       row.image_url,
@@ -164,7 +191,8 @@ export const updateProduct = (db: D1Database, row: ProductRow): Effect.Effect<vo
   run("products.update", () =>
     statement(
       db,
-      "UPDATE products SET name = ?, description = ?, image_url = ?, active = ?, updated_at = ? WHERE id = ?",
+      "UPDATE products SET key = ?, name = ?, description = ?, image_url = ?, active = ?, updated_at = ? WHERE id = ?",
+      row.key,
       row.name,
       row.description,
       row.image_url,
@@ -223,16 +251,16 @@ export const findPrice = (
   db: D1Database,
   merchantId: MerchantId,
   id: PriceId
-): Effect.Effect<PriceRow | undefined> =>
-  first<PriceRow>("prices.byId", () =>
+): Effect.Effect<(PriceRow & { readonly mode: ApiKeyMode }) | undefined> =>
+  first<PriceRow & { readonly mode: ApiKeyMode }>("prices.byId", () =>
     statement(
       db,
-      `SELECT prices.* FROM prices
+      `SELECT prices.*, products.mode FROM prices
        JOIN products ON products.id = prices.product_id
        WHERE prices.id = ? AND products.merchant_id = ?`,
       id,
       merchantId
-    ).all<PriceRow>()
+    ).all<PriceRow & { readonly mode: ApiKeyMode }>()
   )
 
 export const priceRowsOf = (db: D1Database, productId: ProductId): Effect.Effect<ReadonlyArray<PriceRow>> =>
@@ -252,7 +280,11 @@ export const currencyPriceRowsOf = (
     ).all<CurrencyPriceRow>()
   )
 
-/** The price and its currency prices land in one batch, never one without the other. */
+/**
+ * The price and its currency prices land in one batch, never one without the
+ * other. The active price that held its key is turned off in the same batch, so
+ * the product is never without that price.
+ */
 export const insertPriceWithCurrencies = (
   db: D1Database,
   row: PriceRow,
@@ -262,10 +294,18 @@ export const insertPriceWithCurrencies = (
     db.batch([
       statement(
         db,
-        `INSERT INTO prices (id, product_id, type, interval, main_currency, convert_other_currencies, active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "UPDATE prices SET active = 0, updated_at = ? WHERE product_id = ? AND key = ? AND active = 1",
+        row.created_at,
+        row.product_id,
+        row.key
+      ),
+      statement(
+        db,
+        `INSERT INTO prices (id, product_id, key, type, interval, main_currency, convert_other_currencies, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row.id,
         row.product_id,
+        row.key,
         row.type,
         row.interval,
         row.main_currency,
@@ -291,7 +331,8 @@ export const updatePrice = (db: D1Database, row: PriceRow): Effect.Effect<void> 
   run("prices.update", () =>
     statement(
       db,
-      "UPDATE prices SET main_currency = ?, convert_other_currencies = ?, active = ?, updated_at = ? WHERE id = ?",
+      "UPDATE prices SET key = ?, main_currency = ?, convert_other_currencies = ?, active = ?, updated_at = ? WHERE id = ?",
+      row.key,
       row.main_currency,
       row.convert_other_currencies,
       row.active,

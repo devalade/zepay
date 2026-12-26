@@ -1,4 +1,4 @@
-import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
+import type { ApiKeyMode, ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
 import type { ConnectorAccountId, FeeSchedule, MerchantId } from "@zepay/domain"
 import { FeeSchedule as FeeScheduleSchema, Timestamp as TimestampSchema } from "@zepay/domain"
 import { ConnectorCapabilities } from "@zepay/connectors"
@@ -8,6 +8,7 @@ import { all, first, run, statement } from "./d1.ts"
 export interface ConnectorAccountRow {
   readonly id: ConnectorAccountId
   readonly merchant_id: MerchantId
+  readonly mode: ApiKeyMode
   readonly connector: ConnectorName
   readonly label: string | null
   readonly status: "enabled" | "disabled"
@@ -38,6 +39,7 @@ export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount =>
   const base: WireConnectorAccount = {
     id: row.id,
     connector: row.connector,
+    mode: row.mode,
     status: row.status,
     createdAt: decodeTimestamp(row.created_at),
     updatedAt: decodeTimestamp(row.updated_at)
@@ -50,26 +52,30 @@ export const toWireAccount = (row: ConnectorAccountRow): WireConnectorAccount =>
 export const listAccounts = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   limit: number
 ): Effect.Effect<ReadonlyArray<ConnectorAccountRow>> =>
   all<ConnectorAccountRow>("connector_accounts.list", () =>
     statement(
       db,
-      "SELECT * FROM connector_accounts WHERE merchant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+      "SELECT * FROM connector_accounts WHERE merchant_id = ? AND mode = ? ORDER BY created_at DESC, id DESC LIMIT ?",
       merchantId,
+      mode,
       limit
     ).all<ConnectorAccountRow>()
   )
 
 export const enabledAccounts = (
   db: D1Database,
-  merchantId: MerchantId
+  merchantId: MerchantId,
+  mode: ApiKeyMode
 ): Effect.Effect<ReadonlyArray<ConnectorAccountRow>> =>
   all<ConnectorAccountRow>("connector_accounts.enabled", () =>
     statement(
       db,
-      "SELECT * FROM connector_accounts WHERE merchant_id = ? AND status = 'enabled' ORDER BY created_at",
-      merchantId
+      "SELECT * FROM connector_accounts WHERE merchant_id = ? AND mode = ? AND status = 'enabled' ORDER BY created_at",
+      merchantId,
+      mode
     ).all<ConnectorAccountRow>()
   )
 
@@ -102,12 +108,13 @@ export const insertAccount = (db: D1Database, row: ConnectorAccountRow): Effect.
     statement(
       db,
       `INSERT INTO connector_accounts
-        (id, merchant_id, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, fee_schedule_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, merchant_id, mode, connector, label, status, credentials_sealed, credentials_key_version, capabilities_json, fee_schedule_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
       row.id,
       row.merchant_id,
+      row.mode,
       row.connector,
       row.label,
       row.status,

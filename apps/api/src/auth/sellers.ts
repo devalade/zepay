@@ -56,6 +56,7 @@ const addTestSimulator = (
     yield* insertAccount(db, {
       id: yield* ids.connectorAccountId(),
       merchant_id: merchantId,
+      mode: "test",
       connector: "simulator",
       label: "Simulator",
       status: "enabled",

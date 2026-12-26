@@ -35,7 +35,7 @@ import type {
   WebhookEvent,
   WebhookRequest
 } from "../protocol.ts"
-import { checkoutConfig, isCheckoutSandbox, merchantPrefixOf } from "./config.ts"
+import { checkoutConfig, checkoutKeysMode, merchantPrefixOf } from "./config.ts"
 import type { CheckoutConfig, CheckoutConfigInput } from "./config.ts"
 import { CkoActionAccepted, CkoApiError, CkoPayment, CkoPaymentActions } from "./schemas.ts"
 import { declineDetails, paymentStatusOf, refundStatusOf } from "./status.ts"
@@ -478,8 +478,7 @@ export const checkoutDefinition = {
   logo: "checkout",
   credentials: credentialSchemaOf(checkoutCredentialFields),
   credentialFields: checkoutCredentialFields,
-  isSandbox: ({ secretKey = "", clientId = "", baseUrl }) =>
-    isCheckoutSandbox({ secretKey, webhookSecret: "", clientId, ...(baseUrl === undefined ? undefined : { baseUrl }) }),
+  keysMode: ({ secretKey = "" }) => checkoutKeysMode(secretKey),
   capabilities,
   make: (credentials) =>
     Effect.map(decodeConfig(CheckoutCredentials, credentials), (config) => makeCheckoutConnector(config))

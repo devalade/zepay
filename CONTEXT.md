@@ -310,7 +310,7 @@ _Avoid_: token service provider, TSP (in prose)
 9. Every outcome a merchant sees has a listed **error code**. There is no unlisted error. An internal fault shows as `internal_error` with a trace ID.
 10. A **secret key** never reaches a browser page. Checkout pages hold only a **publishable key** or a link to one payment.
 11. Card numbers live only in the vault. They never appear in logs, reports, or the ledger.
-12. The **simulator** is for test keys only. A live key never routes to it.
+12. Products, provider accounts, payments, payouts and subscriptions belong to **test** or to **live**, never to both. A test never moves real money: live provider keys are refused in test, and a provider with no sandbox, as well as sandbox keys and the **simulator**, are kept to the mode they fit. Webhook endpoints, the routing goal and the fraud rules are shared by both.
 13. Zepay never holds funds. Providers move the money, and Zepay records what happened.
 14. Anyone can sign up as a **seller** with an email sign-in link. A new seller gets test keys at once. Live keys are turned on by the **platform operator**.
 15. A shopper's **display currency** comes from their country. They can switch it on the **payment page**.

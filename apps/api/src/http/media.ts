@@ -8,8 +8,9 @@ import {
   Unauthorized,
   ValidationFailed
 } from "@zepay/domain"
-import type { DomainError, MerchantId } from "@zepay/domain"
+import type { DomainError } from "@zepay/domain"
 import { merchantForKey } from "../auth/keys.ts"
+import type { MerchantKey } from "../auth/keys.ts"
 import { sessionMerchant } from "../auth/sessions.ts"
 import { findProduct, imageRowsOf, replaceProductImages } from "../db/catalog.ts"
 import { contentTypeOf, extensionOf, maxImageBytes, sniffImage, stripMetadata } from "../media/images.ts"
@@ -50,22 +51,20 @@ const cookieOf = (request: Request, name: string): string | undefined => {
   return undefined
 }
 
-export const merchantOfRequest = (
+const sellerOfRequest = (
   request: Request,
   env: Env
-): Effect.Effect<MerchantId | undefined> =>
+): Effect.Effect<MerchantKey | undefined> =>
   Effect.gen(function* () {
     const bearer = bearerOf(request)
     if (bearer !== undefined) {
-      const key = yield* merchantForKey(env.DB, "secret", bearer)
-      return key?.merchantId
+      return yield* merchantForKey(env.DB, "secret", bearer)
     }
     const token = cookieOf(request, sessionCookieName)
     if (token === undefined) {
       return undefined
     }
-    const session = yield* sessionMerchant(env.DB, token, yield* nowIso)
-    return session?.merchantId
+    return yield* sessionMerchant(env.DB, token, yield* nowIso)
   })
 
 const declaredKindOf = (contentType: string): string =>
@@ -74,12 +73,12 @@ const declaredKindOf = (contentType: string): string =>
 const uploadImage = (
   request: Request,
   env: Env,
-  merchantId: MerchantId,
+  { merchantId, mode }: MerchantKey,
   productId: ProductId
 ): Effect.Effect<Response, DomainError> =>
   Effect.gen(function* () {
     const product = yield* findProduct(env.DB, merchantId, productId)
-    if (product === undefined) {
+    if (product === undefined || product.mode !== mode) {
       return yield* Effect.fail(new ProductNotFound({ productId }))
     }
     const rows = yield* imageRowsOf(env.DB, productId)
@@ -146,12 +145,12 @@ export const handleProductImageUpload = async (
       traceId
     )
   }
-  const merchantId = await Effect.runPromise(merchantOfRequest(request, env))
-  if (merchantId === undefined) {
+  const seller = await Effect.runPromise(sellerOfRequest(request, env))
+  if (seller === undefined) {
     return failureResponse(new Unauthorized(), traceId)
   }
   return Effect.runPromise(
-    uploadImage(request, env, merchantId, decoded.value).pipe(
+    uploadImage(request, env, seller, decoded.value).pipe(
       Effect.catch((error) => Effect.succeed(failureResponse(error, traceId))),
       Effect.catchCause(() => Effect.succeed(jsonResponse(toInternalError(traceId), 500)))
     )

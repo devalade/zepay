@@ -1,11 +1,12 @@
 import { Effect, Option, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
+import { CurrentMerchant, sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
 import type { EmailLinkSent, SignedOut } from "@zepay/api-spec"
-import { RateLimited, sellerCountryFrom } from "@zepay/domain"
+import { Forbidden, RateLimited, sellerCountryFrom } from "@zepay/domain"
 import { Bindings } from "../env.ts"
-import { claimSignInLink, bumpAuthAttempt, findSignInLink, insertSignInLink } from "../db/sessions.ts"
+import { claimSignInLink, bumpAuthAttempt, findSignInLink, insertSignInLink, setSessionMode } from "../db/sessions.ts"
+import { hasLiveSecretKey } from "../db/merchants.ts"
 import { signUpSeller } from "../auth/sellers.ts"
 import { vaultKeyOf } from "../sealing.ts"
 import {
@@ -92,6 +93,23 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
           const link = absoluteUrl(originOf(request), `/auth/callback?token=${token}`)
           yield* deliverMail(mailer, { to: email, ...signInMail(link) })
           return { sent: true } satisfies EmailLinkSent
+        })
+      )
+    )
+    .handle("switchMode", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const token = request.cookies[sessionCookieName]
+          // A browser signed in by email sends an empty bearer beside its cookie.
+          const byKey = token === undefined || /^Bearer\s+\S/u.test(request.headers["authorization"] ?? "")
+          const allowed = payload.mode === "test" || (yield* hasLiveSecretKey(env.DB, yield* CurrentMerchant))
+          if (byKey || !allowed) {
+            return yield* Effect.fail(new Forbidden())
+          }
+          yield* setSessionMode(env.DB, yield* hashApiKey(token), payload.mode)
+          return payload
         })
       )
     )

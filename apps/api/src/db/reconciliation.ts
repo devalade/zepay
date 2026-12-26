@@ -1,3 +1,4 @@
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { Effect, Schema } from "effect"
 import type {
   MismatchKind,
@@ -239,6 +240,7 @@ export const failRun = (db: D1Database, id: string, reason: string, at: string):
   )
 
 export interface RunListFilter {
+  readonly mode: ApiKeyMode
   readonly limit: number
   readonly cursor?: string | undefined
   readonly day?: string | undefined
@@ -246,13 +248,16 @@ export interface RunListFilter {
   readonly state?: ReconciliationRunState | undefined
 }
 
+/** Binds one mode. A provider account is test or live, and so is every check of it. */
+const accountInMode = "connector_account_id IN (SELECT id FROM connector_accounts WHERE mode = ?)"
+
 export const listRuns = (
   db: D1Database,
   merchantId: string,
   filter: RunListFilter
 ): Effect.Effect<ReadonlyArray<ReconciliationRunRow>> => {
-  const where: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const where: Array<string> = ["merchant_id = ?", accountInMode]
+  const params: Array<unknown> = [merchantId, filter.mode]
   if (filter.cursor !== undefined) {
     where.push("id < ?")
     params.push(filter.cursor)
@@ -328,6 +333,7 @@ export const insertMismatch = (db: D1Database, input: MismatchInsert): Effect.Ef
   )
 
 export interface MismatchListFilter {
+  readonly mode: ApiKeyMode
   readonly limit: number
   readonly cursor?: string | undefined
   readonly run?: string | undefined
@@ -340,8 +346,8 @@ export const listMismatches = (
   merchantId: string,
   filter: MismatchListFilter
 ): Effect.Effect<ReadonlyArray<ReconciliationMismatchRow>> => {
-  const where: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const where: Array<string> = ["merchant_id = ?", accountInMode]
+  const params: Array<unknown> = [merchantId, filter.mode]
   if (filter.cursor !== undefined) {
     where.push("id < ?")
     params.push(filter.cursor)
@@ -377,10 +383,10 @@ export interface MismatchCountRow {
 export const countMismatches = (
   db: D1Database,
   merchantId: string,
-  filter: { readonly run?: string | undefined; readonly kind?: MismatchKind | undefined }
+  filter: { readonly mode: ApiKeyMode; readonly run?: string | undefined; readonly kind?: MismatchKind | undefined }
 ): Effect.Effect<MismatchCountRow | undefined> => {
-  const where: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const where: Array<string> = ["merchant_id = ?", accountInMode]
+  const params: Array<unknown> = [merchantId, filter.mode]
   if (filter.run !== undefined) {
     where.push("run_id = ?")
     params.push(filter.run)
@@ -405,14 +411,16 @@ export const countMismatches = (
 export const mismatchOfMerchant = (
   db: D1Database,
   merchantId: string,
+  mode: ApiKeyMode,
   id: string
 ): Effect.Effect<ReconciliationMismatchRow | undefined> =>
   first<ReconciliationMismatchRow>("reconciliation_mismatches.ofMerchant", () =>
     statement(
       db,
-      "SELECT * FROM reconciliation_mismatches WHERE id = ? AND merchant_id = ?",
+      `SELECT * FROM reconciliation_mismatches WHERE id = ? AND merchant_id = ? AND ${accountInMode}`,
       id,
-      merchantId
+      merchantId,
+      mode
     ).all<ReconciliationMismatchRow>()
   )
 

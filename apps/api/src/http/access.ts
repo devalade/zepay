@@ -15,6 +15,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(Timestamp)
 const entryOf = (row: AccessRow): AccessProduct => {
   const entry = {
     productId: decodeProductId(row.product_id),
+    ...(row.key === null ? undefined : { key: row.key }),
     name: row.name,
     kind: row.kind,
     since: decodeTimestamp(row.since)

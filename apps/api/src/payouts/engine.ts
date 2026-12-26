@@ -246,7 +246,7 @@ const commit = (
         )
       }
     }
-    yield* projectPayout(deps.db, after)
+    yield* projectPayout(deps.db, after, deps.store.keyMode())
     yield* projectPayoutReferences(
       deps.db,
       after.merchantId,
@@ -371,6 +371,8 @@ const create = (
     const payoutId = yield* decode(PayoutIdSchema, command.payoutId)
     const merchantId = yield* decode(MerchantIdSchema, command.merchantId)
     const at = yield* decode(Schema.DateTimeUtcFromString, command.now)
+    const keyMode = command.keyMode ?? "test"
+    deps.store.rememberKeyMode(keyMode)
     const created = yield* apply(deps, Option.none(), payoutId, at, (base) => ({
       _tag: "create_payout",
       ...base,
@@ -384,11 +386,8 @@ const create = (
     if (merchant === undefined) {
       return yield* new MerchantNotFound()
     }
-    const keyMode = command.keyMode ?? "test"
-    const enabled = yield* enabledAccounts(deps.db, merchantId)
-    const rows = enabled.filter(
-      (row) => payoutsAllowed(row) && (keyMode === "test" || row.connector !== "simulator")
-    )
+    const enabled = yield* enabledAccounts(deps.db, merchantId, keyMode)
+    const rows = enabled.filter(payoutsAllowed)
     if (rows.length === 0) {
       yield* settleFailed(deps, created, at, "no_eligible_connector", new NoEligibleConnector())
       return yield* new NoEligibleConnector()

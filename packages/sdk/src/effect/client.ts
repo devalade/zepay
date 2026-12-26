@@ -11,6 +11,7 @@ import {
   ZepayApi
 } from "@zepay/api-spec"
 import type {
+  ApiKeyMode,
   AdminApiKey,
   AdminApiKeyCreateRequest,
   AdminApiKeyCreated,
@@ -42,6 +43,7 @@ import type {
   EventListQuery,
   HealthResponse,
   MerchantProfile,
+  ModeSwitchRequest,
   MerchantUpdateRequest,
   SignedOut,
   PaymentCancelRequest,
@@ -191,6 +193,8 @@ export interface ZepayClient {
   }
   readonly auth: {
     readonly requestEmailLink: (email: EmailAddress) => Effect.Effect<EmailLinkSent, ZepayFailure>
+    /** For a signed-in browser. A key says its own mode. */
+    readonly switchMode: (mode: ApiKeyMode) => Effect.Effect<ModeSwitchRequest, ZepayFailure>
     readonly signOut: () => Effect.Effect<SignedOut, ZepayFailure>
   }
   readonly merchant: {
@@ -526,6 +530,7 @@ export const makeZepayClient = Effect.fn("makeZepayClient")(function*(
     },
     auth: {
       requestEmailLink: (email) => call(client.auth.requestEmailLink({ payload: { email }, headers: keyOf(undefined) })),
+      switchMode: (mode) => call(client.auth.switchMode({ payload: { mode }, headers: keyOf(undefined) })),
       signOut: () => call(client.auth.signOut({ headers: keyOf(undefined) }))
     },
     merchant: {

@@ -1,7 +1,7 @@
 import { Clock, Effect, Option, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
 import type { PublicCheckout, SubscriberView, SubscriptionCounts, SubscriptionDetail, SubscriptionPage } from "@zepay/api-spec"
 import {
   CheckoutSessionId,
@@ -162,7 +162,7 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
           const rows = yield* listSubscriptionRows(
             env.DB,
             merchantId,
-            { state: query.state, q: query.q, productId: query.productId, cursor: query.cursor },
+            { ...query, mode: yield* CurrentKeyMode },
             limit + 1
           )
           return page(rows.map(subscriptionViewOf), limit)
@@ -174,10 +174,11 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const rows = yield* subscriptionCountRows(env.DB, merchantId, query)
+          const search = { ...query, mode: yield* CurrentKeyMode }
+          const rows = yield* subscriptionCountRows(env.DB, merchantId, search)
           const countOf = (state: string): number =>
             rows.find((row) => row.state === state)?.count ?? 0
-          const mrr = yield* mrrRows(env.DB, merchantId, query)
+          const mrr = yield* mrrRows(env.DB, merchantId, search)
           const first = mrr[0]
           const money =
             first === undefined
@@ -204,7 +205,7 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const row = yield* findSubscriptionViewRow(env.DB, merchantId, params.id)
+          const row = yield* findSubscriptionViewRow(env.DB, merchantId, yield* CurrentKeyMode, params.id)
           if (row === undefined) {
             return yield* Effect.fail(new SubscriptionNotFound({ subscriptionId: params.id }))
           }
@@ -225,7 +226,7 @@ export const SubscriptionsLive = HttpApiBuilder.group(ZepayApi, "subscriptions",
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const row = yield* findSubscriptionRow(env.DB, merchantId, params.id)
+          const row = yield* findSubscriptionRow(env.DB, merchantId, yield* CurrentKeyMode, params.id)
           if (row === undefined) {
             return yield* Effect.fail(new SubscriptionNotFound({ subscriptionId: params.id }))
           }

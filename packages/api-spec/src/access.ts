@@ -10,6 +10,7 @@ export type AccessKind = typeof AccessKind.Type
 
 export const AccessProduct = Schema.Struct({
   productId: ProductId,
+  key: Schema.optionalKey(Schema.String),
   name: Schema.String,
   kind: AccessKind,
   since: Timestamp,

@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRightIcon,
   Logout03Icon,
   MoreHorizontalIcon,
   Search01Icon,
@@ -8,11 +9,11 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { Icon } from "@zepay/kit/parts/icon"
 import { CountryFlag } from "@zepay/kit/parts/marks"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@zepay/kit/ui/dropdown-menu"
-import { Toaster } from "@zepay/kit/ui/sonner"
+import { toast, Toaster } from "@zepay/kit/ui/sonner"
 import { TooltipProvider } from "@zepay/kit/ui/tooltip"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
-import { useMerchant, useRead, useSession } from "#data/client.ts"
+import { useMerchant, useRead, useSession, useWrite } from "#data/client.ts"
 import { countryLabel } from "#domain/country.ts"
 import { CopyIcon } from "#parts/copy.tsx"
 import { shortId } from "#domain/words.ts"
@@ -24,6 +25,27 @@ import type { Place } from "./places.ts"
 const useHere = (): ((place: Place) => boolean) => {
   const path = useRouterState({ select: (state) => state.location.pathname })
   return ({ to }) => (to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`))
+}
+
+/** Opens the other mode from Home: a record that is open here does not exist there. */
+const SwitchMode = ({ className }: { readonly className?: string }) => {
+  const { demo, keyHint } = useSession()
+  const merchant = useMerchant()
+  const other = merchant.mode === "live" ? "test" : "live"
+  const change = useWrite(
+    (zepay) => zepay.auth.switchMode(other),
+    [],
+    () => window.location.assign("/")
+  )
+  return demo || keyHint !== undefined || !merchant.live ? null : (
+    <DropdownMenuItem
+      className={className}
+      onClick={() => change.mutate(undefined, { onError: (failure) => toast.error(failure.message) })}
+    >
+      <Icon icon={ArrowLeftRightIcon} />
+      Switch to {other}
+    </DropdownMenuItem>
+  )
 }
 
 const Account = () => {
@@ -56,6 +78,7 @@ const Account = () => {
           {keyHint === undefined ? null : <p className="text-muted-foreground">Signed in with {keyHint}</p>}
         </div>
         <DropdownMenuSeparator />
+        <SwitchMode />
         <DropdownMenuItem onClick={leave}>
           <Icon icon={Logout03Icon} />
           {demo ? "Leave the demo" : "Sign out"}
@@ -163,6 +186,7 @@ export const Shell = () => {
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
+              <SwitchMode className="h-10" />
               <DropdownMenuItem className="h-10" onClick={leave}>
                 <Icon icon={Logout03Icon} />
                 Sign out

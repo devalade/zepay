@@ -49,6 +49,8 @@ export const ProductPage = pageOf(ProductView)
 export const PricePage = pageOf(Price)
 
 export const ProductCreateRequest = Schema.Struct({
+  /** The name your code calls it by, such as `pro`. Different in test and live only if you make it so. */
+  key: Schema.optionalKey(Schema.String),
   name: Schema.String,
   description: Schema.optionalKey(Schema.String),
   imageUrl: Schema.optionalKey(Schema.String),
@@ -58,6 +60,7 @@ export const ProductCreateRequest = Schema.Struct({
 export type ProductCreateRequest = typeof ProductCreateRequest.Type
 
 export const ProductUpdateRequest = Schema.Struct({
+  key: Schema.optionalKey(Schema.NullOr(Schema.String)),
   name: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.NullOr(Schema.String)),
   imageUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -67,6 +70,8 @@ export const ProductUpdateRequest = Schema.Struct({
 export type ProductUpdateRequest = typeof ProductUpdateRequest.Type
 
 export const PriceCreateRequest = Schema.Struct({
+  /** The name your code calls it by, such as `monthly`. It takes the place of the active price with that name. */
+  key: Schema.optionalKey(Schema.String),
   type: PriceType,
   interval: Schema.optionalKey(PriceInterval),
   convertOtherCurrencies: Schema.optionalKey(Schema.Boolean),
@@ -76,6 +81,7 @@ export const PriceCreateRequest = Schema.Struct({
 export type PriceCreateRequest = typeof PriceCreateRequest.Type
 
 export const PriceUpdateRequest = Schema.Struct({
+  key: Schema.optionalKey(Schema.NullOr(Schema.String)),
   active: Schema.optionalKey(Schema.Boolean),
   convertOtherCurrencies: Schema.optionalKey(Schema.Boolean)
 })

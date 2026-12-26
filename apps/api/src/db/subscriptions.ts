@@ -1,3 +1,4 @@
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { DateTime, Schema } from "effect"
 import type { Effect } from "effect"
 import {
@@ -166,14 +167,17 @@ export const reminderOf = (row: SubscriptionReminderRow): RenewalReminder => ({
 export const findSubscriptionRow = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   id: SubscriptionId
 ): Effect.Effect<SubscriptionRow | undefined> =>
   first<SubscriptionRow>("subscriptions.byId", () =>
     statement(
       db,
-      "SELECT * FROM subscriptions WHERE id = ? AND merchant_id = ?",
+      `SELECT s.* FROM subscriptions s JOIN products pr ON pr.id = s.product_id
+       WHERE s.id = ? AND s.merchant_id = ? AND pr.mode = ?`,
       id,
-      merchantId
+      merchantId,
+      mode
     ).all<SubscriptionRow>()
   )
 
@@ -222,21 +226,23 @@ export const subscriptionViewOf = (row: SubscriptionViewRow): SubscriptionView =
 export const findSubscriptionViewRow = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   id: SubscriptionId
 ): Effect.Effect<SubscriptionViewRow | undefined> =>
   first<SubscriptionViewRow>("subscriptions.viewById", () =>
-    statement(db, `${viewSelect} WHERE s.id = ? AND s.merchant_id = ?`, id, merchantId).all<SubscriptionViewRow>()
+    statement(db, `${viewSelect} WHERE s.id = ? AND s.merchant_id = ? AND pr.mode = ?`, id, merchantId, mode).all<SubscriptionViewRow>()
   )
 
 export interface SubscriptionSearch {
+  readonly mode: ApiKeyMode
   readonly q?: string | undefined
   readonly productId?: string | undefined
 }
 
 /** The filters the list and its counts share. Reads `subscriptions s` joined to `products pr`. */
 const whereOf = (merchantId: MerchantId, filter: SubscriptionSearch) => {
-  const where: Array<string> = ["s.merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const where: Array<string> = ["s.merchant_id = ?", "pr.mode = ?"]
+  const params: Array<unknown> = [merchantId, filter.mode]
   const term = filter.q?.trim() ?? ""
   if (term !== "") {
     where.push(`(${contains("s.subscriber_email")} OR ${contains("pr.name")})`)

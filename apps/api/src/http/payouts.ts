@@ -12,15 +12,15 @@ import {
   IdGenerator,
   Payout as PayoutSchema,
   PayoutId as PayoutIdSchema,
-  Timestamp as TimestampSchema,
-  ValidationFailed
+  PayoutNotFound,
+  Timestamp as TimestampSchema
 } from "@zepay/domain"
 import type { DomainError, MerchantId, Payout } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
 import { sendPayout, payoutOf } from "../payouts/client.ts"
-import { countPayouts, listPayouts } from "../db/payouts.ts"
+import { countPayouts, listPayouts, payoutRowOf } from "../db/payouts.ts"
 import {
   completePayoutIdempotency,
   findPayoutIdempotency,
@@ -132,11 +132,10 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           const payout = yield* payoutOf(
             yield* sendPayout(env, decodePayoutId(params.id), { _tag: "get", payoutId: params.id })
           )
-          return payout.merchantId === merchantId
+          const row = yield* payoutRowOf(env.DB, merchantId, payout.id)
+          return payout.merchantId === merchantId && (row === undefined || row.key_mode === (yield* CurrentKeyMode))
             ? payout
-            : yield* Effect.fail(
-                new ValidationFailed({ issues: [{ path: ["id"], message: "payout belongs to another merchant" }] })
-              )
+            : yield* Effect.fail(new PayoutNotFound({ payoutId: payout.id }))
         })
       )
     )
@@ -147,6 +146,7 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const rows = yield* listPayouts(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             limit,
             cursor: query.cursor,
             q: query.q,
@@ -169,6 +169,7 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const counts = yield* countPayouts(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             q: query.q,
             currency: query.currency,
             network: query.network,

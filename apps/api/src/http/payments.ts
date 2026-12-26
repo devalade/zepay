@@ -18,6 +18,7 @@ import type { DomainError, MerchantId, PaymentIntent } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
+import { paymentHere } from "../payments/here.ts"
 import { send, intentOf, refundOf, requestHash } from "../payments/client.ts"
 import { startRecovery } from "../payments/recovery.ts"
 import { listPayments, countPayments, countRefunds, refundRow, refundedMinorOf } from "../db/payments.ts"
@@ -142,14 +143,10 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
+          yield* paymentHere(env, params.id)
           const intent = yield* intentOf(
-            yield* send(env, decodePaymentId(params.id), { _tag: "get", paymentId: params.id })
+            yield* send(env, params.id, { _tag: "get", paymentId: params.id })
           )
-          if (intent.merchantId !== merchantId) {
-            return yield* Effect.fail(new ValidationFailed({
-              issues: [{ path: ["id"], message: "payment belongs to another merchant" }]
-            }))
-          }
           return viewOf(intent, yield* refundedMinorOf(env.DB, merchantId, intent.id))
         })
       )
@@ -161,6 +158,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const rows = yield* listPayments(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             limit,
             cursor: query.cursor,
             q: query.q,
@@ -184,6 +182,7 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const counts = yield* countPayments(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             q: query.q,
             currency: query.currency,
             connectorAccountId: query.connectorAccountId,
@@ -214,7 +213,8 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const keyMode = yield* CurrentKeyMode
-          const result = yield* send(env, decodePaymentId(params.id), {
+          yield* paymentHere(env, params.id)
+          const result = yield* send(env, params.id, {
             _tag: "confirm",
             paymentId: params.id,
             keyMode,
@@ -233,7 +233,8 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const body = JSON.stringify(Schema.encodeSync(PaymentCaptureRequest)(payload))
-          const result = yield* send(env, decodePaymentId(params.id), {
+          yield* paymentHere(env, params.id)
+          const result = yield* send(env, params.id, {
             _tag: "capture",
             paymentId: params.id,
             amount: body,
@@ -250,7 +251,8 @@ export const PaymentsLive = HttpApiBuilder.group(ZepayApi, "payments", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const body = JSON.stringify(Schema.encodeSync(PaymentCancelRequest)(payload))
-          const result = yield* send(env, decodePaymentId(params.id), {
+          yield* paymentHere(env, params.id)
+          const result = yield* send(env, params.id, {
             _tag: "cancel",
             paymentId: params.id,
             reason: body,
@@ -270,6 +272,7 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
+          yield* paymentHere(env, payload.paymentId)
           const ids = yield* IdGenerator
           const refundId = yield* ids.refundId()
           const body = JSON.stringify(Schema.encodeSync(RefundCreateRequest)(payload))
@@ -290,7 +293,7 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
           if (payload.reason !== undefined) {
             refundCommand.reason = payload.reason
           }
-          const result = yield* send(env, decodePaymentId(payload.paymentId), refundCommand)
+          const result = yield* send(env, payload.paymentId, refundCommand)
           return yield* refundOf(result)
         })
       )
@@ -306,6 +309,7 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
               new ValidationFailed({ issues: [{ path: ["id"], message: "refund was not found" }] })
             )
           }
+          yield* paymentHere(env, decodePaymentId(row.intent_id))
           return yield* Schema.decodeUnknownEffect(RefundSchema)(JSON.parse(row.refund_json)).pipe(
             Effect.orDie
           )
@@ -317,7 +321,7 @@ export const RefundsLive = HttpApiBuilder.group(ZepayApi, "refunds", (handlers) 
         Effect.gen(function*() {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const counts = yield* countRefunds(env.DB, merchantId)
+          const counts = yield* countRefunds(env.DB, merchantId, yield* CurrentKeyMode)
           return {
             all: counts?.all_count ?? 0,
             succeeded: counts?.succeeded ?? 0,

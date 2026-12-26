@@ -10,6 +10,14 @@ export interface CurrencyPriceDraft {
   readonly amountMinor: bigint
 }
 
+const keyShape = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+
+/** The name a merchant's code calls a product or price by. It never looks like an ID and never holds a dot. */
+export const keyIssues = (key: string | null | undefined): ReadonlyArray<Issue> =>
+  key === null || key === undefined || (key.length <= 40 && keyShape.test(key))
+    ? []
+    : [{ path: ["key"], message: "must be 1 to 40 lowercase letters, digits and single hyphens, such as pro-yearly" }]
+
 export interface PriceDraft {
   readonly type: PriceType
   readonly interval: PriceInterval | undefined

@@ -11,8 +11,6 @@ import {
   eventsOf,
   expectErrorCode,
   get,
-  hashOf,
-  merchantId,
   post,
   resetData,
   seed
@@ -49,16 +47,6 @@ const methodsOf = async (currency = "NGN") => {
   return decodeQuote(await (await quoteOf(product.id, currency)).json()).methods
 }
 
-const addLiveKey = async () => {
-  const live = "sk_live_0123456789abcdef0123456789abcdef0123456789abcdef"
-  await env.DB.prepare(
-    `INSERT INTO api_keys (id, merchant_id, kind, mode, key_hash, prefix, status, created_at)
-     VALUES ('key_live', ?, 'secret', 'live', ?, ?, 'active', '2026-01-01T00:00:00.000Z')`
-  )
-    .bind(merchantId, await hashOf(live), live.slice(0, 12))
-    .run()
-}
-
 const expectFailedPayment = async (response: Response) => {
   await expectErrorCode(response, 422, "no_eligible_connector")
   const page = decodePayments(await (await get("/v1/payments", apiKey)).json())
@@ -87,12 +75,6 @@ describe("the methods a payment page offers", () => {
   it("offers none from a disabled account", async () => {
     await addSimulator()
     await env.DB.prepare("UPDATE connector_accounts SET status = 'disabled'").run()
-    expect(await methodsOf()).toEqual([])
-  })
-
-  it("leaves the simulator out once the seller charges live", async () => {
-    await addSimulator()
-    await addLiveKey()
     expect(await methodsOf()).toEqual([])
   })
 

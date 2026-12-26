@@ -142,7 +142,7 @@ sandbox, and an owner or admin finds it in the Checkout.com Dashboard under Sett
 403 with `error_type: base_url_invalid`. Read on 2026-12-26:
 https://www.checkout.com/docs/developer-resources/api/api-endpoints
 
-- The merchant pastes the client ID. A key that starts with `sk_sbox_` or `sk_test_` goes to the sandbox host, any other to live.
+- The merchant pastes the client ID. A key that starts with `sk_sbox_` or `sk_test_` belongs to the sandbox host, any other to live, and Zepay refuses one in the wrong mode.
 - New accounts must give the client ID. An account saved before it was asked for still uses `https://api.sandbox.checkout.com`.
   The docs no longer list that host.
 
@@ -153,8 +153,8 @@ Test calls go to `https://checkout-test.adyen.com/v71`. Live calls go to the mer
 merchant finds it in the live Customer Area under Developers, API URLs, Prefix. Read on 2026-12-26:
 https://docs.adyen.com/development-resources/live-endpoints/
 
-- New accounts must say sandbox or give the prefix. An account saved before this has neither and stays on the test host.
-- Adyen's pages do not say how to tell a live key from a test key by its text, so the merchant says which it is.
+- The mode decides: an account made in test uses the test host, and one made in live must give the prefix.
+- Adyen's pages do not say how to tell a live key from a test key by its text, so a key from the wrong side is refused by Adyen itself.
 
 ## Key checks
 

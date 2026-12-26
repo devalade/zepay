@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { EmailUnavailableError, InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
-import { IdempotentHeaders } from "./wire.ts"
+import { EmailUnavailableError, ForbiddenError, InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
+import { MerchantAuth } from "./auth.ts"
+import { ApiKeyMode, IdempotentHeaders } from "./wire.ts"
 
 // Surrounding spaces are tolerated so a pasted address is not refused before
 // the handler trims and lowercases it; the local part still cannot hold a space.
@@ -28,6 +29,11 @@ export const SignedOut = Schema.Struct({ signedOut: Schema.Literal(true) })
 
 export type SignedOut = typeof SignedOut.Type
 
+/** What a signed-in browser looks at and works in. A key says its own mode and cannot switch. */
+export const ModeSwitchRequest = Schema.Struct({ mode: ApiKeyMode })
+
+export type ModeSwitchRequest = typeof ModeSwitchRequest.Type
+
 export const SignInCallbackQuery = Schema.Struct({ token: Schema.NonEmptyString })
 
 export type SignInCallbackQuery = typeof SignInCallbackQuery.Type
@@ -39,6 +45,12 @@ export const AuthGroup = HttpApiGroup.make("auth").add(
     success: EmailLinkSent,
     error: [ValidationFailedError, RateLimitedError, EmailUnavailableError, ...requestErrors]
   }),
+  HttpApiEndpoint.put("switchMode", "/v1/auth/mode", {
+    headers: IdempotentHeaders,
+    payload: ModeSwitchRequest.pipe(HttpApiSchema.asJson()),
+    success: ModeSwitchRequest,
+    error: [ForbiddenError, ...requestErrors]
+  }).middleware(MerchantAuth),
   HttpApiEndpoint.post("signOut", "/v1/auth/sign-out", {
     headers: IdempotentHeaders,
     success: SignedOut,

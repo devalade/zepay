@@ -176,12 +176,6 @@ const merchantCountry = (country: string | null): string =>
 const routingCountryOf = (country: string | null) =>
   Schema.decodeUnknownEffect(RoutingCountryCode)(merchantCountry(country)).pipe(Effect.orDie)
 
-/** A live key never routes to the simulator. */
-const routableAccounts = (db: D1Database, merchantId: MerchantId, keyMode: "test" | "live") =>
-  Effect.map(enabledAccounts(db, merchantId), (rows) =>
-    rows.filter((row) => keyMode === "test" || row.connector !== "simulator")
-  )
-
 /** The methods routing would find an account for, so a page offers no other. */
 export const payableMethods = (
   db: D1Database,
@@ -190,7 +184,7 @@ export const payableMethods = (
   keyMode: "test" | "live"
 ): Effect.Effect<ReadonlyArray<PaymentMethodKind>> =>
   Effect.gen(function* () {
-    const rows = yield* routableAccounts(db, merchant.id, keyMode)
+    const rows = yield* enabledAccounts(db, merchant.id, keyMode)
     const accounts = yield* Effect.forEach(rows, routingAccountOf)
     const country = yield* routingCountryOf(merchant.country)
     return paymentMethodKinds.filter((method) =>
@@ -340,7 +334,7 @@ export const authorize = (
         })
       )
     }
-    const rows = yield* routableAccounts(deps.db, merchantId, keyMode)
+    const rows = yield* enabledAccounts(deps.db, merchantId, keyMode)
     if (rows.length === 0) {
       return yield* abandon(deps, payment, at, new NoEligibleConnector())
     }

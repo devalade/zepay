@@ -33,6 +33,10 @@ export interface Wallet {
 
 type CredentialFieldSchema = Schema.String | Schema.optionalKey<Schema.String>
 
+type Credentials = Readonly<Record<string, string>>
+
+export type Mode = "test" | "live"
+
 export type CredentialSchema = Schema.Struct<{ readonly [key: string]: CredentialFieldSchema }>
 
 /**
@@ -49,8 +53,8 @@ export interface ConnectorDefinition {
   readonly credentialFields: ReadonlyArray<ConnectorCredentialField>
   /** Present only when the provider has a host the console may switch to. */
   readonly sandboxBaseUrl?: string
-  /** Where these credentials lead, when the host alone does not say it. */
-  readonly isSandbox?: (credentials: Readonly<Record<string, string>>) => boolean
+  /** Which of the provider's two worlds these keys are from, for a provider whose keys say so. */
+  readonly keysMode?: (credentials: Credentials) => Mode | undefined
   readonly capabilities: ConnectorCapabilities
   /** Every wallet this provider can send money to. Present only when it can pay out. */
   readonly payoutWallets?: ReadonlyArray<Wallet>
@@ -83,25 +87,55 @@ export const credentialFieldsOf = (
   definition: ConnectorDefinition
 ): ReadonlyArray<ConnectorCredentialField> => definition.credentialFields
 
-export const hasSandboxSwitch = (definition: ConnectorDefinition): boolean =>
-  definition.sandboxBaseUrl !== undefined
+/** Reads the mode off a key's own start, as in `sk_test_` and `sk_live_`. */
+export const modeByStart =
+  (test: RegExp, live: RegExp) =>
+  ({ secretKey = "" }: Credentials): Mode | undefined => {
+    if (test.test(secretKey)) {
+      return "test"
+    }
+    return live.test(secretKey) ? "live" : undefined
+  }
 
-/** True for the provider's sandbox, false for live, undefined for a provider that has no such difference. */
-export const sandboxOf = (definition: ConnectorDefinition, credentials: Readonly<Record<string, string>>): boolean | undefined =>
-  definition.isSandbox?.(credentials) ??
-  (definition.sandboxBaseUrl === undefined ? undefined : credentials["baseUrl"] === definition.sandboxBaseUrl)
+/** False for a provider with no sandbox: its keys always move real money, so it has no place in test. */
+export const hasSandbox = (definition: ConnectorDefinition): boolean =>
+  definition.sandboxBaseUrl !== undefined || definition.keysMode !== undefined
 
-/** What the merchant is asked to paste for sandbox or live keys. */
-export const askedFieldsOf = (definition: ConnectorDefinition, sandbox: boolean): ReadonlyArray<ConnectorCredentialField> =>
-  definition.credentialFields.filter((field) => !(sandbox && field.liveOnly === true))
+/** What the merchant is asked to paste. */
+export const askedFieldsOf = (definition: ConnectorDefinition, mode: Mode): ReadonlyArray<ConnectorCredentialField> =>
+  definition.credentialFields.filter((field) => !(mode === "test" && field.liveOnly === true))
 
 /** What a new account still needs. */
 export const missingFieldsOf = (
   definition: ConnectorDefinition,
-  credentials: Readonly<Record<string, string>>
-): ReadonlyArray<ConnectorCredentialField> => {
-  const sandbox = definition.sandboxBaseUrl !== undefined && credentials["baseUrl"] === definition.sandboxBaseUrl
-  return askedFieldsOf(definition, sandbox).filter((field) => !field.optional && (credentials[field.name] ?? "").trim() === "")
+  credentials: Credentials,
+  mode: Mode
+): ReadonlyArray<ConnectorCredentialField> =>
+  askedFieldsOf(definition, mode).filter((field) => !field.optional && (credentials[field.name] ?? "").trim() === "")
+
+/** The credentials with the host of their mode, never one the caller chose. */
+export const placedIn = (definition: ConnectorDefinition, credentials: Credentials, mode: Mode): Credentials => {
+  const { baseUrl: _chosen, ...own } = credentials
+  return mode === "test" && definition.sandboxBaseUrl !== undefined
+    ? { ...own, baseUrl: definition.sandboxBaseUrl }
+    : own
+}
+
+/** Why these keys cannot be used in this mode, if they cannot. */
+export const modeProblemOf = (definition: ConnectorDefinition, credentials: Credentials, mode: Mode): string | undefined => {
+  if (definition.kind === "simulator") {
+    return mode === "live" ? "The simulator moves no money, so it works in test only." : undefined
+  }
+  if (mode === "test" && !hasSandbox(definition)) {
+    return `${definition.label} has no sandbox, so a test would move real money. Connect it in live.`
+  }
+  const from = definition.keysMode?.(placedIn(definition, credentials, mode))
+  if (from === undefined || from === mode) {
+    return undefined
+  }
+  return from === "live"
+    ? `These are live ${definition.label} keys, and you are in test. Use their sandbox keys, or switch to live.`
+    : `These are ${definition.label} sandbox keys, and you are in live. Use their live keys, or switch to test.`
 }
 
 const standardIssues = SchemaIssue.makeFormatterStandardSchemaV1()

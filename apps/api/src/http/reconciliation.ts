@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, ZepayApi } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant, ZepayApi } from "@zepay/api-spec"
 import {
   IdGenerator,
   ReconciliationMismatchId,
@@ -55,11 +55,12 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
               new ValidationFailed({ issues: [{ path: ["date"], message: "that day does not exist" }] })
             )
           }
+          const keyMode = yield* CurrentKeyMode
           const accounts =
             payload.connectorAccountId === undefined
-              ? yield* listAccounts(env.DB, merchantId, 100)
+              ? yield* listAccounts(env.DB, merchantId, keyMode, 100)
               : yield* Effect.map(accountById(env.DB, merchantId, payload.connectorAccountId), (account) =>
-                  account === undefined ? [] : [account]
+                  account === undefined || account.mode !== keyMode ? [] : [account]
                 )
           if (accounts.length === 0) {
             return yield* Effect.fail(
@@ -112,6 +113,7 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const rows = yield* listRuns(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             limit,
             cursor: query.cursor,
             day: query.date,
@@ -129,6 +131,7 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
           const rows = yield* listMismatches(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             limit,
             cursor: query.cursor,
             run: query.run,
@@ -151,6 +154,7 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const counts = yield* countMismatches(env.DB, merchantId, {
+            mode: yield* CurrentKeyMode,
             run: query.run,
             kind: query.kind
           })
@@ -168,7 +172,7 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const id = decodeMismatchId(params.id)
-          const current = yield* mismatchOfMerchant(env.DB, merchantId, id)
+          const current = yield* mismatchOfMerchant(env.DB, merchantId, yield* CurrentKeyMode, id)
           if (current === undefined) {
             return yield* Effect.fail(new ReconciliationMismatchNotFound({ mismatchId: id }))
           }
@@ -179,7 +183,7 @@ export const ReconciliationLive = HttpApiBuilder.group(ZepayApi, "reconciliation
             resolvedBy: merchantId,
             at
           })
-          const settled = yield* mismatchOfMerchant(env.DB, merchantId, id)
+          const settled = yield* mismatchOfMerchant(env.DB, merchantId, yield* CurrentKeyMode, id)
           if (settled === undefined) {
             return yield* Effect.die(new Error("a resolved mismatch disappeared"))
           }

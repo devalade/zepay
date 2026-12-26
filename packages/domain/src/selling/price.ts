@@ -25,6 +25,8 @@ export type CurrencyPrice = typeof CurrencyPrice.Type
 export const Price = Schema.Struct({
   id: PriceId,
   productId: ProductId,
+  /** The name the merchant's own code calls it by. */
+  key: Schema.optionalKey(Schema.String),
   type: PriceType,
   interval: Schema.optionalKey(PriceInterval),
   // The first currency price the seller created stays the main currency even

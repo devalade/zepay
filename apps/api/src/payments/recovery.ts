@@ -1,7 +1,7 @@
 import { DateTime, Effect, Schema } from "effect"
 import { Timestamp } from "@zepay/domain"
 import type { DomainError, PaymentId, PaymentIntent } from "@zepay/domain"
-import { hasLiveSecretKey } from "../db/merchants.ts"
+import { paymentRow } from "../db/payments.ts"
 import { intentOf, requestHash, send } from "./client.ts"
 
 export interface RecoveryOutcome {
@@ -71,7 +71,7 @@ export const recoverPayment = (
     }
     const stamp = DateTime.formatIso(Schema.decodeUnknownSync(Timestamp)(at))
     const key = `recovery:${id}:${stamp}`
-    const keyMode = (yield* hasLiveSecretKey(env.DB, before.merchantId)) ? "live" : "test"
+    const keyMode = (yield* paymentRow(env.DB, before.merchantId, id))?.key_mode === "live" ? "live" : "test"
     const result = yield* send(env, id, {
       _tag: "retryRecovery",
       paymentId: id,

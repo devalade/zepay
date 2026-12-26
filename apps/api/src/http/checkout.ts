@@ -12,7 +12,6 @@ import {
   MerchantId as MerchantIdSchema,
   PaymentId as PaymentIdSchema,
   PaymentMethod as PaymentMethodSchema,
-  PaymentNotFound,
   PriceId as PriceIdSchema,
   ProductId as ProductIdSchema,
   RateLimited,
@@ -30,6 +29,7 @@ import { currencyPriceRowsOf, decodeCurrency, findActiveProduct, findPrice, imag
 import { findMerchant } from "../db/merchants.ts"
 import { bumpAuthAttempt } from "../db/sessions.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
+import { paymentHere } from "../payments/here.ts"
 import { nowIso } from "../time.ts"
 import { parseCard } from "../vault/card.ts"
 import { tokenizeCard } from "../vault/client.ts"
@@ -232,12 +232,10 @@ export const CheckoutSessionsLive = HttpApiBuilder.group(ZepayApi, "checkoutSess
         const keyMode = yield* CurrentKeyMode
         const ids = yield* IdGenerator
         const request = yield* HttpServerRequest.HttpServerRequest
+        yield* paymentHere(env, payload.paymentId)
         const payment = yield* intentOf(
           yield* send(env, payload.paymentId, { _tag: "get", paymentId: payload.paymentId })
         )
-        if (payment.merchantId !== merchantId) {
-          return yield* Effect.fail(new PaymentNotFound({ paymentId: payload.paymentId }))
-        }
         const createdAt = yield* nowIso
         const row: CheckoutSessionRow = {
           id: yield* ids.checkoutSessionId(),

@@ -18,11 +18,17 @@ export interface PayoutStore {
   readonly idempotency: (key: string) => PayoutIdempotencyRecord | undefined
   readonly saveIdempotency: (key: string, record: PayoutIdempotencyRecord) => void
   readonly references: () => ReadonlyArray<PayoutReference>
+  readonly keyMode: () => ApiKeyMode
+  readonly rememberKeyMode: (mode: ApiKeyMode) => void
   readonly putReference: (reference: PayoutReference) => void
 }
 
 type EventRow = Record<string, SqlStorageValue> & {
   readonly event_json: string
+}
+
+type FactsRow = Record<string, SqlStorageValue> & {
+  readonly key_mode: string
 }
 
 type IdempotencyRow = Record<string, SqlStorageValue> & {
@@ -66,8 +72,14 @@ export const makePayoutStore = (storage: DurableObjectStorage): PayoutStore => {
        reference TEXT NOT NULL
      )`
   )
+  sql.exec(`CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY CHECK (id = 1), key_mode TEXT NOT NULL)`)
 
   return {
+    keyMode: () =>
+      sql.exec<FactsRow>("SELECT key_mode FROM facts WHERE id = 1").toArray().at(0)?.key_mode === "live" ? "live" : "test",
+    rememberKeyMode: (mode) => {
+      sql.exec("INSERT OR REPLACE INTO facts (id, key_mode) VALUES (1, ?)", mode)
+    },
     events: () =>
       sql
         .exec<EventRow>("SELECT event_json FROM events ORDER BY sequence ASC LIMIT ?", 100_000)

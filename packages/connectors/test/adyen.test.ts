@@ -799,7 +799,6 @@ it("reads the live prefix from whatever address holds it", () => {
 
 it.effect("keeps an account saved before live keys existed on the test host", () =>
   Effect.gen(function*() {
-    expect(adyenDefinition.isSandbox({ apiKey, merchantAccount, hmacKey })).toBe(true)
     const connector = yield* adyenDefinition.make({ apiKey, merchantAccount, hmacKey })
     const mock = yield* makeMockHttpClient([{ method: "POST", url: `${base}/paymentMethods`, responses: [{ status: 200, body: "{}" }] }])
     if (connector.checkKeys._tag === "None") {

@@ -35,8 +35,7 @@ const hostOf = ({ clientId, secretKey }: CheckoutConfigInput): string => {
   return `https://${prefix}.api.${sandboxKey.test(secretKey) ? "sandbox." : ""}checkout.com`
 }
 
-export const isCheckoutSandbox = (input: CheckoutConfigInput): boolean =>
-  (input.baseUrl ?? hostOf(input)).includes(".sandbox.")
+export const checkoutKeysMode = (secretKey: string): "test" | "live" => (sandboxKey.test(secretKey) ? "test" : "live")
 
 export const checkoutConfig = (input: CheckoutConfigInput): CheckoutConfig => ({
   secretKey: input.secretKey,

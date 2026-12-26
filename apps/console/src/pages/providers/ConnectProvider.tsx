@@ -2,21 +2,19 @@ import { ArrowLeft02Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { Link } from "@tanstack/react-router"
 import type { ConnectorAccount } from "@zepay/api-spec"
 import { askedFieldsOf, credentialFieldsOf } from "@zepay/connectors"
-import type { ConnectorDefinition } from "@zepay/connectors"
+import type { ConnectorDefinition, Mode } from "@zepay/connectors"
 import type { ConnectorAccountId } from "@zepay/domain"
 import { Icon } from "@zepay/kit/parts/icon"
 import { BrandMark } from "@zepay/kit/parts/marks"
 import { Input } from "@zepay/kit/ui/input"
-import { Label } from "@zepay/kit/ui/label"
 import { toast } from "@zepay/kit/ui/sonner"
-import { Switch } from "@zepay/kit/ui/switch"
 import { useState } from "react"
 import { useSession, useWrite } from "#data/client.ts"
 import { countryName } from "#domain/country.ts"
 import { CopyIcon } from "#parts/copy.tsx"
 import { Field, noteOf } from "#parts/field.tsx"
 import { SheetForm, SheetTop } from "#parts/form-sheet.tsx"
-import { choicesFor, credentialsOf, newAccountId, problemsOf, replaceProblemsOf, sendsNews, takesOf, webhookAddressOf, worksIn } from "./provider.ts"
+import { choicesFor, credentialsOf, newAccountId, problemsOf, sendsNews, takesOf, webhookAddressOf, worksIn, wrongOf } from "./provider.ts"
 import type { Problems, Typed } from "./provider.ts"
 
 const Choice = ({ definition }: { readonly definition: ConnectorDefinition }) => (
@@ -38,12 +36,12 @@ const Choice = ({ definition }: { readonly definition: ConnectorDefinition }) =>
 
 export const ChooseProvider = () => {
   const { merchant } = useSession()
-  const choices = choicesFor(merchant.country, merchant.mode === "live")
+  const choices = choicesFor(merchant.country, merchant.mode)
   const near = choices.filter((definition) => worksIn(definition, merchant.country) && definition.kind !== "simulator")
   const others = choices.filter((definition) => !near.includes(definition))
   return (
     <>
-      <SheetTop title="Which provider do you use?" text="You need an account with them. The money lands there." />
+      <SheetTop title="Which provider do you use?" text={merchant.mode === "test" ? "You need their sandbox keys. No money moves in test." : "You need an account with them. The money lands there."} />
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-4">
         {near.length === 0 ? null : (
           <section>
@@ -71,13 +69,13 @@ export const ChooseProvider = () => {
 interface KeyFieldsProps {
   readonly definition: ConnectorDefinition
   readonly typed: Typed
-  readonly sandbox: boolean
+  readonly mode: Mode
   readonly problems: Problems
   readonly change: (typed: Typed) => void
 }
 
-const KeyFields = ({ definition, typed, sandbox, problems, change }: KeyFieldsProps) =>
-  askedFieldsOf(definition, sandbox).map((field, index) => (
+const KeyFields = ({ definition, typed, mode, problems, change }: KeyFieldsProps) =>
+  askedFieldsOf(definition, mode).map((field, index) => (
     <Field key={field.name} id={`key-${field.name}`} label={field.label} optional={field.optional} problem={problems[field.name]} hint={field.hint}>
       <Input
         id={`key-${field.name}`}
@@ -109,13 +107,6 @@ const WebhookAddress = ({ definition, id }: { readonly definition: ConnectorDefi
   )
 }
 
-const SandboxSwitch = ({ sandbox, change }: { readonly sandbox: boolean; readonly change: (sandbox: boolean) => void }) => (
-  <div className="flex items-center justify-between gap-4">
-    <Label htmlFor="sandbox">These are sandbox keys</Label>
-    <Switch id="sandbox" checked={sandbox} onCheckedChange={change} />
-  </div>
-)
-
 export interface ConnectProviderProps {
   readonly definition: ConnectorDefinition
   /** Another account with the same provider needs a name to tell them apart. */
@@ -128,9 +119,8 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
   const [id, setId] = useState(newAccountId)
   const [typed, setTyped] = useState<Typed>({})
   const [name, setName] = useState("")
-  const [sandbox, setSandbox] = useState(merchant.mode === "test")
   const [checked, setChecked] = useState(false)
-  const credentials = credentialsOf(definition, typed, sandbox)
+  const credentials = credentialsOf(definition, typed, merchant.mode)
   const connect = useWrite(
     (zepay, account: { readonly id: ConnectorAccountId }) =>
       zepay.connectorAccounts.create({
@@ -145,7 +135,7 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
       connected(account.id)
     }
   )
-  const problems = problemsOf(definition, credentials)
+  const problems = problemsOf(definition, credentials, merchant.mode)
   const fields = credentialFieldsOf(definition)
   const nameless = checked && another && name.trim() === ""
   return (
@@ -183,8 +173,7 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
       ) : (
         <>
           {sendsNews(definition) ? <WebhookAddress definition={definition} id={id} /> : null}
-          {definition.sandboxBaseUrl === undefined ? null : <SandboxSwitch sandbox={sandbox} change={setSandbox} />}
-          <KeyFields definition={definition} typed={typed} sandbox={sandbox} problems={checked ? problems : none} change={setTyped} />
+          <KeyFields definition={definition} typed={typed} mode={merchant.mode} problems={checked ? problems : none} change={setTyped} />
         </>
       )}
       {another ? (
@@ -206,14 +195,9 @@ export interface ReplaceKeysProps {
 export const ReplaceKeys = ({ account, definition, close }: ReplaceKeysProps) => {
   const [typed, setTyped] = useState<Typed>({})
   const [checked, setChecked] = useState(false)
-  const before = account.sandbox ?? false
-  const [sandbox, setSandbox] = useState(before)
-  const moved = sandbox !== before
-  const pasted = credentialsOf(definition, typed, sandbox)
-  const empty = !moved && Object.values(typed).every((value) => value.trim() === "")
-  const problems = replaceProblemsOf(definition, pasted, moved)
-  // An empty host takes the sandbox's away.
-  const credentials = moved && !sandbox ? { ...pasted, baseUrl: "" } : pasted
+  const credentials = credentialsOf(definition, typed, account.mode)
+  const empty = Object.keys(credentials).length === 0
+  const problems = wrongOf(definition, credentials)
   const replace = useWrite((zepay) => zepay.connectorAccounts.update(account.id, { credentials }), ["connectors"], () => {
     toast.success("New keys saved")
     close()
@@ -221,7 +205,7 @@ export const ReplaceKeys = ({ account, definition, close }: ReplaceKeysProps) =>
   return (
     <SheetForm
       title="Replace the keys"
-      text={moved ? `Paste the ${sandbox ? "sandbox" : "live"} keys. The old ones stop being used.` : "Paste only the ones that changed. The others stay."}
+      text="Paste only the ones that changed. The others stay."
       save="Check and save"
       busy={replace.isPending}
       failure={replace.error}
@@ -233,8 +217,7 @@ export const ReplaceKeys = ({ account, definition, close }: ReplaceKeysProps) =>
         }
       }}
     >
-      {definition.sandboxBaseUrl === undefined ? null : <SandboxSwitch sandbox={sandbox} change={setSandbox} />}
-      <KeyFields definition={definition} typed={typed} sandbox={sandbox} problems={checked ? problems : none} change={setTyped} />
+      <KeyFields definition={definition} typed={typed} mode={account.mode} problems={checked ? problems : none} change={setTyped} />
       {checked && empty ? (
         <p role="alert" className="text-[13px] text-destructive">
           Paste at least one key.

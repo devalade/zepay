@@ -29,8 +29,8 @@ const providerAnswers = (status: number) =>
 const connect = (secretKey: string) =>
   post("/v1/connector_accounts", { connector: "paystack", credentials: { secretKey } })
 
-const connectWith = (connector: string, credentials: Readonly<Record<string, string>>) =>
-  post("/v1/connector_accounts", { connector, credentials })
+const connectWith = (connector: string, credentials: Readonly<Record<string, string>>, key?: string) =>
+  post("/v1/connector_accounts", { connector, credentials }, key)
 
 const accounts = async () => decodePage(await (await get("/v1/connector_accounts")).json()).data
 
@@ -100,36 +100,45 @@ describe("connector keys", () => {
     await expectErrorCode(await post(`/v1/connector_accounts/${account.id}/test`, {}), 503, "connector_unavailable")
   })
 
-  it("sends live Adyen keys to the merchant's own live host, and never quietly to the test one", async () => {
+  it("sends live Adyen keys to the merchant's own live host, and test ones to the sandbox", async () => {
+    const live = "sk_live_0123456789abcdef0123456789abcdef0123456789abcdef"
+    await seedMerchant(otherMerchantId, live, "live")
     const provider = providerAnswers(200)
     const keys = { apiKey: "key", merchantAccount: "ZepayECOM", hmacKey: "00" }
-    const sandbox = { ...keys, baseUrl: "https://checkout-test.adyen.com/v71" }
     const askedAbout = () => String(provider.mock.calls.at(-1)?.[0])
 
-    await expectErrorCode(await connectWith("adyen", keys), 422, "validation_failed")
-    await expectErrorCode(await connectWith("adyen", { ...keys, urlPrefix: "evil.example/" }), 422, "validation_failed")
+    await expectErrorCode(await connectWith("adyen", keys, live), 422, "validation_failed")
+    await expectErrorCode(await connectWith("adyen", { ...keys, urlPrefix: "evil.example/" }, live), 422, "validation_failed")
     expect(provider).not.toHaveBeenCalled()
 
-    const account = decodeAccount(await (await connectWith("adyen", sandbox)).json())
-    expect(account.sandbox).toBe(true)
-    expect(askedAbout()).toBe("https://checkout-test.adyen.com/v71/paymentMethods")
-
-    const path = `/v1/connector_accounts/${account.id}`
-    await expectErrorCode(await patch(path, { credentials: { baseUrl: "" } }), 422, "validation_failed")
-    const moved = await patch(path, { credentials: { apiKey: "live", baseUrl: "", urlPrefix: "1797a841fbb37ca7-AdyenDemo" } })
-    expect(decodeAccount(await moved.json()).sandbox).toBe(false)
+    const sent = { ...keys, urlPrefix: "1797a841fbb37ca7-AdyenDemo", baseUrl: "https://evil.example" }
+    const account = decodeAccount(await (await connectWith("adyen", sent, live)).json())
+    expect(account.mode).toBe("live")
     expect(askedAbout()).toBe("https://1797a841fbb37ca7-adyendemo-checkout-live.adyenpayments.com/checkout/v71/paymentMethods")
-    await expectErrorCode(await patch(path, { credentials: { urlPrefix: "" } }), 422, "validation_failed")
-    expect((await accounts())[0]?.sandbox).toBe(false)
+    await expectErrorCode(
+      await patch(`/v1/connector_accounts/${account.id}`, { credentials: { urlPrefix: "" } }, live),
+      422,
+      "validation_failed"
+    )
+
+    expect(decodeAccount(await (await connectWith("adyen", keys)).json()).mode).toBe("test")
+    expect(askedAbout()).toBe("https://checkout-test.adyen.com/v71/paymentMethods")
   })
 
   it("asks a new Checkout.com account for its client ID", async () => {
     const provider = providerAnswers(200)
-    const keys = { secretKey: "sk_abc", webhookSecret: "hook" }
+    const keys = { secretKey: "sk_sbox_abc", webhookSecret: "hook" }
     await expectErrorCode(await connectWith("checkout", keys), 422, "validation_failed")
-    const account = decodeAccount(await (await connectWith("checkout", { ...keys, clientId: "cli_vkuhvk4vjn2edkps7dfsq6emqm" })).json())
-    expect(account.sandbox).toBe(false)
-    expect(String(provider.mock.calls.at(-1)?.[0])).toContain("https://vkuhvk4v.api.checkout.com/")
+    expect((await connectWith("checkout", { ...keys, clientId: "cli_vkuhvk4vjn2edkps7dfsq6emqm" })).status).toBe(201)
+    expect(String(provider.mock.calls.at(-1)?.[0])).toContain("https://vkuhvk4v.api.sandbox.checkout.com/")
+  })
+
+  it("refuses live keys in test before the provider is asked", async () => {
+    const provider = providerAnswers(200)
+    const refused = await connect("sk_live_real")
+    expect(await refused.clone().text()).toContain("switch to live")
+    await expectErrorCode(refused, 422, "validation_failed")
+    expect(provider).not.toHaveBeenCalled()
   })
 
   it("replaces one credential and keeps the others, and drops one sent empty", async () => {
@@ -141,8 +150,7 @@ describe("connector keys", () => {
           credentials: {
             apiKey: "first-key",
             shopId: "shop-1",
-            webhookSecret: "hook",
-            baseUrl: "https://sandbox-api.feexpay.me"
+            webhookSecret: "hook"
           }
         })
       ).json()
@@ -156,16 +164,13 @@ describe("connector keys", () => {
     expect(bearer()).toBe("Bearer second-key")
     expect(askedAbout()).toBe("https://sandbox-api.feexpay.me/api/balance/public/getByShop/shop-1")
 
-    expect((await patch(`/v1/connector_accounts/${account.id}`, { credentials: { baseUrl: "" } })).status).toBe(200)
-    expect(askedAbout()).toBe("https://api-v2.feexpay.me/api/balance/public/getByShop/shop-1")
-
     await expectErrorCode(
       await patch(`/v1/connector_accounts/${account.id}`, { credentials: { shopId: "" } }),
       422,
       "validation_failed"
     )
     expect(await check(account.id)).toMatchObject({ ok: true })
-    expect(askedAbout()).toBe("https://api-v2.feexpay.me/api/balance/public/getByShop/shop-1")
+    expect(askedAbout()).toBe("https://sandbox-api.feexpay.me/api/balance/public/getByShop/shop-1")
     expect(bearer()).toBe("Bearer second-key")
   })
 

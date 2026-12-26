@@ -1,6 +1,6 @@
 import type { ConnectorAccount, PaymentMethodKind } from "@zepay/api-spec"
-import { credentialFieldsOf, definitions, missingFieldsOf } from "@zepay/connectors"
-import type { ConnectorDefinition } from "@zepay/connectors"
+import { askedFieldsOf, credentialFieldsOf, definitions, hasSandbox, missingFieldsOf } from "@zepay/connectors"
+import type { ConnectorDefinition, Mode } from "@zepay/connectors"
 import { formatMoney, IdGenerator } from "@zepay/domain"
 import type { ConnectorAccountId, FeeSchedule } from "@zepay/domain"
 import { Effect } from "effect"
@@ -26,10 +26,13 @@ export const takesOf = ({ capabilities }: ConnectorDefinition): string => {
 
 export const worksIn = ({ capabilities }: ConnectorDefinition, country: string): boolean => capabilities.countries.some((entry) => entry === country)
 
+const worksInMode = (definition: ConnectorDefinition, mode: Mode): boolean =>
+  definition.kind === "simulator" ? mode === "test" : mode === "live" || hasSandbox(definition)
+
 /** Providers for the merchant's own country first, then the rest by name. The simulator closes the list. */
-export const choicesFor = (country: string, live: boolean): ReadonlyArray<ConnectorDefinition> =>
+export const choicesFor = (country: string, mode: Mode): ReadonlyArray<ConnectorDefinition> =>
   everyDefinition
-    .filter((definition) => !(live && definition.kind === "simulator"))
+    .filter((definition) => worksInMode(definition, mode))
     .toSorted(
       (left, right) =>
         Number(left.kind === "simulator") - Number(right.kind === "simulator") ||
@@ -48,21 +51,19 @@ export const sendsNews = ({ capabilities }: ConnectorDefinition): boolean => cap
 
 export type Typed = Readonly<Record<string, string>>
 
-/** What is typed, plus the sandbox's host for sandbox keys. */
-export const credentialsOf = (definition: ConnectorDefinition, typed: Typed, sandbox: boolean) => ({
-  ...Object.fromEntries(
-    credentialFieldsOf(definition).flatMap((field) => {
+/** The keys that were typed, without spaces around them. */
+export const credentialsOf = (definition: ConnectorDefinition, typed: Typed, mode: Mode) =>
+  Object.fromEntries(
+    askedFieldsOf(definition, mode).flatMap((field) => {
       const value = (typed[field.name] ?? "").trim()
-      return value === "" || (sandbox && field.liveOnly === true) ? [] : [[field.name, value]]
+      return value === "" ? [] : [[field.name, value]]
     })
-  ),
-  ...(sandbox && definition.sandboxBaseUrl !== undefined ? { baseUrl: definition.sandboxBaseUrl } : undefined)
-})
+  )
 
 export type Problems = Readonly<Record<string, string>>
 
 /** What is wrong with the values that were typed, by field. */
-const wrongOf = (definition: ConnectorDefinition, credentials: Typed): Problems =>
+export const wrongOf = (definition: ConnectorDefinition, credentials: Typed): Problems =>
   Object.fromEntries(
     credentialFieldsOf(definition).flatMap((field) => {
       const value = credentials[field.name]
@@ -71,21 +72,9 @@ const wrongOf = (definition: ConnectorDefinition, credentials: Typed): Problems 
     })
   )
 
-const missingWords = (label: string): string => `Paste the ${label}.`
-
 /** What stops these keys from being sent for a new account. */
-export const problemsOf = (definition: ConnectorDefinition, credentials: Typed) => ({
-  ...Object.fromEntries(missingFieldsOf(definition, credentials).map((field) => [field.name, missingWords(field.label)])),
-  ...wrongOf(definition, credentials)
-})
-
-/** The same for keys pasted over old ones. Moving between sandbox and live takes new secrets; anything else may stay. */
-export const replaceProblemsOf = (definition: ConnectorDefinition, credentials: Typed, moved: boolean) => ({
-  ...(moved
-    ? Object.fromEntries(
-        missingFieldsOf(definition, credentials).flatMap((field) => (field.secret || field.liveOnly === true ? [[field.name, missingWords(field.label)]] : []))
-      )
-    : undefined),
+export const problemsOf = (definition: ConnectorDefinition, credentials: Typed, mode: Mode) => ({
+  ...Object.fromEntries(missingFieldsOf(definition, credentials, mode).map((field) => [field.name, `Paste the ${field.label}.`])),
   ...wrongOf(definition, credentials)
 })
 

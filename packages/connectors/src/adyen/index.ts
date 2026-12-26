@@ -720,7 +720,6 @@ export const adyenDefinition = {
   credentials: credentialSchemaOf(adyenCredentialFields),
   credentialFields: adyenCredentialFields,
   sandboxBaseUrl: adyenSandboxBaseUrl,
-  isSandbox: isAdyenSandbox,
   capabilities,
   make: (credentials) =>
     Effect.flatMap(decodeConfig(AdyenConfig, adyenConfigOf(credentials)), (config) =>

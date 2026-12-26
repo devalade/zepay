@@ -477,7 +477,7 @@ describe("payments", () => {
     await seedMerchant(otherMerchantId, otherKey)
     expect(decode(Views, await (await get("/v1/payments?group=refunded", otherKey)).json()).data).toEqual([])
     expect(decode(PaymentCounts, await (await get("/v1/payments/counts", otherKey)).json()).refunded).toBe(0)
-    expect((await get(`/v1/payments/${refunded.id}`, otherKey)).status).toBe(422)
+    expect((await get(`/v1/payments/${refunded.id}`, otherKey)).status).toBe(404)
   })
 
   it("finds a payment by the shopper's email in any letter case, only for its merchant", async () => {

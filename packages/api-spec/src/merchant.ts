@@ -15,7 +15,9 @@ export const MerchantProfile = Schema.Struct({
   /** False while the business still has the name taken from its sign-up email. */
   named: Schema.Boolean,
   country: MerchantCountry,
-  mode: ApiKeyMode
+  mode: ApiKeyMode,
+  /** Whether Zepay has turned live on for this business. */
+  live: Schema.Boolean
 })
 
 export type MerchantProfile = typeof MerchantProfile.Type

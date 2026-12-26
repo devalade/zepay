@@ -11,6 +11,7 @@ const specRoutes = [
   "GET /admin/v1/merchants/:id/keys",
   "POST /admin/v1/keys/:id/revoke",
   "POST /v1/auth/email-link",
+  "PUT /v1/auth/mode",
   "POST /v1/auth/sign-out",
   "GET /v1/keys",
   "POST /v1/keys",
@@ -139,7 +140,7 @@ it("declares the expected groups", () => {
   expect(byGroup.get("payments")).toHaveLength(7)
   expect(byGroup.get("fraud")).toHaveLength(2)
   expect(byGroup.get("merchant")).toHaveLength(2)
-  expect(byGroup.get("auth")).toHaveLength(2)
+  expect(byGroup.get("auth")).toHaveLength(3)
   expect(byGroup.get("apiKeys")).toHaveLength(3)
   expect(byGroup.get("authCallback")).toHaveLength(1)
   expect(byGroup.get("admin")).toHaveLength(7)

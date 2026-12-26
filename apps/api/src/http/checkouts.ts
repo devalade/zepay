@@ -3,13 +3,14 @@ import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { CurrentKeyMode, CurrentMerchant, ZepayApi } from "@zepay/api-spec"
 import type { Checkout, CheckoutCreateRequest } from "@zepay/api-spec"
-import { CheckoutId, IdGenerator, IdempotencyConflict, ProductNotFound, Timestamp } from "@zepay/domain"
-import { findProduct, priceRowsOf } from "../db/catalog.ts"
+import { CheckoutId, IdGenerator, IdempotencyConflict, ProductId, Timestamp } from "@zepay/domain"
+import { decodeProductId, findProductByKey, priceRowsOf } from "../db/catalog.ts"
 import { findCheckoutByKey, insertCheckout } from "../db/checkouts.ts"
 import type { CheckoutRow } from "../db/checkouts.ts"
 import { Bindings } from "../env.ts"
 import { requestHash } from "../payments/client.ts"
 import { checkoutExpiresAt, checkoutShopperOf, invalidField } from "../selling/checkouts.ts"
+import { productHere } from "../selling/here.ts"
 import { nowIso } from "../time.ts"
 import { originOf } from "./origin.ts"
 import { run } from "./payments.ts"
@@ -23,26 +24,36 @@ const viewOf = (row: CheckoutRow, origin: string | undefined): Checkout => ({
   expiresAt: decodeTimestamp(row.expires_at)
 })
 
-const sellableProduct = (db: D1Database, request: CheckoutCreateRequest) =>
+const isProductId = Schema.is(ProductId)
+
+/** Finds what the request names, by ID or by key, in the mode it is made in. */
+const sellableOf = (db: D1Database, request: CheckoutCreateRequest) =>
   Effect.gen(function* () {
-    const merchantId = yield* CurrentMerchant
-    const product = yield* findProduct(db, merchantId, request.productId)
+    const mode = yield* CurrentKeyMode
+    const [name = "", namedPrice] = request.productId.split(".", 2)
+    const product = isProductId(request.productId)
+      ? yield* productHere(db, request.productId)
+      : yield* findProductByKey(db, yield* CurrentMerchant, mode, name)
     if (product === undefined) {
-      return yield* Effect.fail(new ProductNotFound({ productId: request.productId }))
+      return yield* Effect.fail(
+        invalidField(["productId"], `no ${mode} product has the key "${name}"; check its spelling, or push it first`)
+      )
     }
     if (product.active !== 1) {
       return yield* Effect.fail(invalidField(["productId"], "is archived; make it active or use another product"))
     }
-    const prices = (yield* priceRowsOf(db, request.productId)).filter((price) => price.active === 1)
+    const prices = (yield* priceRowsOf(db, decodeProductId(product.id))).filter((price) => price.active === 1)
     if (prices.length === 0) {
       return yield* Effect.fail(invalidField(["productId"], "has no active price; add one first"))
     }
-    if (request.priceId !== undefined && !prices.some((price) => price.id === request.priceId)) {
+    const wanted = request.priceId ?? namedPrice
+    const price = prices.find((candidate) => candidate.id === wanted || candidate.key === wanted)
+    if (wanted !== undefined && price === undefined) {
       return yield* Effect.fail(
         invalidField(["priceId"], "is not an active price of this product; use one of its prices or leave it out")
       )
     }
-    return product
+    return { productId: product.id, priceId: price?.id ?? null }
   })
 
 export const CheckoutsLive = HttpApiBuilder.group(ZepayApi, "checkouts", (handlers) =>
@@ -67,13 +78,13 @@ export const CheckoutsLive = HttpApiBuilder.group(ZepayApi, "checkouts", (handle
           return yield* replay(stored)
         }
         const shopper = yield* checkoutShopperOf(payload)
-        const product = yield* sellableProduct(env.DB, payload)
+        const sold = yield* sellableOf(env.DB, payload)
         const createdAt = yield* nowIso
         const row: CheckoutRow = {
           id: yield* ids.checkoutId(),
           merchant_id: merchantId,
-          product_id: product.id,
-          price_id: payload.priceId ?? null,
+          product_id: sold.productId,
+          price_id: sold.priceId,
           user_id: shopper.userId,
           email: shopper.email,
           return_url: shopper.returnUrl,

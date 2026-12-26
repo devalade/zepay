@@ -5,6 +5,8 @@ import { Timestamp } from "../time.ts"
 export const Product = Schema.Struct({
   id: ProductId,
   merchantId: MerchantId,
+  /** The name the merchant's own code calls it by. */
+  key: Schema.optionalKey(Schema.String),
   name: Schema.String,
   description: Schema.optionalKey(Schema.String),
   imageUrl: Schema.optionalKey(Schema.String),

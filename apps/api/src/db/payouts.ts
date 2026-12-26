@@ -1,3 +1,4 @@
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { Effect } from "effect"
 import { Schema } from "effect"
 import type { MerchantId, Payout, PayoutId, PayoutState } from "@zepay/domain"
@@ -24,6 +25,7 @@ export interface PayoutRow {
   readonly fee_currency: string | null
   readonly fee_source: string | null
   readonly payout_json: string
+  readonly key_mode: ApiKeyMode
   readonly created_at: string
   readonly updated_at: string
 }
@@ -33,6 +35,7 @@ const encodeTimestamp = Schema.encodeSync(TimestampSchema)
 const encodePayout = Schema.encodeSync(PayoutSchema)
 
 export interface PayoutListFilter {
+  readonly mode: ApiKeyMode
   readonly limit: number
   readonly cursor?: string | undefined
   readonly q?: string | undefined
@@ -45,6 +48,7 @@ export interface PayoutListFilter {
 }
 
 export interface PayoutCountsFilter {
+  readonly mode: ApiKeyMode
   readonly q?: string | undefined
   readonly currency?: string | undefined
   readonly network?: string | undefined
@@ -73,7 +77,7 @@ const likeTerms = (query: string): ReadonlyArray<string> => {
   return Array.from(terms)
 }
 
-export const projectPayout = (db: D1Database, payout: Payout): Effect.Effect<void> => {
+export const projectPayout = (db: D1Database, payout: Payout, mode: ApiKeyMode): Effect.Effect<void> => {
   const money = encodeMoney(payout.amount)
   const fee = payout.fee
   return run("payouts.upsert", () =>
@@ -81,8 +85,8 @@ export const projectPayout = (db: D1Database, payout: Payout): Effect.Effect<voi
       db,
       `INSERT INTO payouts
         (id, merchant_id, state, amount_minor, currency, recipient_name, phone_number, network, country,
-         reason, failure_reason, fee_minor, fee_currency, fee_source, payout_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         reason, failure_reason, fee_minor, fee_currency, fee_source, payout_json, created_at, updated_at, key_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          state = excluded.state,
          failure_reason = excluded.failure_reason,
@@ -107,7 +111,8 @@ export const projectPayout = (db: D1Database, payout: Payout): Effect.Effect<voi
       fee === undefined ? null : fee.source,
       JSON.stringify(encodePayout(payout)),
       encodeTimestamp(payout.createdAt),
-      encodeTimestamp(payout.updatedAt)
+      encodeTimestamp(payout.updatedAt),
+      mode
     ).run()
   )
 }
@@ -154,8 +159,8 @@ const whereOf = (
   merchantId: MerchantId,
   filter: PayoutListFilter | PayoutCountsFilter
 ) => {
-  const clauses: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const clauses: Array<string> = ["merchant_id = ?", "key_mode = ?"]
+  const params: Array<unknown> = [merchantId, filter.mode]
   const search = likeTerms(filter.q ?? "").flatMap((term) => {
     params.push(term, term, term)
     return [contains("id"), contains("phone_number"), contains("payout_json")]

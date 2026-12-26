@@ -3,6 +3,7 @@ import type { MerchantId } from "@zepay/domain"
 import { MerchantId as MerchantIdSchema } from "@zepay/domain"
 import { hashApiKey } from "./keys.ts"
 import type { MerchantKey } from "./keys.ts"
+import { hasLiveSecretKey } from "../db/merchants.ts"
 import { deleteSession, findSession, insertSession, touchSession } from "../db/sessions.ts"
 
 export { sessionCookieName } from "@zepay/api-spec"
@@ -68,7 +69,8 @@ export const sessionMerchant = (db: D1Database, token: string, at: string): Effe
     yield* touchSession(db, tokenHash, at, expiresAtOf(at, sessionLifetimeMs))
     return {
       merchantId,
-      mode: row.mode === "live" ? "live" : "test"
+      // Live ends for a signed-in browser the moment the seller has no live key.
+      mode: row.mode === "live" && (yield* hasLiveSecretKey(db, merchantId)) ? "live" : "test"
     }
   })
 

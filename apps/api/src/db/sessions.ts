@@ -97,6 +97,11 @@ export const touchSession = (db: D1Database, tokenHash: string, at: string, expi
     ).run()
   )
 
+export const setSessionMode = (db: D1Database, tokenHash: string, mode: "test" | "live"): Effect.Effect<void> =>
+  run("sessions.mode", () =>
+    statement(db, "UPDATE sessions SET mode = ? WHERE token_hash = ?", mode, tokenHash).run()
+  )
+
 export const deleteSession = (db: D1Database, tokenHash: string): Effect.Effect<void> =>
   run("sessions.delete", () => statement(db, "DELETE FROM sessions WHERE token_hash = ?", tokenHash).run())
 

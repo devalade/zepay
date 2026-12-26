@@ -1,3 +1,4 @@
+import type { ApiKeyMode } from "@zepay/api-spec"
 import { Effect, Schema } from "effect"
 import type {
   MerchantId,
@@ -63,6 +64,7 @@ const encodeIntent = Schema.encodeSync(PaymentIntentSchema)
 const encodeEvent = Schema.encodeSync(PaymentEventSchema)
 
 export interface PaymentCountsFilter {
+  readonly mode: ApiKeyMode
   readonly q?: string | undefined
   readonly currency?: string | undefined
   readonly connectorAccountId?: string | undefined
@@ -222,10 +224,13 @@ export const projectPayment = (
   )
 }
 
+/** Binds one mode. A payment nobody marked is a test one. */
+export const inMode = (alias: string): string => `COALESCE(${alias}.key_mode, 'test') = ?`
+
 /** The filters the list and its counts share, so a tab opens as many payments as it says. */
 const whereOf = (merchantId: MerchantId, filter: PaymentCountsFilter) => {
-  const where: Array<string> = ["merchant_id = ?"]
-  const params: Array<unknown> = [merchantId]
+  const where: Array<string> = ["merchant_id = ?", inMode("payments")]
+  const params: Array<unknown> = [merchantId, filter.mode]
   const searchClauses = likeTerms(filter.q ?? "").flatMap((term) => {
     params.push(term, term)
     return [contains("id"), contains("intent_json")]
@@ -403,7 +408,8 @@ export interface RefundCountRow {
 
 export const countRefunds = (
   db: D1Database,
-  merchantId: MerchantId
+  merchantId: MerchantId,
+  mode: ApiKeyMode
 ): Effect.Effect<RefundCountRow | undefined> =>
   first<RefundCountRow>("refunds.counts", () =>
     statement(
@@ -413,8 +419,11 @@ export const countRefunds = (
         COALESCE(SUM(CASE WHEN state = 'succeeded' THEN 1 ELSE 0 END), 0) AS succeeded,
         COALESCE(SUM(CASE WHEN state = 'pending' THEN 1 ELSE 0 END), 0) AS pending,
         COALESCE(SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END), 0) AS failed
-       FROM refunds WHERE merchant_id = ?`,
-      merchantId
+       FROM refunds r
+       WHERE r.merchant_id = ?
+         AND EXISTS (SELECT 1 FROM payments p WHERE p.id = r.intent_id AND ${inMode("p")})`,
+      merchantId,
+      mode
     ).all<RefundCountRow>()
   )
 

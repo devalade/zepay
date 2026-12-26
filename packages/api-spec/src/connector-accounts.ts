@@ -10,7 +10,7 @@ import {
   ValidationFailedError,
   writeErrors
 } from "./errors.ts"
-import { ConnectorName, IdempotentHeaders, pageOf } from "./wire.ts"
+import { ApiKeyMode, ConnectorName, IdempotentHeaders, pageOf } from "./wire.ts"
 
 export const ConnectorAccountStatus = Schema.Literals(["enabled", "disabled"])
 
@@ -19,11 +19,10 @@ export type ConnectorAccountStatus = typeof ConnectorAccountStatus.Type
 export const ConnectorAccount = Schema.Struct({
   id: ConnectorAccountId,
   connector: ConnectorName,
+  mode: ApiKeyMode,
   label: Schema.optionalKey(Schema.String),
   status: ConnectorAccountStatus,
   feeSchedule: Schema.optionalKey(FeeSchedule),
-  /** Whether its keys belong to the provider's sandbox. Absent when the provider has none. */
-  sandbox: Schema.optionalKey(Schema.Boolean),
   createdAt: Timestamp,
   updatedAt: Timestamp
 })

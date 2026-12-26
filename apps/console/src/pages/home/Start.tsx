@@ -31,7 +31,7 @@ export interface Start {
 
 /** What a new seller has done and what is left. Without an answer to one of the questions there is no list. */
 export const useStart = (counts: PaymentCounts | undefined): Start | "loading" | undefined => {
-  const { named } = useMerchant()
+  const { named, mode } = useMerchant()
   const products = useRead(["products", "first"], (zepay) => zepay.products.list({ limit: 20 }))
   const accounts = useRead(["connectors"], (zepay) => zepay.connectorAccounts.list())
   if (counts === undefined || products.data === undefined || accounts.data === undefined) {
@@ -43,11 +43,11 @@ export const useStart = (counts: PaymentCounts | undefined): Start | "loading" |
     { id: "name", title: "Name your business", text: "Shoppers see it when they pay.", done: named },
     // Someone who takes payments from their own app may never need a product.
     { id: "product", title: "Create a product", text: "A name, a price, and it has its own payment page.", done: product !== undefined || paid },
-    { id: "pay", title: "Pay for it once yourself", text: "It is a test, so no money moves.", done: paid },
+    ...(mode === "test" ? [{ id: "pay" as const, title: "Pay for it once yourself", text: "It is a test, so no money moves.", done: paid }] : []),
     {
       id: "provider",
       title: "Connect your provider",
-      text: "Real money goes straight to your account with them.",
+      text: mode === "test" ? "Try it with their sandbox keys before you sell for real." : "The money goes straight to your account with them.",
       done: accounts.data.data.some((account) => account.connector !== "simulator" && account.status === "enabled")
     }
   ]

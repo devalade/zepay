@@ -14,8 +14,15 @@ import {
 import type { PaymentMethod, Recipient } from "@zepay/domain"
 import type { ConnectorShape } from "../src/Connector.ts"
 import type { ConnectorDefinition } from "../src/definition.ts"
-import { credentialFieldsOf, credentialSchemaOf, hasSandboxSwitch } from "../src/definition.ts"
+import { credentialFieldsOf, credentialSchemaOf, hasSandbox, missingFieldsOf, modeProblemOf, placedIn } from "../src/definition.ts"
 import { connectorKinds, definitionOf, definitions, definitionsByKind, kindSchemaOf } from "../src/definitions.ts"
+import { stripeDefinition } from "../src/stripe/index.ts"
+import { paystackDefinition } from "../src/paystack/index.ts"
+import { flutterwaveDefinition } from "../src/flutterwave/index.ts"
+import { checkoutDefinition } from "../src/checkout/index.ts"
+import { payplusDefinition } from "../src/payplus/index.ts"
+import { adyenDefinition } from "../src/adyen/index.ts"
+import { simulatorDefinition } from "../src/simulator/index.ts"
 import { connectorReference, countryCode } from "../src/protocol.ts"
 import { makeMockHttpClient } from "../src/testkit/http.ts"
 import type { MockRoute } from "../src/testkit/http.ts"
@@ -206,11 +213,38 @@ describe("connector conformance", () => {
     }
   })
 
-  it("shows a Sandbox switch only when the definition names a sandbox host", () => {
+  it("puts an account on the host of its mode, whatever host was sent", () => {
     const all: ReadonlyArray<ConnectorDefinition> = definitions
     for (const definition of all) {
-      expect(hasSandboxSwitch(definition)).toBe(definition.sandboxBaseUrl !== undefined)
+      const sent = { secretKey: "key", baseUrl: "https://elsewhere.example" }
+      expect(placedIn(definition, sent, "live"), definition.kind).toEqual({ secretKey: "key" })
+      expect(placedIn(definition, sent, "test")["baseUrl"], definition.kind).toBe(definition.sandboxBaseUrl)
     }
+  })
+
+  it("keeps sandbox keys out of live, live keys out of test, and a provider with no sandbox out of test", () => {
+    const pairs = [
+      [stripeDefinition, "sk_test_1", "sk_live_1"],
+      [stripeDefinition, "rk_test_1", "rk_live_1"],
+      [paystackDefinition, "sk_test_1", "sk_live_1"],
+      [flutterwaveDefinition, "FLWSECK_TEST-1", "FLWSECK-1"],
+      [checkoutDefinition, "sk_sbox_1", "sk_1"]
+    ] as const
+    for (const [definition, test, live] of pairs) {
+      expect(modeProblemOf(definition, { secretKey: test }, "test"), test).toBeUndefined()
+      expect(modeProblemOf(definition, { secretKey: live }, "live"), live).toBeUndefined()
+      expect(modeProblemOf(definition, { secretKey: test }, "live"), test).toContain("sandbox keys, and you are in live")
+      expect(modeProblemOf(definition, { secretKey: live }, "test"), live).toContain("live " + definition.label)
+    }
+    expect(modeProblemOf(payplusDefinition, {}, "test")).toContain("no sandbox")
+    expect(modeProblemOf(payplusDefinition, {}, "live")).toBeUndefined()
+    expect(modeProblemOf(simulatorDefinition, {}, "live")).toContain("test only")
+  })
+
+  it("asks for a live-only field in live and not in test", () => {
+    const keys = { apiKey: "key", merchantAccount: "Shop", hmacKey: "00" }
+    expect(missingFieldsOf(adyenDefinition, keys, "test")).toEqual([])
+    expect(missingFieldsOf(adyenDefinition, keys, "live").map((field) => field.name)).toEqual(["urlPrefix"])
   })
 
   it("fails a wrong or empty webhook signature with a ConnectorError unless the style is none", () =>
@@ -346,6 +380,6 @@ describe("one-line provider wiring", () => {
     expect(definitionsByKind(list).get("fake")).toBe(fakeDefinition)
     expect(Schema.is(kindSchemaOf(list))("fake")).toBe(true)
     expect(credentialFieldsOf(fakeDefinition).map((field) => field.label)).toEqual(["API key"])
-    expect(hasSandboxSwitch(fakeDefinition)).toBe(false)
+    expect(hasSandbox(fakeDefinition)).toBe(false)
   })
 })

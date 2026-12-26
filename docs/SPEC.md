@@ -156,9 +156,14 @@ to Adyen?" is always answerable.
 
 Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishable
 `pk_` keys for checkout. `Idempotency-Key` header required on all POSTs.
+A key sees and changes only what belongs to its own mode, test or live; anything
+from the other mode is not found (ADR 0010).
 
+- `PUT /v1/auth/mode` (a signed-in browser moves to `live` or `test`; live needs
+  an active live key)
 - `POST /v1/payments` create (optionally `confirm: true`)
-- `GET /v1/merchant` (the key's merchant: name, country, and test/live mode),
+- `GET /v1/merchant` (the key's merchant: name, country, test/live
+  mode, and `live`, whether live is turned on),
   `PATCH /v1/merchant` (rename it; 1 to 60 characters). `named` is false while
   the business still has the name taken from its sign-up email. A seller who
   signs up gets a simulator account, used by test payments only
@@ -168,19 +173,21 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET /v1/payments/counts` (per outcome group, same filters as the list)
 - `POST /v1/payments/:id/confirm | capture | cancel`
 - `POST /v1/refunds`, `GET /v1/refunds/:id`, `GET /v1/refunds/counts`
-- `POST /v1/checkouts` (`productId`, the app's own `user.id`, and optionally
+- `POST /v1/checkouts` (`productId`: an ID, a product's key such as `pro`, or
+  `pro.monthly` with a price's key; the app's own `user.id`, and optionally
   `priceId`, `user.email` and `returnUrl`; answers the payment page's `url`,
   good for 24 hours; ADR 0009)
 - `GET /v1/public/products/:id/quote` and `POST …/pay` (no key; `checkout` and
-  `checkoutId` tie the page to a checkout, which decides the user ID, the email
-  and test or live)
+  `checkoutId` tie the page to a checkout, which decides the user ID and the
+  email; the product decides test or live)
 - `GET /v1/access/:userId` (the products this user can use now: a purchase from
   the moment it is fully paid until fully refunded; a subscription until the
   period paid for ends, or through grace after a missed renewal. Test and live
   payments never mix. A payment the merchant creates itself counts when its
   metadata has `user_id` and `product_id`; ADR 0009)
 - `POST /v1/tokens` (pk key; card → `tok_`)
-- `GET|POST|PATCH /v1/connector_accounts` (new or changed keys are checked with
+- `GET|POST|PATCH /v1/connector_accounts` (the mode picks the provider's sandbox
+  or live host; keys from the wrong side are refused; new or changed keys are checked with
   the provider before anything is saved, where the provider offers a way to)
 - `DELETE /v1/connector_accounts/:id` (only an account no payment, refund or
   payout ever used; otherwise turn it off)
@@ -189,7 +196,9 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 - `GET|PUT /v1/routing` (rules + split + bandit settings), `POST /v1/routing/simulate`
 - `GET|POST /v1/webhook_endpoints`, `GET /v1/events`
 - `GET /v1/products`, `GET /v1/products/:id` (each with its active prices, cover
-  picture and money taken)
+  picture and money taken). A product and a price may have a `key`, the name the
+  merchant's code calls them by: lowercase letters, digits and hyphens, unique
+  in one mode. A new price with a key takes the place of the active one that has it
 - `GET /v1/subscription_counts` (per state, and monthly revenue; same search and product filter as the list)
 - `GET /v1/subscriptions`, `GET /v1/subscriptions/:id` (each with its product; the
   list searches subscriber email and product name, filters by product and, with

@@ -112,7 +112,7 @@ describe("requests", () => {
   })
 
   it("reads the signed-in merchant with the secret key", async () => {
-    const merchantBody = { id: merchantId, name: "Acme", named: true, country: "NG", mode: "live" }
+    const merchantBody = { id: merchantId, name: "Acme", named: true, country: "NG", mode: "live", live: true }
     const { client, requests } = testClient(reply(200, merchantBody))
     const zepay = await Effect.runPromise(client)
 

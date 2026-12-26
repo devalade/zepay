@@ -7,7 +7,7 @@ import {
 import type { ConnectorError, MobileMoneyProvider, Money, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import { credentialSchemaOf, modeByStart, decodeConfig } from "../definition.ts"
 import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
 import { connectorReference, countryCode } from "../primitives.ts"
 import type {
@@ -434,6 +434,7 @@ export const paystackDefinition = {
   logo: "paystack",
   credentials: credentialSchemaOf(paystackCredentialFields),
   credentialFields: paystackCredentialFields,
+  keysMode: modeByStart(/^sk_test_/u, /^sk_live_/u),
   capabilities,
   make: (credentials) =>
     Effect.map(decodeConfig(PaystackConfig, credentials), (config) => makePaystackConnector(config))

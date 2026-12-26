@@ -124,7 +124,8 @@ const payLive = async (metadata: Readonly<Record<string, string>>) => {
   await runInDurableObject(stub, (_instance, state) => {
     state.storage.sql.exec("UPDATE receipt SET key_mode = 'live'")
   })
-  expect((await post(`/v1/payments/${authorized.id}/capture`, {})).status).toBe(200)
+  await env.DB.prepare("UPDATE payments SET key_mode = 'live' WHERE id = ?").bind(authorized.id).run()
+  expect((await post(`/v1/payments/${authorized.id}/capture`, {}, liveKey)).status).toBe(200)
 }
 
 const mintSubscriptionId = (): Promise<SubscriptionId> =>

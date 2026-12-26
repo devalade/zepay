@@ -14,7 +14,7 @@ import {
 import type { CurrencyCode, MobileMoneyProvider } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import { credentialSchemaOf, modeByStart, decodeConfig } from "../definition.ts"
 import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
 import { connectorReference, countryCode } from "../primitives.ts"
 import type { CountryCode } from "../protocol.ts"
@@ -740,6 +740,7 @@ export const flutterwaveDefinition = {
   logo: "flutterwave",
   credentials: credentialSchemaOf(flutterwaveCredentialFields),
   credentialFields: flutterwaveCredentialFields,
+  keysMode: modeByStart(/^FLWSECK_TEST-/u, /^FLWSECK-/u),
   capabilities: flutterwaveCapabilities,
   make: (credentials) =>
     Effect.map(decodeConfig(FlutterwaveCredentials, credentials), (config) =>

@@ -1,8 +1,9 @@
 import { DateTime, Effect, Option, Predicate, Result, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
+import { CurrentKeyMode, CurrentMerchant, PaymentCreateRequest, ZepayApi } from "@zepay/api-spec"
 import type {
+  ApiKeyMode,
   PriceCreateRequest,
   PublicCheckout,
   PublicQuote,
@@ -19,12 +20,13 @@ import {
   RatesUnavailable,
   ValidationFailed
 } from "@zepay/domain"
-import type { CurrencyCode, MerchantId, Price } from "@zepay/domain"
+import type { CurrencyCode, MerchantId, Price, ProductId } from "@zepay/domain"
 import type { DisplayedAmount, PriceDraft, RateSnapshot } from "@zepay/core"
 import {
   currencyOffers,
   displayAmount,
   displayCurrencyFor,
+  keyIssues,
   mainCurrencyOf,
   normalizeCurrency,
   priceDraftIssues,
@@ -57,8 +59,7 @@ import {
   decodePriceId,
   decodeProductId,
   findActiveProduct,
-  findPrice,
-  findProduct,
+  findProductByKey,
   imageRowsOf,
   insertPriceWithCurrencies,
   insertProduct,
@@ -72,6 +73,7 @@ import {
   updateProduct
 } from "../db/catalog.ts"
 import { keyOfMediaUrl } from "../media/store.ts"
+import { priceHere, productHere } from "../selling/here.ts"
 import { productViewsOf } from "../selling/views.ts"
 import type { CurrencyPriceWrite, PriceRow, ProductRow } from "../db/catalog.ts"
 
@@ -100,6 +102,26 @@ const currencyWrites = (
  */
 const isHttpsLink = (url: string): boolean => url.startsWith("https://") && URL.canParse(url)
 
+/** One key names one product in each mode. */
+const freeProductKey = (
+  db: D1Database,
+  wanted: {
+    readonly merchantId: MerchantId
+    readonly mode: ApiKeyMode
+    readonly key: string | null | undefined
+    readonly id: string | undefined
+  }
+) =>
+  Effect.gen(function* () {
+    if (wanted.key === null || wanted.key === undefined) {
+      return
+    }
+    const holder = yield* findProductByKey(db, wanted.merchantId, wanted.mode, wanted.key)
+    if (holder !== undefined && holder.id !== wanted.id) {
+      yield* issueList([{ path: ["key"], message: `is already the key of "${holder.name}"` }])
+    }
+  })
+
 const updatedProductRow = (
   current: ProductRow,
   at: string,
@@ -109,15 +131,17 @@ const updatedProductRow = (
     const name = update.name === undefined ? current.name : update.name.trim()
     const description = update.description === undefined ? current.description : update.description
     const imageUrl = update.imageUrl === undefined ? current.image_url : update.imageUrl
-    yield* issueList(
-      productDraftIssues({
+    yield* issueList([
+      ...keyIssues(update.key),
+      ...productDraftIssues({
         name,
         description: description ?? undefined,
         imageUrl: imageUrl ?? undefined
       })
-    )
+    ])
     return {
       ...current,
+      key: update.key === undefined ? current.key : update.key,
       name,
       description,
       image_url: imageUrl,
@@ -162,15 +186,21 @@ const quotedCheckout = (row: CheckoutRow): NonNullable<PublicQuote["checkout"]> 
   ...(row.price_id === null ? undefined : { priceId: decodePriceId(row.price_id) })
 })
 
-/** A checkout charges in the mode of the key that made it. */
-const chargeModeOf = (db: D1Database, merchantId: MerchantId, checkout: CheckoutRow | undefined) =>
-  checkout === undefined
-    ? publicKeyModeOf(db, merchantId)
-    : Effect.succeed(checkout.key_mode === "live" ? ("live" as const) : ("test" as const))
-
-/** The payment page holds no key, so it charges live once the seller has a live one. */
-const publicKeyModeOf = (db: D1Database, merchantId: MerchantId) =>
-  Effect.map(hasLiveSecretKey(db, merchantId), (live) => (live ? "live" as const : "test" as const))
+/**
+ * A page charges in the mode of the product it sells. A live one sells only
+ * while the seller has a live key, which only the platform operator gives.
+ */
+const productOnSale = (db: D1Database, id: ProductId): Effect.Effect<ProductRow, ProductNotFound> =>
+  Effect.gen(function* () {
+    const product = yield* findActiveProduct(db, id)
+    if (
+      product === undefined ||
+      (product.mode === "live" && !(yield* hasLiveSecretKey(db, decodeMerchantId(product.merchant_id))))
+    ) {
+      return yield* Effect.fail(new ProductNotFound({ productId: id }))
+    }
+    return product
+  })
 
 const displayCurrencyOf = (
   request: HttpServerRequest.HttpServerRequest,
@@ -288,17 +318,22 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const ids = yield* IdGenerator
-          yield* issueList(
-            productDraftIssues({
+          const mode = yield* CurrentKeyMode
+          yield* issueList([
+            ...keyIssues(payload.key),
+            ...productDraftIssues({
               name: payload.name,
               description: payload.description,
               imageUrl: payload.imageUrl
             })
-          )
+          ])
+          yield* freeProductKey(env.DB, { merchantId, mode, key: payload.key, id: undefined })
           const at = yield* nowIso
           const row: ProductRow = {
             id: yield* ids.productId(),
             merchant_id: merchantId,
+            mode,
+            key: payload.key ?? null,
             name: payload.name.trim(),
             description: payload.description ?? null,
             image_url: payload.imageUrl ?? null,
@@ -325,7 +360,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const limit = query.limit ?? 20
-          const rows = yield* listProducts(env.DB, merchantId, limit + 1, query.cursor)
+          const rows = yield* listProducts(env.DB, merchantId, yield* CurrentKeyMode, limit + 1, query.cursor)
           const visible = rows.slice(0, limit)
           const last = visible.at(-1)
           const data = yield* productViewsOf(env.DB, merchantId, visible)
@@ -340,10 +375,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
         Effect.gen(function* () {
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
-          const row = yield* findProduct(env.DB, merchantId, params.id)
-          if (row === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const row = yield* productHere(env.DB, params.id)
           const [view] = yield* productViewsOf(env.DB, merchantId, [row])
           if (view === undefined) {
             return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
@@ -356,12 +388,14 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const current = yield* findProduct(env.DB, merchantId, params.id)
-          if (current === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const current = yield* productHere(env.DB, params.id)
           const next = yield* updatedProductRow(current, yield* nowIso, payload)
+          yield* freeProductKey(env.DB, {
+            merchantId: decodeMerchantId(current.merchant_id),
+            mode: current.mode,
+            key: next.key,
+            id: current.id
+          })
           yield* updateProduct(env.DB, next)
           return productOf(next)
         })
@@ -371,11 +405,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const current = yield* findProduct(env.DB, merchantId, params.id)
-          if (current === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const current = yield* productHere(env.DB, params.id)
           const next: ProductRow = { ...current, active: 0, updated_at: yield* nowIso }
           yield* updateProduct(env.DB, next)
           return productOf(next)
@@ -386,14 +416,10 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
           const ids = yield* IdGenerator
-          const product = yield* findProduct(env.DB, merchantId, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const product = yield* productHere(env.DB, params.id)
           const draft = priceDraftOf(payload)
-          yield* issueList(priceDraftIssues(draft))
+          yield* issueList([...keyIssues(payload.key), ...priceDraftIssues(draft)])
           const [first] = draft.currencyPrices
           if (first === undefined) {
             return yield* Effect.fail(
@@ -406,6 +432,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
           const row: PriceRow = {
             id: yield* ids.priceId(),
             product_id: product.id,
+            key: payload.key ?? null,
             type: payload.type,
             interval: payload.type === "recurring" ? (payload.interval ?? null) : null,
             main_currency: first.currency,
@@ -423,11 +450,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const product = yield* findProduct(env.DB, merchantId, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          yield* productHere(env.DB, params.id)
           const limit = query.limit ?? 20
           const cursor = query.cursor
           const rows = yield* priceRowsOf(env.DB, params.id)
@@ -445,11 +468,7 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const product = yield* findProduct(env.DB, merchantId, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          yield* productHere(env.DB, params.id)
           const rows = yield* imageRowsOf(env.DB, params.id)
           return { data: rows.map((row) => row.url) }
         })
@@ -459,14 +478,10 @@ export const ProductsLive = HttpApiBuilder.group(ZepayApi, "products", (handlers
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const product = yield* findProduct(env.DB, merchantId, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const product = yield* productHere(env.DB, params.id)
           const rows = yield* imageRowsOf(env.DB, params.id)
           const known = new Set(rows.map((row) => row.url))
-          const prefix = `${merchantId}/${params.id}/`
+          const prefix = `${product.merchant_id}/${params.id}/`
           const accepted = payload.urls.every((url) => {
             if (known.has(url)) {
               return true
@@ -499,20 +514,29 @@ export const PricesLive = HttpApiBuilder.group(ZepayApi, "prices", (handlers) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const row = yield* findPrice(env.DB, merchantId, params.id)
-          if (row === undefined) {
-            return yield* Effect.fail(new PriceNotFound({ priceId: params.id }))
+          const row = yield* priceHere(env.DB, params.id)
+          yield* issueList(keyIssues(payload.key))
+          const key = payload.key === undefined ? row.key : payload.key
+          const active = payload.active === undefined ? row.active : payload.active ? 1 : 0
+          const holder =
+            key === null || active === 0
+              ? undefined
+              : (yield* priceRowsOf(env.DB, decodeProductId(row.product_id))).find(
+                  (price) => price.key === key && price.active === 1 && price.id !== row.id
+                )
+          if (holder !== undefined) {
+            yield* issueList([{ path: ["key"], message: "is already the key of another active price of this product" }])
           }
           const next: PriceRow = {
             ...row,
+            key,
             convert_other_currencies:
               payload.convertOtherCurrencies === undefined
                 ? row.convert_other_currencies
                 : payload.convertOtherCurrencies
                   ? 1
                   : 0,
-            active: payload.active === undefined ? row.active : payload.active ? 1 : 0,
+            active,
             updated_at: yield* nowIso
           }
           yield* updatePrice(env.DB, next)
@@ -524,11 +548,7 @@ export const PricesLive = HttpApiBuilder.group(ZepayApi, "prices", (handlers) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const row = yield* findPrice(env.DB, merchantId, params.id)
-          if (row === undefined) {
-            return yield* Effect.fail(new PriceNotFound({ priceId: params.id }))
-          }
+          const row = yield* priceHere(env.DB, params.id)
           const next: PriceRow = { ...row, active: 0, updated_at: yield* nowIso }
           yield* updatePrice(env.DB, next)
           return yield* priceView(env.DB, next)
@@ -539,11 +559,7 @@ export const PricesLive = HttpApiBuilder.group(ZepayApi, "prices", (handlers) =>
       run(
         Effect.gen(function* () {
           const env = yield* Bindings
-          const merchantId = yield* CurrentMerchant
-          const row = yield* findPrice(env.DB, merchantId, params.id)
-          if (row === undefined) {
-            return yield* Effect.fail(new PriceNotFound({ priceId: params.id }))
-          }
+          const row = yield* priceHere(env.DB, params.id)
           const draft: PriceDraft = {
             type: row.type === "recurring" ? "recurring" : "one_time",
             interval: row.interval === null ? undefined : row.interval === "year" ? "year" : "month",
@@ -572,10 +588,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
         Effect.gen(function* () {
           const env = yield* Bindings
           const request = yield* HttpServerRequest.HttpServerRequest
-          const product = yield* findActiveProduct(env.DB, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const product = yield* productOnSale(env.DB, params.id)
           const checkout =
             query.checkout === undefined ? undefined : yield* openCheckout(env.DB, query.checkout, product.id)
           const currency = yield* displayCurrencyOf(request, query.currency)
@@ -589,7 +602,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             env.DB,
             { id: merchantId, country: seller?.country ?? null },
             currency,
-            yield* chargeModeOf(env.DB, merchantId, checkout)
+            product.mode
           )
           const pictures = yield* imageRowsOf(env.DB, decodeProductId(product.id))
           const images =
@@ -617,10 +630,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
           const env = yield* Bindings
           const ids = yield* IdGenerator
           const request = yield* HttpServerRequest.HttpServerRequest
-          const product = yield* findActiveProduct(env.DB, params.id)
-          if (product === undefined) {
-            return yield* Effect.fail(new ProductNotFound({ productId: params.id }))
-          }
+          const product = yield* productOnSale(env.DB, params.id)
           const row = (yield* priceRowsOf(env.DB, decodeProductId(product.id))).find(
             (candidate) => candidate.id === payload.priceId
           )
@@ -664,7 +674,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
             )
           }
           const merchantId = decodeMerchantId(product.merchant_id)
-          const keyMode = yield* chargeModeOf(env.DB, merchantId, checkout)
+          const keyMode = product.mode
           const subscriptionId = price.type === "recurring" ? yield* ids.subscriptionId() : ""
           const selection = [
             product.id,

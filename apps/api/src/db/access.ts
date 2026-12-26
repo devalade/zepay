@@ -4,6 +4,7 @@ import { all, statement } from "./d1.ts"
 
 export interface AccessRow {
   readonly product_id: string
+  readonly key: string | null
   readonly name: string
   readonly kind: "purchase" | "subscription"
   readonly since: string
@@ -51,7 +52,7 @@ export const accessRows = (
            FROM mine p CROSS JOIN subscriptions s ON s.first_payment_id = p.id AND +s.merchant_id = p.merchant_id
           WHERE s.state IN ('active', 'canceling', 'past_due')
        )
-       SELECT held.product_id AS product_id, products.name AS name, held.kind AS kind,
+       SELECT held.product_id AS product_id, products.key AS key, products.name AS name, held.kind AS kind,
               held.since AS since, held.until AS until
          FROM held JOIN products ON products.id = held.product_id AND products.merchant_id = held.merchant_id
         WHERE held.until IS NULL OR held.until > ?

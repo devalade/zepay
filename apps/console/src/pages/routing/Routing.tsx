@@ -142,8 +142,8 @@ export const Routing = () => {
   const save = useWrite((zepay, optimize: RoutingOptimization) => zepay.routing.put({ maxAttempts: config.data?.maxAttempts ?? 3, optimize }), ["routing"], () => toast.success("Saved. It counts from the next payment."))
   const failure = accounts.error ?? config.error
   const known = useMemo(
-    () => routingAccountsOf(accounts.data?.data ?? [], overview.data?.byConnector ?? []).filter((account) => merchant.mode === "test" || !account.simulator),
-    [accounts.data, overview.data, merchant.mode]
+    () => routingAccountsOf(accounts.data?.data ?? [], overview.data?.byConnector ?? []),
+    [accounts.data, overview.data]
   )
   const pairs = useMemo(() => routingPairsOf(known), [known])
   const goal = save.isPending ? save.variables : (config.data?.optimize ?? "approval")

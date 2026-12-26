@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { PaymentMethodFilter } from "@zepay/api-spec"
-import type { AnalyticsOverview } from "@zepay/api-spec"
+import type { AnalyticsOverview, ApiKeyMode } from "@zepay/api-spec"
 import {
   ConnectorAccountId as ConnectorAccountIdSchema,
   ConnectorError,
@@ -11,7 +11,7 @@ import {
 } from "@zepay/domain"
 import type { MerchantId } from "@zepay/domain"
 import { all, statement } from "../db/d1.ts"
-import { methodColumn, takenByPayment } from "../db/payments.ts"
+import { inMode, methodColumn, takenByPayment } from "../db/payments.ts"
 
 export interface OverviewWindow {
   readonly from: string
@@ -77,6 +77,8 @@ const decodeError = Schema.decodeUnknownOption(Schema.fromJsonString(ConnectorEr
 
 const authorizedResults = "('authorized', 'captured')"
 
+const eventInMode = `intent_id IN (SELECT p.id FROM payments p WHERE ${inMode("p")})`
+
 // An intent counts as authorized when any of its attempts authorized or
 // captured. The subquery reads the stored event JSON because the projections
 // keep the last attempt only, and a retried payment's first decline must not
@@ -84,6 +86,7 @@ const authorizedResults = "('authorized', 'captured')"
 const intentsByCurrency = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<CurrencyRow>> =>
   all<CurrencyRow>("analytics.intents", () =>
@@ -101,11 +104,12 @@ const intentsByCurrency = (
               CAST(COALESCE(SUM(CASE WHEN a.intent_id IS NULL THEN 0 ELSE CAST(p.amount_minor AS INTEGER) END), 0) AS TEXT) AS authorized_minor
        FROM payments p
        LEFT JOIN authorized a ON a.intent_id = p.id
-       WHERE p.merchant_id = ? AND p.created_at >= ? AND p.created_at <= ?
+       WHERE p.merchant_id = ? AND ${inMode("p")} AND p.created_at >= ? AND p.created_at <= ?
        GROUP BY p.currency
        ORDER BY p.currency`,
       merchantId,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<CurrencyRow>()
@@ -116,6 +120,7 @@ const intentsByCurrency = (
 const takenVolume = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<VolumeRow>> =>
   all<VolumeRow>("analytics.volume", () =>
@@ -129,11 +134,12 @@ const takenVolume = (
               CAST(SUM(t.minor) AS TEXT) AS volume_minor
        FROM payments p
        JOIN taken t ON t.intent_id = p.id
-       WHERE p.merchant_id = ? AND p.created_at >= ? AND p.created_at <= ?
+       WHERE p.merchant_id = ? AND ${inMode("p")} AND p.created_at >= ? AND p.created_at <= ?
        GROUP BY day, p.currency, method
        ORDER BY day, p.currency, method`,
       merchantId,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<VolumeRow>()
@@ -142,6 +148,7 @@ const takenVolume = (
 const attemptsByConnector = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<AttemptRow>> =>
   all<AttemptRow>("analytics.connectors", () =>
@@ -152,9 +159,10 @@ const attemptsByConnector = (
               json_extract(event_json, '$.attempt.networkToken') AS network_token,
               COUNT(*) AS count
        FROM payment_events
-       WHERE merchant_id = ? AND tag = 'attempt_recorded' AND occurred_at >= ? AND occurred_at <= ?
+       WHERE merchant_id = ? AND ${eventInMode} AND tag = 'attempt_recorded' AND occurred_at >= ? AND occurred_at <= ?
        GROUP BY account, result, network_token`,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<AttemptRow>()
@@ -163,6 +171,7 @@ const attemptsByConnector = (
 const errorsByCode = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<ErrorRow>> =>
   all<ErrorRow>("analytics.errors", () =>
@@ -170,11 +179,12 @@ const errorsByCode = (
       db,
       `SELECT json_extract(event_json, '$.attempt.error') AS error_json, COUNT(*) AS count
        FROM payment_events
-       WHERE merchant_id = ? AND tag = 'attempt_recorded'
+       WHERE merchant_id = ? AND ${eventInMode} AND tag = 'attempt_recorded'
          AND occurred_at >= ? AND occurred_at <= ?
          AND json_extract(event_json, '$.attempt.error') IS NOT NULL
        GROUP BY error_json`,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<ErrorRow>()
@@ -183,6 +193,7 @@ const errorsByCode = (
 const costsByConnector = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<CostRow>> =>
   all<CostRow>("analytics.costs", () =>
@@ -204,10 +215,11 @@ const costsByConnector = (
               SUM(CASE WHEN json_extract(e.event_json, '$.attempt.fee.source') = 'reported' THEN 1 ELSE 0 END) AS reported
        FROM payment_events e
        JOIN payments p ON p.id = e.intent_id AND p.merchant_id = e.merchant_id
-       WHERE e.merchant_id = ? AND e.tag = 'attempt_recorded'
+       WHERE e.merchant_id = ? AND ${inMode("p")} AND e.tag = 'attempt_recorded'
          AND e.occurred_at >= ? AND e.occurred_at <= ?
        GROUP BY account, currency`,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<CostRow>()
@@ -216,6 +228,7 @@ const costsByConnector = (
 const recoveredByCurrency = (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.Effect<ReadonlyArray<RecoveredRow>> =>
   all<RecoveredRow>("analytics.recovered", () =>
@@ -225,11 +238,12 @@ const recoveredByCurrency = (
               CAST(COALESCE(SUM(CAST(json_extract(e.event_json, '$.amount.amount') AS INTEGER)), 0) AS TEXT) AS recovered_minor
        FROM payment_events e
        JOIN payments p ON p.id = e.intent_id AND p.merchant_id = e.merchant_id
-       WHERE e.merchant_id = ? AND e.tag = 'payment_recovered'
+       WHERE e.merchant_id = ? AND ${inMode("p")} AND e.tag = 'payment_recovered'
          AND e.occurred_at >= ? AND e.occurred_at <= ?
        GROUP BY p.currency
        ORDER BY p.currency`,
       merchantId,
+      mode,
       window.from,
       window.to
     ).all<RecoveredRow>()
@@ -306,14 +320,15 @@ const codeOf = (errorJson: string): string =>
 export const overview = Effect.fn("analytics.overview")(function* (
   db: D1Database,
   merchantId: MerchantId,
+  mode: ApiKeyMode,
   window: OverviewWindow
 ): Effect.fn.Return<Omit<AnalyticsOverview, "window">> {
-  const currencyRows = yield* intentsByCurrency(db, merchantId, window)
-  const volumeRows = yield* takenVolume(db, merchantId, window)
-  const attemptRows = yield* attemptsByConnector(db, merchantId, window)
-  const costRows = yield* costsByConnector(db, merchantId, window)
-  const errorRows = yield* errorsByCode(db, merchantId, window)
-  const recoveredRows = yield* recoveredByCurrency(db, merchantId, window)
+  const currencyRows = yield* intentsByCurrency(db, merchantId, mode, window)
+  const volumeRows = yield* takenVolume(db, merchantId, mode, window)
+  const attemptRows = yield* attemptsByConnector(db, merchantId, mode, window)
+  const costRows = yield* costsByConnector(db, merchantId, mode, window)
+  const errorRows = yield* errorsByCode(db, merchantId, mode, window)
+  const recoveredRows = yield* recoveredByCurrency(db, merchantId, mode, window)
 
   const totals = currencyRows.reduce(
     (sum, row) => ({ intents: sum.intents + row.intents, authorized: sum.authorized + row.authorized }),

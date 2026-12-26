@@ -5,7 +5,7 @@ import { ConnectorAuthFailed, ConnectorDeclined, ConnectorInvalidRequest } from 
 import type { CaptureMode, ConnectorError, CurrencyCode, PaymentMethod } from "@zepay/domain"
 import { Connector } from "../Connector.ts"
 import type { ConnectorShape } from "../Connector.ts"
-import { credentialSchemaOf, decodeConfig } from "../definition.ts"
+import { credentialSchemaOf, modeByStart, decodeConfig } from "../definition.ts"
 import type { ConnectorCredentialField, ConnectorDefinition } from "../definition.ts"
 import { connectorReference, countryCode } from "../primitives.ts"
 import type {
@@ -449,6 +449,7 @@ export const stripeDefinition = {
   logo: "stripe",
   credentials: credentialSchemaOf(stripeCredentialFields),
   credentialFields: stripeCredentialFields,
+  keysMode: modeByStart(/^[sr]k_test_/u, /^[sr]k_live_/u),
   capabilities,
   make: (credentials) =>
     Effect.flatMap(decodeConfig(StripeConfig, stripeConfigOf(credentials)), (config) =>

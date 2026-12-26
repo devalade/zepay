@@ -110,7 +110,7 @@ const adyenAccount = async (hmacKey: string) => {
   const provider = vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response("{}")))
   const response = await post("/v1/connector_accounts", {
     connector: "adyen",
-    credentials: { apiKey: "adyen-api-key", merchantAccount: "ZepayTest", hmacKey, baseUrl: "https://checkout-test.adyen.com/v71" }
+    credentials: { apiKey: "adyen-api-key", merchantAccount: "ZepayTest", hmacKey }
   })
   provider.mockRestore()
   expect(response.status).toBe(201)
