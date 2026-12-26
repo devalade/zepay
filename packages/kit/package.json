@@ -8,6 +8,7 @@
   },
   "exports": {
     "./ui/*": "./src/ui/*.tsx",
+    "./parts/logos": "./src/parts/logos.ts",
     "./parts/*": "./src/parts/*.tsx",
     "./tokens.css": "./src/tokens.css"
   },

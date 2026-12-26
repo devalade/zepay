@@ -45,6 +45,20 @@
   --invert: #101828;
   --invert-foreground: #ffffff;
 
+  /* A drawn solid: its top, the front that faces the light, the side that does not, and what is inside. */
+  --shell-top: var(--background);
+  --shell-front: color-mix(in oklab, var(--frame) 88%, var(--background));
+  --shell-side: var(--input);
+  --metal-top: var(--secondary);
+  --metal-front: color-mix(in oklab, var(--input) 88%, var(--faint));
+  --metal-side: color-mix(in oklab, var(--input) 55%, var(--faint));
+  --cargo-top: color-mix(in oklab, var(--primary) 78%, var(--background));
+  --cargo-front: var(--primary);
+  --cargo-side: color-mix(in oklab, var(--primary) 72%, var(--foreground));
+  --solid-inside: color-mix(in oklab, var(--faint) 72%, var(--foreground));
+  --solid-line: color-mix(in oklab, var(--faint) 78%, var(--background));
+  --solid-shadow: color-mix(in oklab, var(--input) 55%, var(--background));
+
   --shadow-sheet: 0 0 0 1px var(--border), 0 1px 3px rgb(16 24 40 / 0.05);
   --shadow-selected: 0 1px 2px rgb(16 24 40 / 0.08);
 }
@@ -84,6 +98,19 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-invert: var(--invert);
   --color-invert-foreground: var(--invert-foreground);
+
+  --color-shell-top: var(--shell-top);
+  --color-shell-front: var(--shell-front);
+  --color-shell-side: var(--shell-side);
+  --color-metal-top: var(--metal-top);
+  --color-metal-front: var(--metal-front);
+  --color-metal-side: var(--metal-side);
+  --color-cargo-top: var(--cargo-top);
+  --color-cargo-front: var(--cargo-front);
+  --color-cargo-side: var(--cargo-side);
+  --color-solid-inside: var(--solid-inside);
+  --color-solid-line: var(--solid-line);
+  --color-solid-shadow: var(--solid-shadow);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
