@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import { afterEach } from "vitest"
 import { makeRouter } from "#app/router.tsx"
 import { makeQueryClient } from "#data/client.ts"
-import { demoSession, newDemoSession } from "#data/session.ts"
+import { demoSession, newDemoSession } from "#data/demo.ts"
 
 afterEach(cleanup)
 

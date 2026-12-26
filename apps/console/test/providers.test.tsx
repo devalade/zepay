@@ -45,3 +45,14 @@ describe("routing", () => {
     expect(screen.getByRole("radio", { name: /^Lowest cost/ })).toHaveProperty("checked", true)
   })
 })
+
+describe("removing a provider", () => {
+  it("is offered for one that was never used, and takes it off the list", async () => {
+    const { user } = await openAt("/providers")
+    await user.click(await screen.findByRole("link", { name: /^FeexPay/ }))
+    await user.click(await screen.findByRole("button", { name: "Remove FeexPay" }))
+    await user.click(await screen.findByRole("button", { name: "Remove it" }))
+    expect(await screen.findByText("FeexPay is removed")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: /^FeexPay/ })).toBeNull()
+  })
+})

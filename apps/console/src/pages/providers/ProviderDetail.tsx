@@ -43,6 +43,7 @@ export interface ProviderDetailProps {
 export const ProviderDetail = ({ account, results, othersOn, currency, close }: ProviderDetailProps) => {
   const [form, setForm] = useState<"keys" | "fees">()
   const [asking, setAsking] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const definition = definitionOf(account.connector)
   const name = accountNameOf(account)
   const on = isOn(account)
@@ -50,6 +51,11 @@ export const ProviderDetail = ({ account, results, othersOn, currency, close }: 
     setAsking(false)
     toast.success(isOn(changed) ? `${name} takes payments again` : `${name} is off`)
   })
+  const remove = useWrite((zepay) => zepay.connectorAccounts.remove(account.id), ["connectors"], () => {
+    toast.success(`${name} is removed`)
+    close()
+  })
+  const unused = results === undefined || results.payments === 0
   const check = useWrite((zepay) => zepay.connectorAccounts.test(account.id), [], (result) => {
     if (!result.checked) {
       toast.message(`${name} has no way to check keys. A first payment will tell.`)
@@ -71,7 +77,7 @@ export const ProviderDetail = ({ account, results, othersOn, currency, close }: 
         </div>
         <h2 className="font-display text-[26px] leading-tight font-medium tracking-[-0.025em] break-words">{name}</h2>
         <p className="mt-1.5 text-pretty text-muted-foreground">
-          {results === undefined || results.payments === 0
+          {unused
             ? "No payments in the last 30 days."
             : `Approved ${Math.round(results.authorizationRate * 100)}% of ${count(results.payments, "payment")} in the last 30 days.`}
         </p>
@@ -140,6 +146,11 @@ export const ProviderDetail = ({ account, results, othersOn, currency, close }: 
           </Facts>
           {check.error === null ? null : <Failure failure={check.error} className="mt-3" />}
         </div>
+        {unused ? (
+          <Button variant="ghost" className="mt-5 -ml-2.5 text-destructive hover:text-destructive" onClick={() => setRemoving(true)}>
+            Remove {name}
+          </Button>
+        ) : null}
       </div>
       <Confirm
         open={asking}
@@ -155,6 +166,21 @@ export const ProviderDetail = ({ account, results, othersOn, currency, close }: 
         busy={turn.isPending}
         failure={turn.error}
         confirm={() => turn.mutate("disabled")}
+      />
+      <Confirm
+        open={removing}
+        close={() => {
+          setRemoving(false)
+          remove.reset()
+        }}
+        title={`Remove ${name}?`}
+        text="Its keys are deleted. To use it again, connect it again."
+        yes="Remove it"
+        no="Keep it"
+        danger
+        busy={remove.isPending}
+        failure={remove.error}
+        confirm={() => remove.mutate()}
       />
       <FormSheet open={form !== undefined} close={() => setForm(undefined)}>
         {form === "keys" && definition !== undefined ? (

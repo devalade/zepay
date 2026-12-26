@@ -4,8 +4,6 @@ import type { ZepayClient } from "@zepay/sdk"
 import { Effect } from "effect"
 import { normalizeEmail } from "./email.ts"
 import { clearStoredKey, keyHint, normalizeKey, readStoredKey, storeKey } from "./key.ts"
-import { layerMock, layerMockNew } from "./Mock.ts"
-import { Zepay } from "./Zepay.ts"
 
 /** Who is signed in, and the client their session calls Zepay with. */
 export interface Session {
@@ -24,17 +22,6 @@ export interface SessionPlace {
 /** Demo data is only ever asked for: `?mock=1`, or VITE_ZEPAY_MOCK=1 at build time. */
 export const demoRequested = (search: URLSearchParams, configured: string | undefined): boolean =>
   search.has("mock") || configured === "1"
-
-const openDemo = Effect.gen(function* () {
-  const client = yield* Zepay
-  const session: Session = { client, merchant: yield* client.merchant.get(), demo: true, keyHint: undefined }
-  return session
-}).pipe(Effect.orDie)
-
-export const demoSession: Effect.Effect<Session> = openDemo.pipe(Effect.provide(layerMock))
-
-/** The demo as a seller who just signed up: `?mock=new`. */
-export const newDemoSession: Effect.Effect<Session> = openDemo.pipe(Effect.provide(layerMockNew))
 
 /**
  * The key in this tab, or the cookie an email link left. The API says who it

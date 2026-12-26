@@ -42,7 +42,7 @@ export const Find = ({ open, setOpen }: { readonly open: boolean; readonly setOp
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen} title="Find" description="Find a page, a payment, a product or a provider">
-      <Command shouldFilter={false}>
+      <Command label="Find" shouldFilter={false}>
         <CommandInput placeholder="A shopper, an order, a product…" value={typed} onValueChange={setTyped} />
         <CommandList>
           <CommandEmpty>{payments.isFetching ? "Looking…" : "Nothing matches."}</CommandEmpty>

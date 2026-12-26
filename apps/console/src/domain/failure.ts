@@ -139,6 +139,10 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "That checkout link has expired",
     action: "Send the shopper a new payment link."
   },
+  ConnectorAccountInUse: {
+    title: "That account has taken money",
+    action: "Turn it off instead of removing it."
+  },
   CheckoutLinkInvalid: {
     title: "That checkout link does not work anymore",
     action: "Go back to the shop and start again."
