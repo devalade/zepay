@@ -40,9 +40,11 @@ import {
   planRoute
 } from "@zepay/core"
 import type { RoutingAccount, RoutingConfig } from "@zepay/core"
+import { definitionOf, missingFieldsOf, sandboxOf } from "@zepay/connectors"
 import type { ConnectorCapabilities } from "@zepay/connectors"
 import { Bindings } from "../env.ts"
 import { CurrentKeyMode, CurrentMerchant } from "@zepay/api-spec"
+import type { ConnectorAccount as WireConnectorAccount, ConnectorName } from "@zepay/api-spec"
 import { run } from "./payments.ts"
 import { nowIso } from "../time.ts"
 import { connectorOf } from "../connectors/registry.ts"
@@ -108,6 +110,38 @@ const mergeCredentials = (
 ): Readonly<Record<string, string>> =>
   Object.fromEntries(Object.entries({ ...stored, ...sent }).filter(([, value]) => value !== ""))
 
+const accountOf = (
+  row: ConnectorAccountRow,
+  credentials: Readonly<Record<string, string>>
+): WireConnectorAccount => {
+  const definition = definitionOf(row.connector)
+  const sandbox = definition === undefined ? undefined : sandboxOf(definition, credentials)
+  return { ...toWireAccount(row), ...(sandbox === undefined ? undefined : { sandbox }) }
+}
+
+const openAccount = (env: Env, row: ConnectorAccountRow): Effect.Effect<WireConnectorAccount> =>
+  Effect.gen(function* () {
+    return accountOf(row, yield* openCredentials(yield* vaultKey(env), row.credentials_sealed))
+  })
+
+/** Refuses keys that would quietly work somewhere else than the merchant thinks. */
+const requireFields = (
+  kind: ConnectorName,
+  credentials: Readonly<Record<string, string>>
+): Effect.Effect<void, ValidationFailed> => {
+  const definition = definitionOf(kind)
+  const [first, ...rest] = (definition === undefined ? [] : missingFieldsOf(definition, credentials)).map(
+    ({ name, label, liveOnly }) => ({
+      path: ["credentials", name],
+      message:
+        liveOnly === true
+          ? `${label} is required for live keys. For sandbox keys, send baseUrl ${definition?.sandboxBaseUrl ?? ""}`
+          : `${label} is required`
+    })
+  )
+  return first === undefined ? Effect.void : Effect.fail(new ValidationFailed({ issues: [first, ...rest] }))
+}
+
 export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAccounts", (handlers) =>
   handlers
     .handle("list", () =>
@@ -119,9 +153,10 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const rows = yield* listAccounts(env.DB, merchantId, limit + 1)
           const visible = rows.slice(0, limit)
           const last = visible.at(-1)
+          const data = yield* Effect.forEach(visible, (row) => openAccount(env, row), { concurrency: "unbounded" })
           return rows.length > limit && last !== undefined
-            ? { data: visible.map(toWireAccount), hasMore: true, nextCursor: last.id }
-            : { data: visible.map(toWireAccount), hasMore: false }
+            ? { data, hasMore: true, nextCursor: last.id }
+            : { data, hasMore: false }
         })
       )
     )
@@ -138,6 +173,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const at = yield* nowIso
           const key = yield* vaultKey(env)
           const connector = yield* connectorOf(payload.connector, payload.credentials)
+          yield* requireFields(payload.connector, payload.credentials)
           yield* verifyKeys(connector)
           const row: ConnectorAccountRow = {
             id: payload.id ?? (yield* ids.connectorAccountId()),
@@ -157,7 +193,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
               new ValidationFailed({ issues: [{ path: ["id"], message: "this id cannot be used" }] })
             )
           }
-          return toWireAccount(row)
+          return accountOf(row, payload.credentials)
         })
       )
     )
@@ -177,6 +213,9 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           if (payload.credentials !== undefined) {
             const merged = mergeCredentials(yield* openCredentials(key, row.credentials_sealed), payload.credentials)
             const connector = yield* connectorOf(row.connector, merged)
+            if (payload.credentials["baseUrl"] !== undefined || Object.values(payload.credentials).includes("")) {
+              yield* requireFields(row.connector, merged)
+            }
             yield* verifyKeys(connector)
             credentials = {
               sealed: yield* sealCredentials(key, merged),
@@ -199,7 +238,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             updated_at: yield* nowIso
           }
           yield* updateAccount(env.DB, next)
-          return toWireAccount(next)
+          return yield* openAccount(env, next)
         })
       )
     )
@@ -217,7 +256,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           if (!(yield* deleteUnusedAccount(env.DB, merchantId, row.id))) {
             return yield* Effect.fail(new ConnectorAccountInUse())
           }
-          return toWireAccount(row)
+          return yield* openAccount(env, row)
         })
       )
     )

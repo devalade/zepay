@@ -27,13 +27,24 @@ export const AdyenTestConfig = Schema.Struct({
 
 export type AdyenTestConfig = typeof AdyenTestConfig.Type
 
+export const adyenSandboxBaseUrl = "https://checkout-test.adyen.com/v71"
+
+const pastedPrefix = /^(?:https:\/\/)?([a-z0-9]+(?:-[a-z0-9]+)*?)(?:-[a-z]+-live\.adyenpayments\.com(?:\/\S*)?)?$/iu
+
+/** The merchant's own prefix, from the prefix alone or from any live address that holds it. */
+export const adyenPrefixOf = (pasted: string): string | undefined => pastedPrefix.exec(pasted.trim())?.[1]
+
+const livePrefix = Schema.makeFilter((value: string) =>
+  adyenPrefixOf(value) === value ? undefined : "this is not an Adyen live URL prefix, which looks like 1797a841fbb37ca7-YourCompany"
+)
+
 /**
  * Live requests go to a company-specific hostname, so the prefix is part of
  * the config rather than something the adapter invents.
  */
 export const AdyenLiveConfig = Schema.Struct({
   environment: Schema.Literal("live"),
-  urlPrefix: Schema.String.pipe(Schema.check(nonEmpty)),
+  urlPrefix: Schema.String.pipe(Schema.check(livePrefix)),
   ...AdyenCredentials
 })
 
@@ -50,5 +61,5 @@ export const adyenDefaults = {
 
 export const baseUrlOf = (config: AdyenConfig): string =>
   config.environment === "test"
-    ? "https://checkout-test.adyen.com/v71"
+    ? adyenSandboxBaseUrl
     : `https://${config.urlPrefix}-checkout-live.adyenpayments.com/checkout/v71`

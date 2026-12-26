@@ -22,6 +22,8 @@ export const ConnectorAccount = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
   status: ConnectorAccountStatus,
   feeSchedule: Schema.optionalKey(FeeSchedule),
+  /** Whether its keys belong to the provider's sandbox. Absent when the provider has none. */
+  sandbox: Schema.optionalKey(Schema.Boolean),
   createdAt: Timestamp,
   updatedAt: Timestamp
 })

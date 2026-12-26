@@ -37,7 +37,7 @@ import type {
   WebhookEvent,
   WebhookRequest
 } from "../protocol.ts"
-import { AdyenConfig, adyenDefaults, baseUrlOf } from "./config.ts"
+import { AdyenConfig, adyenDefaults, adyenPrefixOf, adyenSandboxBaseUrl, baseUrlOf } from "./config.ts"
 import { declineCodeOf } from "./declines.ts"
 import type { AdyenDeclineInput } from "./declines.ts"
 import {
@@ -679,6 +679,17 @@ const adyenCredentialFields = [
     optional: false
   },
   {
+    name: "urlPrefix",
+    key: "url-prefix",
+    label: "Live URL prefix",
+    placeholder: "1797a841fbb37ca7-YourCompany",
+    hint: "In your live Customer Area: Developers, API URLs, Prefix.",
+    problemOf: (value) => (adyenPrefixOf(value) === undefined ? "It looks like 1797a841fbb37ca7-YourCompany." : undefined),
+    secret: false,
+    optional: false,
+    liveOnly: true
+  },
+  {
     name: "hmacKey",
     key: "webhook-secret",
     label: "HMAC key",
@@ -688,11 +699,17 @@ const adyenCredentialFields = [
   }
 ] as const satisfies ReadonlyArray<ConnectorCredentialField>
 
+/** An account saved with neither a prefix nor a host is a test one, from when that was all Adyen could be here. */
+const isAdyenSandbox = ({ baseUrl, urlPrefix = "" }: Readonly<Record<string, string>>): boolean =>
+  baseUrl === adyenSandboxBaseUrl || urlPrefix.trim() === ""
+
 // adyenDefaults only carry the knobs a merchant should not have to repeat; the
 // secret fields still have to come from the account.
 const adyenConfigOf = (credentials: Readonly<Record<string, string>>) => ({
   ...adyenDefaults,
   ...credentials,
+  environment: isAdyenSandbox(credentials) ? "test" : "live",
+  urlPrefix: adyenPrefixOf(credentials.urlPrefix ?? "") ?? credentials.urlPrefix,
   timeoutMs: Number(credentials.timeoutMs ?? adyenDefaults.timeoutMs)
 })
 
@@ -702,6 +719,8 @@ export const adyenDefinition = {
   logo: "adyen",
   credentials: credentialSchemaOf(adyenCredentialFields),
   credentialFields: adyenCredentialFields,
+  sandboxBaseUrl: adyenSandboxBaseUrl,
+  isSandbox: isAdyenSandbox,
   capabilities,
   make: (credentials) =>
     Effect.flatMap(decodeConfig(AdyenConfig, adyenConfigOf(credentials)), (config) =>

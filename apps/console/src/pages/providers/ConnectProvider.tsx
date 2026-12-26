@@ -1,7 +1,7 @@
 import { ArrowLeft02Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { Link } from "@tanstack/react-router"
 import type { ConnectorAccount } from "@zepay/api-spec"
-import { credentialFieldsOf } from "@zepay/connectors"
+import { askedFieldsOf, credentialFieldsOf } from "@zepay/connectors"
 import type { ConnectorDefinition } from "@zepay/connectors"
 import type { ConnectorAccountId } from "@zepay/domain"
 import { Icon } from "@zepay/kit/parts/icon"
@@ -14,10 +14,10 @@ import { useState } from "react"
 import { useSession, useWrite } from "#data/client.ts"
 import { countryName } from "#domain/country.ts"
 import { CopyIcon } from "#parts/copy.tsx"
-import { Field } from "#parts/field.tsx"
+import { Field, noteOf } from "#parts/field.tsx"
 import { SheetForm, SheetTop } from "#parts/form-sheet.tsx"
-import { choicesFor, credentialsOf, missingFieldsOf, newAccountId, sendsNews, takesOf, webhookAddressOf, worksIn } from "./provider.ts"
-import type { Typed } from "./provider.ts"
+import { choicesFor, credentialsOf, newAccountId, problemsOf, replaceProblemsOf, sendsNews, takesOf, webhookAddressOf, worksIn } from "./provider.ts"
+import type { Problems, Typed } from "./provider.ts"
 
 const Choice = ({ definition }: { readonly definition: ConnectorDefinition }) => (
   <li>
@@ -71,13 +71,14 @@ export const ChooseProvider = () => {
 interface KeyFieldsProps {
   readonly definition: ConnectorDefinition
   readonly typed: Typed
-  readonly missing: ReadonlySet<string>
+  readonly sandbox: boolean
+  readonly problems: Problems
   readonly change: (typed: Typed) => void
 }
 
-const KeyFields = ({ definition, typed, missing, change }: KeyFieldsProps) =>
-  credentialFieldsOf(definition).map((field, index) => (
-    <Field key={field.name} id={`key-${field.name}`} label={field.label} optional={field.optional} problem={missing.has(field.name) ? `Paste the ${field.label}.` : undefined}>
+const KeyFields = ({ definition, typed, sandbox, problems, change }: KeyFieldsProps) =>
+  askedFieldsOf(definition, sandbox).map((field, index) => (
+    <Field key={field.name} id={`key-${field.name}`} label={field.label} optional={field.optional} problem={problems[field.name]} hint={field.hint}>
       <Input
         id={`key-${field.name}`}
         type={field.secret ? "password" : "text"}
@@ -85,13 +86,14 @@ const KeyFields = ({ definition, typed, missing, change }: KeyFieldsProps) =>
         autoFocus={index === 0}
         spellCheck={false}
         value={typed[field.name] ?? ""}
-        aria-invalid={missing.has(field.name)}
+        aria-invalid={problems[field.name] !== undefined}
+        aria-describedby={noteOf(`key-${field.name}`)}
         onChange={(event) => change({ ...typed, [field.name]: event.target.value })}
       />
     </Field>
   ))
 
-const none: ReadonlySet<string> = new Set()
+const none: Problems = {}
 
 const WebhookAddress = ({ definition, id }: { readonly definition: ConnectorDefinition; readonly id: ConnectorAccountId }) => {
   const address = webhookAddressOf(definition.kind, id)
@@ -128,12 +130,13 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
   const [name, setName] = useState("")
   const [sandbox, setSandbox] = useState(merchant.mode === "test")
   const [checked, setChecked] = useState(false)
+  const credentials = credentialsOf(definition, typed, sandbox)
   const connect = useWrite(
     (zepay, account: { readonly id: ConnectorAccountId }) =>
       zepay.connectorAccounts.create({
         id: account.id,
         connector: definition.kind,
-        credentials: credentialsOf(definition, typed, sandbox),
+        credentials,
         ...(name.trim() === "" ? undefined : { label: name.trim() })
       }),
     ["connectors"],
@@ -142,7 +145,7 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
       connected(account.id)
     }
   )
-  const missing = missingFieldsOf(definition, typed)
+  const problems = problemsOf(definition, credentials)
   const fields = credentialFieldsOf(definition)
   const nameless = checked && another && name.trim() === ""
   return (
@@ -160,7 +163,7 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
       changed={name !== "" || Object.values(typed).some((value) => value !== "")}
       submit={() => {
         setChecked(true)
-        if (missing.size === 0 && !(another && name.trim() === "")) {
+        if (Object.keys(problems).length === 0 && !(another && name.trim() === "")) {
           connect.mutate(
             { id },
             {
@@ -180,8 +183,8 @@ export const ConnectProvider = ({ definition, another, connected }: ConnectProvi
       ) : (
         <>
           {sendsNews(definition) ? <WebhookAddress definition={definition} id={id} /> : null}
-          <KeyFields definition={definition} typed={typed} missing={checked ? missing : none} change={setTyped} />
           {definition.sandboxBaseUrl === undefined ? null : <SandboxSwitch sandbox={sandbox} change={setSandbox} />}
+          <KeyFields definition={definition} typed={typed} sandbox={sandbox} problems={checked ? problems : none} change={setTyped} />
         </>
       )}
       {another ? (
@@ -203,8 +206,14 @@ export interface ReplaceKeysProps {
 export const ReplaceKeys = ({ account, definition, close }: ReplaceKeysProps) => {
   const [typed, setTyped] = useState<Typed>({})
   const [checked, setChecked] = useState(false)
-  const credentials = credentialsOf(definition, typed, false)
-  const empty = Object.keys(credentials).length === 0
+  const before = account.sandbox ?? false
+  const [sandbox, setSandbox] = useState(before)
+  const moved = sandbox !== before
+  const pasted = credentialsOf(definition, typed, sandbox)
+  const empty = !moved && Object.values(typed).every((value) => value.trim() === "")
+  const problems = replaceProblemsOf(definition, pasted, moved)
+  // An empty host takes the sandbox's away.
+  const credentials = moved && !sandbox ? { ...pasted, baseUrl: "" } : pasted
   const replace = useWrite((zepay) => zepay.connectorAccounts.update(account.id, { credentials }), ["connectors"], () => {
     toast.success("New keys saved")
     close()
@@ -212,19 +221,20 @@ export const ReplaceKeys = ({ account, definition, close }: ReplaceKeysProps) =>
   return (
     <SheetForm
       title="Replace the keys"
-      text="Paste only the ones that changed. The others stay."
+      text={moved ? `Paste the ${sandbox ? "sandbox" : "live"} keys. The old ones stop being used.` : "Paste only the ones that changed. The others stay."}
       save="Check and save"
       busy={replace.isPending}
       failure={replace.error}
       changed={!empty}
       submit={() => {
         setChecked(true)
-        if (!empty) {
+        if (!empty && Object.keys(problems).length === 0) {
           replace.mutate()
         }
       }}
     >
-      <KeyFields definition={definition} typed={typed} missing={none} change={setTyped} />
+      {definition.sandboxBaseUrl === undefined ? null : <SandboxSwitch sandbox={sandbox} change={setSandbox} />}
+      <KeyFields definition={definition} typed={typed} sandbox={sandbox} problems={checked ? problems : none} change={setTyped} />
       {checked && empty ? (
         <p role="alert" className="text-[13px] text-destructive">
           Paste at least one key.

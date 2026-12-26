@@ -1,5 +1,5 @@
 import type { ConnectorAccount, PaymentMethodKind } from "@zepay/api-spec"
-import { credentialFieldsOf, definitions } from "@zepay/connectors"
+import { credentialFieldsOf, definitions, missingFieldsOf } from "@zepay/connectors"
 import type { ConnectorDefinition } from "@zepay/connectors"
 import { formatMoney, IdGenerator } from "@zepay/domain"
 import type { ConnectorAccountId, FeeSchedule } from "@zepay/domain"
@@ -48,17 +48,45 @@ export const sendsNews = ({ capabilities }: ConnectorDefinition): boolean => cap
 
 export type Typed = Readonly<Record<string, string>>
 
-export const missingFieldsOf = (definition: ConnectorDefinition, typed: Typed): ReadonlySet<string> =>
-  new Set(credentialFieldsOf(definition).flatMap((field) => (field.optional || (typed[field.name] ?? "").trim() !== "" ? [] : [field.name])))
-
+/** What is typed, plus the sandbox's host for sandbox keys. */
 export const credentialsOf = (definition: ConnectorDefinition, typed: Typed, sandbox: boolean) => ({
   ...Object.fromEntries(
     credentialFieldsOf(definition).flatMap((field) => {
       const value = (typed[field.name] ?? "").trim()
-      return value === "" ? [] : [[field.name, value]]
+      return value === "" || (sandbox && field.liveOnly === true) ? [] : [[field.name, value]]
     })
   ),
   ...(sandbox && definition.sandboxBaseUrl !== undefined ? { baseUrl: definition.sandboxBaseUrl } : undefined)
+})
+
+export type Problems = Readonly<Record<string, string>>
+
+/** What is wrong with the values that were typed, by field. */
+const wrongOf = (definition: ConnectorDefinition, credentials: Typed): Problems =>
+  Object.fromEntries(
+    credentialFieldsOf(definition).flatMap((field) => {
+      const value = credentials[field.name]
+      const problem = value === undefined ? undefined : field.problemOf?.(value)
+      return problem === undefined ? [] : [[field.name, problem]]
+    })
+  )
+
+const missingWords = (label: string): string => `Paste the ${label}.`
+
+/** What stops these keys from being sent for a new account. */
+export const problemsOf = (definition: ConnectorDefinition, credentials: Typed) => ({
+  ...Object.fromEntries(missingFieldsOf(definition, credentials).map((field) => [field.name, missingWords(field.label)])),
+  ...wrongOf(definition, credentials)
+})
+
+/** The same for keys pasted over old ones. Moving between sandbox and live takes new secrets; anything else may stay. */
+export const replaceProblemsOf = (definition: ConnectorDefinition, credentials: Typed, moved: boolean) => ({
+  ...(moved
+    ? Object.fromEntries(
+        missingFieldsOf(definition, credentials).flatMap((field) => (field.secret || field.liveOnly === true ? [[field.name, missingWords(field.label)]] : []))
+      )
+    : undefined),
+  ...wrongOf(definition, credentials)
 })
 
 const percent = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 })

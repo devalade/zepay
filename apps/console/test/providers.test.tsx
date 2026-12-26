@@ -13,6 +13,13 @@ describe("providers", () => {
     await user.click(within(form).getByRole("button", { name: "Check and connect" }))
     expect(within(form).getByText("Paste the Secret key.")).toBeTruthy()
 
+    expect(within(form).getByText("Paste the Client ID.")).toBeTruthy()
+
+    await user.type(within(form).getByLabelText("Client ID"), "acme")
+    expect(within(form).getByText("It starts with cli_.")).toBeTruthy()
+    await user.clear(within(form).getByLabelText("Client ID"))
+    await user.type(within(form).getByLabelText("Client ID"), "cli_vkuhvk4vjn2edkps7dfsq6emqm")
+
     await user.type(within(form).getByLabelText("Webhook secret"), "good")
     await user.type(within(form).getByLabelText("Secret key"), "wrong")
     await user.click(within(form).getByRole("button", { name: "Check and connect" }))
@@ -22,6 +29,33 @@ describe("providers", () => {
     await user.type(within(form).getByLabelText("Secret key"), "good")
     await user.click(within(form).getByRole("button", { name: "Check and connect" }))
     expect(await screen.findByRole("article", { name: "Checkout.com" })).toBeTruthy()
+  })
+
+  it("connects Adyen in the sandbox, then moves it to live with its prefix", async () => {
+    const { user } = await openAt("/providers/new?kind=adyen")
+    const form = await screen.findByRole("dialog", { name: "Connect Adyen" })
+    const sandbox = within(form).getByRole("switch", { name: "These are sandbox keys" })
+    if (sandbox.getAttribute("aria-checked") === "false") {
+      await user.click(sandbox)
+    }
+    expect(within(form).queryByLabelText("Live URL prefix")).toBeNull()
+    await user.type(within(form).getByLabelText("API key"), "good")
+    await user.type(within(form).getByLabelText("Merchant account"), "ZepayTest")
+    await user.type(within(form).getByLabelText("HMAC key"), "good")
+    await user.click(within(form).getByRole("button", { name: "Check and connect" }))
+    const adyen = await screen.findByRole("article", { name: "Adyen" })
+    expect(within(adyen).getByText("Sandbox")).toBeTruthy()
+
+    await user.click(within(adyen).getByRole("button", { name: "Replace the keys" }))
+    const replace = await screen.findByRole("dialog", { name: "Replace the keys" })
+    await user.click(within(replace).getByRole("switch", { name: "These are sandbox keys" }))
+    await user.type(within(replace).getByLabelText("API key"), "live")
+    await user.type(within(replace).getByLabelText("HMAC key"), "live")
+    await user.click(within(replace).getByRole("button", { name: "Check and save" }))
+    expect(within(replace).getByText("Paste the Live URL prefix.")).toBeTruthy()
+    await user.type(within(replace).getByLabelText("Live URL prefix"), "1797a841fbb37ca7-AdyenDemo")
+    await user.click(within(replace).getByRole("button", { name: "Check and save" }))
+    expect(await within(await screen.findByRole("article", { name: "Adyen" })).findByText("Live")).toBeTruthy()
   })
 
   it("asks before one is turned off", async () => {

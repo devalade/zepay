@@ -12,12 +12,14 @@ import { makeNodeFixtureLoader } from "../src/testkit/node.ts"
 import {
   adyenDeclineRows,
   adyenDefaults,
+  adyenDefinition,
   declineCodeOf,
   makeAdyenConnector,
   signAdyenNotificationItem,
   verifyAdyenNotification
 } from "../src/adyen/index.ts"
 import type { AdyenConfig } from "../src/adyen/index.ts"
+import { adyenPrefixOf } from "../src/adyen/config.ts"
 import { decodeAdyenNotification } from "../src/adyen/webhook.ts"
 import { AdyenPaymentRequest } from "../src/adyen/wire.ts"
 import { card, connectorAccountId, offlineHttp, paymentId, plainToken, refundId } from "./support.ts"
@@ -783,4 +785,26 @@ it.effect("signs the documented payload the same way Adyen does", () =>
       expect(signature.value).toBe("coqCmt/IZ4E3CzPvMY8zTjQVL5hYJUiBRg8UU+iCWo0=")
     }
     expect(verifyAdyenNotification(hmacKey, notification.value)).toBe(true)
+  }))
+
+it("reads the live prefix from whatever address holds it", () => {
+  const prefix = "1797a841fbb37ca7-AdyenDemo"
+  for (const pasted of [prefix, ` ${prefix} `, `https://${prefix}-checkout-live.adyenpayments.com/checkout/v71/payments`, `${prefix}-pal-live.adyenpayments.com`]) {
+    expect(adyenPrefixOf(pasted)).toBe(prefix)
+  }
+  for (const pasted of ["", "evil.example", "https://evil.example/", `${prefix}-checkout-live.adyenpayments.com.evil.example`]) {
+    expect(adyenPrefixOf(pasted)).toBeUndefined()
+  }
+})
+
+it.effect("keeps an account saved before live keys existed on the test host", () =>
+  Effect.gen(function*() {
+    expect(adyenDefinition.isSandbox({ apiKey, merchantAccount, hmacKey })).toBe(true)
+    const connector = yield* adyenDefinition.make({ apiKey, merchantAccount, hmacKey })
+    const mock = yield* makeMockHttpClient([{ method: "POST", url: `${base}/paymentMethods`, responses: [{ status: 200, body: "{}" }] }])
+    if (connector.checkKeys._tag === "None") {
+      return expect.fail("Adyen keys can be checked")
+    }
+    yield* connector.checkKeys.value.pipe(Effect.provide(mock.layer))
+    expect((yield* mock.received)[0]?.url).toContain(base)
   }))

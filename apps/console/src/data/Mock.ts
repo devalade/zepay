@@ -112,7 +112,7 @@ import type {
   SubscriptionPage
 } from "@zepay/api-spec"
 import { ApiError, RequestFailed } from "@zepay/sdk/effect"
-import { definitionOf } from "@zepay/connectors"
+import { definitionOf, sandboxOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { formatAmount, formatMoney } from "@zepay/domain"
 import { Zepay } from "./Zepay.ts"
@@ -170,6 +170,13 @@ const momentAt = (hours: number): DateTime.Utc =>
 const money = (currency: Money["currency"], amount: bigint): Money => ({ amount, currency })
 
 const providerLabel = (kind: ConnectorName): string => definitionOf(kind)?.label ?? kind
+
+/** The `sandbox` field of an account with these credentials. */
+const sandboxField = (kind: ConnectorName, credentials: Readonly<Record<string, string>>): { readonly sandbox?: boolean } => {
+  const definition = definitionOf(kind)
+  const sandbox = definition === undefined ? undefined : sandboxOf(definition, credentials)
+  return sandbox === undefined ? {} : { sandbox }
+}
 
 const accountPlan = [
   { connector: "simulator", label: "Simulator", status: "enabled" },
@@ -808,6 +815,7 @@ const seedAccounts = (): ReadonlyArray<ConnectorAccount> =>
           }
         }
       : undefined),
+    ...sandboxField(plan.connector, {}),
     createdAt: momentAt(0),
     updatedAt: momentAt(0)
   }))
@@ -2195,6 +2203,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             connector: account.connector,
             ...(account.label === undefined ? undefined : { label: account.label }),
             status: account.enabled === false ? "disabled" : "enabled",
+            ...sandboxField(account.connector, account.credentials),
             createdAt: momentAt(50),
             updatedAt: momentAt(50)
           }
@@ -2211,6 +2220,7 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
             ...(account.label === undefined ? undefined : { label: account.label }),
             ...(account.status === undefined ? undefined : { status: account.status }),
             ...(account.feeSchedule === undefined ? undefined : { feeSchedule: account.feeSchedule }),
+            ...(account.credentials?.["baseUrl"] === undefined ? undefined : { sandbox: account.credentials["baseUrl"] !== "" }),
             updatedAt: momentAt(51)
           }
           store.accounts = store.accounts.map((candidate) => (candidate.id === id ? next : candidate))

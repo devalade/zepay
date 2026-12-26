@@ -33,7 +33,10 @@ const recipient: Recipient = {
 }
 
 /** Fields whose value has a shape the provider's adapter checks. */
-const shapedCredentials = new Map([["clientId", "cli_vkuhvk4vjn2edkps7dfsq6emqm"]])
+const shapedCredentials = new Map([
+  ["clientId", "cli_vkuhvk4vjn2edkps7dfsq6emqm"],
+  ["urlPrefix", "1797a841fbb37ca7-AdyenDemo"]
+])
 
 const credentialsOf = (definition: ConnectorDefinition): Readonly<Record<string, string>> =>
   Object.fromEntries(

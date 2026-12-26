@@ -133,6 +133,7 @@ export const ProviderDetail = ({ account, results, othersOn, currency, close }: 
             </Fact>
             {hasKeys ? (
               <Fact label="Keys">
+                {account.sandbox === undefined ? null : <span>{account.sandbox ? "Sandbox" : "Live"}</span>}
                 <IconAction label="Check the keys" icon={CheckmarkBadge01Icon} busy={check.isPending} press={() => check.mutate()} />
                 <IconAction label="Replace the keys" icon={PencilEdit02Icon} press={() => setForm("keys")} />
               </Fact>

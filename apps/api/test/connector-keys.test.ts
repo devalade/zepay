@@ -29,6 +29,9 @@ const providerAnswers = (status: number) =>
 const connect = (secretKey: string) =>
   post("/v1/connector_accounts", { connector: "paystack", credentials: { secretKey } })
 
+const connectWith = (connector: string, credentials: Readonly<Record<string, string>>) =>
+  post("/v1/connector_accounts", { connector, credentials })
+
 const accounts = async () => decodePage(await (await get("/v1/connector_accounts")).json()).data
 
 const remove = (id: string, key?: string) =>
@@ -95,6 +98,38 @@ describe("connector keys", () => {
     vi.restoreAllMocks()
     providerAnswers(500)
     await expectErrorCode(await post(`/v1/connector_accounts/${account.id}/test`, {}), 503, "connector_unavailable")
+  })
+
+  it("sends live Adyen keys to the merchant's own live host, and never quietly to the test one", async () => {
+    const provider = providerAnswers(200)
+    const keys = { apiKey: "key", merchantAccount: "ZepayECOM", hmacKey: "00" }
+    const sandbox = { ...keys, baseUrl: "https://checkout-test.adyen.com/v71" }
+    const askedAbout = () => String(provider.mock.calls.at(-1)?.[0])
+
+    await expectErrorCode(await connectWith("adyen", keys), 422, "validation_failed")
+    await expectErrorCode(await connectWith("adyen", { ...keys, urlPrefix: "evil.example/" }), 422, "validation_failed")
+    expect(provider).not.toHaveBeenCalled()
+
+    const account = decodeAccount(await (await connectWith("adyen", sandbox)).json())
+    expect(account.sandbox).toBe(true)
+    expect(askedAbout()).toBe("https://checkout-test.adyen.com/v71/paymentMethods")
+
+    const path = `/v1/connector_accounts/${account.id}`
+    await expectErrorCode(await patch(path, { credentials: { baseUrl: "" } }), 422, "validation_failed")
+    const moved = await patch(path, { credentials: { apiKey: "live", baseUrl: "", urlPrefix: "1797a841fbb37ca7-AdyenDemo" } })
+    expect(decodeAccount(await moved.json()).sandbox).toBe(false)
+    expect(askedAbout()).toBe("https://1797a841fbb37ca7-adyendemo-checkout-live.adyenpayments.com/checkout/v71/paymentMethods")
+    await expectErrorCode(await patch(path, { credentials: { urlPrefix: "" } }), 422, "validation_failed")
+    expect((await accounts())[0]?.sandbox).toBe(false)
+  })
+
+  it("asks a new Checkout.com account for its client ID", async () => {
+    const provider = providerAnswers(200)
+    const keys = { secretKey: "sk_abc", webhookSecret: "hook" }
+    await expectErrorCode(await connectWith("checkout", keys), 422, "validation_failed")
+    const account = decodeAccount(await (await connectWith("checkout", { ...keys, clientId: "cli_vkuhvk4vjn2edkps7dfsq6emqm" })).json())
+    expect(account.sandbox).toBe(false)
+    expect(String(provider.mock.calls.at(-1)?.[0])).toContain("https://vkuhvk4v.api.checkout.com/")
   })
 
   it("replaces one credential and keeps the others, and drops one sent empty", async () => {

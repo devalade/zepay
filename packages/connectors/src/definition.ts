@@ -13,6 +13,14 @@ export interface ConnectorCredentialField {
   /** A password field: the console never renders the value back. */
   readonly secret: boolean
   readonly optional: boolean
+  /** Asked for live keys only: the provider's sandbox has no use for it. */
+  readonly liveOnly?: boolean
+  /** Every new account needs it, and accounts saved before it was asked for work without it. */
+  readonly newAccounts?: boolean
+  /** Where the merchant finds it. */
+  readonly hint?: string
+  /** Says what is wrong with a value that cannot be right, before anything is sent. */
+  readonly problemOf?: (value: string) => string | undefined
   /** Stable DOM id for the console field. Defaults to `name`. */
   readonly key?: string
 }
@@ -41,6 +49,8 @@ export interface ConnectorDefinition {
   readonly credentialFields: ReadonlyArray<ConnectorCredentialField>
   /** Present only when the provider has a host the console may switch to. */
   readonly sandboxBaseUrl?: string
+  /** Where these credentials lead, when the host alone does not say it. */
+  readonly isSandbox?: (credentials: Readonly<Record<string, string>>) => boolean
   readonly capabilities: ConnectorCapabilities
   /** Every wallet this provider can send money to. Present only when it can pay out. */
   readonly payoutWallets?: ReadonlyArray<Wallet>
@@ -54,7 +64,7 @@ export interface ConnectorDefinition {
   readonly webhookPayloads?: (rawBody: string) => ReadonlyArray<string>
 }
 
-/** The form schema of a definition: required fields reject an empty value. */
+/** The schema of stored credentials: fields every account must have reject an empty value. */
 export const credentialSchemaOf = (
   fields: ReadonlyArray<ConnectorCredentialField>
 ): CredentialSchema =>
@@ -63,7 +73,7 @@ export const credentialSchemaOf = (
       fields.map(
         (field): [string, CredentialFieldSchema] => [
           field.name,
-          field.optional ? Schema.optionalKey(Schema.String) : Schema.NonEmptyString
+          field.optional || field.liveOnly === true || field.newAccounts === true ? Schema.optionalKey(Schema.String) : Schema.NonEmptyString
         ]
       )
     )
@@ -75,6 +85,24 @@ export const credentialFieldsOf = (
 
 export const hasSandboxSwitch = (definition: ConnectorDefinition): boolean =>
   definition.sandboxBaseUrl !== undefined
+
+/** True for the provider's sandbox, false for live, undefined for a provider that has no such difference. */
+export const sandboxOf = (definition: ConnectorDefinition, credentials: Readonly<Record<string, string>>): boolean | undefined =>
+  definition.isSandbox?.(credentials) ??
+  (definition.sandboxBaseUrl === undefined ? undefined : credentials["baseUrl"] === definition.sandboxBaseUrl)
+
+/** What the merchant is asked to paste for sandbox or live keys. */
+export const askedFieldsOf = (definition: ConnectorDefinition, sandbox: boolean): ReadonlyArray<ConnectorCredentialField> =>
+  definition.credentialFields.filter((field) => !(sandbox && field.liveOnly === true))
+
+/** What a new account still needs. */
+export const missingFieldsOf = (
+  definition: ConnectorDefinition,
+  credentials: Readonly<Record<string, string>>
+): ReadonlyArray<ConnectorCredentialField> => {
+  const sandbox = definition.sandboxBaseUrl !== undefined && credentials["baseUrl"] === definition.sandboxBaseUrl
+  return askedFieldsOf(definition, sandbox).filter((field) => !field.optional && (credentials[field.name] ?? "").trim() === "")
+}
 
 const standardIssues = SchemaIssue.makeFormatterStandardSchemaV1()
 
