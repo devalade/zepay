@@ -190,15 +190,15 @@ const Trace = () => (
         </p>
       </div>
       <picture>
-        <source media="(min-width: 768px)" srcSet={payment} width={2000} height={1250} />
+        <source media="(min-width: 768px)" srcSet={payment} width={3320} height={1850} />
         <img
           src={paymentPhone}
-          width={780}
-          height={1688}
+          width={1170}
+          height={2100}
           loading="lazy"
           decoding="async"
           alt="A payment opened in Zepay: the first provider did not answer, the second one took the money"
-          className="mt-10 h-auto w-full rounded-t-2xl shadow-sheet md:mt-16"
+          className="mt-10 h-auto w-full rounded-t-2xl border border-b-0 mask-b-from-60% mask-b-to-100% md:mt-16"
         />
       </picture>
     </div>
