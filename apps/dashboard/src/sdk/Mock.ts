@@ -112,6 +112,7 @@ import { definitionOf } from "@zepay/connectors"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { formatAmount, formatMoney } from "#domain/money"
 import { Zepay } from "./Zepay.ts"
+import { accountsFor, rankedRows, routingAccountsOf } from "../pages/routing/routing.ts"
 
 // A deterministic stand-in for the API, for `?mock=1` and for the page tests.
 // One seed serves both, so a screenshot and a test look at the same numbers.
@@ -1801,7 +1802,18 @@ const noise = (seed: number): number => {
 const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSimulation => {
   store.simulations += 1
   const seed = store.simulations
-  const enabled = store.accounts.filter((account) => account.status === "enabled").map((account) => account.id)
+  // The routing page's own rule, so the run and the ranked list agree. The API
+  // assumes Nigeria when a request names no country, and so does the demo.
+  const ranked = rankedRows(
+    accountsFor(
+      routingAccountsOf(store.accounts, overviewOf(store).byConnector),
+      { currency: request.amount.currency, method: request.method, country: request.country ?? "NG" },
+      "test"
+    ),
+    store.routing.optimize ?? "approval"
+  )
+  const eligibleIds = new Set(ranked.filter((row) => row.rank !== undefined).map((row) => row.account.id))
+  const eligible = store.accounts.map((account) => account.id).filter((id) => eligibleIds.has(id))
   const expectedFee = (id: ConnectorAccountId): bigint => {
     const account = store.accounts.find((candidate) => candidate.id === id)
     const schedule = account?.feeSchedule
@@ -1811,14 +1823,14 @@ const simulateRun = (store: Store, request: RoutingSimulationRequest): RoutingSi
     const fixed = schedule.fixed.find((entry) => entry.currency === request.amount.currency)?.amount ?? 0n
     return (request.amount.amount * BigInt(schedule.basisPoints)) / 10_000n + fixed
   }
-  const cheapest = enabled.toSorted((left, right) => {
+  const cheapest = eligible.toSorted((left, right) => {
     const difference = expectedFee(left) - expectedFee(right)
     return difference === 0n ? (left < right ? -1 : 1) : difference < 0n ? -1 : 1
   })[0]
   const weights: ReadonlyArray<{ readonly id: ConnectorAccountId; readonly weight: number }> =
     store.routing.optimize === "balanced" && cheapest !== undefined
       ? [{ id: cheapest, weight: 1 }]
-      : enabled.map((id) => ({ id, weight: 1 }))
+      : eligible.map((id) => ({ id, weight: 1 }))
 
   if (weights.length === 0) {
     return { sampleSize: request.sampleSize, results: [] }

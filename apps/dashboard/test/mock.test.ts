@@ -1,8 +1,9 @@
 import { assert, it } from "@effect/vitest"
+import type { RoutingSimulationRequest } from "@zepay/api-spec"
 import { RefundId, SubscriptionId } from "@zepay/domain"
 import { Effect, Schema } from "effect"
 import { describeFailure } from "../src/domain/failure.ts"
-import { layerMock, mockIds } from "../src/sdk/Mock.ts"
+import { layerMock, mockAccountIds, mockIds } from "../src/sdk/Mock.ts"
 import { Zepay } from "../src/sdk/Zepay.ts"
 import type { ZepayFailure } from "../src/sdk/Zepay.ts"
 
@@ -50,4 +51,64 @@ it.effect("shows the demo's own words when a payment cannot be captured", () =>
     assert.strictEqual(described.title, "The demo cannot capture payments")
     assert.strictEqual(described.action, "Sign in to capture one.")
     assert.isUndefined(described.code)
+  }).pipe(Effect.provide(layerMock)))
+
+const sampleSize = 1000
+
+const picksOf = (request: Omit<RoutingSimulationRequest, "sampleSize" | "currency">) =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const run = yield* zepay.routing.simulate({
+      ...request,
+      currency: request.amount.currency,
+      sampleSize
+    })
+    assert.strictEqual(run.results.reduce((total, entry) => total + entry.selections, 0), sampleSize)
+    return run.results.map((entry) => entry.connectorAccountId)
+  }).pipe(Effect.provide(layerMock))
+
+it.effect("sends a simulated NGN card payment only to accounts that can take it", () =>
+  Effect.gen(function* () {
+    const picked = yield* picksOf({
+      amount: { currency: "NGN", amount: 25_000n },
+      method: "card",
+      country: "NG"
+    })
+    assert.notInclude(picked, mockAccountIds.fedapay)
+    assert.notInclude(picked, mockAccountIds.pawapay)
+  }))
+
+it.effect("sends a simulated XOF mobile money payment to the XOF accounts", () =>
+  Effect.gen(function* () {
+    const picked = yield* picksOf({
+      amount: { currency: "XOF", amount: 25_000n },
+      method: "mobile_money",
+      country: "BJ"
+    })
+    assert.include(picked, mockAccountIds.fedapay)
+    assert.include(picked, mockAccountIds.pawapay)
+    assert.notInclude(picked, mockAccountIds.flutterwave)
+  }))
+
+it.effect("returns no results when no account is eligible", () =>
+  Effect.gen(function* () {
+    const zepay = yield* Zepay
+    const run = yield* zepay.routing.simulate({
+      amount: { currency: "XOF", amount: 25_000n },
+      currency: "XOF",
+      method: "mobile_money",
+      country: "US",
+      sampleSize
+    })
+    const simulatorOnly = run.results.filter((entry) => entry.connectorAccountId !== mockAccountIds.simulator)
+    assert.deepStrictEqual(simulatorOnly, [])
+    yield* zepay.connectorAccounts.update(mockAccountIds.simulator, { status: "disabled" })
+    const none = yield* zepay.routing.simulate({
+      amount: { currency: "XOF", amount: 25_000n },
+      currency: "XOF",
+      method: "mobile_money",
+      country: "US",
+      sampleSize
+    })
+    assert.deepStrictEqual(none.results, [])
   }).pipe(Effect.provide(layerMock)))
