@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { ConnectorAccountId, FeeSchedule, Timestamp } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
 import {
+  ConfirmationRequiredError,
   ConnectorAccountInUseError,
   connectorCheckErrors,
   MerchantNotFoundError,
@@ -78,14 +79,14 @@ export const ConnectorAccountsGroup = HttpApiGroup.make("connectorAccounts")
       headers: IdempotentHeaders,
       payload: ConnectorAccountCreateRequest.pipe(HttpApiSchema.asJson()),
       success: ConnectorAccount.pipe(HttpApiSchema.status(201)),
-      error: [MerchantNotFoundError, ...connectorCheckErrors, ...writeErrors]
+      error: [ConfirmationRequiredError, MerchantNotFoundError, ...connectorCheckErrors, ...writeErrors]
     }),
     HttpApiEndpoint.patch("update", "/connector_accounts/:id", {
       params: ConnectorAccountParams,
       headers: IdempotentHeaders,
       payload: ConnectorAccountUpdateRequest.pipe(HttpApiSchema.asJson()),
       success: ConnectorAccount,
-      error: [...connectorCheckErrors, ...writeErrors]
+      error: [ConfirmationRequiredError, ...connectorCheckErrors, ...writeErrors]
     }),
     HttpApiEndpoint.delete("remove", "/connector_accounts/:id", {
       params: ConnectorAccountParams,

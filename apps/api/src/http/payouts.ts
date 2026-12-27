@@ -16,6 +16,7 @@ import {
   Timestamp as TimestampSchema
 } from "@zepay/domain"
 import type { DomainError, MerchantId, Payout } from "@zepay/domain"
+import { requireConfirmation } from "../auth/confirmation.ts"
 import { Bindings } from "../env.ts"
 import { failWire } from "./auth.ts"
 import { nowIso } from "../time.ts"
@@ -105,6 +106,7 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           if (seen !== undefined && seen.status_code !== payoutReservedStatusCode) {
             return yield* storedPayout(seen)
           }
+          yield* requireConfirmation
           const row = seen ?? (yield* claimIdempotency(env.DB, merchantId, key, hash))
           if (row.request_hash !== hash) {
             return yield* Effect.fail(new IdempotencyConflict({ key }))

@@ -255,6 +255,18 @@ const tagTable: Record<ApiErrorTag, TagCopy> = {
     advice: "Ask the seller to send the link again.",
     next: "new_link"
   },
+  ConfirmationRequired: {
+    title: "This payment link is not valid",
+    body: "The link is not allowed to read or pay this payment.",
+    advice: "Ask the seller to send the link again.",
+    next: "new_link"
+  },
+  ConfirmationCodeInvalid: {
+    title: "This payment link is not valid",
+    body: "The link is not allowed to read or pay this payment.",
+    advice: "Ask the seller to send the link again.",
+    next: "new_link"
+  },
   ValidationFailed: {
     title: "This payment is missing a detail",
     body: "The payment does not carry everything the seller needs before a card can be charged.",

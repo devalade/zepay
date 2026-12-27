@@ -20,6 +20,8 @@ export type PublicCode =
   | "merchant_not_found"
   | "unauthorized"
   | "forbidden"
+  | "confirmation_required"
+  | "confirmation_code_invalid"
   | "validation_failed"
   | "rate_limited"
   | "product_not_found"
@@ -93,6 +95,8 @@ export const isRetryable = (error: DomainError): boolean => {
     case "MerchantNotFound":
     case "Unauthorized":
     case "Forbidden":
+    case "ConfirmationRequired":
+    case "ConfirmationCodeInvalid":
     case "ValidationFailed":
     case "ProductNotFound":
     case "PriceNotFound":
@@ -160,6 +164,10 @@ export const toPublicCode = (error: DomainError): PublicCode => {
       return "unauthorized"
     case "Forbidden":
       return "forbidden"
+    case "ConfirmationRequired":
+      return "confirmation_required"
+    case "ConfirmationCodeInvalid":
+      return "confirmation_code_invalid"
     case "ValidationFailed":
       return "validation_failed"
     case "RateLimited":
@@ -254,7 +262,10 @@ export const httpStatus = (error: DomainError): HttpStatus => {
     case "Unauthorized":
       return 401
     case "Forbidden":
+    case "ConfirmationRequired":
       return 403
+    case "ConfirmationCodeInvalid":
+      return 422
     case "ValidationFailed":
       return 422
     case "RateLimited":

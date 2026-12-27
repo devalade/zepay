@@ -36,6 +36,8 @@ Domain and API failures. Validation issues carry the offending field path.
 | `MerchantNotFound` | `merchant_not_found` | 404 | no |
 | `Unauthorized` | `unauthorized` | 401 | no |
 | `Forbidden` | `forbidden` | 403 | no |
+| `ConfirmationRequired` | `confirmation_required` | 403 | no |
+| `ConfirmationCodeInvalid` | `confirmation_code_invalid` | 422 | no |
 | `ValidationFailed` | `validation_failed` | 422 | no |
 | `RateLimited` | `rate_limited` | 429 | yes |
 

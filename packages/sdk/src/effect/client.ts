@@ -43,6 +43,8 @@ import type {
   EventListQuery,
   HealthResponse,
   MerchantProfile,
+  ConfirmationSent,
+  Confirmed,
   ModeSwitchRequest,
   MerchantUpdateRequest,
   SignedOut,
@@ -210,6 +212,9 @@ export interface ZepayClient<Config extends ZepayConfig = ZepayConfig> {
     readonly requestEmailLink: (email: EmailAddress) => Effect.Effect<EmailLinkSent, ZepayFailure>
     /** For a signed-in browser. A key says its own mode. */
     readonly switchMode: (mode: ApiKeyMode) => Effect.Effect<ModeSwitchRequest, ZepayFailure>
+    /** For a signed-in browser: emails the seller a code, asked before live money or live keys move. */
+    readonly sendCode: () => Effect.Effect<ConfirmationSent, ZepayFailure>
+    readonly confirm: (code: string) => Effect.Effect<Confirmed, ZepayFailure>
     readonly signOut: () => Effect.Effect<SignedOut, ZepayFailure>
   }
   readonly merchant: {
@@ -557,6 +562,8 @@ const make = Effect.fn("makeZepayClient")(function*(
     auth: {
       requestEmailLink: (email) => call(client.auth.requestEmailLink({ payload: { email }, headers: keyOf(undefined) })),
       switchMode: (mode) => call(client.auth.switchMode({ payload: { mode }, headers: keyOf(undefined) })),
+      sendCode: () => call(client.auth.sendCode({ headers: keyOf(undefined) })),
+      confirm: (code) => call(client.auth.confirm({ payload: { code }, headers: keyOf(undefined) })),
       signOut: () => call(client.auth.signOut({ headers: keyOf(undefined) }))
     },
     merchant: {

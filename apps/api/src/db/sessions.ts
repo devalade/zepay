@@ -16,6 +16,7 @@ export interface SessionRow {
   readonly created_at: string
   readonly last_seen_at: string
   readonly expires_at: string
+  readonly confirmed_until: string | null
 }
 
 export const insertSignInLink = (
@@ -66,18 +67,20 @@ export const insertSession = (
     readonly mode: "test" | "live"
     readonly at: string
     readonly expiresAt: string
+    readonly confirmedUntil: string
   }
 ): Effect.Effect<void> =>
   run("sessions.insert", () =>
     statement(
       db,
-      "INSERT INTO sessions (token_hash, merchant_id, mode, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, merchant_id, mode, created_at, last_seen_at, expires_at, confirmed_until) VALUES (?, ?, ?, ?, ?, ?, ?)",
       session.tokenHash,
       session.merchantId,
       session.mode,
       session.at,
       session.at,
-      session.expiresAt
+      session.expiresAt,
+      session.confirmedUntil
     ).run()
   )
 
@@ -100,6 +103,52 @@ export const touchSession = (db: D1Database, tokenHash: string, at: string, expi
 export const setSessionMode = (db: D1Database, tokenHash: string, mode: "test" | "live"): Effect.Effect<void> =>
   run("sessions.mode", () =>
     statement(db, "UPDATE sessions SET mode = ? WHERE token_hash = ?", mode, tokenHash).run()
+  )
+
+export const saveSessionCode = (
+  db: D1Database,
+  tokenHash: string,
+  codeHash: string,
+  expiresAt: string
+): Effect.Effect<void> =>
+  run("sessions.code", () =>
+    statement(
+      db,
+      "UPDATE sessions SET code_hash = ?, code_expires_at = ?, code_tries = 0 WHERE token_hash = ?",
+      codeHash,
+      expiresAt,
+      tokenHash
+    ).run()
+  )
+
+/** Counts one try at the session's code, and reports whether there was one left to take. */
+export const trySessionCode = (db: D1Database, tokenHash: string, at: string, most: number): Effect.Effect<number> =>
+  runChanges("sessions.code_try", () =>
+    statement(
+      db,
+      `UPDATE sessions SET code_tries = code_tries + 1
+       WHERE token_hash = ? AND code_hash IS NOT NULL AND code_expires_at > ? AND code_tries < ?`,
+      tokenHash,
+      at,
+      most
+    ).run()
+  )
+
+/** Uses the code up when it is the right one. */
+export const claimSessionCode = (
+  db: D1Database,
+  tokenHash: string,
+  codeHash: string,
+  confirmedUntil: string
+): Effect.Effect<number> =>
+  runChanges("sessions.confirm", () =>
+    statement(
+      db,
+      "UPDATE sessions SET code_hash = NULL, code_expires_at = NULL, confirmed_until = ? WHERE token_hash = ? AND code_hash = ?",
+      confirmedUntil,
+      tokenHash,
+      codeHash
+    ).run()
   )
 
 export const deleteSession = (db: D1Database, tokenHash: string): Effect.Effect<void> =>

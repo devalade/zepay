@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { EmailUnavailableError, ForbiddenError, InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
+import { ConfirmationCodeInvalidError, EmailUnavailableError, ForbiddenError, InternalError, RateLimitedError, ValidationFailedError, requestErrors } from "./errors.ts"
 import { MerchantAuth } from "./auth.ts"
 import { ApiKeyMode, IdempotentHeaders } from "./wire.ts"
 
@@ -34,6 +34,20 @@ export const ModeSwitchRequest = Schema.Struct({ mode: ApiKeyMode })
 
 export type ModeSwitchRequest = typeof ModeSwitchRequest.Type
 
+export const ConfirmationSent = Schema.Struct({ sent: Schema.Literal(true) })
+
+export type ConfirmationSent = typeof ConfirmationSent.Type
+
+export const ConfirmationRequest = Schema.Struct({
+  code: Schema.String.pipe(Schema.check(Schema.isPattern(/^\d{6}$/u)))
+})
+
+export type ConfirmationRequest = typeof ConfirmationRequest.Type
+
+export const Confirmed = Schema.Struct({ confirmed: Schema.Literal(true) })
+
+export type Confirmed = typeof Confirmed.Type
+
 export const SignInCallbackQuery = Schema.Struct({ token: Schema.NonEmptyString })
 
 export type SignInCallbackQuery = typeof SignInCallbackQuery.Type
@@ -50,6 +64,18 @@ export const AuthGroup = HttpApiGroup.make("auth").add(
     payload: ModeSwitchRequest.pipe(HttpApiSchema.asJson()),
     success: ModeSwitchRequest,
     error: [ForbiddenError, ...requestErrors]
+  }).middleware(MerchantAuth),
+  // Both are for a signed-in browser. A key is never asked for a code.
+  HttpApiEndpoint.post("sendCode", "/v1/auth/confirmation", {
+    headers: IdempotentHeaders,
+    success: ConfirmationSent,
+    error: [EmailUnavailableError, ...requestErrors]
+  }).middleware(MerchantAuth),
+  HttpApiEndpoint.put("confirm", "/v1/auth/confirmation", {
+    headers: IdempotentHeaders,
+    payload: ConfirmationRequest.pipe(HttpApiSchema.asJson()),
+    success: Confirmed,
+    error: [ConfirmationCodeInvalidError, ValidationFailedError, ...requestErrors]
   }).middleware(MerchantAuth),
   HttpApiEndpoint.post("signOut", "/v1/auth/sign-out", {
     headers: IdempotentHeaders,

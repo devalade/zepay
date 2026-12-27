@@ -328,7 +328,7 @@ _Avoid_: token service provider, TSP (in prose)
 11. Card numbers live only in the vault. They never appear in logs, reports, or the ledger.
 12. Products, provider accounts, payments, payouts and subscriptions belong to **test** or to **live**, never to both. A test never moves real money: live provider keys are refused in test, and a provider with no sandbox, as well as sandbox keys and the **simulator**, are kept to the mode they fit. Webhook endpoints, the routing goal and the fraud rules are shared by both.
 13. Zepay never holds funds. Providers move the money, and Zepay records what happened.
-14. Anyone can sign up as a **seller** with an email sign-in link. A new seller gets test keys at once. Live keys are turned on by the **platform operator**.
+14. Anyone can sign up as a **seller** with an email sign-in link. A new seller gets test keys at once. Live keys are turned on by the **platform operator**. Before a signed-in browser sends a live **payout** or changes live provider keys, the seller types a code from their email (ADR 0014).
 15. A shopper's **display currency** comes from their country. They can switch it on the **payment page**.
 16. Sellers set their own **currency prices**, and those always win. Only when a shopper's currency has no currency price is the main currency price converted at the current **exchange rate** and rounded to a clean amount. A seller can turn conversion off for a price, and then only its set currencies are offered.
 17. The amount a shopper sees is the amount they pay. The rate is fixed when the payment starts and stored with it.

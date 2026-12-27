@@ -11,7 +11,7 @@ import {
   Timestamp
 } from "@zepay/domain"
 import { MerchantAuth } from "./auth.ts"
-import { payoutMutationErrors, payoutReadErrors, writeErrors } from "./errors.ts"
+import { ConfirmationRequiredError, payoutMutationErrors, payoutReadErrors, writeErrors } from "./errors.ts"
 import { IdempotentHeaders, cursorFields, pageOf } from "./wire.ts"
 
 export const PayoutCreateRequest = Schema.Struct({
@@ -67,7 +67,7 @@ export const PayoutsGroup = HttpApiGroup.make("payouts")
       headers: IdempotentHeaders,
       payload: PayoutCreateRequest.pipe(HttpApiSchema.asJson()),
       success: Payout.pipe(HttpApiSchema.status(201)),
-      error: payoutMutationErrors
+      error: [ConfirmationRequiredError, ...payoutMutationErrors]
     }),
     HttpApiEndpoint.get("get", "/payouts/:id", {
       params: PayoutParams,

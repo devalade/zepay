@@ -85,6 +85,10 @@ const messageFor = (error: DomainError): string => {
       return "The API key is missing or invalid."
     case "Forbidden":
       return "The API key cannot perform this action."
+    case "ConfirmationRequired":
+      return "Confirm with the code sent to the seller's email first."
+    case "ConfirmationCodeInvalid":
+      return "The code is wrong or has expired."
     case "ValidationFailed":
       return `Validation failed: ${error.issues
         .map((issue) => `${issue.path.length === 0 ? "request" : issue.path.join(".")} ${issue.message}`)
@@ -218,6 +222,11 @@ export const VaultTokenInvalidError = wireErrorCase("VaultTokenInvalid", payment
 export const MerchantNotFoundError = wireErrorCase("MerchantNotFound", paymentErrorSamples.MerchantNotFound)
 export const UnauthorizedError = wireErrorCase("Unauthorized", paymentErrorSamples.Unauthorized)
 export const ForbiddenError = wireErrorCase("Forbidden", paymentErrorSamples.Forbidden)
+export const ConfirmationRequiredError = wireErrorCase("ConfirmationRequired", paymentErrorSamples.ConfirmationRequired)
+export const ConfirmationCodeInvalidError = wireErrorCase(
+  "ConfirmationCodeInvalid",
+  paymentErrorSamples.ConfirmationCodeInvalid
+)
 export const ValidationFailedError = wireErrorCase("ValidationFailed", paymentErrorSamples.ValidationFailed)
 export const RateLimitedError = wireErrorCase("RateLimited", paymentErrorSamples.RateLimited)
 export const ProductNotFoundError = wireErrorCase("ProductNotFound", sellingErrorSamples.ProductNotFound)
@@ -312,6 +321,8 @@ export const apiErrorCases = {
   MerchantNotFound: MerchantNotFoundError,
   Unauthorized: UnauthorizedError,
   Forbidden: ForbiddenError,
+  ConfirmationRequired: ConfirmationRequiredError,
+  ConfirmationCodeInvalid: ConfirmationCodeInvalidError,
   ValidationFailed: ValidationFailedError,
   RateLimited: RateLimitedError,
   ProductNotFound: ProductNotFoundError,

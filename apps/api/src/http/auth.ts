@@ -2,6 +2,7 @@ import { Effect, Layer, Redacted } from "effect"
 import {
   CurrentKeyMode,
   CurrentMerchant,
+  CurrentSession,
   MerchantAuth,
   OperatorAuth,
   PublishableKeyAuth,
@@ -76,9 +77,13 @@ export const MerchantAuthLive = Layer.effect(
   Effect.map(Bindings, (env) => {
     const service: MerchantAuth["Service"] = {
       merchantKey: (httpEffect, { credential }) =>
-        Effect.flatMap(authenticate(env, "secret", credential), (key) => withMerchantKey(httpEffect, key)),
+        Effect.flatMap(authenticate(env, "secret", credential), (key) =>
+          withMerchantKey(Effect.provideService(httpEffect, CurrentSession, undefined), key)
+        ),
       sessionCookie: (httpEffect, { credential }) =>
-        Effect.flatMap(authenticateSession(env.DB, credential), (key) => withMerchantKey(httpEffect, key))
+        Effect.flatMap(authenticateSession(env.DB, credential), (key) =>
+          withMerchantKey(Effect.provideService(httpEffect, CurrentSession, key.session), key)
+        )
     }
     return MerchantAuth.of(service)
   })

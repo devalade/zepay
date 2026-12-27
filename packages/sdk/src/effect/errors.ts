@@ -22,6 +22,8 @@ export const apiErrorTags = [
   "MerchantNotFound",
   "Unauthorized",
   "Forbidden",
+  "ConfirmationRequired",
+  "ConfirmationCodeInvalid",
   "ValidationFailed",
   "RateLimited",
   "ProductNotFound",

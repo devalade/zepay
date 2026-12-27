@@ -8,6 +8,18 @@ export class CurrentMerchant extends Context.Service<CurrentMerchant, MerchantId
 
 export class CurrentKeyMode extends Context.Service<CurrentKeyMode, ApiKeyMode>()("zepay/api/CurrentKeyMode") {}
 
+/** The signed-in browser behind a request. */
+export interface SessionIdentity {
+  readonly tokenHash: string
+  /** Whether it proved a few minutes ago that it can read the seller's email. */
+  readonly confirmed: boolean
+}
+
+/** Absent when the request came with an API key. */
+export class CurrentSession extends Context.Service<CurrentSession, SessionIdentity | undefined>()(
+  "zepay/api/CurrentSession"
+) {}
+
 export const sessionCookieName = "zepay_session"
 
 /**
@@ -19,7 +31,7 @@ export const sessionCookie = HttpApiSecurity.apiKey({ in: "cookie", key: session
 
 export class MerchantAuth extends HttpApiMiddleware.Service<
   MerchantAuth,
-  { provides: CurrentMerchant | CurrentKeyMode }
+  { provides: CurrentMerchant | CurrentKeyMode | CurrentSession }
 >()("ZepayMerchantAuth", {
   error: UnauthorizedError,
   security: { merchantKey: HttpApiSecurity.bearer, sessionCookie }

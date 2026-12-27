@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import type { SessionIdentity } from "@zepay/api-spec"
 import type { MerchantId } from "@zepay/domain"
 import { MerchantId as MerchantIdSchema } from "@zepay/domain"
 import { hashApiKey } from "./keys.ts"
@@ -11,6 +12,9 @@ export { sessionCookieName } from "@zepay/api-spec"
 export const linkLifetimeMs = 15 * 60 * 1000
 
 export const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000
+
+/** How long a sign-in by email, or a code from an email, stands for reading that email again. */
+export const confirmedForMs = 15 * 60 * 1000
 
 export const expiresAtOf = (at: string, lifetimeMs: number): string =>
   new Date(Date.parse(at) + lifetimeMs).toISOString()
@@ -41,16 +45,21 @@ export const createSession = (
       merchantId,
       mode,
       at,
-      expiresAt
+      expiresAt,
+      confirmedUntil: expiresAtOf(at, confirmedForMs)
     })
     return { token, expiresAt }
   })
+
+export interface SignedIn extends MerchantKey {
+  readonly session: SessionIdentity
+}
 
 /**
  * Reads the session behind a cookie, slides its 30-day window on every use and
  * refuses a row whose time has run out.
  */
-export const sessionMerchant = (db: D1Database, token: string, at: string): Effect.Effect<MerchantKey | undefined> =>
+export const sessionMerchant = (db: D1Database, token: string, at: string): Effect.Effect<SignedIn | undefined> =>
   Effect.gen(function* () {
     if (token.length === 0) {
       return undefined
@@ -70,7 +79,8 @@ export const sessionMerchant = (db: D1Database, token: string, at: string): Effe
     return {
       merchantId,
       // Live ends for a signed-in browser the moment the seller has no live key.
-      mode: row.mode === "live" && (yield* hasLiveSecretKey(db, merchantId)) ? "live" : "test"
+      mode: row.mode === "live" && (yield* hasLiveSecretKey(db, merchantId)) ? "live" : "test",
+      session: { tokenHash, confirmed: row.confirmed_until !== null && Date.parse(row.confirmed_until) > Date.parse(at) }
     }
   })
 

@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@zepay/kit/ui/sonner"
 import { useState } from "react"
 import { useRead, useSession, useWrite } from "#data/client.ts"
+import { needsCode } from "#data/code-check.ts"
 import { countryName } from "#domain/country.ts"
 import { currencyOf, numberingOf, phoneOf } from "#domain/wallets.ts"
 import { methodName } from "#domain/words.ts"
@@ -231,8 +232,9 @@ export const SendMoney = ({ wallets, again, sent }: SendMoneyProps) => {
               sent(payout.id)
             },
             onError: (failure) => {
-              // A clear refusal is final: the next try is a new payout.
-              if (failure._tag === "ApiError" && failure.type !== "InternalError") {
+              // A clear refusal is final: the next try is a new payout. Asking for a
+              // code is no answer about the payout, so an earlier try may still count.
+              if (failure._tag === "ApiError" && failure.type !== "InternalError" && !needsCode(failure)) {
                 setSending({ request: sending.request, key: crypto.randomUUID() })
               }
             }

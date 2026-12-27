@@ -4,6 +4,8 @@ import type { MerchantProfile } from "@zepay/api-spec"
 import { RequestFailed } from "@zepay/sdk/effect"
 import type { ZepayClient, ZepayFailure } from "@zepay/sdk/effect"
 import { Effect } from "effect"
+import { useContext } from "react"
+import { CodeCheck, needsCode } from "./code-check.ts"
 import type { Session } from "./session.ts"
 
 declare module "@tanstack/react-query" {
@@ -97,7 +99,7 @@ export const usePages = <A>(key: ReadKey, call: (zepay: ZepayClient, cursor: { r
   })
 }
 
-/** Changes something, then refreshes every read about the given subjects. A refusal can leave a record behind, so it refreshes too. */
+/** Changes something, then refreshes every read about the given subjects. When the API wants the code from the seller's email, it is asked for and the same call is made again. A refusal can leave a record behind, so it refreshes too. */
 export const useWrite = <A, Input = void>(
   call: (zepay: ZepayClient, input: Input) => Effect.Effect<A, ZepayFailure>,
   changes: ReadonlyArray<Subject>,
@@ -106,8 +108,16 @@ export const useWrite = <A, Input = void>(
 ) => {
   const { client } = useSession()
   const queries = useQueryClient()
+  const askForCode = useContext(CodeCheck)
   return useMutation({
-    mutationFn: (input: Input) => run(call(client, input)),
+    mutationFn: (input: Input) =>
+      run(
+        call(client, input).pipe(
+          Effect.catchIf(needsCode, (failure) =>
+            Effect.flatMap(Effect.promise(askForCode), (confirmed) => (confirmed ? call(client, input) : Effect.fail(failure)))
+          )
+        )
+      ),
     onSuccess: (data) => done?.(data),
     onSettled: () => Promise.all(changes.map((subject) => queries.invalidateQueries({ queryKey: [subject] })))
   })

@@ -15,6 +15,7 @@ import { ConnectorAccountId, CurrencyCode, PaymentId, RefundId, SubscriptionStat
 import { Schema } from "effect"
 import { Headline } from "@zepay/kit/parts/headline"
 import { buttonVariants } from "@zepay/kit/ui/button"
+import { CodeCheckProvider } from "#parts/code-check.tsx"
 import { run } from "#data/client.ts"
 import type { Session } from "#data/session.ts"
 import { Errors } from "#pages/developers/Errors.tsx"
@@ -62,7 +63,9 @@ const root = createRootRouteWithContext<Context>()({
   component: () => (
     <>
       <HeadContent />
-      <Shell />
+      <CodeCheckProvider>
+        <Shell />
+      </CodeCheckProvider>
     </>
   ),
   notFoundComponent: NotFound

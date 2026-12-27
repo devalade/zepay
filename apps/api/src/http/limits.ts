@@ -7,8 +7,10 @@ import { tellSecurity } from "../telemetry/security.ts"
 
 const windowMs = 15 * 60 * 1000
 
-export const windowStartOf = (at: string): string =>
-  new Date(Math.floor(Date.parse(at) / windowMs) * windowMs).toISOString()
+export const dayMs = 24 * 60 * 60 * 1000
+
+export const windowStartOf = (at: string, lengthMs: number = windowMs): string =>
+  new Date(Math.floor(Date.parse(at) / lengthMs) * lengthMs).toISOString()
 
 /** Thousands of phones on a mobile network share one address, so a busy seller's shoppers fit under it. */
 export const paymentStartLimit = 100

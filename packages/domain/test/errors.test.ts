@@ -46,6 +46,8 @@ const expected = {
   MerchantNotFound: { code: "merchant_not_found", status: 404, retryable: false },
   Unauthorized: { code: "unauthorized", status: 401, retryable: false },
   Forbidden: { code: "forbidden", status: 403, retryable: false },
+  ConfirmationRequired: { code: "confirmation_required", status: 403, retryable: false },
+  ConfirmationCodeInvalid: { code: "confirmation_code_invalid", status: 422, retryable: false },
   ValidationFailed: { code: "validation_failed", status: 422, retryable: false },
   RateLimited: { code: "rate_limited", status: 429, retryable: true },
   ProductNotFound: { code: "product_not_found", status: 404, retryable: false },

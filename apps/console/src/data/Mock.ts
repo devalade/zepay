@@ -2098,6 +2098,8 @@ const buildClient = (store: Store): Layer.Layer<Zepay> =>
       auth: {
         requestEmailLink: () => Effect.fail(unsupported("The demo cannot email sign-in links. Sign out to sign in with your email.")),
         switchMode: () => Effect.fail(unsupported("The demo has no live money to look at. Sign in to use live.")),
+        sendCode: () => Effect.fail(unsupported("The demo never asks for a code. Sign in to use live.")),
+        confirm: () => Effect.fail(unsupported("The demo never asks for a code. Sign in to use live.")),
         signOut: () => Effect.fail(unsupported("The demo has no sign-in to end."))
       },
       merchant: {

@@ -1,12 +1,13 @@
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { CurrentMerchant, sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
-import type { EmailLinkSent, SignedOut } from "@zepay/api-spec"
-import { Forbidden, RateLimited, sellerCountryFrom } from "@zepay/domain"
+import { CurrentMerchant, CurrentSession, sessionCookie, sessionCookieName, ZepayApi } from "@zepay/api-spec"
+import type { ConfirmationSent, Confirmed, EmailLinkSent, SignedOut } from "@zepay/api-spec"
+import { EmailUnavailable, Forbidden, RateLimited, sellerCountryFrom } from "@zepay/domain"
 import { Bindings } from "../env.ts"
 import { claimSignInLink, bumpAuthAttempt, findSignInLink, insertSignInLink, setSessionMode } from "../db/sessions.ts"
-import { hasLiveSecretKey } from "../db/merchants.ts"
+import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
+import { confirmWithCode, newCode } from "../auth/confirmation.ts"
 import { signUpSeller } from "../auth/sellers.ts"
 import { vaultKeyOf } from "../sealing.ts"
 import {
@@ -20,7 +21,7 @@ import {
 import { hashApiKey } from "../auth/keys.ts"
 import { Mailer, deliverMail } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
-import { windowStartOf } from "./limits.ts"
+import { dayMs, windowStartOf } from "./limits.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
 import { sellerRecord } from "../telemetry/sellers.ts"
@@ -31,6 +32,8 @@ import { addressOf, countryOf } from "./visitor.ts"
 
 const emailLinkLimit = 5
 const addressLinkLimit = 20
+const codeLimit = 5
+const codeDayLimit = 20
 const invalidLinkPath = "/?link=invalid"
 
 const linkRefused = {
@@ -47,6 +50,16 @@ const signInMail = (link: string) => ({
   html: [
     `<p><a href="${link}">Sign in to Zepay</a></p>`,
     "<p>The link works once and expires in 15 minutes. If you did not ask for it, ignore this email.</p>"
+  ].join("")
+})
+
+const codeMail = (code: string) => ({
+  subject: `${code} is your Zepay code`,
+  text: `Your Zepay code is ${code}\n\nType it in Zepay to confirm sending live money or changing live provider keys. It expires in 10 minutes. Never give it to anyone. If you did not ask for it, someone may be using your account. Sign out of Zepay, then sign in again.`,
+  html: [
+    `<p>Your Zepay code is <strong>${code}</strong></p>`,
+    "<p>Type it in Zepay to confirm sending live money or changing live provider keys. It expires in 10 minutes. Never give it to anyone.</p>",
+    "<p>If you did not ask for it, someone may be using your account. Sign out of Zepay, then sign in again.</p>"
   ].join("")
 })
 
@@ -114,6 +127,56 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
           }
           yield* setSessionMode(env.DB, yield* hashApiKey(token), payload.mode)
           return payload
+        })
+      )
+    )
+    .handle("sendCode", () =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const mailer = yield* Mailer
+          const merchantId = yield* CurrentMerchant
+          const session = yield* CurrentSession
+          if (session === undefined) {
+            return yield* Effect.fail(new Forbidden())
+          }
+          const at = yield* nowIso
+          const lately = yield* bumpAuthAttempt(env.DB, `code:${merchantId}`, windowStartOf(at))
+          const today = yield* bumpAuthAttempt(env.DB, `code-day:${merchantId}`, windowStartOf(at, dayMs))
+          if (lately > codeLimit || today > codeDayLimit) {
+            return yield* Effect.fail(new RateLimited())
+          }
+          const merchant = yield* findMerchant(env.DB, merchantId)
+          if (merchant === undefined || merchant.email === null) {
+            return yield* Effect.fail(new EmailUnavailable())
+          }
+          yield* deliverMail(mailer, { to: merchant.email, ...codeMail(yield* newCode(env.DB, session, at)) })
+          return { sent: true } satisfies ConfirmationSent
+        })
+      )
+    )
+    .handle("confirm", ({ payload }) =>
+      run(
+        Effect.gen(function* () {
+          const env = yield* Bindings
+          const merchantId = yield* CurrentMerchant
+          const session = yield* CurrentSession
+          if (session === undefined) {
+            return yield* Effect.fail(new Forbidden())
+          }
+          yield* confirmWithCode(env.DB, session, payload.code, yield* nowIso).pipe(
+            Effect.tapError(() =>
+              Effect.sync(() =>
+                tellSecurity(env, {
+                  what: "code_refused",
+                  severity: "warn",
+                  body: "Someone typed a wrong or expired code in a signed-in browser",
+                  merchantId
+                })
+              )
+            )
+          )
+          return { confirmed: true } satisfies Confirmed
         })
       )
     )

@@ -30,6 +30,8 @@ interface Explained extends ErrorTaxonomyEntry {
 const forCode: ReadonlyMap<string, string> = new Map([
   ["unauthorized", "Send your secret key with the call, as Authorization: Bearer sk_…"],
   ["forbidden", "Use a secret key. A publishable key can only be used on a payment page."],
+  ["confirmation_required", "Only a signed-in browser gets this. Use a secret key from your server."],
+  ["confirmation_code_invalid", "Type the code from the latest email, or ask for a new one."],
   ["merchant_not_found", "Check that the key belongs to your business."]
 ])
 

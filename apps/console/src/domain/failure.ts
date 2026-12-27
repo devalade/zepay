@@ -83,6 +83,14 @@ export const apiFailureCopy: Record<ApiErrorTag, FailureCopy> = {
     title: "This key cannot do that",
     action: "Use a merchant secret key."
   },
+  ConfirmationRequired: {
+    title: "This needs the code we email you",
+    action: "Try again, then type the code."
+  },
+  ConfirmationCodeInvalid: {
+    title: "That code is wrong or has expired",
+    action: "Check the latest email, or ask for a new code."
+  },
   ValidationFailed: {
     title: "Some details are not valid",
     action: "Fix the fields named in the message, then try again."

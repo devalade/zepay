@@ -20,6 +20,8 @@ import type { ReconciliationError } from "./reconciliation.ts"
 import {
   AllConnectorsFailed,
   AmountExceedsCapturable,
+  ConfirmationCodeInvalid,
+  ConfirmationRequired,
   Forbidden,
   IdempotencyConflict,
   InvalidTransition,
@@ -99,6 +101,8 @@ export const paymentErrorSamples = {
   MerchantNotFound: new MerchantNotFound({}),
   Unauthorized: new Unauthorized({}),
   Forbidden: new Forbidden({}),
+  ConfirmationRequired: new ConfirmationRequired({}),
+  ConfirmationCodeInvalid: new ConfirmationCodeInvalid({}),
   ValidationFailed: new ValidationFailed({
     issues: [{ path: ["amount"], message: "must be greater than zero" }]
   }),

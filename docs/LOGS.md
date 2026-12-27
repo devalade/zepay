@@ -100,6 +100,7 @@ Without it, no message is sent. It works with or without a log service.
 | `security.signed_in` | A seller signs in |
 | `security.sign_in_refused` | A sign-in link was used, expired or made up |
 | `security.sign_in_limited`, `security.payments_limited` | One address asked for too many sign-in links, or started too many payments |
+| `security.code_refused` | A signed-in browser typed a wrong or expired code |
 | `security.key_refused` | An API key did not work. At most 10 a minute from each server |
 | `security.key_created`, `security.key_revoked` | A seller makes or ends an API key |
 | `security.provider_connected`, `security.provider_keys_changed` | A seller connects a provider or changes its keys |

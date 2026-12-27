@@ -64,6 +64,15 @@ export class MerchantNotFound extends Schema.TaggedError<MerchantNotFound>()("Me
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
 
+/** A signed-in browser must type the code from the seller's email before this action. */
+export class ConfirmationRequired extends Schema.TaggedError<ConfirmationRequired>()("ConfirmationRequired", {}) {}
+
+/** The code is wrong, expired or was tried too often. Which one it is stays unsaid. */
+export class ConfirmationCodeInvalid extends Schema.TaggedError<ConfirmationCodeInvalid>()(
+  "ConfirmationCodeInvalid",
+  {}
+) {}
+
 export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {}) {}
 
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
@@ -84,6 +93,8 @@ export const PaymentError = Schema.Union([
   MerchantNotFound,
   Unauthorized,
   Forbidden,
+  ConfirmationRequired,
+  ConfirmationCodeInvalid,
   ValidationFailed,
   RateLimited,
   ConnectorAccountInUse

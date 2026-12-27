@@ -114,7 +114,7 @@ Three layers, each a **closed union**:
    `IdempotencyConflict`, `AmountExceedsCapturable`, `PaymentNotFound`,
    `NoEligibleConnector`, `AllConnectorsFailed{ attempts }`, `VaultTokenInvalid`,
    `MerchantNotFound`, `Unauthorized`, `Forbidden`, `ValidationFailed{ issues }`,
-   `RateLimited`.
+   `RateLimited`, `ConfirmationRequired`, `ConfirmationCodeInvalid`.
 3. **`ApiError`** (wire): every `PaymentError` has an `HttpApiSchema` status
    annotation and a stable public `code` (`payment_declined`,
    `idempotency_conflict`, …). Body shape is fixed:
@@ -158,6 +158,8 @@ Auth: `Authorization: Bearer sk_test_…|sk_live_…` (hashed in D1); publishabl
 A key sees and changes only what belongs to its own mode, test or live; anything
 from the other mode is not found (ADR 0010).
 
+- `POST /v1/auth/confirmation` emails a signed-in browser a 6-digit code, and
+  `PUT /v1/auth/confirmation` takes it (ADR 0014).
 - `PUT /v1/auth/mode` (a signed-in browser moves to `live` or `test`; live needs
   an active live key)
 - `POST /v1/payments` create (optionally `confirm: true`)

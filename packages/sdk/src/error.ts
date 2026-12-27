@@ -20,6 +20,8 @@ const apiAdvice = {
   merchant_not_found: "Create a new secret key in the console.",
   unauthorized: "Copy your secret key again from Developers in the console, into ZEPAY_SECRET_KEY.",
   forbidden: "Use a secret key, which starts with sk_test_ or sk_live_.",
+  confirmation_required: "Only a signed-in browser gets this. Call Zepay with a secret key.",
+  confirmation_code_invalid: "Type the code from the latest email, or ask for a new one.",
   validation_failed: "Fix the fields named here and send it again.",
   rate_limited: "Slow down and try again in a moment.",
   product_not_found: "Check the ID in Products in the console.",

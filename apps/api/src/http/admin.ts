@@ -46,6 +46,7 @@ import type { SecurityNews } from "../telemetry/security.ts"
 import { reporterOf } from "../telemetry/send.ts"
 import { definitionOf, missingFieldsOf, modeProblemOf, placedIn } from "@zepay/connectors"
 import type { ConnectorCapabilities } from "@zepay/connectors"
+import { requireConfirmation } from "../auth/confirmation.ts"
 import { Bindings } from "../env.ts"
 import { CurrentKeyMode, CurrentMerchant } from "@zepay/api-spec"
 import type { ApiKeyMode, ConnectorName } from "@zepay/api-spec"
@@ -185,6 +186,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           if (keyMode === "live" && payload.connector === "simulator") {
             return yield* Effect.fail(new Forbidden())
           }
+          yield* requireConfirmation
           const credentials = yield* credentialsFor(payload.connector, keyMode, payload.credentials, true)
           const ids = yield* IdGenerator
           const at = yield* nowIso
@@ -224,6 +226,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
           const key = yield* vaultKey(env)
           let credentials: { readonly sealed: string; readonly capabilities: ConnectorCapabilities } | undefined
           if (payload.credentials !== undefined) {
+            yield* requireConfirmation
             const merged = yield* credentialsFor(
               row.connector,
               row.mode,
