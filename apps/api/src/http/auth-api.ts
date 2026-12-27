@@ -20,19 +20,16 @@ import {
 import { hashApiKey } from "../auth/keys.ts"
 import { Mailer, deliverMail } from "../mail/mailer.ts"
 import { nowIso } from "../time.ts"
+import { windowStartOf } from "./limits.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
 import { sellerRecord } from "../telemetry/sellers.ts"
 import { reporterOf } from "../telemetry/send.ts"
 import { addressOf, countryOf } from "./visitor.ts"
 
-const windowMs = 15 * 60 * 1000
 const emailLinkLimit = 5
 const addressLinkLimit = 20
 const invalidLinkPath = "/?link=invalid"
-
-const windowStartOf = (at: string): string =>
-  new Date(Math.floor(Date.parse(at) / windowMs) * windowMs).toISOString()
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase()
 

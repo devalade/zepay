@@ -11,6 +11,7 @@ import {
 } from "@zepay/api-spec"
 import { PaymentIntent, Price, Product } from "@zepay/domain"
 import type { Price as PriceBody, Product as ProductBody } from "@zepay/domain"
+import { paymentStartLimit } from "../src/http/limits.ts"
 import { addSimulator, post, resetData, seed } from "./fixtures.ts"
 
 const decodeProduct = Schema.decodeUnknownSync(Product)
@@ -86,6 +87,25 @@ beforeEach(async () => {
   await resetData()
   await seed()
   await addSimulator()
+})
+
+describe("starting payments from a payment page", () => {
+  it("stops one address after its limit, and nobody else", async () => {
+    const product = await createProduct("Ledger for small shops")
+    const price = await createMonthlyPrice(product.id)
+    const start = (address: string, requestKey: string) =>
+      SELF.fetch(`${origin}/v1/public/products/${product.id}/pay`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": address },
+        body: JSON.stringify({ priceId: price.id, currency: "NGN", email: "shopper@example.test", consentToSaveCard: true, requestKey })
+      })
+    expect((await start("203.0.113.7", "first-payment-of-this-address")).status).toBe(201)
+    await env.DB.prepare("UPDATE auth_rate_limits SET count = ? WHERE bucket LIKE 'pay:%'").bind(paymentStartLimit).run()
+
+    expect((await start("203.0.113.7", "one-payment-too-many-here")).status).toBe(429)
+    expect((await start("203.0.113.7", "first-payment-of-this-address")).status).toBe(201)
+    expect((await start("203.0.113.8", "somebody-else-entirely-here")).status).toBe(201)
+  })
 })
 
 describe("the hosted checkout's public surface", () => {

@@ -9,7 +9,8 @@ export const sweepFraudCounts = (env: Env, scheduledTime: number): Effect.Effect
   return run("fraud.sweep", () =>
     env.DB.batch([
       statement(env.DB, "DELETE FROM card_tries WHERE created_at < ?", before),
-      statement(env.DB, "DELETE FROM fraud_velocity WHERE window_start < ?", before)
+      statement(env.DB, "DELETE FROM fraud_velocity WHERE window_start < ?", before),
+      statement(env.DB, "DELETE FROM auth_rate_limits WHERE window_start < ?", before)
     ])
   )
 }

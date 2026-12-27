@@ -40,7 +40,8 @@ import type { CheckoutRow } from "../db/checkouts.ts"
 import { claimIdempotency, run } from "./payments.ts"
 import { checkoutUrlOf, expiresAtOf } from "./checkout.ts"
 import { originOf } from "./origin.ts"
-import { countryOf } from "./visitor.ts"
+import { limitPaymentStarts } from "./limits.ts"
+import { addressOf, countryOf } from "./visitor.ts"
 import { intentOf, requestHash, send } from "../payments/client.ts"
 import { payableMethods } from "../payments/authorize.ts"
 import { findMerchant, hasLiveSecretKey } from "../db/merchants.ts"
@@ -712,6 +713,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
           if (stored !== undefined) {
             return replay(stored)
           }
+          yield* limitPaymentStarts(env.DB, merchantId, addressOf(request), yield* nowIso)
 
           const seen = yield* findIdempotency(env.DB, merchantId, key)
           if (seen !== undefined && seen.request_hash !== hash) {
