@@ -1,3 +1,4 @@
+import { tellScreen } from "@zepay/kit/parts/tell-screen"
 import { Effect } from "effect"
 import { StrictMode } from "react"
 import type { ReactNode } from "react"
@@ -15,9 +16,11 @@ const openDemo = async (fresh: boolean): Promise<Session> => {
 
 const signedOutScreen = async (search: URLSearchParams): Promise<ReactNode> => {
   if (window.location.pathname === "/docs/errors") {
+    tellScreen("docs", "/docs/errors")
     const { ErrorDocs } = await import("./ErrorDocs.tsx")
     return <ErrorDocs asked={window.location.hash.slice(1)} />
   }
+  tellScreen("login", "/login")
   return <SignIn linkInvalid={search.get("link") === "invalid"} />
 }
 
@@ -35,7 +38,9 @@ const openLogin = async (draw: (screen: ReactNode) => void): Promise<void> => {
   draw(<SignIn linkInvalid={false} />)
   if ((await Effect.runPromise(openSession(place))) !== undefined) {
     window.location.replace("/?console")
+    return
   }
+  tellScreen("login", "/login")
 }
 
 export const start = async (root: HTMLElement): Promise<void> => {

@@ -17,6 +17,7 @@ import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 import { deliverPageShell } from "./page-shell.ts"
 import { reportCause } from "./telemetry/errors.ts"
 import { handlePageError } from "./telemetry/page-errors.ts"
+import { handleScreen } from "./telemetry/screens.ts"
 import { reporterOf } from "./telemetry/send.ts"
 import { handleMediaRead, handleProductImageUpload } from "./http/media.ts"
 
@@ -65,6 +66,10 @@ export default {
     const pageError = await handlePageError(request, env)
     if (pageError !== undefined) {
       return pageError
+    }
+    const screen = await handleScreen(request, env)
+    if (screen !== undefined) {
+      return screen
     }
     const uploaded = await handleProductImageUpload(request, env)
     if (uploaded !== undefined) {

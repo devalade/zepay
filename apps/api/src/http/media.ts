@@ -37,7 +37,7 @@ const bearerOf = (request: Request): string | undefined => {
   return header !== null && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined
 }
 
-const cookieOf = (request: Request, name: string): string | undefined => {
+export const cookieOf = (request: Request, name: string): string | undefined => {
   const header = request.headers.get("cookie")
   if (header === null) {
     return undefined

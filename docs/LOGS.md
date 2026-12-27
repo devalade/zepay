@@ -69,6 +69,9 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 | When did Zepay move a payment to another provider? | `event.name:payment.moved` |
 | How is MTN in Benin doing? | `zepay.network:mtn zepay.country:BJ` |
 | How is one provider doing? | `zepay.provider:fedapay` |
+| Which screens do people open? | `event.name:screen.opened` |
+| What did one seller look at? | `event.name:screen.opened zepay.merchant_id:` and their ID |
+| Who tries the demo? | `event.name:screen.opened zepay.place:demo` |
 | Who joined? | `event.name:seller.signed_up` |
 
 ## What is sent
@@ -81,11 +84,16 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 | `seller.first_provider` | They connect their first real provider |
 | `seller.first_test_payment`, `seller.first_live_payment` | Their first paid payment in each mode |
 | `subscription.started`, `subscription.canceled` | A shopper subscribes or cancels |
+| `screen.opened` | Someone opens a screen of the landing page, sign-in, demo, console or payment page |
 | `error` | Something broke in the API, a job, a queue, the console or the payment page |
 
 Payment events carry the payment and seller IDs, test or live, amount, currency,
 method, network, country, provider, error code, number of tries and the time
 since the payment was created.
+
+`screen.opened` carries the screen (`/payments/$id`, never the ID itself), the
+visitor's country, a random number that holds one visit together, and the seller
+ID when a seller who signed in by email is in the console. No cookie is set.
 
 ## What is never sent
 

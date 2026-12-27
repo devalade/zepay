@@ -10,6 +10,7 @@
     "./ui/*": "./src/ui/*.tsx",
     "./parts/logos": "./src/parts/logos.ts",
     "./parts/watch-errors": "./src/parts/watch-errors.ts",
+    "./parts/tell-screen": "./src/parts/tell-screen.ts",
     "./parts/*": "./src/parts/*.tsx",
     "./tokens.css": "./src/tokens.css"
   },

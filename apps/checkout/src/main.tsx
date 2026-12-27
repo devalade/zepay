@@ -1,4 +1,5 @@
 import { CheckoutSessionId, CurrencyCode, ProductId } from "@zepay/domain"
+import { tellScreen } from "@zepay/kit/parts/tell-screen"
 import { watchErrors } from "@zepay/kit/parts/watch-errors"
 import { Option, Schema } from "effect"
 import { StrictMode } from "react"
@@ -25,6 +26,13 @@ const openGateway = async (): Promise<Gateway> =>
 
 const read = <A,>(schema: Schema.ConstraintDecoder<A>, value: string | null): A | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value))
 
+const screenAt = (path: string): string => {
+  if (path.startsWith("/s/")) {
+    return "/s/$token"
+  }
+  return path.startsWith("/p/") ? "/p/$id" : "/checkout"
+}
+
 const pageAt = (gateway: Gateway, path: string) => {
   const token = /^\/s\/([^/]+)$/u.exec(path)?.[1]
   if (token !== undefined) {
@@ -45,5 +53,6 @@ const pageAt = (gateway: Gateway, path: string) => {
 const root = document.getElementById("root")
 
 if (root !== null) {
+  tellScreen("checkout", screenAt(window.location.pathname))
   createRoot(root).render(<StrictMode>{pageAt(await openGateway(), window.location.pathname.replace(/\/+$/u, ""))}</StrictMode>)
 }

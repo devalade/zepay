@@ -15,21 +15,29 @@ const PageError = Schema.Struct({
 
 const decodePageError = Schema.decodeUnknownOption(Schema.fromJsonString(PageError))
 
-let minute = 0
-let taken = 0
-
-/** Anyone can call this address, so one server takes only a few a minute. */
-const hasRoom = (now: number): boolean => {
-  const current = Math.floor(now / 60_000)
-  if (current !== minute) {
-    minute = current
-    taken = 0
+/** Anyone can call a public address, so one server takes only so many a minute. */
+export const roomFor = (most: number) => {
+  let minute = 0
+  let taken = 0
+  return (now: number): boolean => {
+    const current = Math.floor(now / 60_000)
+    if (current !== minute) {
+      minute = current
+      taken = 0
+    }
+    taken += 1
+    return taken <= most
   }
-  taken += 1
-  return taken <= perMinute
 }
 
-const done = (): Response => new Response(null, { status: 204 })
+const hasRoom = roomFor(perMinute)
+
+export const done = (): Response => new Response(null, { status: 204 })
+
+/** Sent by a page of this same Zepay, and small. */
+export const isFromOurPage = (request: Request, maxBytes: number): boolean =>
+  request.headers.get("origin") === new URL(request.url).origin &&
+  Number(request.headers.get("content-length") ?? maxBytes + 1) <= maxBytes
 
 /**
  * Takes an error from Zepay's own pages and passes it to the log service, so
@@ -41,9 +49,7 @@ export const handlePageError = async (request: Request, env: Env): Promise<Respo
   if (request.method !== "POST" || url.pathname !== path) {
     return undefined
   }
-  const ours = request.headers.get("origin") === url.origin
-  const size = Number(request.headers.get("content-length") ?? maxBytes + 1)
-  if (!ours || size > maxBytes || reportsTo(env) === undefined || !hasRoom(Date.now())) {
+  if (!isFromOurPage(request, maxBytes) || reportsTo(env) === undefined || !hasRoom(Date.now())) {
     return done()
   }
   const sent = decodePageError(await request.text())

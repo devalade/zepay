@@ -163,3 +163,36 @@ describe("errors from Zepay's own pages", () => {
     expect((await report("https://zepay.test", watched)).status).toBe(204)
   })
 })
+
+const openScreen = (origin: string, screen: string, bindings: Env) =>
+  worker.fetch(
+    new Request("https://zepay.test/v1/public/screens", {
+      method: "POST",
+      headers: { origin, "content-length": "120", "cf-ipcountry": "BJ" },
+      body: JSON.stringify({ place: "console", screen, visit: "0b0e7a526a534c399a520d9a7a5a4f10" })
+    }),
+    bindings
+  )
+
+describe("screens people open", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("go to the log service with the visitor's country", async () => {
+    const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }))
+    expect((await openScreen("https://zepay.test", "/payments/$id", watched)).status).toBe(204)
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(1))
+    const body = sent.mock.calls[0]?.[1]?.body
+    expect(body).toContain("Opened /payments/$id in console")
+    expect(body).toContain('"stringValue":"BJ"')
+  })
+
+  it("are dropped when they hold an ID, come from another site, or no log service is set", async () => {
+    const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }))
+    await openScreen("https://zepay.test", "/payments/pay_01ARZ3NDEKTSV4RRFFQ69G5FAV", watched)
+    await openScreen("https://elsewhere.test", "/payments", watched)
+    await openScreen("https://zepay.test", "/payments", env)
+    expect(sent).not.toHaveBeenCalled()
+  })
+})
