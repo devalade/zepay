@@ -79,17 +79,43 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 
 ## Get told in a chat room
 
-Set `ALERT_WEBHOOK_URL` in the same `.env` to a webhook of Orbit, Slack or
-anything that takes Slack's `{ "text": "…" }`, then deploy. It gets one short
-message when a live payout is sent, live provider keys are added or changed, a
-live key is ended, or someone is stopped by a limit. The message says
-what happened and the seller's ID, never a phone number, an email or a key.
+Optional. Zepay can post a short message to a chat room you already use. Create
+an incoming webhook for the room, put its address in the same `.env`, then run
+`pnpm run deploy`. Use one of these:
 
-It also gets each new error on Zepay's servers, at most once an hour from each
-server, with the search that finds it in your log service. Errors in a
-visitor's browser stay in the log service only.
+```sh
+# Orbit
+ALERT_WEBHOOK_URL=https://orbit.your-domain.com/api/v1/hooks/chat/your_id/your_secret
 
-Without it, no message is sent. It works with or without a log service.
+# Slack
+ALERT_WEBHOOK_URL=https://hooks.slack.com/services/your/webhook/address
+
+# Discord: add /slack to the end of the address it gives you
+ALERT_WEBHOOK_URL=https://discord.com/api/webhooks/your_id/your_token/slack
+```
+
+Any other tool works if it takes Slack's `{ "text": "…" }`. Keep the address
+secret: whoever has it can post in your room.
+
+You get messages like these:
+
+```text
+Zepay: A seller sent money to a wallet in live (mer_01ARZ3NDEKTSV4RRFFQ69G5FAV)
+Zepay: A seller changed the keys of fedapay in live (mer_01ARZ3NDEKTSV4RRFFQ69G5FAV)
+Zepay: Someone asked for too many sign-in links and was stopped
+Zepay: TypeError in api: x is not a function
+Search the logs for trace:0b0e7a526a534c399a520d9a7a5a4f10
+```
+
+The room hears when a live payout is sent, a live provider is connected or its
+keys change, a live key is ended, someone is stopped by a limit, or a new error
+appears on Zepay's servers. The same error is told at most once an hour by each
+server. Errors in a visitor's browser stay in the log service only. A message
+never holds a phone number, an email or a key.
+
+Paste the `trace:` search into Owlee's Logs page, or ask Loglane for that trace
+ID, to see the whole request. Without `ALERT_WEBHOOK_URL`, no message is sent.
+It works with or without a log service.
 
 ## What is sent
 
