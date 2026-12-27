@@ -5,8 +5,7 @@ import { attemptDelivery, failDelivery, fetchWebhookSender } from "./outbound.ts
 import type { WebhookSender } from "./outbound.ts"
 import { paymentLinkOfEvent } from "./references.ts"
 import { nowIso } from "../time.ts"
-import { reportCause } from "../telemetry/errors.ts"
-import { reporterOf } from "../telemetry/send.ts"
+import { reportCause, serverReporterOf } from "../telemetry/errors.ts"
 import { sendReceipt } from "../receipts/send.ts"
 
 export const inboundQueue = "zepay-psp-events"
@@ -148,7 +147,7 @@ export const handleQueue = (
       Effect.catchCause((cause) =>
         Effect.andThen(
           Effect.logError(`queue ${batch.queue} failed: ${String(cause)}`),
-          Effect.sync(() => reportCause(reporterOf(env), "queue", cause))
+          Effect.sync(() => reportCause(serverReporterOf(env), "queue", cause))
         )
       )
     )

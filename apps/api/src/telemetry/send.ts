@@ -39,7 +39,7 @@ const attributesOf = (attributes: LogRecord["attributes"]) =>
 const traceHex = /^[0-9a-f]{32}$/u
 
 /** A caller may send its own request ID, so only one that is plainly an ID counts. */
-const hexOf = (traceId: string | undefined): string | undefined => {
+export const hexOf = (traceId: string | undefined): string | undefined => {
   const hex = traceId?.replaceAll("-", "").toLowerCase()
   return hex !== undefined && traceHex.test(hex) ? hex : undefined
 }

@@ -17,8 +17,7 @@ import { endAfterGrace, runRenewal } from "../subscriptions/renewal.ts"
 import type { RenewalOutcome } from "../subscriptions/renewal.ts"
 import { readRecoveryPlan, recoverPayment } from "../payments/recovery.ts"
 import type { RecoveryOutcome, RecoveryPlan } from "../payments/recovery.ts"
-import { reportThrown } from "../telemetry/errors.ts"
-import { reporterOf } from "../telemetry/send.ts"
+import { reportThrown, serverReporterOf } from "../telemetry/errors.ts"
 import { reconcileNextBatch } from "../reconciliation/engine.ts"
 import type { BatchOutcome } from "../reconciliation/engine.ts"
 
@@ -49,7 +48,7 @@ export class ZepayWorkflow extends WorkflowEntrypoint<Env, FlowParams> {
     const running = this.#flow(event, step)
     // Watched on the side: the runtime still gets the failure and retries.
     void running.catch((error: unknown) => {
-      reportThrown(reporterOf(this.env), "workflow", error)
+      reportThrown(serverReporterOf(this.env), "workflow", error)
     })
     return running
   }

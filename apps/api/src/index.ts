@@ -15,10 +15,9 @@ import { runSubscriptionMaintenance } from "./subscriptions/maintenance.ts"
 import { handleQueue } from "./webhooks/queue.ts"
 import { isRateRefreshRun, refreshRates } from "./rates/refresh.ts"
 import { deliverPageShell } from "./page-shell.ts"
-import { reportCause } from "./telemetry/errors.ts"
+import { reportCause, serverReporterOf } from "./telemetry/errors.ts"
 import { handlePageError } from "./telemetry/page-errors.ts"
 import { handleScreen } from "./telemetry/screens.ts"
-import { reporterOf } from "./telemetry/send.ts"
 import { handleMediaRead, handleProductImageUpload } from "./http/media.ts"
 
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
@@ -38,7 +37,7 @@ const appFor = (env: Env): App => {
     Layer.provide(HttpServer.layerServices),
     Layer.provideMerge(SyncScheduler)
   )
-  const layer = Layer.mergeAll(base, traceLayer(reporterOf(env)))
+  const layer = Layer.mergeAll(base, traceLayer(serverReporterOf(env)))
   const built = HttpRouter.toWebHandler(layer)
   // The global middleware's own requirements are satisfied by the router at
   // run time, so the handler is called with an empty context.
@@ -52,7 +51,7 @@ const appFor = (env: Env): App => {
 const jobFailed = (env: Env, what: string) => (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
   Effect.andThen(
     Effect.logError(`${what}: ${String(cause)}`),
-    Effect.sync(() => reportCause(reporterOf(env), "job", cause))
+    Effect.sync(() => reportCause(serverReporterOf(env), "job", cause))
   )
 
 export { PaymentDO, PayoutDO, RouterStatsDO, VaultDO } from "./durable-objects.ts"

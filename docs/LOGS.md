@@ -84,6 +84,11 @@ anything that takes Slack's `{ "text": "…" }`, then deploy. It gets one short
 message when a live payout is sent, live provider keys are added or changed, a
 live key is ended, or someone is stopped by a limit. The message says
 what happened and the seller's ID, never a phone number, an email or a key.
+
+It also gets each new error on Zepay's servers, at most once an hour from each
+server, with the search that finds it in your log service. Errors in a
+visitor's browser stay in the log service only.
+
 Without it, no message is sent. It works with or without a log service.
 
 ## What is sent

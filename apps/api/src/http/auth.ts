@@ -17,7 +17,7 @@ import type { MerchantKey } from "../auth/keys.ts"
 import { operatorTokenMatches } from "../auth/operator.ts"
 import { sessionMerchant } from "../auth/sessions.ts"
 import { nowIso } from "../time.ts"
-import { roomFor } from "../telemetry/page-errors.ts"
+import { roomFor } from "../telemetry/room.ts"
 import { tellSecurity } from "../telemetry/security.ts"
 import { traceId } from "./trace.ts"
 
