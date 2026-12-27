@@ -21,14 +21,15 @@ export const inlineScriptsOf = (html) =>
 
 const hashOf = (script) => `'sha256-${createHash("sha256").update(script, "utf8").digest("base64")}'`
 
+// Cloudflare adds its Web Analytics script to the pages of a site that turned it on.
 const policyOf = (hashes) =>
   [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes].join(" "),
+    ["script-src 'self' https://static.cloudflareinsights.com", ...hashes].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://cloudflareinsights.com",
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",

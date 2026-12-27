@@ -20,7 +20,7 @@ void test("a script from a file, data and a commented-out script need no hash", 
     "<!-- <script>old()</script> -->"
   ].join("\n")
   assert.deepEqual(inlineScriptsOf(page), [])
-  assert.match(siteHeadersOf([page]), /script-src 'self';/u)
+  assert.match(siteHeadersOf([page]), /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/u)
 })
 
 void test("no other site can frame a page, and inline scripts are never allowed as a whole", () => {
