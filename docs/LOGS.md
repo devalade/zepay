@@ -69,6 +69,8 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 | When did Zepay move a payment to another provider? | `event.name:payment.moved` |
 | How is MTN in Benin doing? | `zepay.network:mtn zepay.country:BJ` |
 | How is one provider doing? | `zepay.provider:fedapay` |
+| Where do visitors come from? | `event.name:screen.opened zepay.place:landing`, then read `zepay.source` |
+| Who came from one place? | `zepay.source:whatsapp` |
 | Which screens do people open? | `event.name:screen.opened` |
 | What did one seller look at? | `event.name:screen.opened zepay.merchant_id:` and their ID |
 | Who tries the demo? | `event.name:screen.opened zepay.place:demo` |
@@ -94,6 +96,12 @@ since the payment was created.
 `screen.opened` carries the screen (`/payments/$id`, never the ID itself), the
 visitor's country, a random number that holds one visit together, and the seller
 ID when a seller who signed in by email is in the console. No cookie is set.
+
+The first screen of a visit also says where it came from, in `zepay.source`: the
+site that linked to you (`google.com`, never the page), or `direct` when the
+browser does not say. Apps such as WhatsApp usually do not say, so tag the links
+you share: `https://your-zepay.com/?utm_source=whatsapp&utm_campaign=launch`. The
+tags arrive as `zepay.source`, `zepay.medium` and `zepay.campaign`.
 
 ## What is never sent
 

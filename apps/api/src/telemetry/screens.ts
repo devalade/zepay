@@ -3,21 +3,29 @@ import { sessionCookieName } from "@zepay/api-spec"
 import { hashApiKey } from "../auth/keys.ts"
 import { findSession } from "../db/sessions.ts"
 import { cookieOf } from "../http/media.ts"
+import { scrub } from "./scrub.ts"
 import { done, isFromOurPage, roomFor } from "./page-errors.ts"
 import { reporterOf, reportsTo } from "./send.ts"
 
 const path = "/v1/public/screens"
-const maxBytes = 300
+const maxBytes = 1000
 const hasRoom = roomFor(300)
 
 const Screen = Schema.Struct({
   place: Schema.Literals(["landing", "login", "docs", "demo", "console", "checkout"]),
   // No digit fits, so neither does a record's ID.
   screen: Schema.String.check(Schema.isPattern(/^\/[a-z/$-]{0,60}$/u)),
-  visit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u))
+  visit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
+  source: Schema.optionalKey(Schema.String),
+  medium: Schema.optionalKey(Schema.String),
+  campaign: Schema.optionalKey(Schema.String)
 })
 
 const decodeScreen = Schema.decodeUnknownOption(Schema.fromJsonString(Screen))
+
+/** Anyone can write a link's tags, so they are cut short and cleaned like an error's words. */
+const tagOf = (written: string | undefined): string | undefined =>
+  written === undefined || written.trim() === "" ? undefined : scrub(written.trim().toLowerCase()).slice(0, 80)
 
 /** Read without renewing the session: looking at who it is must not keep them signed in. */
 const sellerOf = async (request: Request, env: Env): Promise<string | undefined> => {
@@ -39,16 +47,20 @@ export const handleScreen = async (request: Request, env: Env): Promise<Response
   }
   const sent = decodeScreen(await request.text())
   if (Option.isSome(sent)) {
-    const { place, screen, visit } = sent.value
+    const { place, screen, visit, medium, campaign } = sent.value
+    const source = tagOf(sent.value.source)
     reporterOf(env)(async () => [
       {
         event: "screen.opened",
         severity: "info",
-        body: `Opened ${screen} in ${place}`,
+        body: `Opened ${screen} in ${place}${source === undefined ? "" : `, from ${source}`}`,
         attributes: {
           "zepay.place": place,
           "zepay.screen": screen,
           "zepay.visit": visit,
+          "zepay.source": source,
+          "zepay.medium": tagOf(medium),
+          "zepay.campaign": tagOf(campaign),
           "zepay.visitor_country": request.headers.get("cf-ipcountry") ?? undefined,
           "zepay.merchant_id": place === "console" ? await sellerOf(request, env) : undefined
         }
