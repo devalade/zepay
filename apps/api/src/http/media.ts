@@ -21,10 +21,13 @@ export const productImageLimit = 4
 
 const productPath = /^\/v1\/products\/([^/]+)\/images$/u
 
+/** A browser must not guess another type for something a seller uploaded. */
+const asDeclared = { "x-content-type-options": "nosniff" }
+
 const jsonResponse = (body: unknown, status: number): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" }
+    headers: { "content-type": "application/json; charset=utf-8", ...asDeclared }
   })
 
 const failureResponse = (error: DomainError, traceId: string): Response => {
@@ -157,10 +160,10 @@ export const handleProductImageUpload = async (
   )
 }
 
-const notFound = (): Response => new Response("Not found", { status: 404 })
+const notFound = (): Response => new Response("Not found", { status: 404, headers: asDeclared })
 
 const mediaResponse = async (request: Request, object: R2ObjectBody): Promise<Response> => {
-  const headers = new Headers()
+  const headers = new Headers(asDeclared)
   object.writeHttpMetadata(headers)
   headers.set("etag", object.httpEtag)
   headers.set("cache-control", object.httpMetadata?.cacheControl ?? imageCacheControl)

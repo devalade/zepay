@@ -1,7 +1,8 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import path from "node:path"
 import { findSecretsInTree, viteSecretsInEnv, viteSecretsInFile } from "./site-guard.mjs"
+import { longestLine, siteHeadersOf, tooLongLinesOf } from "./site-headers.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const site = path.join(root, "dist", "site")
@@ -65,6 +66,17 @@ cpSync(path.join(checkout, "index.html"), path.join(site, "p", "index.html"))
 // A subscriber's page lives at /s/:token and reuses the same checkout shell.
 mkdirSync(path.join(site, "s"), { recursive: true })
 cpSync(path.join(checkout, "index.html"), path.join(site, "s", "index.html"))
+
+// Every page refuses to be framed and runs only its own scripts.
+const pages = readdirSync(site, { recursive: true })
+  .filter((file) => file.endsWith(".html"))
+  .map((file) => readFileSync(path.join(site, file), "utf8"))
+const headers = siteHeadersOf(pages)
+if (tooLongLinesOf(headers).length > 0) {
+  process.stderr.write(`refusing to ship: a line in _headers is over ${longestLine} characters.\n`)
+  process.exit(1)
+}
+writeFileSync(path.join(site, "_headers"), headers)
 
 // The SDK as a package, so `npm install <site>/sdk.tgz` works before it is on npm.
 run(["exec", "tsc", "-b", "packages/sdk"])

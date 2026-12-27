@@ -106,6 +106,7 @@ describe("product pictures", () => {
     expect(served.status).toBe(200)
     expect(served.headers.get("content-type")).toBe("image/png")
     expect(served.headers.get("cache-control")).toContain("max-age=31536000")
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff")
   })
 
   it("reads the format from the bytes and refuses anything else", async () => {
@@ -217,5 +218,6 @@ describe("product pictures", () => {
     )
     const missing = await SELF.fetch("https://api.zepay.test/media/nobody/photo.png")
     expect(missing.status).toBe(404)
+    expect(missing.headers.get("x-content-type-options")).toBe("nosniff")
   })
 })
