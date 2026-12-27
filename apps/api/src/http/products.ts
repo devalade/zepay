@@ -713,7 +713,7 @@ export const PublicProductsLive = HttpApiBuilder.group(ZepayApi, "publicProducts
           if (stored !== undefined) {
             return replay(stored)
           }
-          yield* limitPaymentStarts(env.DB, merchantId, addressOf(request), yield* nowIso)
+          yield* limitPaymentStarts(env, merchantId, addressOf(request), yield* nowIso)
 
           const seen = yield* findIdempotency(env.DB, merchantId, key)
           if (seen !== undefined && seen.request_hash !== hash) {

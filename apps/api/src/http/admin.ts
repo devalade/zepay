@@ -41,6 +41,8 @@ import {
 } from "@zepay/core"
 import type { RoutingAccount, RoutingConfig } from "@zepay/core"
 import { firstProviderRecords } from "../telemetry/sellers.ts"
+import { tellSecurity } from "../telemetry/security.ts"
+import type { SecurityNews } from "../telemetry/security.ts"
 import { reporterOf } from "../telemetry/send.ts"
 import { definitionOf, missingFieldsOf, modeProblemOf, placedIn } from "@zepay/connectors"
 import type { ConnectorCapabilities } from "@zepay/connectors"
@@ -99,6 +101,15 @@ const vaultKey = (env: Env): Effect.Effect<string> =>
       Effect.die(new Error("VAULT_KEY is not configured, refusing to store connector credentials")),
     onSome: (value) => Effect.succeed(value)
   })
+
+const providerNews = (what: string, did: string, row: ConnectorAccountRow): SecurityNews => ({
+  what,
+  severity: "info",
+  body: `${did} ${row.connector} in ${row.mode}`,
+  merchantId: row.merchant_id,
+  alert: row.mode === "live",
+  attributes: { "zepay.provider": row.connector, "zepay.mode": row.mode }
+})
 
 const wireConfig = (config: RoutingConfig): typeof WireRoutingConfig.Type => ({
   maxAttempts: config.maxAttempts,
@@ -200,6 +211,7 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             )
           }
           reporterOf(env)(() => Effect.runPromise(firstProviderRecords(env.DB, row)))
+          tellSecurity(env, providerNews("provider_connected", "A seller connected", row))
           return toWireAccount(row)
         })
       )
@@ -241,6 +253,9 @@ export const ConnectorAccountsLive = HttpApiBuilder.group(ZepayApi, "connectorAc
             updated_at: yield* nowIso
           }
           yield* updateAccount(env.DB, next)
+          if (credentials !== undefined) {
+            tellSecurity(env, providerNews("provider_keys_changed", "A seller changed the keys of", next))
+          }
           return toWireAccount(next)
         })
       )

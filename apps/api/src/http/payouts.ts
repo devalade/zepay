@@ -29,6 +29,7 @@ import {
 } from "../db/payout-idempotency.ts"
 import type { PayoutIdempotencyRow } from "../db/payout-idempotency.ts"
 import { requestHash } from "../payments/client.ts"
+import { tellSecurity } from "../telemetry/security.ts"
 
 const encodeTimestamp = Schema.encodeSync(TimestampSchema)
 const decodePayoutId = Schema.decodeUnknownSync(PayoutIdSchema)
@@ -120,6 +121,19 @@ export const PayoutsLive = HttpApiBuilder.group(ZepayApi, "payouts", (handlers) 
           })
           const payout = yield* payoutOf(result)
           yield* completePayoutIdempotency(env.DB, merchantId, key, result.status, result.body)
+          tellSecurity(env, {
+            what: "payout_created",
+            severity: "info",
+            body: `A seller sent money to a wallet in ${keyMode}`,
+            merchantId,
+            alert: keyMode === "live",
+            attributes: {
+              "zepay.payout_id": payout.id,
+              "zepay.mode": keyMode,
+              "zepay.amount_minor": Number(payout.amount.amount),
+              "zepay.currency": payout.amount.currency
+            }
+          })
           return payout
         })
       )

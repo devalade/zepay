@@ -73,6 +73,9 @@ export default Stack(
     const logService = yield* orDie(withDefault(Text("OTEL_EXPORTER_OTLP_ENDPOINT"), ""))
     const logKey = yield* orDie(withDefault(Text("OTEL_EXPORTER_OTLP_HEADERS"), ""))
 
+    // Optional: the chat room that hears about security events.
+    const alerts = yield* orDie(withDefault(Text("ALERT_WEBHOOK_URL"), ""))
+
     const workerProps: WorkerProps = {
       name: spec.workerName,
       workersDev: spec.stage === "dev",
@@ -127,6 +130,7 @@ export default Stack(
         ...(logService === "" || logKey === ""
           ? undefined
           : { OTEL_EXPORTER_OTLP_HEADERS: Redacted("OTEL_EXPORTER_OTLP_HEADERS") }),
+        ...(alerts === "" ? undefined : { ALERT_WEBHOOK_URL: Redacted("ALERT_WEBHOOK_URL") }),
         ...Object.fromEntries(spec.secrets.map((name) => [name, Redacted(name)]))
       }
     }

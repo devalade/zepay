@@ -3,6 +3,7 @@ import { addressCountedAs } from "@zepay/core"
 import { RateLimited } from "@zepay/domain"
 import type { MerchantId } from "@zepay/domain"
 import { bumpAuthAttempt } from "../db/sessions.ts"
+import { tellSecurity } from "../telemetry/security.ts"
 
 const windowMs = 15 * 60 * 1000
 
@@ -18,7 +19,7 @@ export const paymentStartLimit = 100
  * then anyone could close a seller's page to every shopper.
  */
 export const limitPaymentStarts = (
-  db: D1Database,
+  env: Env,
   merchantId: MerchantId,
   address: string | undefined,
   at: string
@@ -27,7 +28,16 @@ export const limitPaymentStarts = (
     if (address === undefined) {
       return
     }
-    const started = yield* bumpAuthAttempt(db, `pay:${merchantId}:${addressCountedAs(address)}`, windowStartOf(at))
+    const started = yield* bumpAuthAttempt(env.DB, `pay:${merchantId}:${addressCountedAs(address)}`, windowStartOf(at))
+    if (started === paymentStartLimit + 1) {
+      tellSecurity(env, {
+        what: "payments_limited",
+        severity: "warn",
+        body: "One internet address started too many payments with a seller and was stopped",
+        merchantId,
+        alert: true
+      })
+    }
     if (started > paymentStartLimit) {
       return yield* Effect.fail(new RateLimited())
     }

@@ -74,7 +74,17 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 | Which screens do people open? | `event.name:screen.opened` |
 | What did one seller look at? | `event.name:screen.opened zepay.merchant_id:` and their ID |
 | Who tries the demo? | `event.name:screen.opened zepay.place:demo` |
+| Who was refused or stopped? | `level:warn` |
 | Who joined? | `event.name:seller.signed_up` |
+
+## Get told in a chat room
+
+Set `ALERT_WEBHOOK_URL` in the same `.env` to a webhook of Orbit, Slack or
+anything that takes Slack's `{ "text": "…" }`, then deploy. It gets one short
+message when a live payout is sent, live provider keys are added or changed, a
+live key is ended, or someone is stopped by a limit. The message says
+what happened and the seller's ID, never a phone number, an email or a key.
+Without it, no message is sent. It works with or without a log service.
 
 ## What is sent
 
@@ -87,6 +97,13 @@ In Loglane, ask your coding agent. In Owlee, type the search on the Logs page.
 | `seller.first_test_payment`, `seller.first_live_payment` | Their first paid payment in each mode |
 | `subscription.started`, `subscription.canceled` | A shopper subscribes or cancels |
 | `screen.opened` | Someone opens a screen of the landing page, sign-in, demo, console or payment page |
+| `security.signed_in` | A seller signs in |
+| `security.sign_in_refused` | A sign-in link was used, expired or made up |
+| `security.sign_in_limited`, `security.payments_limited` | One address asked for too many sign-in links, or started too many payments |
+| `security.key_refused` | An API key did not work. At most 10 a minute from each server |
+| `security.key_created`, `security.key_revoked` | A seller makes or ends an API key |
+| `security.provider_connected`, `security.provider_keys_changed` | A seller connects a provider or changes its keys |
+| `security.payout_created` | A seller sends money to a wallet |
 | `error` | Something broke in the API, a job, a queue, the console or the payment page |
 
 Payment events carry the payment and seller IDs, test or live, amount, currency,

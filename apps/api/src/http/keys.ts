@@ -6,6 +6,7 @@ import { Bindings } from "../env.ts"
 import { mintKey, wireKeyOf } from "../auth/keys.ts"
 import { findApiKey, listApiKeys, revokeApiKey } from "../db/merchants.ts"
 import { nowIso } from "../time.ts"
+import { tellSecurity } from "../telemetry/security.ts"
 import { run } from "./payments.ts"
 
 const decodeApiKeyId = Schema.decodeUnknownSync(ApiKeyIdSchema)
@@ -36,6 +37,7 @@ export const SellerKeysLive = HttpApiBuilder.group(ZepayApi, "apiKeys", (handler
           const env = yield* Bindings
           const merchantId = yield* CurrentMerchant
           const minted = yield* mintKey(env.DB, merchantId, payload.kind, "test", yield* nowIso)
+          tellSecurity(env, { what: "key_created", severity: "info", body: `A seller made a ${minted.kind} ${minted.mode} key`, merchantId })
           return {
             id: minted.id,
             kind: minted.kind,
@@ -58,6 +60,13 @@ export const SellerKeysLive = HttpApiBuilder.group(ZepayApi, "apiKeys", (handler
             return yield* Effect.fail(keyNotFound())
           }
           yield* revokeApiKey(env.DB, decodeApiKeyId(existing.id))
+          tellSecurity(env, {
+            what: "key_revoked",
+            severity: "info",
+            body: `A seller ended a ${existing.kind} ${existing.mode} key`,
+            merchantId,
+            alert: existing.mode === "live"
+          })
           return wireKeyOf({ ...existing, status: "revoked" })
         })
       )

@@ -16,6 +16,8 @@ import type { MerchantKey } from "../auth/keys.ts"
 import { operatorTokenMatches } from "../auth/operator.ts"
 import { sessionMerchant } from "../auth/sessions.ts"
 import { nowIso } from "../time.ts"
+import { roomFor } from "../telemetry/page-errors.ts"
+import { tellSecurity } from "../telemetry/security.ts"
 import { traceId } from "./trace.ts"
 
 export const failWire = Effect.fnUntraced(function* (error: DomainError) {
@@ -33,14 +35,21 @@ const unauthorized = (): Effect.Effect<never, unknown> =>
     return yield* failValue(toWireError(new Unauthorized(), { traceId: requestTraceId }).body)
   })
 
+// Someone guessing keys sends thousands; a few a minute already say so.
+const hasRoom = roomFor(10)
+
 const authenticate = (
-  db: D1Database,
+  env: Env,
   kind: "secret" | "publishable",
   credential: Redacted.Redacted<string>
 ) =>
   Effect.gen(function* () {
-    const key = yield* merchantForKey(db, kind, Redacted.value(credential))
+    const key = yield* merchantForKey(env.DB, kind, Redacted.value(credential))
     if (key === undefined) {
+      // A browser signed in by email sends an empty key beside its cookie.
+      if (Redacted.value(credential) !== "" && hasRoom(Date.now())) {
+        tellSecurity(env, { what: "key_refused", severity: "warn", body: "Someone used an API key that does not work" })
+      }
       return yield* unauthorized()
     }
     return key
@@ -67,7 +76,7 @@ export const MerchantAuthLive = Layer.effect(
   Effect.map(Bindings, (env) => {
     const service: MerchantAuth["Service"] = {
       merchantKey: (httpEffect, { credential }) =>
-        Effect.flatMap(authenticate(env.DB, "secret", credential), (key) => withMerchantKey(httpEffect, key)),
+        Effect.flatMap(authenticate(env, "secret", credential), (key) => withMerchantKey(httpEffect, key)),
       sessionCookie: (httpEffect, { credential }) =>
         Effect.flatMap(authenticateSession(env.DB, credential), (key) => withMerchantKey(httpEffect, key))
     }
@@ -80,7 +89,7 @@ export const PublishableKeyAuthLive = Layer.effect(
   Effect.map(Bindings, (env) => {
     const service: PublishableKeyAuth["Service"] = {
       publishableKey: (httpEffect, { credential }) =>
-        Effect.flatMap(authenticate(env.DB, "publishable", credential), (key) => withMerchantKey(httpEffect, key))
+        Effect.flatMap(authenticate(env, "publishable", credential), (key) => withMerchantKey(httpEffect, key))
     }
     return PublishableKeyAuth.of(service)
   })

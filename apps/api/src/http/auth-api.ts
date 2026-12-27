@@ -24,12 +24,20 @@ import { windowStartOf } from "./limits.ts"
 import { run } from "./payments.ts"
 import { absoluteUrl, originOf } from "./origin.ts"
 import { sellerRecord } from "../telemetry/sellers.ts"
+import { tellSecurity } from "../telemetry/security.ts"
+import type { SecurityNews } from "../telemetry/security.ts"
 import { reporterOf } from "../telemetry/send.ts"
 import { addressOf, countryOf } from "./visitor.ts"
 
 const emailLinkLimit = 5
 const addressLinkLimit = 20
 const invalidLinkPath = "/?link=invalid"
+
+const linkRefused = {
+  what: "sign_in_refused",
+  severity: "warn",
+  body: "Someone opened a sign-in link that is used, expired or made up"
+} satisfies SecurityNews
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase()
 
@@ -68,6 +76,14 @@ export const AuthLive = HttpApiBuilder.group(ZepayApi, "auth", (handlers) =>
           const windowStart = windowStartOf(at)
           const byEmail = yield* bumpAuthAttempt(env.DB, `email:${email}`, windowStart)
           const byAddress = yield* bumpAuthAttempt(env.DB, `address:${addressOf(request) ?? "unknown"}`, windowStart)
+          if (byEmail === emailLinkLimit + 1 || byAddress === addressLinkLimit + 1) {
+            tellSecurity(env, {
+              what: "sign_in_limited",
+              severity: "warn",
+              body: "Someone asked for too many sign-in links and was stopped",
+              alert: true
+            })
+          }
           if (byEmail > emailLinkLimit || byAddress > addressLinkLimit) {
             return yield* Effect.fail(new RateLimited())
           }
@@ -126,16 +142,25 @@ export const AuthCallbackLive = HttpApiBuilder.group(ZepayApi, "authCallback", (
       const tokenHash = yield* hashApiKey(query.token)
       const link = yield* findSignInLink(env.DB, tokenHash)
       if (link === undefined || link.used_at !== null || Date.parse(link.expires_at) <= Date.parse(at)) {
+        tellSecurity(env, linkRefused)
         return yield* redirect(invalidLinkPath)
       }
       const claimed = yield* claimSignInLink(env.DB, tokenHash, at)
       if (claimed === 0) {
+        tellSecurity(env, linkRefused)
         return yield* redirect(invalidLinkPath)
       }
       const seller = yield* signUpSeller(env.DB, link.email, sellerCountryFrom(countryOf(request)), at, vaultKeyOf(env))
       if (seller.created) {
         reporterOf(env)(async () => [sellerRecord("signed_up", "A seller signed up", seller.merchantId)])
       }
+      tellSecurity(env, {
+        what: "signed_in",
+        severity: "info",
+        body: "A seller signed in",
+        merchantId: seller.merchantId,
+        attributes: { "zepay.country": countryOf(request) }
+      })
       const session = yield* createSession(env.DB, seller.merchantId, "test", at)
       return yield* redirect("/", session.token)
     })

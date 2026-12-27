@@ -70,6 +70,7 @@ credentials are stored per connector account, sealed with `VAULT_KEY`.
 
 Optional: `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` send
 payment events and errors to Loglane, Owlee or PostHog. See [LOGS.md](LOGS.md).
+`ALERT_WEBHOOK_URL` sends security alerts to a chat room.
 
 ## 2b. Onboard the email sending domain
 
