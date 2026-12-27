@@ -61,6 +61,8 @@ cp .env.example .env
 openssl rand -base64 32
 ```
 
+Keep different keys for prod in `.env.prod` (git-ignored too). `pnpm run deploy` uses that file when it exists, and `.env` when it does not. Always deploy a stage with the same `VAULT_KEY` and `VAULT_KEK`: with other ones, Zepay cannot open the provider keys and cards it already saved.
+
 Alchemy reads the process environment. A missing value fails the deploy before
 anything is uploaded. There is no webhook signing key or PSP key in the
 environment: outbound webhook secrets are per endpoint in D1, and PSP

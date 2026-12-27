@@ -14,7 +14,7 @@
     "test": "pnpm -r --sequential test && node --test scripts/seed/plan.test.ts scripts/site-guard.test.mjs scripts/colour-tokens.test.mjs && node --test infra/stack.test.ts",
     "build:site": "node scripts/build-site.mjs",
     "predeploy": "pnpm build:site",
-    "deploy": "alchemy deploy --stage prod",
+    "deploy": "alchemy deploy --stage prod $(test -f .env.prod && echo --env-file .env.prod)",
     "predeploy:dev": "pnpm build:site",
     "deploy:dev": "alchemy deploy --stage dev",
     "preplan": "pnpm build:site",
